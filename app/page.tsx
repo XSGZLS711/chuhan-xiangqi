@@ -15,6 +15,7 @@ import { historyMoveText } from '@/lib/notation';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
 import ChessBoard from '@/components/chess-board';
+import ResultScreen, { useResultScreen } from '@/components/result-screen';
 import CapturedTray from '@/components/captured-tray';
 import GameActions from '@/components/game-actions';
 import GameRecord from '@/components/game-record';
@@ -773,6 +774,14 @@ export default function Home() {
   }));
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
+  const resultScreen = useResultScreen(
+    room?.result
+      ? `${room.id}:${room.round}:${room.history.length}:${room.result.reason}`
+      : null,
+    ended,
+    room?.result ?? null,
+  );
+  const opponent = room?.you ? room.players[opposite(room.you)] : null;
   const lobby = !room && !roomId && !analysis;
   return (
     <main
@@ -1482,6 +1491,49 @@ export default function Home() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {resultScreen.open && room?.result && (
+        <ResultScreen
+          board={board}
+          flipped={flipped}
+          last={last}
+          checkSide={check}
+          result={room.result}
+          viewer={room.you ?? null}
+          players={{
+            red: { name: playerName(locale, room.players.red?.name ?? '') },
+            black: { name: playerName(locale, room.players.black?.name ?? '') },
+          }}
+          round={room.round}
+          record={
+            room.you && opponent
+              ? {
+                  id: `friend:${room.id}:${room.round}`,
+                  name: playerName(locale, opponent.name),
+                  scope: `room:${room.id}`,
+                }
+              : null
+          }
+          actions={[
+            {
+              label: rematchButton?.label ?? t('room.rematch.again'),
+              primary: true,
+              disabled: rematchButton?.disabled,
+              onClick: rematch,
+            },
+            {
+              label: t('play.steam'),
+              disabled: !canAct,
+              onClick: () => void undoAndContinue(),
+            },
+            {
+              label: t('play.review'),
+              disabled: !historyMoves.length,
+              onClick: () => void openReview(),
+            },
+          ]}
+          onClose={resultScreen.close}
+        />
+      )}
     </main>
   );
 }

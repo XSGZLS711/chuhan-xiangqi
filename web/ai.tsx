@@ -8,6 +8,7 @@ import { LocaleProvider } from '../lib/use-locale';
 import '../app/globals.css';
 import '../app/patterns.css';
 import '../app/polish.css';
+import '../app/result-screen.css';
 import '../app/ai.css';
 import '../app/review.css';
 

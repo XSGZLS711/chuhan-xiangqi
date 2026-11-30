@@ -68,6 +68,7 @@ import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
 import ReviewScreen from '@/components/review-screen';
+import ResultScreen, { useResultScreen } from '@/components/result-screen';
 import {
   replayArchive,
   archiveGame,
@@ -266,6 +267,13 @@ export default function AiGame() {
     !archived &&
     (room.history.some((m) => m.side === match.human) || !!room.result);
   const ended = live && !!room.result;
+  const resultScreen = useResultScreen(
+    started && live && room.result
+      ? `${sessionId}:${room.round}:${room.history.length}:${room.result.reason}`
+      : null,
+    ended,
+    room.result,
+  );
 
   function unlockSound() {
     if (!soundRef.current) return;
@@ -1222,6 +1230,42 @@ export default function AiGame() {
       >
         {analysisPanel(true)}
       </GameSheet>
+      {resultScreen.open && room.result && (
+        <ResultScreen
+          board={board}
+          flipped={match.human === 'black'}
+          last={room.history.at(-1) ?? null}
+          checkSide={inCheck(board, turn) ? turn : null}
+          result={room.result}
+          viewer={match.human}
+          players={
+            {
+              [match.human]: { name: t('name.me') },
+              [ai]: { name: t('name.ai'), tag: levelName(locale, match.level) },
+            } as Record<Side, { name: string; tag?: string }>
+          }
+          round={room.round}
+          record={{
+            id: `ai:${sessionId}:${room.round}`,
+            name: `${t('name.ai')} · ${levelName(locale, match.level)}`,
+            scope: `ai:${match.level}`,
+          }}
+          actions={[
+            {
+              label: t('room.rematch.again'),
+              primary: true,
+              onClick: () => setSetup(true),
+            },
+            { label: t('play.steam'), onClick: undo },
+            {
+              label: t('play.review'),
+              disabled: !room.history.length,
+              onClick: () => navigate(0),
+            },
+          ]}
+          onClose={resultScreen.close}
+        />
+      )}
       <Dialog
         open={setup}
         onOpenChange={(open) => {
