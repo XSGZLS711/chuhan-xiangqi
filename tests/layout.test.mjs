@@ -646,7 +646,8 @@ async function session(task, base, rooms, states) {
       await dialog('邀请', async () => {
         const button = await visible(page, [
           '.mobile-invite',
-          '.invite-panel .primary-button',
+          '.room-line .room-link',
+          '.room-line .primary-button',
         ]);
         if (!button) throw new Error('找不到邀请入口');
         await tap(button);

@@ -1114,18 +1114,7 @@ export default function Home() {
                 </a>
               </section>
             ) : (
-              <section className="panel invite-panel">
-                <div className="room-card-label">
-                  <span
-                    key={pillText}
-                    className={`status-pill ${analysis ? 'analysis-pill' : ''}`}
-                  >
-                    {pillText}
-                  </span>
-                  <span className="room-code">
-                    {room.id.slice(0, 6).toUpperCase()}
-                  </span>
-                </div>
+              <section className="room-line">
                 <div className="room-meta">
                   <span>
                     {room.you
@@ -1149,11 +1138,22 @@ export default function Home() {
                       <RefreshCw size={14} /> {t('room.rematch')}
                     </button>
                   )}
+                  {seated(room) && (
+                    <button
+                      className="room-link"
+                      title={t('room.copyRoomLink')}
+                      onClick={copyInvite}
+                    >
+                      <Users size={14} /> {t('room.invite')}
+                    </button>
+                  )}
                 </div>
-                <button className="primary-button" onClick={copyInvite}>
-                  <Copy size={17} />
-                  {t(seated(room) ? 'room.copyRoomLink' : 'room.copyInvite')}
-                </button>
+                {!seated(room) && (
+                  <button className="primary-button" onClick={copyInvite}>
+                    <Copy size={17} />
+                    {t('room.copyInvite')}
+                  </button>
+                )}
               </section>
             )}
             {room?.offer && (

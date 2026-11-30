@@ -356,37 +356,111 @@
   font-size: 16px;
 }
 
-/* The desktop column: the history first, then phrases as chips and a row of emotes. */
-.quick-chat-panel .chat-list {
-  height: 200px;
+/* The desktop column: the history fills the card, one row of emotes under it, and the
+   phrases open from the button at the start of the input line. */
+.quick-chat-panel {
+  flex: 1;
 }
-.quick-chat-panel .quick-chat-tabs > [data-slot='tabs-list'] {
+.quick-chat-panel .chat-list {
+  height: 220px;
+}
+.emote-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px 8px;
   border-top: 1px solid var(--border);
 }
-.quick-chat-panel .phrase-list[data-slot='tabs-content'] {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px;
-  max-height: 96px;
+.emote-row > button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  padding: 2px;
+  transition: transform 160ms var(--ease-out);
 }
-.quick-chat-panel .phrase-list > button {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  min-height: 0;
-  padding: 4px 10px;
+.emote-row > button:not(:disabled):hover {
+  background: var(--accent);
+  transform: scale(1.12);
+}
+.emote-row > button:disabled {
+  opacity: 0.45;
+}
+.emote-row img {
+  width: min(28px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.chat-form .phrase-trigger {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.chat-form .phrase-trigger[data-popup-open] {
+  background: var(--accent);
+  color: var(--emphasis);
+}
+.phrase-menu {
+  min-width: 220px;
+  max-height: min(60dvh, 420px);
+}
+
+/* The room in one quiet line: how you play, start over, invite. A big invite button only
+   while the other seat is still open. */
+.room-line {
+  padding: 2px 2px 0;
+}
+.room-line .room-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
   font-size: 13px;
+  color: var(--muted-foreground);
 }
-.quick-chat-panel .phrase-list > button:last-child {
-  border-bottom: 1px solid var(--border);
+.room-line .room-meta > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.quick-chat-panel .emote-grid[data-slot='tabs-content'] {
-  padding: 8px 10px;
-  max-height: 96px;
+.room-line .room-meta button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--muted-foreground);
 }
-.quick-chat-panel .emote-grid > button {
-  min-height: 0;
+.room-line .room-meta button:not(:disabled):hover {
+  color: var(--emphasis);
+  background: var(--accent);
 }
-.quick-chat-panel .emote-grid img {
-  width: min(32px, 100%);
+.room-line .primary-button {
+  width: 100%;
+  margin-top: 8px;
+}
+@media (min-aspect-ratio: 23/20) and (min-width: 760px) and (min-height: 501px) {
+  .table-view .room-line {
+    grid-area: room;
+    margin-top: 2px;
+  }
+  /* Speech leaves the seat card for the board's edge, so it never hides a name. */
+  .table-view .player-seat .avatar-bubble {
+    left: auto;
+    right: calc(100% + 26px);
+    top: 50%;
+    translate: 0 -50%;
+    border-radius: 12px 12px 2px 12px;
+  }
 }
