@@ -663,11 +663,19 @@ async function session(task, base, rooms, states) {
       await dialog('邀请', async () => {
         const button = await visible(page, [
           '.mobile-invite',
-          '.invite-panel .primary-button',
+          '.room-line .room-link',
+          '.room-line .primary-button',
         ]);
         if (!button) throw new Error('找不到邀请入口');
         await tap(button);
       });
+      // Phones and the portrait tablet chat from the bottom row: phrases, emotes, a line to type.
+      if (DEVICES[widths[0]].phone)
+        await dialog(
+          '聊天',
+          () => tap(page.locator('.dock-chat-button')),
+          '[data-slot="sheet-content"]',
+        );
       await dialog('认输确认', () =>
         press(page, 'lucide-flag', ['.dock-menu', '.actions-trigger']),
       );

@@ -1,6 +1,7 @@
 import {Board,Side,Move,Result,initialBoard,legalMove,moveBoard,opposite,notation,inCheck,outcome} from './xiangqi';
 import {AppError,type ErrorCode} from './errors';
 import {NAME,REASON} from './tokens';
+import {chatContent,chatTooFast,type ChatMessage} from './quick-chat';
 export type Player={id:string;name:string};
 /** The last thing that happened, as data, so each viewer reads it in their own language. Rooms
  * saved before the English interface hold a plain Chinese string instead; see `noteText`. */
@@ -20,7 +21,7 @@ export const TIME_OPTIONS={minutes:[0,10,20,30],moveLimit:[0,60,120,180,300],byo
 /** A seat is null until someone sits there; the one who made the room took the other.
  * `clockIncrement`, `clockMoveLimit` and `clockByoyomi` (seconds) are only there when the room
  * has them, so rooms made before them keep their shape and read as 0. */
-export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:{side:Side;text:string;at:number}[];createdAt:number};
+export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
 /** A room ready for its first move, from the opening or from `start`, a set-up position. */
@@ -50,7 +51,7 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  if(type==='join'){if(side)return;const open:Side|null=!r.players.red?'red':!r.players.black?'black':null;if(!open)throw new GameError('room-full',409);r.players[open]={id,name:cleanName(a.name)};r.turnAt=now;r.note={key:'friend-joined'};return;}
  if(!side)throw new GameError('spectator',403);
  if(type==='name'){r.players[side]!.name=cleanName(a.name);return;}
- if(type==='chat'){const text=String(a.text??'').trim().slice(0,120);if(!text)throw new GameError('chat-empty');const last=r.chat.filter(m=>m.side===side).at(-1);if(last&&now-last.at<1000)throw new GameError('chat-too-fast',429);r.chat=[...r.chat,{side,text,at:now}].slice(-60);return;}
+ if(type==='chat'){const said=chatContent(a);if(!said)throw new GameError('chat-empty');if(chatTooFast(r.chat,side,now))throw new GameError('chat-too-fast',429);r.chat=[...r.chat,{side,...said,at:now}].slice(-60);return;}
  if(!seated(r))throw new GameError('waiting-for-friend');
  if(type==='undo'){
   if(!r.history.length){if(r.result){r.result=null;r.offer=null;r.turnAt=now;r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.note={key:'undo-ended',side};return;}throw new GameError('nothing-to-undo');}
