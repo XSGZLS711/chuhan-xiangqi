@@ -8,7 +8,7 @@
 - 中国象棋合法走棋、将军、将死、困毙、超时判负。
 - 任意一方无限撤回最近一步，无需另一方确认；恢复棋子、吃子、轮次和该步开始时的用时。终局后仍可悔棋。
 - 提和、认输、双方同意重新开局并交换红黑。
-- 不限时或每方 10 / 20 / 30 分钟，服务器裁决时钟。
+- 不限时或每方 10 / 20 / 30 分钟局时；计时局可加步时（1 / 2 / 3 / 5 分钟），再选经典计时的读秒（10 / 20 / 30 / 60 秒）或每步加时（5 / 10 / 20 / 30 秒）。服务器裁决时钟。
 - 逐步棋谱、历史回看、从任意局面独立推演、棋谱文本导出。
 - 翻转棋盘、合法落点提示、落子音效、聊天、称呼修改、在线状态、刷新恢复。
 - 手机对局固定在一个可视屏幕内，键盘弹出时自动调整高度；底栏为菜单、棋谱、聊天框、推演。
@@ -105,8 +105,10 @@ npm run preview      # 本地预览构建结果
 - 象棋神经网络 `public/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz`（Pikafish 开发者训练，随 Fairy-Stockfish-NNUE 发布）：GPL-3.0，来源与校验值见同目录 `SOURCE.md`。
 - 棋子字体 `assets/chuhan-pieces.woff2` 是 Ma Shan Zheng 的子集（含经典着法名称的字）：SIL Open Font License 1.1，见 `public/fonts/OFL-MaShanZheng.txt`。
 - 落子声 `public/sounds/move.mp3`：CC0，见 `public/sounds/SOURCE.md`。
+- 残局练习题库 `lib/endgames.json`：入门杀法的局面来自 [xiangqi-lan](https://github.com/QiXinia/xiangqi-lan)（MIT，© 2026 QiXinia）；古谱名局的局面（《适情雅趣》《梦入神机》《烂柯神机》等明清古谱，本身属公有领域）取自 [canju12](https://github.com/liudada1980/canju12) 整理的题库（GPL-3.0），书名对照参考了 [xiangqi-pwa-offline](https://github.com/dffge552/xiangqi-pwa-offline)（MIT）。解法和步数是我们用 Fairy-Stockfish 算出并逐题核对的。
+- 好友房的表情图 `public/emotes/`：微软 Fluent Emoji，MIT，见该目录的 `SOURCE.md` 与 `LICENSE-fluentui-emoji.txt`。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。
 
-**License (English).** The code and our own artwork are licensed under the GNU AGPL, version 3 or (at your option) any later version; see `LICENSE`. If you run a modified version for other people, including as a website, you must offer them its complete source under the same license. The engine and its xiangqi network (GPL-3.0), the piece font (OFL-1.1), the move sound (CC0) and the bundled npm packages keep their own licenses, listed above. The names 楚汉棋社 and Chuhan Xiangqi, the seal logo and the share card are not licensed (AGPL section 7(e)): a modified version must carry its own name and logo; saying that it is based on Chuhan Xiangqi is fine.
+**License (English).** The code and our own artwork are licensed under the GNU AGPL, version 3 or (at your option) any later version; see `LICENSE`. If you run a modified version for other people, including as a website, you must offer them its complete source under the same license. The engine and its xiangqi network (GPL-3.0), the piece font (OFL-1.1), the move sound (CC0), the emote pictures (Fluent Emoji, MIT) and the bundled npm packages keep their own licenses, listed above. The names 楚汉棋社 and Chuhan Xiangqi, the seal logo and the share card are not licensed (AGPL section 7(e)): a modified version must carry its own name and logo; saying that it is based on Chuhan Xiangqi is fine.

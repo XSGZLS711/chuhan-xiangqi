@@ -19,8 +19,14 @@ export interface AnalysisCacheBackend {
   read(gameId: string): Promise<unknown>;
   write(entry: CachedAnalysis): Promise<void>;
 }
+// A game from the opening keeps the fingerprint it had before set-up positions existed.
 const fingerprint = (game: ArchivedGame) =>
-  JSON.stringify([game.moves, game.finalFen, game.result]);
+  JSON.stringify([
+    game.moves,
+    game.finalFen,
+    game.result,
+    ...(game.startFen === undefined ? [] : [game.startFen]),
+  ]);
 const PROFILES: readonly string[] = Object.values(GAME_ANALYSIS_PROFILES);
 const completed = (analysis: GameAnalysis) =>
   analysis.moves.filter((entry) => entry?.status === 'complete').length;

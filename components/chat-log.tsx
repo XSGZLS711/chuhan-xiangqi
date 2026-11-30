@@ -4,6 +4,8 @@ import { playerName, sideName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import type { Side } from '@/lib/xiangqi';
 import type { PublicRoom } from '@/lib/game';
+import { chatText, emoteOf } from '@/lib/quick-chat';
+import { EmoteImage } from '@/components/quick-chat';
 
 /** Chat history that stays pinned to the newest message. */
 export default function ChatLog({
@@ -32,20 +34,33 @@ export default function ChatLog({
   return (
     <div className="chat-list" ref={list}>
       {messages.length ? (
-        messages.map((m) => (
-          <div
-            key={`${m.at}:${m.side}`}
-            className={`chat-message ${m.side === you ? 'mine' : ''}`}
-          >
-            <small>
-              {t('chat.author', {
-                name: playerName(locale, names?.[m.side]?.name ?? ''),
-                side: sideName(locale, m.side),
-              })}
-            </small>
-            <p>{m.text}</p>
-          </div>
-        ))
+        messages.map((m) => {
+          const emote = emoteOf(m);
+          return (
+            <div
+              key={`${m.at}:${m.side}`}
+              className={`chat-message ${m.side === you ? 'mine' : ''}`}
+            >
+              <small>
+                {t('chat.author', {
+                  name: playerName(locale, names?.[m.side]?.name ?? ''),
+                  side: sideName(locale, m.side),
+                })}
+              </small>
+              {emote ? (
+                <p>
+                  <EmoteImage
+                    className="chat-emote"
+                    id={emote}
+                    label={t(`emote.${emote}`)}
+                  />
+                </p>
+              ) : (
+                <p>{chatText(locale, m)}</p>
+              )}
+            </div>
+          );
+        })
       ) : (
         <div className="chat-empty">
           {t('chat.empty')}

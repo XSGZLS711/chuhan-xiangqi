@@ -1,19 +1,22 @@
 'use client';
-import { useRef, useState, type CSSProperties, type SubmitEvent } from 'react';
-import { flushSync } from 'react-dom';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocale } from '@/lib/use-locale';
 import { EffectMenuItems } from '@/components/effect-settings';
+import QuickChat, { type QuickSay } from '@/components/quick-chat';
 import type { EffectSettings, SettingKey } from '@/lib/effect-settings';
+import type { PublicRoom } from '@/lib/game';
+import type { Side } from '@/lib/xiangqi';
 import {
   Menu,
+  MessageCircle,
   ScrollText,
   GitBranch,
-  Send,
   ArrowLeft,
   Undo2,
   Handshake,
   Flag,
   LogOut,
+  PenLine,
   RotateCw,
   Volume2,
   VolumeX,
@@ -33,7 +36,14 @@ import {
   SheetClose,
 } from '@/components/ui/sheet';
 
+/** The phone's bottom row: the game menu and the chat on the left, the player's own seat on
+ * the right. Every game command lives in the menu; the chat opens a sheet of phrases and
+ * emotes, with a line to type under them. */
 export default function MobileDock({
+  seat,
+  messages,
+  you,
+  names,
   chat,
   setChat,
   participant,
@@ -48,13 +58,19 @@ export default function MobileDock({
   onResign,
   onRecord,
   onAnalysis,
+  onRename,
   onSend,
+  onQuick,
   sound,
   settings,
   onSetting,
   onFlip,
   onToggleSound,
 }: {
+  seat: ReactNode;
+  messages: PublicRoom['chat'];
+  you: Side | null;
+  names?: PublicRoom['players'];
   chat: string;
   setChat: (text: string) => void;
   participant: boolean;
@@ -69,7 +85,9 @@ export default function MobileDock({
   onResign: () => void;
   onRecord: () => void;
   onAnalysis: () => void;
+  onRename: () => void;
   onSend: () => Promise<boolean>;
+  onQuick: (say: QuickSay) => Promise<boolean>;
   sound: boolean;
   settings: EffectSettings;
   onSetting: (key: SettingKey, value: boolean) => void;
@@ -78,23 +96,20 @@ export default function MobileDock({
 }) {
   const { t } = useLocale();
   const [chatOpen, setChatOpen] = useState(false);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const chatTriggerRef = useRef<HTMLButtonElement>(null);
+  // What the opponent said is marked on the chat button until the sheet is opened.
+  const newest = (list: PublicRoom['chat']) =>
+    list.findLast((m) => m.side !== you)?.at ?? 0;
+  const [seen, setSeen] = useState(() => newest(messages));
+  const unread = !chatOpen && newest(messages) > seen;
 
-  function openChat() {
-    // Focus during the tap itself so iOS can open the software keyboard.
-    flushSync(() => setChatOpen(true));
-    inputRef.current?.focus({ preventScroll: true });
-  }
   function changeChatOpen(open: boolean) {
-    if (!open) inputRef.current?.blur();
     setChatOpen(open);
+    setSeen(newest(messages));
   }
-  async function send(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (participant && !busy && chat.trim() && (await onSend())) {
-      changeChatOpen(false);
-    }
+  async function sent(done: Promise<boolean>) {
+    const ok = await done;
+    if (ok) changeChatOpen(false);
+    return ok;
   }
 
   return (
@@ -105,7 +120,7 @@ export default function MobileDock({
             className="dock-button dock-menu"
             aria-label={t('play.actions')}
           >
-            <Menu size={23} />
+            <Menu size={22} />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             side="top"
@@ -113,6 +128,10 @@ export default function MobileDock({
             sideOffset={10}
             className="game-menu-popover"
           >
+            <DropdownMenuItem disabled={!canUndo} onClick={onUndo}>
+              <Undo2 />
+              <span>{t('play.undo')}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={!canDraw} onClick={onDraw}>
               <Handshake />
               <span>{t('play.draw')}</span>
@@ -121,6 +140,22 @@ export default function MobileDock({
               <Flag />
               <span>{t('play.resign')}</span>
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={onRecord}>
+              <ScrollText />
+              <span>{t('dock.moves')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onAnalysis}>
+              {analysis ? <ArrowLeft /> : <GitBranch />}
+              <span>
+                {t(analysis ? 'dock.exploring.exit' : 'play.explore')}
+              </span>
+            </DropdownMenuItem>
+            {participant && (
+              <DropdownMenuItem onClick={onRename}>
+                <PenLine />
+                <span>{t('dock.rename')}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={onFlip}>
               <RotateCw />
               <span>{t('room.flip')}</span>
@@ -137,47 +172,15 @@ export default function MobileDock({
           </DropdownMenuContent>
         </DropdownMenu>
         <button
-          className="dock-button"
-          aria-label={t('dock.openMoves')}
-          onClick={onRecord}
-        >
-          <ScrollText size={21} />
-          <span>{t('dock.moves')}</span>
-        </button>
-        <button
-          ref={chatTriggerRef}
-          className="dock-chat"
-          aria-label={t(participant ? 'dock.chat.open' : 'dock.chat.watching')}
+          className={`dock-button dock-chat-button ${unread ? 'unread' : ''}`}
+          aria-label={t(participant ? 'chat.quick' : 'chat.title')}
           aria-haspopup="dialog"
           aria-expanded={chatOpen}
-          disabled={!participant}
-          onClick={openChat}
+          onClick={() => changeChatOpen(true)}
         >
-          <span>
-            {participant
-              ? chat || t('dock.chat.placeholder')
-              : t('room.status.watching')}
-          </span>
+          <MessageCircle size={21} />
         </button>
-        <button
-          className="dock-button dock-undo"
-          aria-label={t('play.undo')}
-          disabled={!canUndo}
-          onClick={onUndo}
-        >
-          <Undo2 size={21} />
-          <span>{t('play.undo')}</span>
-        </button>
-        <button
-          className={`dock-button dock-analysis ${analysis ? 'active' : ''}`}
-          aria-label={t(
-            analysis ? 'dock.exploring.exit' : 'dock.exploring.start',
-          )}
-          onClick={onAnalysis}
-        >
-          {analysis ? <ArrowLeft size={21} /> : <GitBranch size={21} />}
-          <span>{t(analysis ? 'dock.back' : 'play.explore')}</span>
-        </button>
+        <div className="dock-seat">{seat}</div>
       </nav>
       <Sheet open={chatOpen} onOpenChange={changeChatOpen}>
         <SheetContent
@@ -185,8 +188,7 @@ export default function MobileDock({
           showCloseButton={false}
           className="game-sheet chat-sheet"
           style={viewportStyle}
-          initialFocus={inputRef}
-          finalFocus={chatTriggerRef}
+          initialFocus={false}
         >
           <div className="sheet-grip" aria-hidden="true" />
           <div className="game-sheet-heading">
@@ -201,42 +203,18 @@ export default function MobileDock({
               <X size={21} />
             </SheetClose>
           </div>
-          <form className="chat-composer" onSubmit={send}>
-            <textarea
-              ref={inputRef}
-              aria-label={t('dock.chat.compose')}
-              placeholder={t('dock.chat.placeholder')}
-              value={chat}
-              maxLength={120}
-              rows={3}
-              disabled={!participant}
-              onChange={(event) => setChat(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing &&
-                  // Safari may end composition before the confirming Enter.
-                  // oxlint-disable-next-line typescript/no-deprecated
-                  event.keyCode !== 229
-                ) {
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-              enterKeyHint="send"
-            />
-            <div className="chat-composer-actions">
-              <span>{chat.length}/120</span>
-              <button
-                type="submit"
-                disabled={!participant || busy || !chat.trim()}
-              >
-                <Send size={17} />
-                {t('dock.send')}
-              </button>
-            </div>
-          </form>
+          <QuickChat
+            layout="sheet"
+            messages={messages}
+            you={you}
+            names={names}
+            participant={participant}
+            busy={busy}
+            chat={chat}
+            setChat={setChat}
+            onSend={() => sent(onSend())}
+            onQuick={(say) => sent(onQuick(say))}
+          />
         </SheetContent>
       </Sheet>
     </>
