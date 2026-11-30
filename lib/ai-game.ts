@@ -48,10 +48,10 @@ export const AI_LEVELS = {
     slip: 0.12,
   },
   easy: { skill: -10, depth: 4, time: 250, nnue: false, threads: 1 },
-  junior: { skill: -5, depth: 6, time: 400, nnue: false, threads: 1 },
+  junior: { skill: -4, depth: 6, time: 450, nnue: false, threads: 1 },
   medium: { skill: 0, depth: 9, time: 650, nnue: false, threads: 1 },
   hard: { skill: 20, depth: 16, time: 1500, nnue: false, threads: 1 },
-  expert: { skill: 20, depth: 30, time: 100, nnue: true, threads: 1 },
+  expert: { skill: 10, depth: 30, time: 100, nnue: true, threads: 1 },
   master: { skill: 20, depth: 30, time: 400, nnue: true, threads: 1 },
   grandmaster: { skill: 20, depth: 30, time: 1500, nnue: true },
 } as const satisfies Record<string, LevelSettings>;
