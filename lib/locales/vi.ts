@@ -750,6 +750,24 @@ const messages: Record<MessageKey, string> = {
   'export.dialog.hint':
     'Ai có liên kết đều xem lại được ván này ở đây và phân tích từ bất kỳ nước nào.',
   'export.dialog.download': 'Tải biên bản về',
+  // Endgame puzzles
+  'lobby.endgames': 'Luyện tàn cuộc',
+  'ai.endgames': 'Luyện tàn cuộc',
+  'endgames.title': 'Luyện tàn cuộc',
+  'endgames.intro':
+    'Bài nào cũng Đỏ đi trước: chiếu hết trong số nước đã cho. AI phòng thủ hết sức. Đi lại và phân tích không giới hạn, nhưng phân tích sẽ chỉ ra nước nên đi, nên muốn tự giải thì cứ tắt nó.',
+  'endgames.progress': 'Đã giải {solved}/{total} bài',
+  'endgames.mateIn': 'Chiếu hết sau {n} nước',
+  'endgames.number': 'Bài {n}',
+  'endgames.solved': 'Đã giải',
+  'endgames.goal': 'Bài {n} · Đỏ đi trước, chiếu hết sau {mate} nước',
+  'endgames.won': 'Đã giải!',
+  'endgames.over': 'Đã đi {n} nước mà chưa chiếu hết. Thử lại?',
+  'endgames.lost': 'Lần này chưa giải được. Thử lại?',
+  'endgames.retry': 'Làm lại',
+  'endgames.next': 'Bài tiếp theo',
+  'endgames.list': 'Danh sách bài',
+  'endgames.close': 'Đóng',
 };
 
 export const vi: LocaleBundle = {

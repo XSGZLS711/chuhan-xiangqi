@@ -757,6 +757,24 @@ const messages: Record<MessageKey, string> = {
   'export.dialog.hint':
     'Anyone with the link can replay this game here and analyse it from any move.',
   'export.dialog.download': 'Download the record',
+  // Endgame puzzles
+  'lobby.endgames': 'Endgame puzzles',
+  'ai.endgames': 'Endgame puzzles',
+  'endgames.title': 'Endgame puzzles',
+  'endgames.intro':
+    'Red moves first in every puzzle: mate within the given number of moves. The AI defends as well as it can. Undo and the analysis are unlimited, though the analysis shows the move to play, so leave it off to solve it yourself.',
+  'endgames.progress': '{solved} of {total} solved',
+  'endgames.mateIn': 'Mate in {n}',
+  'endgames.number': 'Puzzle {n}',
+  'endgames.solved': 'Solved',
+  'endgames.goal': 'Puzzle {n} · Red to mate in {mate}',
+  'endgames.won': 'Solved!',
+  'endgames.over': '{n} moves and no mate yet. Try again?',
+  'endgames.lost': 'Not solved this time. Try again?',
+  'endgames.retry': 'Retry',
+  'endgames.next': 'Next puzzle',
+  'endgames.list': 'All puzzles',
+  'endgames.close': 'Close',
 };
 
 export const en: LocaleBundle = {

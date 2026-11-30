@@ -192,3 +192,91 @@
 .lobby-setup {
   text-decoration: none;
 }
+/* 残局练习 (components/endgame-list.tsx) and the puzzle's banner on the AI page. */
+.endgame-list {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px 16px 40px;
+}
+.endgame-intro,
+.endgame-progress {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.endgame-group h2 {
+  margin: 10px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.endgame-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.endgame-card {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  text-align: start;
+}
+.endgame-card span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.endgame-card svg {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  color: var(--primary);
+}
+.endgame-card.solved {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+.endgame-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+.puzzle-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 2px;
+  font-size: 14px;
+}
+.puzzle-verdict {
+  color: var(--muted-foreground);
+}
+.puzzle-banner.solved .puzzle-verdict {
+  color: var(--emphasis);
+  font-weight: 600;
+}
+.puzzle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.puzzle-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  font-size: 13px;
+  white-space: nowrap;
+}

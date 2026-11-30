@@ -718,6 +718,16 @@ async function session(task, base, rooms, states) {
         await page.locator('.ai-room .play-from-here').waitFor();
         await check('打谱页');
       });
+      await step('残局练习', async () => {
+        await page.goto('/ai/?endgames');
+        await page.locator('.endgame-card').first().waitFor();
+        await check('残局练习');
+      });
+      await step('残局题', async () => {
+        await page.goto('/ai/?endgame=m2-4fddeb');
+        await page.locator('.ai-room .puzzle-banner').waitFor();
+        await check('残局题');
+      });
     }
     await step('复盘页', async () => {
       await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);

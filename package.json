@@ -26,6 +26,7 @@
     "test:offline": "vite build && node tests/offline.test.mjs",
     "test:ai": "esbuild tests/ai.test.ts tests/ai-engine.test.ts --bundle --platform=node --format=esm --outdir=work/ai-tests --out-extension:.js=.mjs && node --test work/ai-tests/ai.test.mjs && node work/ai-tests/ai-engine.test.mjs",
     "test:record": "esbuild tests/record.test.ts tests/record-engine.test.ts --bundle --platform=node --format=esm --outdir=work/record-tests --out-extension:.js=.mjs && node work/record-tests/record.test.mjs && node work/record-tests/record-engine.test.mjs",
+    "test:endgames": "esbuild tests/endgames.test.ts --bundle --platform=node --format=esm --outfile=work/endgames.test.mjs && node work/endgames.test.mjs",
     "test:ui": "esbuild tests/presentation.test.ts --bundle --platform=node --format=esm --outfile=work/presentation.test.mjs && node work/presentation.test.mjs",
     "test:mobile": "esbuild tests/mobile-game.test.ts --bundle --platform=node --format=esm --outfile=work/mobile-game.test.mjs && node work/mobile-game.test.mjs",
     "typecheck": "tsc --noEmit",
