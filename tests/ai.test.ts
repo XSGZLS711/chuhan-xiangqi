@@ -6,6 +6,9 @@ import {
   undoAiTurn,
   resignAiMatch,
   ruleSafeMoves,
+  loadAiSetup,
+  saveAiSetup,
+  AI_SETUP_KEY,
   slipMove,
   type AiMatch,
   offerAiDraw,
@@ -678,4 +681,34 @@ void test('the weakest levels slip now and then, the others never', () => {
     assert.equal(slipMove(room, AI_LEVELS[level], draws(0, 0)), null);
   // The ladder runs weakest first, the two slipping levels at its foot.
   assert.deepEqual(Object.keys(AI_LEVELS).slice(0, 2), ['starter', 'novice']);
+});
+
+void test('the setup opens on the level and side last started with', () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  };
+  assert.deepEqual(loadAiSetup(storage), { level: 'medium', human: 'red' });
+  assert.deepEqual(loadAiSetup(null), { level: 'medium', human: 'red' });
+  saveAiSetup(storage, { level: 'master', human: 'black' });
+  assert.deepEqual(loadAiSetup(storage), { level: 'master', human: 'black' });
+  // A game from a set-up position stores its level only.
+  saveAiSetup(storage, { level: 'starter' });
+  assert.deepEqual(loadAiSetup(storage), { level: 'starter', human: 'black' });
+  // A level this version does not have, or anything else unreadable, gives the defaults.
+  values.set(AI_SETUP_KEY, '{"level":"legend","human":"blue"}');
+  assert.deepEqual(loadAiSetup(storage), { level: 'medium', human: 'red' });
+  values.set(AI_SETUP_KEY, '{bad');
+  assert.deepEqual(loadAiSetup(storage), { level: 'medium', human: 'red' });
+  const blocked = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('blocked');
+    },
+  };
+  assert.deepEqual(loadAiSetup(blocked), { level: 'medium', human: 'red' });
+  assert.doesNotThrow(() => saveAiSetup(blocked, { level: 'easy' }));
 });
