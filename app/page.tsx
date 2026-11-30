@@ -680,21 +680,21 @@ export default function Home() {
         >
           <div className="player-avatar">
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
-            {bubble && (
-              <output
-                className={`avatar-bubble ${emote ? 'emote-bubble' : ''}`}
-                key={`${s}:${bubble.at}`}
-                aria-live="polite"
-                title={chatText(locale, bubble)}
-              >
-                {emote ? (
-                  <EmoteImage id={emote} label={t(`emote.${emote}`)} />
-                ) : (
-                  chatText(locale, bubble)
-                )}
-              </output>
-            )}
           </div>
+          {bubble && (
+            <output
+              className={`avatar-bubble ${emote ? 'emote-bubble' : ''}`}
+              key={`${s}:${bubble.at}`}
+              aria-live="polite"
+              title={chatText(locale, bubble)}
+            >
+              {emote ? (
+                <EmoteImage id={emote} label={t(`emote.${emote}`)} />
+              ) : (
+                <span className="bubble-text">{chatText(locale, bubble)}</span>
+              )}
+            </output>
+          )}
           <div className="player-name-block">
             <strong>
               {p && (
@@ -1219,7 +1219,6 @@ export default function Home() {
             canUndo={canAct && (!!historyMoves.length || !!room.result)}
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
-            viewportStyle={viewportStyle}
             onUndo={() => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}
             onResign={() => setConfirm('resign')}

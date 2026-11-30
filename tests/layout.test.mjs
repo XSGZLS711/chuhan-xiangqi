@@ -652,13 +652,26 @@ async function session(task, base, rooms, states) {
         if (!button) throw new Error('找不到邀请入口');
         await tap(button);
       });
-      // Phones and the portrait tablet chat from the bottom row: phrases, emotes, a line to type.
+      // Phones and the portrait tablet chat from the bottom row: a panel between the board
+      // and the row (phrases, emotes, a line to type) that must leave the board uncovered.
       if (DEVICES[widths[0]].phone)
-        await dialog(
-          '聊天',
-          () => tap(page.locator('.dock-chat-button')),
-          '[data-slot="sheet-content"]',
-        );
+        await step('聊天', async () => {
+          await tap(page.locator('.dock-chat-button'));
+          await page.locator('.chat-dock-panel').waitFor();
+          await check('聊天');
+          const covered = await page.evaluate(() => {
+            const board = document
+              .querySelector('.board-stage .board-frame')
+              .getBoundingClientRect();
+            const panel = document
+              .querySelector('.chat-dock-panel')
+              .getBoundingClientRect();
+            return panel.top < board.bottom - 0.5;
+          });
+          if (covered) throw new Error('聊天面板压住了棋盘');
+          await tap(page.locator('.chat-dock-close'));
+          await page.locator('.chat-dock-panel').waitFor({ state: 'detached' });
+        });
       await dialog('认输确认', () =>
         press(page, 'lucide-flag', ['.dock-menu', '.actions-trigger']),
       );

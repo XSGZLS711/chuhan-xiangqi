@@ -132,20 +132,29 @@
     justify-content: flex-end;
   }
 
-  /* Speech floats off the seat over the board: under the top seat, above the own one. */
-  .in-room .player-seat .avatar-bubble {
-    left: 0;
-    right: auto;
-    top: calc(100% + 8px);
-    bottom: auto;
+  /* Speech stays in its seat's row, over the captured pieces, never over the board. */
+  .in-room .player-seat > .player-bar > .avatar-bubble {
+    position: relative;
+    inset: auto;
+    translate: none;
+    grid-row: 1 / 3;
+    grid-column: 3;
+    justify-self: start;
+    align-self: center;
+    max-width: 100%;
+    padding: 5px 10px;
+    font-size: 13px;
+    line-height: 1.45;
     border-radius: 2px 12px 12px 12px;
   }
-  .in-room .dock-seat .avatar-bubble {
-    left: auto;
-    right: 0;
-    top: auto;
-    bottom: calc(100% + 10px);
-    border-radius: 12px 12px 2px 12px;
+  .in-room .dock-seat .player-seat > .player-bar > .avatar-bubble {
+    grid-column: 1;
+    justify-self: end;
+    border-radius: 12px 2px 12px 12px;
+  }
+  .in-room .player-seat > .player-bar > .emote-bubble img {
+    width: 44px;
+    height: 44px;
   }
 }
 /* Phones on their side keep both seats beside the board, as before. */
@@ -158,10 +167,6 @@
   }
   .in-room .play-column > .player-seat:first-child {
     padding-right: 2px;
-  }
-  .in-room .play-column > .board-stage + .player-seat .avatar-bubble {
-    top: auto;
-    bottom: calc(100% + 8px);
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
@@ -188,13 +193,27 @@
   }
 }
 
-@media (max-width: 660px),
-  (max-height: 500px) and (pointer: coarse),
-  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  .in-room .emote-bubble img {
-    width: 58px;
-    height: 58px;
-  }
+/* On wide screens speech sits inside the seat card, between the avatar and the clock: it
+   may hide the name for a moment, never the board or the time. */
+.player-bar {
+  position: relative;
+}
+.player-bar > .avatar-bubble {
+  left: 58px;
+  right: auto;
+  top: 50%;
+  translate: 0 -50%;
+  max-width: calc(100% - 58px - 112px);
+  display: block;
+  padding: 6px 11px;
+  border-radius: 2px 12px 12px 12px;
+}
+/* Long text is cut at two lines inside the balloon, so its padding never shows a third. */
+.avatar-bubble .bubble-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 /* An emote arrives as a picture, without the speech balloon. */
 .avatar-bubble.emote-bubble {
@@ -328,32 +347,105 @@
   padding: 0;
 }
 
-/* The phone's sheet: tabs over a list that scrolls, the line to type at the foot. */
-.chat-sheet .quick-chat {
-  flex: 1 1 auto;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--card);
+/* The phone's chat panel sits between the board and the bottom row and takes its room from
+   the board's column: on a tall phone the board keeps its size, on a short one it shrinks a
+   little, and it is never covered. */
+.chat-dock-panel {
+  display: none;
 }
-.chat-sheet .quick-chat-tabs {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
+@media (max-width: 660px),
+  (max-height: 500px) and (pointer: coarse),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .chat-dock-panel {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    height: clamp(
+      190px,
+      calc(var(--game-height, 100dvh) - 100vw - 120px),
+      300px
+    );
+    margin: 0 2px 4px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    animation: chat-panel-in 240ms var(--ease-out);
+  }
+  .chat-dock-panel .quick-chat {
+    flex: 1 1 0;
+  }
+  .chat-dock-panel .quick-chat-tabs {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-dock-panel .quick-chat-tabs > [data-slot='tabs-list'] {
+    padding-right: 48px;
+  }
+  .chat-dock-panel .quick-chat-tabs [data-slot='tabs-trigger'] {
+    font-size: 15px;
+    min-height: 42px;
+  }
+  .chat-dock-panel .quick-chat [data-slot='tabs-content'] {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .chat-dock-panel .phrase-list > button {
+    min-height: 42px;
+    padding-block: 8px;
+  }
+  .chat-dock-panel .quick-chat-log .chat-list {
+    height: 100%;
+    padding: 10px 12px;
+  }
+  .chat-dock-panel .chat-form {
+    padding: 6px 8px;
+  }
+  .chat-dock-panel .chat-form input {
+    font-size: 16px;
+  }
+  /* The layout keeps its height under the keyboard (lib/use-game-viewport.ts), so while
+     the line is being typed the panel rises to sit on the keyboard. */
+  .chat-dock-panel:has(input:focus) {
+    z-index: 40;
+    transform: translateY(
+      min(0px, calc(56px - var(--game-keyboard-inset, 0px)))
+    );
+  }
+  .chat-dock-close {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted-foreground);
+  }
+  .dock-chat-button[aria-expanded='true'] {
+    background: var(--accent);
+    color: var(--emphasis);
+  }
 }
-.chat-sheet .quick-chat-tabs [data-slot='tabs-trigger'] {
-  font-size: 15px;
-  min-height: 44px;
+@media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .chat-dock-panel {
+    width: min(100%, 980px);
+    margin-inline: auto;
+  }
 }
-.chat-sheet .quick-chat [data-slot='tabs-content'] {
-  height: clamp(180px, 40dvh, 360px);
-  overflow-y: auto;
-}
-.chat-sheet .quick-chat-log .chat-list {
-  height: 100%;
-}
-.chat-sheet .chat-form input {
-  font-size: 16px;
+@keyframes chat-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 /* The desktop column: the history fills the card, one row of emotes under it, and the
@@ -454,13 +546,5 @@
   .table-view .room-line {
     grid-area: room;
     margin-top: 2px;
-  }
-  /* Speech leaves the seat card for the board's edge, so it never hides a name. */
-  .table-view .player-seat .avatar-bubble {
-    left: auto;
-    right: calc(100% + 26px);
-    top: 50%;
-    translate: 0 -50%;
-    border-radius: 12px 12px 2px 12px;
   }
 }
