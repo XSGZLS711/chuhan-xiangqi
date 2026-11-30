@@ -20,6 +20,8 @@ import {
   STAMP_TIMING,
   stampDelay,
   stampDuration,
+  tapSquare,
+  TAP_REACH,
 } from '../lib/presentation';
 import {
   initialBoard,
@@ -427,5 +429,30 @@ test('推演将军标明独立推演，绝杀触发终局音', () => {
 test('将军提示比终局提示短', () => {
   assert(effectDuration('check') < effectDuration('mate'));
   assert.equal(effectDuration('mate'), effectDuration('result'));
+});
+test('点击落到最近的交叉点，整格都算', () => {
+  assert.equal(tapSquare(initial, { x: 4, y: 9 }, null, []), 85);
+  // A square's corner, which the round buttons used to leave dead.
+  assert.equal(tapSquare(initial, { x: 3.45, y: 8.45 }, null, []), 75);
+  // Off the edge of the grid is the edge point.
+  assert.equal(tapSquare(initial, { x: -0.4, y: 9.4 }, null, []), 81);
+  // Black's view turns the board round.
+  assert.equal(tapSquare(initial, { x: 4, y: 9 }, null, [], true), 4);
+});
+test('提起棋子后点偏一点，仍落到最近的可走点', () => {
+  // Red's left cannon on 64: up the file, along its rank, down one, or over 19 onto 1.
+  const targets = [55, 46, 37, 28, 1, 63, 65, 66, 67, 68, 73];
+  // Wide of 46 onto the empty 47 beside it: the move to 46 is played.
+  assert.equal(tapSquare(initial, { x: 1.6, y: 5.4 }, 64, targets), 46);
+  // A tap on a reachable point is that point, even near another.
+  assert.equal(tapSquare(initial, { x: 1.4, y: 6.4 }, 64, targets), 55);
+  // Too far from any: the touched point, for the page to judge.
+  const far = { x: 1 + TAP_REACH + 0.3, y: 5.4 };
+  assert.equal(tapSquare(initial, far, 64, [55]), 47);
+  // One of the mover's own pieces keeps its tap: it picks that piece up instead.
+  assert.equal(tapSquare(initial, { x: 1.3, y: 6.6 }, 64, [55, 65]), 64);
+  assert.equal(tapSquare(initial, { x: 0.3, y: 6.4 }, 64, [55]), 54);
+  // Nothing lifted, nothing to reach for.
+  assert.equal(tapSquare(initial, { x: 1.6, y: 5.4 }, null, targets), 47);
 });
 console.log(`\n${checks} presentation checks passed`);
