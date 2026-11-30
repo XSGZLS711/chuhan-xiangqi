@@ -40,14 +40,12 @@ export function rematchControl(
   };
 }
 
-export const CHAT_BUBBLE_MS = 12_000;
-/** An emote covers the avatar, so it leaves sooner than words; `app/room.css` fades it out
- * just before. */
-export const EMOTE_BUBBLE_MS = 3_500;
+/** How long a message, words or an emote, stays by the avatar; `app/room.css` fades an emote
+ * out just before. */
+export const CHAT_BUBBLE_MS = 5_000;
 export function recentChat(room: PublicRoom | null, side: Side, now: number) {
   const message = room?.chat.findLast((item) => item.side === side);
-  const shown = message?.emote ? EMOTE_BUBBLE_MS : CHAT_BUBBLE_MS;
-  if (!message || now - message.at >= shown || now < message.at - 1000)
+  if (!message || now - message.at >= CHAT_BUBBLE_MS || now < message.at - 1000)
     return null;
   return message;
 }

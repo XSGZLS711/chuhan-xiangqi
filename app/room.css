@@ -217,10 +217,10 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-  /* Gone at EMOTE_BUBBLE_MS (lib/mobile-game.ts): fades out over its last 300 ms. */
+  /* Gone at CHAT_BUBBLE_MS (lib/mobile-game.ts): fades out over its last 300 ms. */
   animation:
     emote-arrive 520ms var(--ease-spring) both,
-    emote-leave 300ms ease-in 3200ms forwards;
+    emote-leave 300ms ease-in 4700ms forwards;
 }
 @keyframes emote-leave {
   to {

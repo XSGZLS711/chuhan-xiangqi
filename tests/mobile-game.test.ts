@@ -5,7 +5,6 @@ import {
   rematchControl,
   recentChat,
   CHAT_BUBBLE_MS,
-  EMOTE_BUBBLE_MS,
   displayNotation,
 } from '../lib/mobile-game';
 import { newRoom, applyAction, type PublicRoom, type Room } from '../lib/game';
@@ -166,7 +165,7 @@ test('同一方新消息替换旧气泡，另一方保持自己的气泡', () =>
     '黑方回复',
   );
 });
-test('气泡十二秒后消失，聊天记录仍保留', () => {
+test('气泡五秒后消失，聊天记录仍保留', () => {
   const r = fresh();
   r.chat = [{ side: 'red', text: '聊天记录', at: now }];
   assert(recentChat(publicRoom(r), 'red', now + CHAT_BUBBLE_MS - 1));
@@ -174,16 +173,17 @@ test('气泡十二秒后消失，聊天记录仍保留', () => {
   assert.equal(r.chat.length, 1);
   assert.equal(recentChat(publicRoom(r), 'black', now), null);
 });
-test('表情只在头像上停三秒半，文字照旧十二秒', () => {
+test('表情和文字一样，都在头像旁停五秒', () => {
   const r = fresh();
   r.chat = [
     { side: 'red', text: '🍵', emote: 'tea', at: now },
     { side: 'black', text: '好棋', at: now },
   ];
-  assert.equal(EMOTE_BUBBLE_MS, 3500);
-  assert(recentChat(publicRoom(r), 'red', now + EMOTE_BUBBLE_MS - 1));
-  assert.equal(recentChat(publicRoom(r), 'red', now + EMOTE_BUBBLE_MS), null);
-  assert(recentChat(publicRoom(r), 'black', now + EMOTE_BUBBLE_MS));
+  assert.equal(CHAT_BUBBLE_MS, 5000);
+  for (const side of ['red', 'black'] as const) {
+    assert(recentChat(publicRoom(r), side, now + CHAT_BUBBLE_MS - 1));
+    assert.equal(recentChat(publicRoom(r), side, now + CHAT_BUBBLE_MS), null);
+  }
 });
 test('刷新不重新弹出过期消息，异常未来时间也不显示', () => {
   const r = fresh();
