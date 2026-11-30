@@ -1,6 +1,7 @@
 import { applyAction, newRoom, type Room } from './game';
 import { sideName, t, type Locale, type MessageKey } from './i18n';
 import { moveText, type NotationStyle } from './notation';
+import { boardFen, isOpening, startPosition, type Position } from './position';
 import { NAME, REASON } from './tokens';
 import {
   inCheck,
@@ -77,12 +78,22 @@ export const AI_DRAW = {
   offerGap: 30,
 } as const;
 
-export function createAiMatch(human: Side, level: AiLevel, round = 1): AiMatch {
+export { boardFen };
+
+/** A new game against the AI, from the opening or from `start`, a set-up position. */
+export function createAiMatch(
+  human: Side,
+  level: AiLevel,
+  round = 1,
+  start?: Position,
+): AiMatch {
   const room = newRoom(
     'local-ai',
     { id: 'red', name: human === 'red' ? NAME.me : NAME.ai },
     0,
     Date.now(),
+    'red',
+    start,
   );
   applyAction(
     room,
@@ -244,35 +255,20 @@ export function engineMove(move: string): { from: number; to: number } | null {
     (10 - Number(rank)) * 9 + file.charCodeAt(0) - 97;
   return { from: square(m[1], m[2]), to: square(m[3], m[4]) };
 }
-export function boardFen(board: Board, turn: Side): string {
-  const kinds = { k: 'k', a: 'a', e: 'b', h: 'n', r: 'r', c: 'c', p: 'p' };
-  const rows: string[] = [];
-  for (let row = 0; row < 10; row++) {
-    let text = '',
-      empty = 0;
-    for (let col = 0; col < 9; col++) {
-      const p = board[row * 9 + col];
-      if (!p) {
-        empty++;
-        continue;
-      }
-      if (empty) text += empty;
-      empty = 0;
-      text += p.side === 'red' ? kinds[p.kind].toUpperCase() : kinds[p.kind];
-    }
-    rows.push(text + (empty || ''));
-  }
-  return `${rows.join('/')} ${turn === 'red' ? 'w' : 'b'} - - 0 1`;
-}
+/** The UCI position before move `index`: the opening as `startpos`, any other start as its FEN. */
 export function historyPosition(
   room: Room,
   index = room.history.length,
 ): string {
+  const start = startPosition(room);
   const moves = room.history
     .slice(0, index)
     .map((m) => squareToEngine(m.from) + squareToEngine(m.to));
   return (
-    'position startpos' + (moves.length ? ' moves ' + moves.join(' ') : '')
+    (isOpening(start)
+      ? 'position startpos'
+      : `position fen ${boardFen(start.board, start.turn)}`) +
+    (moves.length ? ' moves ' + moves.join(' ') : '')
   );
 }
 export type EngineInfo = {

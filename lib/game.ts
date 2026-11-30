@@ -1,6 +1,7 @@
 import {Board,Side,Move,Result,initialBoard,legalMove,moveBoard,opposite,notation,inCheck,outcome} from './xiangqi';
 import {AppError,type ErrorCode} from './errors';
 import {NAME,REASON} from './tokens';
+import {chatContent,chatTooFast,type ChatMessage} from './quick-chat';
 export type Player={id:string;name:string};
 /** The last thing that happened, as data, so each viewer reads it in their own language. Rooms
  * saved before the English interface hold a plain Chinese string instead; see `noteText`. */
@@ -10,22 +11,47 @@ export type RoomNote=
  |{key:'declined';side:Side;offer:'draw'|'rematch'}
  |{key:'undone';side:Side;from:number;to:number;text:string}
  |{key:'move';from:number;to:number;text:string;check:boolean};
-/** A seat is null until someone sits there; the one who made the room took the other. */
-export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:{side:Side;text:string;at:number}[];createdAt:number};
+/** How a timed room is played, in the units its maker chose: game time (局时) in minutes, and
+ * in seconds the longest a move may take while game time lasts (步时), the time each move gets
+ * once game time is spent (读秒, byoyomi) and the time each move adds to the mover's game time
+ * (每步加时, Fischer). A room has byoyomi or an increment, never both. */
+export type TimeControl={minutes:number;increment?:number;moveLimit?:number;byoyomi?:number};
+/** What a room may be made with; the create dialog offers the same. */
+export const TIME_OPTIONS={minutes:[0,10,20,30],moveLimit:[0,60,120,180,300],byoyomi:[0,10,20,30,60],increment:[0,5,10,20,30]} as const;
+/** A seat is null until someone sits there; the one who made the room took the other.
+ * `clockIncrement`, `clockMoveLimit` and `clockByoyomi` (seconds) are only there when the room
+ * has them, so rooms made before them keep their shape and read as 0. */
+export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
-export function newRoom(id:string,player:Player,clockMinutes:number,now:number,side:Side='red'):Room{return {id,board:initialBoard(),turn:'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
+/** A room ready for its first move, from the opening or from `start`, a set-up position. */
+export function newRoom(id:string,player:Player,clock:number|TimeControl,now:number,side:Side='red',start?:{board:Board;turn:Side}):Room{const {minutes:clockMinutes,increment=0,moveLimit=0,byoyomi=0}=typeof clock==='number'?{minutes:clock}:clock;return {id,board:start?.board??initialBoard(),turn:start?.turn??'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,...(clockMinutes&&increment>0?{clockIncrement:increment}:{}),...(clockMinutes&&moveLimit>0?{clockMoveLimit:moveLimit}:{}),...(clockMinutes&&byoyomi>0?{clockByoyomi:byoyomi}:{}),clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
 /** Both seats are taken, so the game is on. */
 export function seated(r:{players:{red:unknown;black:unknown}}):boolean{return !!r.players.red&&!!r.players.black;}
 export function playerSide(r:Room,id:string):Side|null{return r.players.red?.id===id?'red':r.players.black?.id===id?'black':null;}
-export function clockDeadline(r:Room):number{return r.clockMinutes&&seated(r)&&!r.result?r.turnAt+r.clocks[r.turn]:Infinity;}
-export function expireClock(r:Room,now:number):boolean{if(now>=clockDeadline(r)){r.clocks[r.turn]=0;r.result={winner:opposite(r.turn),reason:REASON.timeout};r.offer=null;return true;}return false;}
+/** How long a move may take from the start of the turn, for a side with `main` ms of game time
+ * left: the move limit when it ends first, else what is left of game time and then byoyomi. */
+export function turnBudget(r:Pick<Room,'clockMoveLimit'|'clockByoyomi'>,main:number):number{const step=(r.clockMoveLimit??0)*1000;return step&&step<main?step:Math.max(0,main)+(r.clockByoyomi??0)*1000;}
+export function clockDeadline(r:Room):number{return r.clockMinutes&&seated(r)&&!r.result?r.turnAt+turnBudget(r,r.clocks[r.turn]):Infinity;}
+/** A side's clock at `now`, untimed rooms aside: its game time, the time until it loses if it
+ * does not move (for the side not to move, what its next turn will give it) and the second line
+ * a clock shows when there is one: the move limit counting down, or byoyomi once game time is
+ * spent (until then its length). */
+export function clockView(r:Omit<Room,'players'>&{players:{red:unknown;black:unknown}},s:Side,now:number):{main:number;left:number;extra:{kind:'step'|'byoyomi';ms:number}|null}|null{
+ if(!r.clockMinutes)return null;
+ const running=seated(r)&&!r.result&&r.turn===s,spent=running?Math.max(0,now-r.turnAt):0;
+ const main=Math.max(0,r.clocks[s]-spent),left=Math.max(0,turnBudget(r,r.clocks[s])-spent);
+ const step=(r.clockMoveLimit??0)*1000,byoyomi=(r.clockByoyomi??0)*1000;
+ const extra=byoyomi&&!main?{kind:'byoyomi' as const,ms:left}:step?{kind:'step' as const,ms:Math.max(0,step-spent)}:byoyomi?{kind:'byoyomi' as const,ms:byoyomi}:null;
+ return {main,left,extra};
+}
+export function expireClock(r:Room,now:number):boolean{if(now>=clockDeadline(r)){r.clocks[r.turn]=Math.max(0,r.clocks[r.turn]-(now-r.turnAt));r.result={winner:opposite(r.turn),reason:REASON.timeout};r.offer=null;return true;}return false;}
 export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number):void{
  const side=playerSide(r,id);const type=a.action;
  if(type==='join'){if(side)return;const open:Side|null=!r.players.red?'red':!r.players.black?'black':null;if(!open)throw new GameError('room-full',409);r.players[open]={id,name:cleanName(a.name)};r.turnAt=now;r.note={key:'friend-joined'};return;}
  if(!side)throw new GameError('spectator',403);
  if(type==='name'){r.players[side]!.name=cleanName(a.name);return;}
- if(type==='chat'){const text=String(a.text??'').trim().slice(0,120);if(!text)throw new GameError('chat-empty');const last=r.chat.filter(m=>m.side===side).at(-1);if(last&&now-last.at<1000)throw new GameError('chat-too-fast',429);r.chat=[...r.chat,{side,text,at:now}].slice(-60);return;}
+ if(type==='chat'){const said=chatContent(a);if(!said)throw new GameError('chat-empty');if(chatTooFast(r.chat,side,now))throw new GameError('chat-too-fast',429);r.chat=[...r.chat,{side,...said,at:now}].slice(-60);return;}
  if(!seated(r))throw new GameError('waiting-for-friend');
  if(type==='undo'){
   if(!r.history.length){if(r.result){r.result=null;r.offer=null;r.turnAt=now;r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.note={key:'undo-ended',side};return;}throw new GameError('nothing-to-undo');}
@@ -47,7 +73,7 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
   if(r.turn!==side)throw new GameError('not-your-turn');
   const from=a.from as number,to=a.to as number;
   if(!legalMove(r.board,from,to,side))throw new GameError('illegal-move');
-  const clocks={...r.clocks};if(r.clockMinutes)r.clocks[side]=Math.max(0,r.clocks[side]-(now-r.turnAt));
+  const clocks={...r.clocks};if(r.clockMinutes)r.clocks[side]=Math.max(0,r.clocks[side]-(now-r.turnAt))+(r.clockIncrement??0)*1000;
   const next=moveBoard(r.board,from,to),turn=opposite(side),text=notation(r.board,from,to),captured=r.board[to];
   r.history.push({from,to,text,side,captured,check:inCheck(next,turn),before:r.board,clocks,quietBefore:r.quiet});
   r.board=next;r.turn=turn;r.turnAt=now;r.quiet=captured?0:r.quiet+1;r.result=outcome(next,turn,r.history,r.quiet);r.offer=null;r.note={key:'move',from,to,text,check:inCheck(next,turn)};return;

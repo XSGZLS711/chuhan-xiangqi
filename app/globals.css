@@ -505,6 +505,12 @@ button:not(:disabled):active {
   transition: opacity 0.2s;
   pointer-events: none;
 }
+/* The round button leaves the corners of its square dead; this fills the whole square
+   (a little over, so no gap is left between neighbours) to take the tap. */
+.tap-area {
+  position: absolute;
+  inset: -2.5%;
+}
 @media (hover: hover) {
   .intersection:hover::before {
     opacity: 0.55;
@@ -1670,6 +1676,46 @@ p {
 .side-choice button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* The time control: one row per rule, its name and meaning beside its select. */
+.timing-rows {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 21px;
+}
+.timing-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8.75rem);
+  gap: 12px;
+  align-items: center;
+}
+.timing-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.timing-label strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.timing-label span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.timing-select[data-disabled] {
+  opacity: 0.5;
+}
+/* Move time or byoyomi, under a running clock's game time. */
+.clock-extra {
+  display: block;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
 }
 .clock-select {
   height: auto !important;
@@ -3870,54 +3916,6 @@ html {
 .chat-sheet .game-sheet-heading {
   align-items: center;
 }
-.chat-composer {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.chat-composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 76px;
-  max-height: 112px;
-  resize: none;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--field) 65%, transparent);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 16px;
-  line-height: 1.5;
-}
-.chat-composer textarea:focus {
-  outline: 2px solid color-mix(in srgb, var(--ring) 25%, transparent);
-  outline-offset: 1px;
-  border-color: var(--ring);
-}
-.chat-composer-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.chat-composer-actions > span {
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.chat-composer-actions button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 42px;
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 14px;
-}
 
 /* The board stays full size while the keyboard and chat overlay cover it. */
 @media (max-width: 660px),
@@ -4618,6 +4616,9 @@ html {
     gap: 10px;
   }
   .table-view .room-meta button {
+    /* A long time control wraps its own line rather than the button's label. */
+    flex-shrink: 0;
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 5px;
