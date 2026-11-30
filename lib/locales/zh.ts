@@ -263,6 +263,9 @@ export const zhMessages = {
   'play.noRoom': '创建好友对局开始对弈，或点击“推演”先试试棋。',
   'play.clock.limit': '每方 {n} 分钟',
   'play.clock.unlimited': '不限时 · 从容对弈',
+  'play.clock.withIncrement': '每方 {n} 分钟 + 每步 {s} 秒',
+  'play.increment.none': '不加秒',
+  'play.increment.seconds': '每步加 {n} 秒',
 
   // Friend room: connection messages
   'msg.reconnectHint': '暂时连接不上棋室，点击右上角重新连接。',
@@ -325,6 +328,7 @@ export const zhMessages = {
   'dialog.rules.description': '红方先行，双方轮流落子。',
   'dialog.yourName': '你的称呼',
   'dialog.clock': '对局用时',
+  'dialog.increment': '每步加秒',
   'dialog.preparing': '正在准备棋桌…',
   'dialog.create': '创建对局并邀请好友',
   'dialog.inviteLink': '邀请链接',

@@ -274,6 +274,9 @@ const messages: Record<MessageKey, string> = {
     'Tạo ván với bạn để chơi, hoặc chạm “Thử nước” để thử vài nước trước.',
   'play.clock.limit': 'Mỗi bên {n} phút',
   'play.clock.unlimited': 'Không giới hạn thời gian · cứ thong thả',
+  'play.clock.withIncrement': 'Mỗi bên {n} phút + {s} giây mỗi nước',
+  'play.increment.none': 'Không cộng giờ',
+  'play.increment.seconds': 'Cộng {n} giây mỗi nước',
 
   // Friend room: connection messages
   'msg.reconnectHint':
@@ -340,6 +343,7 @@ const messages: Record<MessageKey, string> = {
   'dialog.rules.description': 'Đỏ đi trước, hai bên lần lượt đi.',
   'dialog.yourName': 'Tên của bạn',
   'dialog.clock': 'Thời gian ván cờ',
+  'dialog.increment': 'Cộng giờ mỗi nước',
   'dialog.preparing': 'Đang bày bàn cờ…',
   'dialog.create': 'Tạo ván và mời bạn',
   'dialog.inviteLink': 'Liên kết mời',

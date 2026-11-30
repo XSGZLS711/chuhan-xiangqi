@@ -77,6 +77,7 @@ import {
   Wifi,
   WifiOff,
   Clock,
+  ClockPlus,
 } from 'lucide-react';
 import {
   Dialog,
@@ -133,6 +134,8 @@ function problem(error: unknown, fallback: Parameters<typeof errorInfo>[1]) {
 }
 const emptyBoard = initialBoard();
 const timeValues = ['0', '10', '20', '30'];
+// Seconds added per move, offered once a time is chosen; the server takes the same list.
+const incrementValues = ['0', '5', '10', '20', '30'];
 export default function Home() {
   const { locale, t, tn, notation } = useLocale();
   const { settings, setSetting } = useEffectSettings();
@@ -147,6 +150,7 @@ export default function Home() {
     );
   const [name, setName] = useState<string>(NAME.player),
     [minutes, setMinutes] = useState('0'),
+    [increment, setIncrement] = useState('0'),
     // The side the maker of a new room sits on, chosen in the create dialog.
     [createSide, setCreateSide] = useState<Side>('red'),
     [modal, setModal] = useState<'create' | 'rules' | 'invite' | 'name' | null>(
@@ -344,6 +348,8 @@ export default function Home() {
               String(extra.name),
               Number(extra.clockMinutes),
               extra.side === 'black' ? 'black' : 'red',
+              undefined,
+              Number(extra.clockIncrement ?? 0),
             )
           : await sync!.send(kind, extra);
       update(data);
@@ -771,6 +777,12 @@ export default function Home() {
       n: value,
     }),
   }));
+  const incrementOptions = incrementValues.map((value) => ({
+    value,
+    label: t(value === '0' ? 'play.increment.none' : 'play.increment.seconds', {
+      n: value,
+    }),
+  }));
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
   const lobby = !room && !roomId && !analysis;
@@ -1169,9 +1181,14 @@ export default function Home() {
                               ? 'side.red.short'
                               : 'side.black.short',
                           ),
-                          time: room.clockMinutes
-                            ? t('play.clock.limit', { n: room.clockMinutes })
-                            : t('room.clock.unlimited'),
+                          time: !room.clockMinutes
+                            ? t('room.clock.unlimited')
+                            : room.clockIncrement
+                              ? t('play.clock.withIncrement', {
+                                  n: room.clockMinutes,
+                                  s: room.clockIncrement,
+                                })
+                              : t('play.clock.limit', { n: room.clockMinutes }),
                         })
                       : t('room.status.watching')}
                   </span>
@@ -1322,6 +1339,7 @@ export default function Home() {
                 await action('create', {
                   name,
                   clockMinutes: Number(minutes),
+                  clockIncrement: minutes === '0' ? 0 : Number(increment),
                   side: createSide,
                 });
               }}
@@ -1376,6 +1394,33 @@ export default function Home() {
                   ))}
                 </SelectContent>
               </Select>
+              {minutes !== '0' && (
+                <>
+                  <label className="field-label" id="increment-label">
+                    {t('dialog.increment')}
+                  </label>
+                  <Select
+                    value={increment}
+                    onValueChange={(v) => setIncrement(v || '0')}
+                    items={incrementOptions}
+                  >
+                    <SelectTrigger
+                      className="clock-select"
+                      aria-labelledby="increment-label"
+                    >
+                      <ClockPlus size={17} />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {incrementOptions.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </>
+              )}
               <button className="primary-button" disabled={busy}>
                 {t(busy ? 'dialog.preparing' : 'dialog.create')}
                 <ArrowRight size={17} />

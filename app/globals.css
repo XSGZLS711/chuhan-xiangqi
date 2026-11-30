@@ -1644,6 +1644,10 @@ p {
 .side-choice + .field-label {
   margin-top: 21px;
 }
+/* The increment select's label, under the clock select (its hidden input sits between). */
+.clock-select ~ .field-label {
+  margin-top: 21px;
+}
 .side-choice > div {
   display: flex;
   gap: 9px;

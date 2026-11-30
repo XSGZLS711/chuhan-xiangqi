@@ -16,6 +16,8 @@ import {
   GameError,
   cleanName,
 } from '../lib/game';
+/** The increments a room may be made with, in seconds; the create dialog offers the same. */
+const INCREMENTS = [0, 5, 10, 20, 30];
 const headers = {
   'Cache-Control': 'no-store, private',
   'X-Content-Type-Options': 'nosniff',
@@ -140,6 +142,10 @@ async function handlePost(req: Request) {
       const testClock = isLocal(req) && clock > 0 && clock <= 1;
       if (![0, 10, 20, 30].includes(clock) && !testClock)
         throw new GameError('bad-clock');
+      // Seconds added to a side's clock with each of its moves; only a timed room has them.
+      const increment = Number(a.clockIncrement ?? 0);
+      if (!INCREMENTS.includes(increment) || (increment && !clock))
+        throw new GameError('bad-clock');
       // The one who makes the room picks a side; pages from before the choice send none.
       const side = a.side ?? 'red';
       if (side !== 'red' && side !== 'black')
@@ -148,11 +154,11 @@ async function handlePost(req: Request) {
       // New rooms live in a Durable Object. A local test can still make a D1 room.
       if (!(a.store === 'd1' && isLocal(req))) {
         const id = randomHex(12);
-        const out = await liveRoom(id).create(id, seat, clock, side);
+        const out = await liveRoom(id).create(id, seat, clock, side, increment);
         return reply(out.body, cookie, out.status);
       }
       const id = randomHex(10);
-      const room = newRoom(id, seat, clock, now, side);
+      const room = newRoom(id, seat, clock, now, side, increment);
       const saved = await database()
         .prepare(
           'INSERT INTO rooms (id,state,version,updated_at) VALUES (?,?,0,?)',

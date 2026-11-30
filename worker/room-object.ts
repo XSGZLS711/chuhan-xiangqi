@@ -54,7 +54,8 @@ function send(ws: WebSocket, message: unknown) {
 }
 
 /** The latest moment a timeout can be noticed on time. It only moves later as the game goes
- * on (moves, undos and rematches never bring it closer), so one alarm outlives many moves. */
+ * on (moves, undos and rematches never bring it closer; an increment only adds to the clock of
+ * the side that just moved), so one alarm outlives many moves. */
 function nextCheck(room: Room, now: number): number | null {
   const deadline = clockDeadline(room);
   if (deadline === Infinity) return null;
@@ -111,11 +112,12 @@ export class GameRoom extends DurableObject {
     seat: Player,
     clockMinutes: number,
     side: Side = 'red',
+    clockIncrement = 0,
   ): Promise<Outcome> {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
-    this.room = newRoom(id, seat, clockMinutes, now, side);
+    this.room = newRoom(id, seat, clockMinutes, now, side, clockIncrement);
     this.packed = pack(this.room);
     const sql = this.ctx.storage.sql;
     for (const cursor of [

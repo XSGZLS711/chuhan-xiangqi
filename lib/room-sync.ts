@@ -81,14 +81,22 @@ async function post(transport: Transport, body: Record<string, unknown>) {
   return read(data);
 }
 
-/** A new room with its maker on `side`; the friend who opens the link takes the other. */
+/** A new room with its maker on `side`; the friend who opens the link takes the other.
+ * `clockIncrement` is the seconds each move adds to the mover's clock (timed rooms only). */
 export function createRoom(
   name: string,
   clockMinutes: number,
   side: Side = 'red',
   transport = browser,
+  clockIncrement = 0,
 ): Promise<PublicRoom> {
-  return post(transport, { action: 'create', name, clockMinutes, side });
+  return post(transport, {
+    action: 'create',
+    name,
+    clockMinutes,
+    side,
+    ...(clockIncrement ? { clockIncrement } : {}),
+  });
 }
 
 /** Keeps the page's room current: a socket to the room's Durable Object, held polls when

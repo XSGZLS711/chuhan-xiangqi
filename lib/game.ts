@@ -10,11 +10,13 @@ export type RoomNote=
  |{key:'declined';side:Side;offer:'draw'|'rematch'}
  |{key:'undone';side:Side;from:number;to:number;text:string}
  |{key:'move';from:number;to:number;text:string;check:boolean};
-/** A seat is null until someone sits there; the one who made the room took the other. */
-export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:{side:Side;text:string;at:number}[];createdAt:number};
+/** A seat is null until someone sits there; the one who made the room took the other.
+ * `clockIncrement` is the seconds a timed side gains with each move it makes (Fischer); it is
+ * only there when the room has one, so rooms made before it keep their shape and read as 0. */
+export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:{side:Side;text:string;at:number}[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
-export function newRoom(id:string,player:Player,clockMinutes:number,now:number,side:Side='red'):Room{return {id,board:initialBoard(),turn:'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
+export function newRoom(id:string,player:Player,clockMinutes:number,now:number,side:Side='red',clockIncrement=0):Room{return {id,board:initialBoard(),turn:'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,...(clockMinutes&&clockIncrement>0?{clockIncrement}:{}),clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
 /** Both seats are taken, so the game is on. */
 export function seated(r:{players:{red:unknown;black:unknown}}):boolean{return !!r.players.red&&!!r.players.black;}
 export function playerSide(r:Room,id:string):Side|null{return r.players.red?.id===id?'red':r.players.black?.id===id?'black':null;}
@@ -47,7 +49,7 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
   if(r.turn!==side)throw new GameError('not-your-turn');
   const from=a.from as number,to=a.to as number;
   if(!legalMove(r.board,from,to,side))throw new GameError('illegal-move');
-  const clocks={...r.clocks};if(r.clockMinutes)r.clocks[side]=Math.max(0,r.clocks[side]-(now-r.turnAt));
+  const clocks={...r.clocks};if(r.clockMinutes)r.clocks[side]=Math.max(0,r.clocks[side]-(now-r.turnAt))+(r.clockIncrement??0)*1000;
   const next=moveBoard(r.board,from,to),turn=opposite(side),text=notation(r.board,from,to),captured=r.board[to];
   r.history.push({from,to,text,side,captured,check:inCheck(next,turn),before:r.board,clocks,quietBefore:r.quiet});
   r.board=next;r.turn=turn;r.turnAt=now;r.quiet=captured?0:r.quiet+1;r.result=outcome(next,turn,r.history,r.quiet);r.offer=null;r.note={key:'move',from,to,text,check:inCheck(next,turn)};return;

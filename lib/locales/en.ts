@@ -276,6 +276,9 @@ const messages: Record<MessageKey, string> = {
     'Create a friend game to play, or tap “Explore” to try some moves first.',
   'play.clock.limit': '{n} minutes each',
   'play.clock.unlimited': 'No time limit · take your time',
+  'play.clock.withIncrement': '{n} min each + {s} s per move',
+  'play.increment.none': 'No increment',
+  'play.increment.seconds': '+{n} seconds per move',
 
   // Friend room: connection messages
   'msg.reconnectHint':
@@ -342,6 +345,7 @@ const messages: Record<MessageKey, string> = {
   'dialog.rules.description': 'Red moves first, and players take turns.',
   'dialog.yourName': 'Your name',
   'dialog.clock': 'Time control',
+  'dialog.increment': 'Increment per move',
   'dialog.preparing': 'Setting up the table…',
   'dialog.create': 'Create the game and invite a friend',
   'dialog.inviteLink': 'Invite link',
