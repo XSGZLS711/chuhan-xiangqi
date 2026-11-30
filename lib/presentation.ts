@@ -41,6 +41,43 @@ export function boardSignature(board: Board): string {
   return board.map((piece) => piece?.id ?? '').join('|');
 }
 
+/** How far from a reachable point, in squares, a tap may land and still be taken for it. */
+export const TAP_REACH = 0.75;
+/**
+ * The square a tap on the board means. `at` is where the finger or pointer came down,
+ * in squares as the viewer sees the board (point x, y sits at file x, rank y from the
+ * top left); a key press names its square exactly and never comes here. The nearest
+ * point is what was touched, so the whole square around a point answers for it, but with a piece lifted, a tap that misses every reachable
+ * point and lands on neither of the mover's own pieces goes to the nearest reachable
+ * point within `TAP_REACH`, so a slightly wide tap still plays the move.
+ */
+export function tapSquare(
+  board: Board,
+  at: { x: number; y: number },
+  selected: number | null,
+  targets: readonly number[],
+  flipped = false,
+): number {
+  const file = Math.min(8, Math.max(0, Math.round(at.x))),
+    rank = Math.min(9, Math.max(0, Math.round(at.y))),
+    view = rank * 9 + file,
+    touched = flipped ? 89 - view : view;
+  if (selected === null || targets.includes(touched)) return touched;
+  const mover = board[selected]?.side;
+  if (mover && board[touched]?.side === mover) return touched;
+  let best = touched,
+    nearest = TAP_REACH;
+  for (const target of targets) {
+    const v = flipped ? 89 - target : target,
+      distance = Math.hypot(at.x - (v % 9), at.y - Math.floor(v / 9));
+    if (distance <= nearest) {
+      best = target;
+      nearest = distance;
+    }
+  }
+  return best;
+}
+
 export type BoardTransition = {
   piece: Piece;
   from: number;
