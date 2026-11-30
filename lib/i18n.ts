@@ -29,7 +29,6 @@ export type LocaleBundle = {
 };
 const BUNDLES: Record<Locale, LocaleBundle> = { zh, en, vi };
 export const LOCALES: readonly Locale[] = ['zh', 'en', 'vi'];
-export const DEFAULT_LOCALE: Locale = 'zh';
 export const LOCALE_STORAGE_KEY = 'chuhan-locale';
 
 export const localeMeta = (locale: Locale): LocaleMeta => BUNDLES[locale].meta;

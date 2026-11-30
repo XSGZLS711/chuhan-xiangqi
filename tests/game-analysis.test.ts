@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   DEFAULT_ANALYSIS_CONFIG,
-  RATING_LABELS,
+  ratingLabel,
   scoreToWinProbability,
   rateWinProbabilityLoss,
   analyseMove,
@@ -86,9 +86,9 @@ test('评级边界：≤5 不标，(5,10] 中，(10,20] 差，>20 错', () => {
     [1, 'blunder'],
   ] as const)
     assert.equal(rateWinProbabilityLoss(loss), rating);
-  assert.equal(RATING_LABELS.inaccuracy, '中');
-  assert.equal(RATING_LABELS.mistake, '差');
-  assert.equal(RATING_LABELS.blunder, '错');
+  assert.equal(ratingLabel('zh', 'inaccuracy'), '中');
+  assert.equal(ratingLabel('zh', 'mistake'), '差');
+  assert.equal(ratingLabel('zh', 'blunder'), '错');
 });
 test('损失按百分点计算，不按相对百分比，边界不受浮点减法影响', () => {
   const ten = compare(probabilityScore(0.8), probabilityScore(0.7));
@@ -115,7 +115,7 @@ test('红黑双方的漏杀优先于普通分数评级，即使数值已饱和',
     assert(result.missedMate);
     near(result.winProbabilityLoss, 0);
   }
-  assert.equal(RATING_LABELS['missed-mate'], '漏杀');
+  assert.equal(ratingLabel('zh', 'missed-mate'), '漏杀');
 });
 test('送杀在胜率损失很小时也标记；本来已被杀则不重复归咎', () => {
   assert.equal(compare(cp(-100000), mate('black')).rating, 'allowed-mate');
@@ -125,7 +125,7 @@ test('送杀在胜率损失很小时也标记；本来已被杀则不重复归�
   );
   assert.equal(compare(mate('black', 5), mate('black', 1)).rating, null);
   assert.equal(compare(mate('red', 5), mate('red', 1), 'black').rating, null);
-  assert.equal(RATING_LABELS['allowed-mate'], '送杀');
+  assert.equal(ratingLabel('zh', 'allowed-mate'), '送杀');
 });
 test('保留杀棋、摆脱被杀与同时漏杀送杀的优先级', () => {
   assert.equal(compare(mate('red', 3), mate('red', 7)).rating, null);

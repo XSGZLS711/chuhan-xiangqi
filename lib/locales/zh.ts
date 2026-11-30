@@ -54,7 +54,6 @@ export const zhMessages = {
   'result.won': '胜',
   'result.lost': '负',
   'result.sideWon': '{side}胜',
-  'result.sideWins': '{side}获胜',
   'result.reasonOnly': '{reason}',
   'result.withReason': '{side}获胜 · {reason}',
   // The screen that follows a finished game.
@@ -81,7 +80,6 @@ export const zhMessages = {
   'stamp.kill': '长杀判负',
   'stamp.over': '终局',
   'stamp.exploring': '推演 · ',
-  'stamp.exploring.label': '独立推演',
 
   // Errors. The codes are shared with the server, which still sends the Chinese text too.
   'err.room-full': '棋桌已坐满，你可以观战。',
@@ -228,7 +226,6 @@ export const zhMessages = {
   'room.you': '我方',
   'room.rename': '改名',
   'room.clock.unlimited': '不限时',
-  'room.youPlay': '执{side}',
   'room.youPlay.meta': '执{side} · {time}',
   'room.rematch': '重新开局',
   'room.copyRoomLink': '复制棋室链接',
@@ -267,15 +264,10 @@ export const zhMessages = {
   'play.actions': '对局操作',
   'play.rematchShort': '重开',
   'play.rematchInvite': '邀请重新开局',
-  'play.draw.result': '和棋',
   'play.steam': '再蒸一下',
-  'play.steam.small': '悔棋继续',
-  'play.steam.hint': '悔棋继续',
-  'play.review': '复盘',
   'play.illegal': '这一步不可走，请选择标记位置。',
   'play.noRoom': '创建好友对局开始对弈，或点击“推演”先试试棋。',
   'play.clock.limit': '每方 {n} 分钟',
-  'play.clock.unlimited': '不限时 · 从容对弈',
 
   // Friend room: connection messages
   'msg.reconnectHint': '暂时连接不上棋室，点击右上角重新连接。',
@@ -340,10 +332,8 @@ export const zhMessages = {
   // Dock (phone)
   'dock.toolbar': '对局工具栏',
   'dock.leave': '离开棋室',
-  'dock.rename': '改名',
   'dock.moves': '棋谱',
   'dock.openMoves': '打开对局棋谱',
-  'dock.exploring.exit': '退出推演，返回对局',
   'dock.back': '返回',
   'dock.chat.description': '给对方发送消息，最多 120 字',
   'dock.chat.close': '关闭聊天',
@@ -662,12 +652,8 @@ export const zhMessages = {
   'explain.noLoss':
     '这步没有直接丢子，但引擎认为局面从{from}变为{to}，差别多在子力位置和长远形势。',
   'explain.prefers': '引擎更看好{move}：走后{score}，主要变化是{line}。',
-  // Classic moves: the openings and mates the board names, and their gallery
-  'classics.title': '经典着法',
+  // Classic moves: the openings and mates the board names
   'classics.openings': '布局',
-  'classics.mates': '杀法',
-  'classics.replay': '再看一遍',
-  'classics.board': '经典着法演示',
   'pattern.central-cannon': '当头炮',
   'pattern.central-cannon.gloss': '炮架中路，直指将门。最常见的开局。',
   'pattern.corner-cannon': '士角炮',
@@ -705,7 +691,6 @@ export const zhMessages = {
   'ai.edit': '摆棋',
   'ai.edit.label': '摆棋或导入棋谱',
   'ai.imported': '打谱',
-  'ai.imported.mode': '导入棋谱',
   'ai.imported.banner.one': '导入的棋谱 · 共 {n} 步',
   'ai.imported.banner.other': '导入的棋谱 · 共 {n} 步',
   'ai.imported.cut': '棋谱在第 {n} 步已分胜负，之后的着法没有读入。',
@@ -718,7 +703,6 @@ export const zhMessages = {
   'ai.setup.blackPlain': '执黑',
   'ai.setup.toMove': '{side}先走',
   'editor.title': '摆棋',
-  'editor.hint': '选一枚棋子，点棋盘放下；点棋盘上的子可以拿起，再放到别处。',
   'editor.pieces': '棋子',
   'editor.piece.label': '{piece}，还可放 {n} 枚',
   'editor.erase': '擦除',
@@ -748,19 +732,11 @@ export const zhMessages = {
   'lobby.endgames': '残局闯关',
   'ai.endgames': '残局闯关',
   'endgames.title': '残局闯关',
-  'endgames.intro':
-    '每题都是红先，要在规定步数内将死或困毙对方。AI 全力防守，悔棋和局势分析都不限次，分析会直接给出推荐着法，想自己解就先关着。',
-  'endgames.progress': '已解 {solved} / {total} 题',
   'endgames.mateIn': '{n} 步杀',
-  'endgames.number': '第 {n} 题',
-  'endgames.solved': '已解',
-  'endgames.goal': '第 {n} 题 · 红先 {mate} 步杀',
   'endgames.won': '解开了！',
   'endgames.over': '走了 {n} 步还没取胜，再试一次？',
   'endgames.lost': '这题没解开，再试一次？',
   'endgames.retry': '重来',
-  'endgames.next': '下一题',
-  'endgames.list': '题目列表',
   'lobby.endgames.start': '从一步杀开始，一关一关往上走',
   'lobby.endgames.progress': '已过 {passed} 关 · ★ {stars}',
   'lobby.endgames.begin': '开始',
@@ -800,8 +776,6 @@ export const zhMessages = {
   'endgames.set.classic': '古谱名局',
   'endgames.set.classic.note':
     '《适情雅趣》《梦入神机》等明清古谱里的胜局，局面由开源项目 canju12 整理，杀法和步数由引擎算出。',
-  'endgames.book.shiqing': '适情雅趣',
-  'endgames.book.mengru': '梦入神机',
 } satisfies Record<string, string>;
 export type MessageKey = keyof typeof zhMessages;
 

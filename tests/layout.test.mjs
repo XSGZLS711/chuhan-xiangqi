@@ -455,6 +455,16 @@ function inspect({ width, popup, centered }) {
         detail: `左边距 ${px(left)}，右边距 ${px(right)}，差 ${px(Math.abs(left - right))}`,
       });
   }
+  // The create dialog holds all it has on every screen, without scrolling.
+  if (
+    root.matches('.create-dialog') &&
+    root.scrollHeight > root.clientHeight + 1
+  )
+    problems.push({
+      kind: '弹窗需要上下滚动',
+      element: describe(root),
+      detail: `scrollHeight ${root.scrollHeight} > clientHeight ${root.clientHeight}`,
+    });
   sideways(root);
   buttons(root);
   return { problems, allowed };

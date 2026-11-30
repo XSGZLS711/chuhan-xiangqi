@@ -9,7 +9,6 @@ import {
   findEndgame,
   isOpen,
   loadEndgames,
-  nextEndgame,
   nextLevel,
   readSolved,
   readStars,
@@ -83,8 +82,6 @@ for (const puzzle of ENDGAMES) {
 }
 assert.equal(findEndgame(ENDGAMES, ENDGAMES[3].id), ENDGAMES[3]);
 assert.equal(findEndgame(ENDGAMES, 'm2-gone'), null);
-assert.equal(nextEndgame(ENDGAMES, ENDGAMES[0].id), ENDGAMES[1]);
-assert.equal(nextEndgame(ENDGAMES, ENDGAMES.at(-1)!.id), ENDGAMES[0]);
 
 // Solved within the moves allowed, failed past them or by any other result.
 const two = { mate: 2 };

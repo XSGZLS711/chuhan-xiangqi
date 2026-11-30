@@ -7,9 +7,6 @@
   height: 86px;
   flex: 0 0 86px;
 }
-.is-lobby .header-note {
-  display: none;
-}
 .game-lobby {
   width: 100%;
   max-width: 960px;
@@ -128,26 +125,6 @@
     transform: translateY(-7px) rotate(calc(var(--tilt, 0deg) + 2.5deg))
       scale(var(--size, 1));
   }
-}
-.lobby-eyebrow {
-  color: var(--muted-foreground);
-  letter-spacing: 3px;
-  font-size: 12px;
-  margin: 0 0 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-.lobby-eyebrow::before,
-.lobby-eyebrow::after {
-  content: '';
-  width: 22px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border));
-}
-.lobby-eyebrow::after {
-  transform: scaleX(-1);
 }
 .lobby-intro h1 {
   margin: 0;
@@ -355,9 +332,6 @@
 .lobby-choices > :nth-child(4) {
   animation: lobby-rise 0.8s var(--ease-out) 0.5s both;
 }
-.lobby-footnote {
-  animation: lobby-rise 0.8s var(--ease-out) 0.52s both;
-}
 @keyframes lobby-rise {
   from {
     opacity: 0;
@@ -372,18 +346,6 @@
     opacity: 0;
     transform: rotate(-14deg) scale(0.9);
   }
-}
-.lobby-footnote {
-  grid-column: 1 / -1;
-  margin: 0;
-  text-align: center;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  letter-spacing: 1px;
-}
-.lobby-footnote > span {
-  margin: 0 12px;
-  opacity: 0.6;
 }
 @media (max-width: 660px) {
   .app-shell.is-lobby {
@@ -458,10 +420,6 @@
     top: 98px;
     left: 70px;
   }
-  .lobby-eyebrow {
-    font-size: 10px;
-    margin-bottom: 7px;
-  }
   .lobby-intro h1 {
     font-size: 26px;
   }
@@ -483,10 +441,6 @@
   }
   .lobby-mode-copy {
     gap: 5px;
-  }
-  .lobby-footnote {
-    font-size: 11px;
-    letter-spacing: 0;
   }
 }
 @media (max-width: 660px) and (max-height: 700px) {
@@ -518,9 +472,6 @@
   .lobby-piece-red {
     top: 64px;
     left: 62px;
-  }
-  .lobby-eyebrow {
-    display: none;
   }
   .lobby-intro h1 {
     font-size: 24px;
