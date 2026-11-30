@@ -50,14 +50,6 @@ export function ratingLabel(
 ): string {
   return t(locale, `rating.${rating}${long ? '.long' : ''}` as MessageKey);
 }
-/** The Chinese badges. */
-export const RATING_LABELS = {
-  inaccuracy: ratingLabel('zh', 'inaccuracy'),
-  mistake: ratingLabel('zh', 'mistake'),
-  blunder: ratingLabel('zh', 'blunder'),
-  'missed-mate': ratingLabel('zh', 'missed-mate'),
-  'allowed-mate': ratingLabel('zh', 'allowed-mate'),
-} as const;
 export type MoveIdentity = { ply: number; side: Side; move: string };
 export type MoveAnalysis = MoveIdentity & {
   before: PositionEvaluation;

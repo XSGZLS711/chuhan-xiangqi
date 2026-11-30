@@ -51,7 +51,6 @@ const messages: Record<MessageKey, string> = {
   'result.won': 'Won',
   'result.lost': 'Lost',
   'result.sideWon': '{side} won',
-  'result.sideWins': '{side} wins',
   'result.reasonOnly': '{reason}',
   'result.withReason': '{side} wins · {reason}',
   'result.screen': 'Game result',
@@ -77,7 +76,6 @@ const messages: Record<MessageKey, string> = {
   'stamp.kill': 'Perpetual mate threat',
   'stamp.over': 'Game over',
   'stamp.exploring': 'Exploring · ',
-  'stamp.exploring.label': 'Exploring',
 
   // Errors. The codes are shared with the server, which still sends the Chinese text too.
   'err.room-full': 'The table is full, but you can watch.',
@@ -242,7 +240,6 @@ const messages: Record<MessageKey, string> = {
   'room.you': 'You',
   'room.rename': 'Edit',
   'room.clock.unlimited': 'No limit',
-  'room.youPlay': 'You play {side}',
   'room.youPlay.meta': 'You play {side} · {time}',
   'room.rematch': 'Restart',
   'room.copyRoomLink': 'Copy room link',
@@ -281,16 +278,11 @@ const messages: Record<MessageKey, string> = {
   'play.actions': 'Game menu',
   'play.rematchShort': 'Rematch',
   'play.rematchInvite': 'Invite to a rematch',
-  'play.draw.result': 'Draw',
   'play.steam': 'Undo and play on',
-  'play.steam.small': 'Undo and play on',
-  'play.steam.hint': '',
-  'play.review': 'Review',
   'play.illegal': 'That move is not allowed. Pick one of the marked squares.',
   'play.noRoom':
     'Create a friend game to play, or tap “Explore” to try some moves first.',
   'play.clock.limit': '{n} minutes each',
-  'play.clock.unlimited': 'No time limit · take your time',
 
   // Friend room: connection messages
   'msg.reconnectHint':
@@ -359,10 +351,8 @@ const messages: Record<MessageKey, string> = {
   // Dock (phone)
   'dock.toolbar': 'Game toolbar',
   'dock.leave': 'Leave the room',
-  'dock.rename': 'Change your name',
   'dock.moves': 'Moves',
   'dock.openMoves': 'Open the move list',
-  'dock.exploring.exit': 'Stop exploring and return to the game',
   'dock.back': 'Back',
   'dock.chat.description': 'Send your opponent a message, up to 120 characters',
   'dock.chat.close': 'Close chat',
@@ -705,12 +695,8 @@ const messages: Record<MessageKey, string> = {
     'This move does not lose material directly, but the engine sees the position going from {from} to {to}. The difference lies mostly in piece placement and the longer-term outlook.',
   'explain.prefers':
     'The engine prefers {move}. Evaluation afterwards: {score}; main line: {line}.',
-  // Classic moves: the openings and mates the board names, and their gallery
-  'classics.title': 'Classic moves',
+  // Classic moves: the openings and mates the board names
   'classics.openings': 'Openings',
-  'classics.mates': 'Mates',
-  'classics.replay': 'Watch again',
-  'classics.board': 'Classic move demonstration',
   'pattern.central-cannon': 'Central Cannon',
   'pattern.central-cannon.gloss':
     'The cannon takes the central file and aims straight at the general. The most common opening.',
@@ -764,7 +750,6 @@ const messages: Record<MessageKey, string> = {
   'ai.edit': 'Set up',
   'ai.edit.label': 'Set up a position or import a game',
   'ai.imported': 'Game record',
-  'ai.imported.mode': 'Imported',
   'ai.imported.banner.one': 'Imported game · {n} move',
   'ai.imported.banner.other': 'Imported game · {n} moves',
   'ai.imported.cut':
@@ -778,8 +763,6 @@ const messages: Record<MessageKey, string> = {
   'ai.setup.blackPlain': 'Black',
   'ai.setup.toMove': '{side} to move',
   'editor.title': 'Set up a position',
-  'editor.hint':
-    'Pick a piece and tap the board to place it. Tap a piece on the board to pick it up and put it somewhere else.',
   'editor.pieces': 'Pieces',
   'editor.piece.label': '{piece}, {n} left',
   'editor.erase': 'Erase',
@@ -810,19 +793,11 @@ const messages: Record<MessageKey, string> = {
   'lobby.endgames': 'Endgame levels',
   'ai.endgames': 'Endgame levels',
   'endgames.title': 'Endgame levels',
-  'endgames.intro':
-    'Red moves first in every puzzle: checkmate or stalemate the opponent within the given number of moves. The AI defends as well as it can. Undo and the analysis are unlimited, though the analysis shows the move to play, so leave it off to solve it yourself.',
-  'endgames.progress': '{solved} of {total} solved',
   'endgames.mateIn': 'Mate in {n}',
-  'endgames.number': 'Puzzle {n}',
-  'endgames.solved': 'Solved',
-  'endgames.goal': 'Puzzle {n} · Red to mate in {mate}',
   'endgames.won': 'Solved!',
   'endgames.over': '{n} moves and no win yet. Try again?',
   'endgames.lost': 'Not solved this time. Try again?',
   'endgames.retry': 'Retry',
-  'endgames.next': 'Next puzzle',
-  'endgames.list': 'All puzzles',
   'lobby.endgames.start': 'Start at mate in 1 and work your way up',
   'lobby.endgames.progress': 'Passed {passed} · ★ {stars}',
   'lobby.endgames.begin': 'Start',
@@ -863,8 +838,6 @@ const messages: Record<MessageKey, string> = {
   'endgames.set.classic': 'Classic compositions',
   'endgames.set.classic.note':
     'Won positions from Ming and Qing manuals such as Shiqing Yaqu and Mengru Shenji, collected by the open-source canju12 project; the engine worked out each mate and its length.',
-  'endgames.book.shiqing': 'Shiqing Yaqu',
-  'endgames.book.mengru': 'Mengru Shenji',
 };
 
 export const en: LocaleBundle = {

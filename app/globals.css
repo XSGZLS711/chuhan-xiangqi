@@ -256,11 +256,6 @@ button:not(:disabled):active {
     0 1px 2px #5a1f1840,
     0 6px 14px -4px color-mix(in srgb, var(--primary) 50%, transparent);
 }
-.header-note {
-  font-size: 14px;
-  letter-spacing: 3px;
-  color: var(--muted-foreground);
-}
 .text-button {
   border: 0;
   background: transparent;
@@ -285,24 +280,6 @@ button:not(:disabled):active {
 }
 .play-column {
   min-width: 0;
-}
-.table-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 18px;
-}
-.eyebrow {
-  font-size: 12px;
-  letter-spacing: 3px;
-  color: var(--muted-foreground);
-}
-.table-heading h1 {
-  font-family: 'Songti SC', 'STSong', serif;
-  font-size: 30px;
-  letter-spacing: 2px;
-  margin: 6px 0 0;
-  font-weight: 600;
 }
 .status-pill {
   display: inline-flex;
@@ -837,13 +814,6 @@ p {
 .primary-button:not(:disabled):hover::after {
   transform: translateX(120%);
 }
-.friendly-note {
-  font-size: 12px;
-  text-align: center;
-  color: var(--muted-foreground);
-  margin-top: 15px;
-  white-space: nowrap;
-}
 .panel-heading {
   display: flex;
   align-items: center;
@@ -868,18 +838,6 @@ p {
   min-height: 275px;
   color: var(--muted-foreground);
 }
-.record-glyph {
-  font-family: 'Songti SC', serif;
-  font-size: 36px;
-  color: #bbab93;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  padding: 10px;
-  line-height: 1;
-  width: 63px;
-  height: 63px;
-  text-align: center;
-}
 .empty-record p {
   font-size: 14px;
   margin: 0;
@@ -887,13 +845,6 @@ p {
 .empty-record small {
   font-size: 12px;
   color: var(--muted-foreground);
-}
-.table-footnote {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 2;
-  text-align: center;
-  padding: 0 15px;
 }
 .app-shell > footer {
   display: flex;
@@ -917,9 +868,6 @@ p {
   .site-header {
     height: 84px;
   }
-  .header-note {
-    display: none;
-  }
   .workspace {
     gap: 24px;
     grid-template-columns: minmax(290px, 1fr) 280px;
@@ -927,17 +875,11 @@ p {
   .invite-panel {
     padding: 22px;
   }
-  .table-heading h1 {
-    font-size: 25px;
-  }
   .board-frame {
     padding: 12px;
   }
   .brand {
     font-size: 23px;
-  }
-  .friendly-note {
-    white-space: normal;
   }
 }
 @media (max-width: 660px) {
@@ -969,12 +911,6 @@ p {
   .room-column {
     padding: 0;
     gap: 16px;
-  }
-  .table-heading {
-    margin-bottom: 10px;
-  }
-  .table-heading h1 {
-    font-size: 25px;
   }
   .board-frame {
     padding: 12px;
@@ -1157,28 +1093,8 @@ p {
   align-items: center;
   gap: 10px;
 }
-.room-code {
-  font: 12px monospace;
-  letter-spacing: 2px;
-  color: var(--muted-foreground);
-}
 .invite-panel h2 {
   line-height: 1.45;
-}
-.room-secondary {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  padding-top: 18px;
-}
-.room-secondary button {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  font-size: 12px;
-  background: none;
-  border: 0;
-  color: var(--muted-foreground);
 }
 .icon-button {
   border: 0;
@@ -1321,26 +1237,6 @@ p {
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
-.table-tools {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: center;
-  padding: 13px 2px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-  min-height: 45px;
-}
-.table-tools > div {
-  display: flex;
-  gap: 12px;
-}
-.table-tools button {
-  background: none;
-  border: 0;
-  color: var(--muted-foreground);
-  padding: 5px;
-}
 .board-action small {
   font-size: 10px;
   display: block;
@@ -1418,35 +1314,6 @@ p {
   color: var(--muted-foreground);
   line-height: 1.8;
   margin: 10px 0 18px;
-}
-.result-card {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 18px;
-  flex-wrap: wrap;
-}
-.result-seal {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid #a95b42;
-  border-radius: 50%;
-  color: var(--emphasis);
-  font-size: 27px;
-  font-family: 'Songti SC', serif;
-}
-.result-card p {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  margin: 3px 0;
-}
-.result-card > div {
-  flex: 1;
 }
 .chat-list {
   height: 279px;
@@ -1531,18 +1398,6 @@ p {
 }
 .chat-form button svg {
   transition: transform 0.25s var(--ease-out);
-}
-.back-home {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted-foreground);
-  font-size: 13px;
-}
-.back-home small {
-  color: var(--muted-foreground);
-  font-size: 11px;
 }
 /* Dialogs rise out of the blur with a soft settle instead of a hard pop. */
 [data-slot='dialog-overlay'],
@@ -1747,23 +1602,6 @@ p {
   border-radius: 10px !important;
   font-size: 14px;
 }
-.create-note {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 18px 0;
-}
-.create-note svg {
-  color: var(--success);
-}
-.dialog-hint {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--muted-foreground);
-  margin: 0;
-}
 .invite-url {
   font-size: 12px;
   letter-spacing: 0;
@@ -1803,9 +1641,6 @@ p {
   position: relative;
 }
 @media (max-width: 660px) {
-  .table-heading h1 {
-    font-size: 24px;
-  }
   .header-tools > .text-button {
     padding: 8px 4px;
     font-size: 13px;
@@ -1825,9 +1660,7 @@ p {
     margin-top: 0;
     padding: 15px 18px;
   }
-  .room-column > .invite-panel .eyebrow,
-  .room-column > .invite-panel p,
-  .room-column > .invite-panel .friendly-note {
+  .room-column > .invite-panel p {
     display: none;
   }
   .room-column > .invite-panel h2 {
@@ -1836,9 +1669,6 @@ p {
   }
   .room-card-label {
     float: right;
-  }
-  .room-secondary {
-    padding-top: 11px;
   }
   .room-column > .invite-panel .primary-button {
     padding: 11px;
@@ -1849,12 +1679,6 @@ p {
   }
   .room-column > .offer-panel {
     grid-row: 3;
-  }
-  .table-footnote {
-    display: none;
-  }
-  .table-heading {
-    margin-bottom: 6px;
   }
   .workspace {
     gap: 18px;
@@ -1867,10 +1691,6 @@ p {
   .timed-clock {
     font-size: 25px;
   }
-  .result-card {
-    padding: 13px;
-    gap: 9px;
-  }
   .analysis-controls {
     font-size: 12px;
     padding: 9px;
@@ -1882,16 +1702,8 @@ p {
   .chess-dialog [data-slot='dialog-title'] {
     font-size: 24px;
   }
-  .table-tools {
-    line-height: 1.7;
-  }
   .board-frame {
     border-radius: 6px;
-  }
-  .record-glyph {
-    font-size: 30px;
-    width: 56px;
-    height: 56px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2852,27 +2664,6 @@ p {
 .player-bar {
   flex-wrap: wrap;
 }
-.captured-label {
-  display: flex;
-  gap: 4px;
-  align-items: baseline;
-  flex-shrink: 0;
-  letter-spacing: 1px;
-}
-.captured-label b {
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.captured-empty {
-  opacity: 0.8;
-  font-size: 10px;
-}
-.captured-pieces {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
 .capture-chip {
   display: inline-flex;
   align-items: center;
@@ -3367,27 +3158,6 @@ html {
     padding: 7px 3px 0;
     min-height: 45px;
   }
-  .mobile-room-title {
-    min-width: 0;
-    display: flex;
-    align-items: baseline;
-    gap: 7px;
-  }
-  .mobile-room-title strong {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .mobile-room-title small {
-    font-size: 10px;
-    color: var(--muted-foreground);
-    white-space: nowrap;
-  }
-  .mobile-room-status {
-    font-size: 11px;
-    color: var(--emphasis);
-    margin-left: auto;
-    white-space: nowrap;
-  }
   .mobile-invite {
     display: flex;
     align-items: center;
@@ -3408,7 +3178,6 @@ html {
   .in-room .play-column {
     grid-row: 1;
   }
-  .in-room .table-heading,
   .in-room .room-column > .invite-panel {
     display: none;
   }
@@ -3447,9 +3216,6 @@ html {
   .captured-tray {
     min-height: 25px;
     gap: 7px;
-  }
-  .captured-pieces {
-    gap: 6px;
   }
   .mini-piece {
     width: 21px;
@@ -3507,11 +3273,6 @@ html {
   .actions-trigger svg.expanded {
     transform: rotate(180deg);
   }
-  .undo-promise {
-    margin-left: auto;
-    color: var(--muted-foreground);
-    font-size: 10px;
-  }
   .rematch-shortcut {
     color: var(--muted-foreground);
     gap: 4px;
@@ -3546,26 +3307,6 @@ html {
     margin-top: 5px;
     font-size: 10px;
   }
-  .table-tools {
-    padding: 2px 0;
-    min-height: 44px;
-    gap: 6px;
-    font-size: 10px;
-  }
-  .table-tools > div {
-    gap: 0;
-    flex-shrink: 0;
-  }
-  .table-tools button {
-    min-height: 44px;
-    min-width: 44px;
-    display: grid;
-    place-items: center;
-    padding: 8px;
-  }
-  .table-tools > span {
-    line-height: 1.6;
-  }
   .analysis-controls button {
     min-height: 40px;
   }
@@ -3590,15 +3331,8 @@ html {
   }
 }
 @media (max-width: 359px) {
-  .mobile-room-title small,
-  .undo-promise {
-    display: none;
-  }
   .mobile-action-toolbar .rematch-shortcut {
     margin-left: auto;
-  }
-  .captured-pieces {
-    gap: 4px;
   }
   .mini-piece {
     width: 19px;
@@ -3638,10 +3372,6 @@ html {
 }
 .piece > span {
   padding-bottom: 0;
-}
-.effect-inscription strong {
-  font-family: 'Chuhan Pieces', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
-  font-weight: 400;
 }
 .mobile-dock,
 .mobile-offer-bar {
@@ -3700,46 +3430,6 @@ html {
   position: relative;
   z-index: 1;
 }
-.endgame-panel {
-  padding: 12px 0 4px;
-  animation: endgame-enter 320ms ease-out;
-}
-.endgame-caption {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.endgame-caption strong {
-  font-size: 16px;
-  color: var(--emphasis);
-}
-.endgame-caption span {
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-.endgame-buttons {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.endgame-buttons button {
-  padding: 10px 5px;
-  min-height: 48px;
-  font-size: 15px;
-}
-.endgame-buttons .steam-button {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-}
-.steam-button small {
-  font-size: 11px;
-  font-weight: 400;
-  opacity: 0.8;
-}
 @keyframes endgame-enter {
   from {
     opacity: 0;
@@ -3749,21 +3439,6 @@ html {
     opacity: 1;
     transform: translateY(0);
   }
-}
-.endgame-caption strong {
-  animation: fade-rise 0.6s var(--ease-out) 0.15s both;
-}
-.endgame-buttons > button {
-  animation: button-rise 0.55s var(--ease-spring) both;
-}
-.endgame-buttons > button:nth-child(1) {
-  animation-delay: 0.18s;
-}
-.endgame-buttons > button:nth-child(2) {
-  animation-delay: 0.28s;
-}
-.endgame-buttons > button:nth-child(3) {
-  animation-delay: 0.38s;
 }
 @keyframes button-rise {
   from {
@@ -3966,8 +3641,6 @@ html {
   }
   .in-room .site-header,
   .in-room .room-column,
-  .in-room .table-heading,
-  .in-room .table-tools,
   .in-room .desktop-game-actions,
   .in-room .mobile-game-actions,
   .in-room > footer {
@@ -3981,23 +3654,6 @@ html {
     min-height: 38px;
     height: 38px;
     flex: 0 0 38px;
-  }
-  .in-room .mobile-room-title {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-  }
-  .in-room .mobile-room-title strong {
-    font-size: 14px;
-  }
-  .in-room .mobile-room-title small {
-    font-size: 11px;
-    color: var(--muted-foreground);
-  }
-  .in-room .mobile-room-status {
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--emphasis);
   }
   .mobile-connect,
   .in-room .mobile-invite {
@@ -4100,20 +3756,10 @@ html {
     padding: 0;
     gap: 6px;
   }
-  .in-room .captured-pieces {
-    flex-wrap: nowrap;
-    gap: 5px;
-  }
-  .in-room .captured-label {
-    font-size: 11px;
-  }
   .in-room .mini-piece {
     width: 19px;
     height: 19px;
     font-size: 16px;
-  }
-  .in-room .captured-empty {
-    font-size: 11px;
   }
   .in-room .avatar-bubble {
     left: 40px;
@@ -4155,33 +3801,6 @@ html {
     min-height: 34px;
     padding: 5px;
     font-size: 12px;
-  }
-  .in-room .endgame-panel {
-    flex: 0 0 auto;
-    padding: 4px 4px 6px;
-  }
-  .in-room .endgame-caption {
-    margin-bottom: 5px;
-    line-height: 1.4;
-  }
-  .in-room .endgame-caption strong {
-    font-size: 14px;
-  }
-  .in-room .endgame-caption span {
-    font-size: 12px;
-  }
-  .in-room .endgame-buttons {
-    gap: 7px;
-  }
-  .in-room .endgame-buttons button {
-    height: 45px;
-    min-height: 45px;
-    padding: 5px;
-    border-radius: 8px;
-    font-size: 14px;
-  }
-  .in-room .steam-button small {
-    font-size: 10px;
   }
   .mobile-dock {
     display: flex;
@@ -4285,9 +3904,6 @@ html {
   }
 }
 @media (max-width: 359px) {
-  .in-room .mobile-room-title small {
-    display: none;
-  }
   .in-room .player-bar .inline-link {
     font-size: 11px;
     margin-left: 2px;
@@ -4296,9 +3912,6 @@ html {
     width: 17px;
     height: 17px;
     font-size: 14px;
-  }
-  .in-room .captured-pieces {
-    gap: 4px;
   }
   .dock-button {
     min-width: 36px;
@@ -4336,7 +3949,6 @@ html {
     grid-column: 3;
     grid-row: 1;
   }
-  .in-room .endgame-panel,
   .in-room .analysis-controls {
     grid-column: 1 / 4;
     grid-row: 2;
@@ -4346,10 +3958,6 @@ html {
   .in-room.is-analysis .board-stage,
   .in-room.is-review .board-stage {
     grid-row: 1;
-  }
-  .in-room .endgame-buttons {
-    max-width: 420px;
-    margin: auto;
   }
   .in-room .avatar-bubble {
     max-width: 150px;
@@ -4520,10 +4128,6 @@ html {
     grid-area: controls;
     margin: 10px 0 0;
   }
-  .table-view .endgame-panel {
-    grid-area: endgame;
-    padding: 10px 0 0;
-  }
   .table-view .desktop-game-actions,
   .table-view .ai-desktop-actions {
     grid-area: actions;
@@ -4664,9 +4268,6 @@ html {
   .table-view .ai-entry {
     margin-top: 8px;
   }
-  .table-view .room-secondary {
-    padding-top: 10px;
-  }
   .table-view .room-card-label + .primary-button {
     margin-top: 12px;
   }
@@ -4731,10 +4332,6 @@ html {
   .table-view .ai-desktop-actions button {
     min-height: 48px;
   }
-  .table-view .endgame-buttons button {
-    min-height: 46px;
-    font-size: 14px;
-  }
   .table-view .analysis-controls {
     padding: 8px 10px;
   }
@@ -4763,15 +4360,6 @@ html {
     flex-basis: 48px;
     padding: 0 6px;
     gap: 10px;
-  }
-  .in-room .mobile-room-title strong {
-    font-size: 17px;
-  }
-  .in-room .mobile-room-title small {
-    font-size: 13px;
-  }
-  .in-room .mobile-room-status {
-    font-size: 14px;
   }
   .in-room .mobile-connect,
   .in-room .mobile-invite {
@@ -4867,10 +4455,6 @@ html {
   .dock-menu {
     min-width: 52px;
   }
-  .in-room .endgame-buttons {
-    max-width: 520px;
-    margin: auto;
-  }
   .in-room .analysis-controls {
     min-height: 48px;
     font-size: 14px;
@@ -4905,9 +4489,6 @@ html {
   .table-view:not(.in-room) .site-header {
     height: 52px;
     flex: 0 0 52px;
-  }
-  .table-view:not(.in-room) .site-header .header-note {
-    display: none;
   }
   .table-view:not(.in-room) .tool-label {
     display: none;
@@ -5424,12 +5005,6 @@ html:lang(vi)
     .ink-word
   ) {
   font-family: 'Times New Roman', 'Noto Serif', 'Songti SC', serif;
-}
-/* "Undo and play on" (or "Đi lại và chơi tiếp") is wider than the endgame row's middle
- * button, in the friend room and on the AI page: the words wrap, as in the primary button
- * beside it, instead of running past the border. Chinese fits on one line and is untouched. */
-html:not(:lang(zh)) .endgame-buttons button {
-  white-space: normal;
 }
 /* The review report's long middle labels leave the scores little room on a phone, and
  * "0 / 0 / 0", "92 điểm" or "Not reached" broke across lines: the scores stay whole, the
