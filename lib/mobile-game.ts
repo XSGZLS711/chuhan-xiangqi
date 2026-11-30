@@ -40,7 +40,9 @@ export function rematchControl(
   };
 }
 
-export const CHAT_BUBBLE_MS = 12_000;
+/** How long a message, words or an emote, stays by the avatar; `app/room.css` fades an emote
+ * out just before. */
+export const CHAT_BUBBLE_MS = 5_000;
 export function recentChat(room: PublicRoom | null, side: Side, now: number) {
   const message = room?.chat.findLast((item) => item.side === side);
   if (!message || now - message.at >= CHAT_BUBBLE_MS || now < message.at - 1000)
