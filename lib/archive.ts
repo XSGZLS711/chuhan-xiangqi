@@ -153,6 +153,12 @@ export function replayArchive(game: ArchivedGame): Room {
     const move = engineMove(token);
     if (!move) throw new AppError('archive-invalid');
     applyAction(room, room.turn, { action: 'move', ...move }, now);
+    // A game saved before bare boards were drawn may have played on past one: replay it as played.
+    if (
+      room.result?.reason === REASON.material &&
+      game.result.reason !== REASON.material
+    )
+      room.result = null;
   }
   if (!room.result) {
     if (game.result.reason === REASON.agreed) {
@@ -280,4 +286,18 @@ export function archiveLabel(
               side: sideName(locale, game.result.winner),
             }),
   };
+}
+
+export type AiRecord = { won: number; drawn: number; lost: number };
+/** The viewer's results against one AI level, from the archived games. */
+export function aiRecord(games: ArchivedGame[], level: AiLevel): AiRecord {
+  const record: AiRecord = { won: 0, drawn: 0, lost: 0 };
+  for (const game of games) {
+    if (game.mode.kind !== 'ai' || game.mode.level !== level) continue;
+    if (!game.viewerSide) continue;
+    if (game.result.winner === 'draw') record.drawn++;
+    else if (game.result.winner === game.viewerSide) record.won++;
+    else record.lost++;
+  }
+  return record;
 }

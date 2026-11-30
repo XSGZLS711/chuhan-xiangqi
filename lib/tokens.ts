@@ -13,6 +13,7 @@ export const REASON = {
   agreed: '双方同意和棋',
   repetition: '三次重复局面',
   quiet: '连续 60 回合未吃子',
+  material: '双方均无进攻子力',
   resigned: { red: '红方认输', black: '黑方认输' },
 } as const;
 

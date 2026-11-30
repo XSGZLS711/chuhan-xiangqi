@@ -83,8 +83,12 @@ export function moveThreat(m:Pick<Move,'before'|'from'|'to'|'side'|'check'>):Thr
   if(squares.some(from=>{if(after[from]?.side!==m.side)return false;const now=chased(after,from);if(from===m.to)return now.length>0;if(!now.length)return false;const was=chased(m.before,from);return now.some(to=>!was.includes(to));}))return 'chase';
   return mateThreat(after,m.side)?'kill':'idle';
 }
+/** The pieces that can cross the river; generals, advisors and elephants alone can never mate. */
+const ATTACKERS:Kind[]=['r','h','c','p'];
 export function outcome(board:Board,turn:Side,history:Move[],quiet:number):Result|null{
   if(!hasLegalMove(board,turn))return {winner:opposite(turn),reason:inCheck(board,turn)?REASON.mate:REASON.stalemate};
+  // With no chariot, horse, cannon or soldier left on either side, nobody can mate: drawn at once.
+  if(!board.some(p=>p&&ATTACKERS.includes(p.kind)))return {winner:'draw',reason:REASON.material};
   const key=positionKey(board,turn),matches:number[]=[];
   history.forEach((m,i)=>{if(positionKey(m.before,m.side)===key)matches.push(i);});
   if(matches.length>=2){
