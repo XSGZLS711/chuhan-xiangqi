@@ -1592,6 +1592,48 @@ p {
   text-align: right;
   white-space: nowrap;
 }
+/* The create dialog holds everything without scrolling, down to a 320 × 568 phone: tighter
+ * spacing, and on a short screen a smaller title and no explanation under each timing row. */
+.create-dialog {
+  gap: 12px !important;
+}
+.create-dialog .side-choice {
+  margin-top: 14px;
+}
+.create-dialog form > .side-choice:first-child {
+  margin-top: 4px;
+}
+.create-dialog .side-choice button {
+  min-height: 40px;
+  padding: 6px 7px;
+}
+.create-dialog .timing-rows {
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.create-dialog .clock-select {
+  min-height: 40px;
+  padding-block: 5px !important;
+}
+@media (max-height: 700px) {
+  .chess-dialog.create-dialog {
+    max-height: calc(100dvh - 24px);
+    padding: 20px 24px !important;
+  }
+  .create-dialog [data-slot='dialog-title'] {
+    font-size: 21px;
+    line-height: 1.35;
+  }
+  .create-dialog .timing-label span {
+    display: none;
+  }
+  .create-dialog .field-label {
+    margin: 2px 0 6px;
+  }
+  .create-dialog .primary-button {
+    padding-block: 9px;
+  }
+}
 .clock-select {
   height: auto !important;
   min-height: 46px;
