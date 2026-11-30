@@ -800,9 +800,9 @@ const messages: Record<MessageKey, string> = {
     'Ai có liên kết đều xem lại được ván này ở đây và phân tích từ bất kỳ nước nào.',
   'export.dialog.download': 'Tải biên bản về',
   // Endgame puzzles
-  'lobby.endgames': 'Luyện tàn cuộc',
-  'ai.endgames': 'Luyện tàn cuộc',
-  'endgames.title': 'Luyện tàn cuộc',
+  'lobby.endgames': 'Vượt ải tàn cuộc',
+  'ai.endgames': 'Vượt ải tàn cuộc',
+  'endgames.title': 'Vượt ải tàn cuộc',
   'endgames.intro':
     'Bài nào cũng Đỏ đi trước: chiếu hết hoặc làm đối phương hết nước đi trong số nước đã cho. AI phòng thủ hết sức. Đi lại và phân tích không giới hạn, nhưng phân tích sẽ chỉ ra nước nên đi, nên muốn tự giải thì cứ tắt nó.',
   'endgames.progress': 'Đã giải {solved}/{total} bài',

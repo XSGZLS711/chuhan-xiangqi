@@ -807,9 +807,9 @@ const messages: Record<MessageKey, string> = {
     'Anyone with the link can replay this game here and analyse it from any move.',
   'export.dialog.download': 'Download the record',
   // Endgame puzzles
-  'lobby.endgames': 'Endgame puzzles',
-  'ai.endgames': 'Endgame puzzles',
-  'endgames.title': 'Endgame puzzles',
+  'lobby.endgames': 'Endgame levels',
+  'ai.endgames': 'Endgame levels',
+  'endgames.title': 'Endgame levels',
   'endgames.intro':
     'Red moves first in every puzzle: checkmate or stalemate the opponent within the given number of moves. The AI defends as well as it can. Undo and the analysis are unlimited, though the analysis shows the move to play, so leave it off to solve it yourself.',
   'endgames.progress': '{solved} of {total} solved',

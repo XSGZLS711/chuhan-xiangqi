@@ -745,9 +745,9 @@ export const zhMessages = {
     '打开链接就能在楚汉棋社回看这盘棋，并从任意一步接着分析。',
   'export.dialog.download': '下载棋谱文件',
   // Endgame puzzles
-  'lobby.endgames': '残局练习',
-  'ai.endgames': '残局练习',
-  'endgames.title': '残局练习',
+  'lobby.endgames': '残局闯关',
+  'ai.endgames': '残局闯关',
+  'endgames.title': '残局闯关',
   'endgames.intro':
     '每题都是红先，要在规定步数内将死或困毙对方。AI 全力防守，悔棋和局势分析都不限次，分析会直接给出推荐着法，想自己解就先关着。',
   'endgames.progress': '已解 {solved} / {total} 题',
