@@ -1644,10 +1644,6 @@ p {
 .side-choice + .field-label {
   margin-top: 21px;
 }
-/* The increment select's label, under the clock select (its hidden input sits between). */
-.clock-select ~ .field-label {
-  margin-top: 21px;
-}
 .side-choice > div {
   display: flex;
   gap: 9px;
@@ -1674,6 +1670,46 @@ p {
 .side-choice button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* The time control: one row per rule, its name and meaning beside its select. */
+.timing-rows {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 21px;
+}
+.timing-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8.75rem);
+  gap: 12px;
+  align-items: center;
+}
+.timing-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.timing-label strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.timing-label span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.timing-select[data-disabled] {
+  opacity: 0.5;
+}
+/* Move time or byoyomi, under a running clock's game time. */
+.clock-extra {
+  display: block;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
 }
 .clock-select {
   height: auto !important;
@@ -4622,6 +4658,9 @@ html {
     gap: 10px;
   }
   .table-view .room-meta button {
+    /* A long time control wraps its own line rather than the button's label. */
+    flex-shrink: 0;
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 5px;

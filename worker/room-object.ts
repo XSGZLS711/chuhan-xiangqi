@@ -7,9 +7,11 @@ import {
   GameError,
   newRoom,
   playerSide,
+  turnBudget,
   type Player,
   type PublicRoom,
   type Room,
+  type TimeControl,
 } from '../lib/game';
 import { pack, unpack, type Wire } from '../lib/room-wire';
 import { opposite, type Side } from '../lib/xiangqi';
@@ -53,15 +55,16 @@ function send(ws: WebSocket, message: unknown) {
   }
 }
 
-/** The latest moment a timeout can be noticed on time. It only moves later as the game goes
- * on (moves, undos and rematches never bring it closer; an increment only adds to the clock of
- * the side that just moved), so one alarm outlives many moves. */
+/** The latest moment a timeout can be noticed on time: the deadline of this turn, or sooner,
+ * the earliest the next one can be, which is the other side's whole turn from now (moves,
+ * undos and rematches never bring it closer; an increment only adds to the clock of the side
+ * that just moved). So one alarm outlives many moves. */
 function nextCheck(room: Room, now: number): number | null {
   const deadline = clockDeadline(room);
   if (deadline === Infinity) return null;
   return Math.min(
     deadline,
-    now + Math.max(1000, room.clocks[opposite(room.turn)]),
+    now + Math.max(1000, turnBudget(room, room.clocks[opposite(room.turn)])),
   );
 }
 
@@ -110,14 +113,13 @@ export class GameRoom extends DurableObject {
   async create(
     id: string,
     seat: Player,
-    clockMinutes: number,
+    clock: number | TimeControl,
     side: Side = 'red',
-    clockIncrement = 0,
   ): Promise<Outcome> {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
-    this.room = newRoom(id, seat, clockMinutes, now, side, clockIncrement);
+    this.room = newRoom(id, seat, clock, now, side);
     this.packed = pack(this.room);
     const sql = this.ctx.storage.sql;
     for (const cursor of [
