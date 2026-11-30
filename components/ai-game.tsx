@@ -713,9 +713,9 @@ export default function AiGame() {
    * the answer away. */
   function startPuzzle(next: Endgame) {
     setPuzzle(next);
-    setMatch(createAiMatch('red', 'hard', 1, parseFen(next.fen)));
+    setMatch(createAiMatch('red', 'grandmaster', 1, parseFen(next.fen)));
     setHuman('red');
-    setLevel('hard');
+    setLevel('grandmaster');
     setAnalysisOn(false);
     setImported(null);
     setImportCut(null);
