@@ -107,11 +107,10 @@ void test('A draw offer waits for the other side, and only an agreed draw ends t
     const refused = answerAiDraw(asked, ai, false);
     assert.equal(refused.room.result, null);
     assert.equal(refused.room.offer, null);
-    assert.deepEqual(refused.room.note, {
-      key: 'declined',
-      side: ai,
-      offer: 'draw',
-    });
+    // The refusal also carries its time (`at`), which a friend room's banner reads.
+    const { at, ...note } = refused.room.note as { at?: number };
+    assert.deepEqual(note, { key: 'declined', side: ai, offer: 'draw' });
+    assert.equal(typeof at, 'number');
     assert.equal(refused.revision, asked.revision);
 
     const agreed = answerAiDraw(asked, ai, true);
