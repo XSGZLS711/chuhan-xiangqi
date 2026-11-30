@@ -194,7 +194,8 @@ async function play(
   };
 }
 
-let next = 0;
+// --from=N resumes a match that stopped after game N - 1 (its log has the score so far).
+let next = Number(args.from ?? 0);
 const score = { a: 0, b: 0, draw: 0 };
 const results: unknown[] = [];
 async function runner() {
