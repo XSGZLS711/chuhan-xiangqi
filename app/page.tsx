@@ -1305,7 +1305,7 @@ export default function Home() {
         }}
       >
         <DialogContent
-          className="chess-dialog sm:max-w-[430px]"
+          className={`chess-dialog sm:max-w-[430px] ${modal === 'create' ? 'create-dialog' : ''}`}
           showCloseButton={false}
         >
           <button
@@ -1339,7 +1339,7 @@ export default function Home() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                rememberName();
+                // The name saved last time, or the default; 改名 in the room changes it.
                 await action('create', {
                   name,
                   clock: {
@@ -1355,17 +1355,6 @@ export default function Home() {
                 });
               }}
             >
-              <label className="field-label" htmlFor="player-name">
-                {t('dialog.yourName')}
-              </label>
-              <input
-                id="player-name"
-                className="field-input"
-                maxLength={16}
-                value={playerName(locale, name)}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
               <fieldset className="side-choice">
                 <legend className="field-label">{t('ai.setup.side')}</legend>
                 <div>
