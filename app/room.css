@@ -412,12 +412,6 @@
 
 /* The desktop column: the history fills the card, one row of emotes under it, and the
    phrases open from the button at the start of the input line. */
-.quick-chat-panel {
-  flex: 1;
-}
-.quick-chat-panel .chat-list {
-  height: 220px;
-}
 .emote-row {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

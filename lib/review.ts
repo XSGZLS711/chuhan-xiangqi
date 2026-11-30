@@ -117,12 +117,6 @@ export type GamePhases = { middle: number | null; end: number | null };
 export type Phase = 'opening' | 'middle' | 'end';
 export const phaseLabel = (locale: Locale, phase: Phase) =>
   t(locale, `phase.${phase}` as MessageKey);
-/** The Chinese names. */
-export const PHASE_LABELS: Record<Phase, string> = {
-  opening: phaseLabel('zh', 'opening'),
-  middle: phaseLabel('zh', 'middle'),
-  end: phaseLabel('zh', 'end'),
-};
 /** Plies at which the middlegame and the endgame begin, by position after that ply.
  * The middlegame starts by move 10 at the latest, earlier once a chariot, horse or
  * cannon is traded after the first four moves. The endgame starts once at most 40

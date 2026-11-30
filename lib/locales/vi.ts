@@ -51,7 +51,6 @@ const messages: Record<MessageKey, string> = {
   'result.won': 'Thắng',
   'result.lost': 'Thua',
   'result.sideWon': '{side} thắng',
-  'result.sideWins': '{side} thắng',
   'result.reasonOnly': '{reason}',
   'result.withReason': '{side} thắng · {reason}',
   'result.screen': 'Kết quả ván cờ',
@@ -77,7 +76,6 @@ const messages: Record<MessageKey, string> = {
   'stamp.kill': 'Dọa hết dai',
   'stamp.over': 'Kết thúc',
   'stamp.exploring': 'Thử nước · ',
-  'stamp.exploring.label': 'Thử nước',
 
   // Errors. The codes are shared with the server, which still sends the Chinese text too.
   'err.room-full': 'Bàn cờ đã đủ người, bạn có thể vào xem.',
@@ -238,7 +236,6 @@ const messages: Record<MessageKey, string> = {
   'room.you': 'Bạn',
   'room.rename': 'Sửa',
   'room.clock.unlimited': 'Vô hạn',
-  'room.youPlay': 'Bạn cầm {side}',
   'room.youPlay.meta': 'Bạn cầm {side} · {time}',
   'room.rematch': 'Chơi lại',
   'room.copyRoomLink': 'Sao chép liên kết phòng',
@@ -277,16 +274,11 @@ const messages: Record<MessageKey, string> = {
   'play.actions': 'Thao tác ván cờ',
   'play.rematchShort': 'Đấu lại',
   'play.rematchInvite': 'Mời đấu lại',
-  'play.draw.result': 'Hòa',
   'play.steam': 'Đi lại và chơi tiếp',
-  'play.steam.small': 'Đi lại và chơi tiếp',
-  'play.steam.hint': '',
-  'play.review': 'Xem lại',
   'play.illegal': 'Không đi được nước này. Hãy chọn một ô đã đánh dấu.',
   'play.noRoom':
     'Tạo ván với bạn để chơi, hoặc chạm “Thử nước” để thử vài nước trước.',
   'play.clock.limit': 'Mỗi bên {n} phút',
-  'play.clock.unlimited': 'Không giới hạn thời gian · cứ thong thả',
 
   // Friend room: connection messages
   'msg.reconnectHint':
@@ -355,10 +347,8 @@ const messages: Record<MessageKey, string> = {
   // Dock (phone)
   'dock.toolbar': 'Thanh công cụ ván cờ',
   'dock.leave': 'Rời phòng cờ',
-  'dock.rename': 'Đổi tên',
   'dock.moves': 'Biên bản',
   'dock.openMoves': 'Mở biên bản ván cờ',
-  'dock.exploring.exit': 'Dừng thử nước và về ván cờ',
   'dock.back': 'Quay lại',
   'dock.chat.description': 'Gửi tin nhắn cho đối thủ, tối đa 120 ký tự',
   'dock.chat.close': 'Đóng trò chuyện',
@@ -699,12 +689,8 @@ const messages: Record<MessageKey, string> = {
     'Nước này không trực tiếp mất quân, nhưng máy thấy thế cờ chuyển từ {from} sang {to}. Khác biệt chủ yếu nằm ở vị trí quân và thế cờ lâu dài.',
   'explain.prefers':
     'Máy thích {move} hơn. Đánh giá sau đó: {score}; biến chính: {line}.',
-  // Classic moves: the openings and mates the board names, and their gallery
-  'classics.title': 'Nước cờ kinh điển',
+  // Classic moves: the openings and mates the board names
   'classics.openings': 'Khai cuộc',
-  'classics.mates': 'Đòn sát',
-  'classics.replay': 'Xem lại',
-  'classics.board': 'Minh họa nước cờ kinh điển',
   'pattern.central-cannon': 'Pháo đầu',
   'pattern.central-cannon.gloss':
     'Pháo vào lộ giữa, nhắm thẳng vào tướng. Khai cuộc phổ biến nhất.',
@@ -757,7 +743,6 @@ const messages: Record<MessageKey, string> = {
   'ai.edit': 'Xếp cờ',
   'ai.edit.label': 'Xếp thế cờ hoặc nhập ván cờ',
   'ai.imported': 'Biên bản',
-  'ai.imported.mode': 'Ván đã nhập',
   'ai.imported.banner.one': 'Ván đã nhập · {n} nước',
   'ai.imported.banner.other': 'Ván đã nhập · {n} nước',
   'ai.imported.cut':
@@ -771,8 +756,6 @@ const messages: Record<MessageKey, string> = {
   'ai.setup.blackPlain': 'Cầm quân Đen',
   'ai.setup.toMove': '{side} đi trước',
   'editor.title': 'Xếp thế cờ',
-  'editor.hint':
-    'Chọn một quân rồi chạm lên bàn cờ để đặt. Chạm vào quân trên bàn để nhấc lên và đặt sang chỗ khác.',
   'editor.pieces': 'Quân cờ',
   'editor.piece.label': '{piece}, còn {n}',
   'editor.erase': 'Xoá quân',
@@ -803,19 +786,11 @@ const messages: Record<MessageKey, string> = {
   'lobby.endgames': 'Vượt ải tàn cuộc',
   'ai.endgames': 'Vượt ải tàn cuộc',
   'endgames.title': 'Vượt ải tàn cuộc',
-  'endgames.intro':
-    'Bài nào cũng Đỏ đi trước: chiếu hết hoặc làm đối phương hết nước đi trong số nước đã cho. AI phòng thủ hết sức. Đi lại và phân tích không giới hạn, nhưng phân tích sẽ chỉ ra nước nên đi, nên muốn tự giải thì cứ tắt nó.',
-  'endgames.progress': 'Đã giải {solved}/{total} bài',
   'endgames.mateIn': 'Chiếu hết sau {n} nước',
-  'endgames.number': 'Bài {n}',
-  'endgames.solved': 'Đã giải',
-  'endgames.goal': 'Bài {n} · Đỏ đi trước, chiếu hết sau {mate} nước',
   'endgames.won': 'Đã giải!',
   'endgames.over': 'Đã đi {n} nước mà chưa thắng. Thử lại?',
   'endgames.lost': 'Lần này chưa giải được. Thử lại?',
   'endgames.retry': 'Làm lại',
-  'endgames.next': 'Bài tiếp theo',
-  'endgames.list': 'Danh sách bài',
   'lobby.endgames.start': 'Bắt đầu từ chiếu hết 1 nước, rồi lên dần',
   'lobby.endgames.progress': 'Đã qua {passed} ải · ★ {stars}',
   'lobby.endgames.begin': 'Bắt đầu',
