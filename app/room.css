@@ -504,3 +504,105 @@
     margin-top: 2px;
   }
 }
+
+/* ==========================================================================
+   准备: until the first game starts, a card over the board with the time
+   control, 准备 and 邀请; each seat that is ready wears a red 已准备 seal.
+   ========================================================================== */
+.in-room .ready-card {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  width: min(78%, 330px);
+  height: fit-content;
+  margin: auto;
+  padding: 18px 18px 16px;
+  display: grid;
+  gap: 6px;
+  text-align: center;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  animation: ready-card-in 0.32s var(--ease-out) both;
+}
+.in-room .ready-card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.in-room .ready-card p {
+  margin: 0;
+}
+.in-room .ready-timing {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.in-room .ready-hint {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.in-room .ready-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.in-room .ready-actions > button {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+}
+.in-room .ready-button:disabled {
+  opacity: 1;
+  color: var(--muted-foreground);
+  background: var(--secondary);
+  border-color: var(--border);
+  box-shadow: none;
+}
+@keyframes ready-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+.in-room .ready-seal {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: -7px;
+  padding: 1px 4px 0;
+  border-radius: 3px;
+  font-family: 'Chuhan Pieces', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+  font-size: 13px;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #fff3e6;
+  background: #b0261a;
+  box-shadow:
+    inset 0 0 0 1.5px #b0261a,
+    inset 0 0 0 2.5px #ffd8c899,
+    0 1px 3px #3e281540;
+  transform: translateX(-50%) rotate(-8deg);
+  animation: ready-press 0.36s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes ready-press {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.9) rotate(-16deg);
+  }
+}
+html:not(:lang(zh)) .in-room .ready-seal {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .in-room :is(.ready-card, .ready-seal) {
+    animation: none;
+  }
+}

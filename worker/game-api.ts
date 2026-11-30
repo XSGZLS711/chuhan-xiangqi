@@ -8,7 +8,7 @@ import { errorBody } from '../lib/errors';
 import {
   Room,
   PublicRoom,
-  newRoom,
+  newFriendRoom,
   playerSide,
   clockDeadline,
   expireClock,
@@ -174,7 +174,7 @@ async function handlePost(req: Request) {
         return reply(out.body, cookie, out.status);
       }
       const id = randomHex(10);
-      const room = newRoom(id, seat, clock, now, side);
+      const room = newFriendRoom(id, seat, clock, now, side);
       const saved = await database()
         .prepare(
           'INSERT INTO rooms (id,state,version,updated_at) VALUES (?,?,0,?)',

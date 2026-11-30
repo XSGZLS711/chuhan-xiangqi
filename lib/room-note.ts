@@ -18,6 +18,8 @@ export function noteText(
       return t(locale, 'note.tableReady');
     case 'friend-joined':
       return t(locale, 'note.friendJoined');
+    case 'started':
+      return t(locale, 'note.started');
     case 'draw-agreed':
       return t(locale, 'note.drawAgreed');
     case 'swapped':

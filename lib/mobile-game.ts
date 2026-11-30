@@ -1,11 +1,11 @@
-import { seated, type PublicRoom } from './game';
+import { started, type PublicRoom } from './game';
 import { t, type Locale } from './i18n';
 import type { Side } from './xiangqi';
 
 export function canPlayLive(room: PublicRoom | null, busy: boolean): boolean {
   return (
     !!room?.you &&
-    seated(room) &&
+    started(room) &&
     !room.result &&
     room.you === room.turn &&
     !busy
@@ -34,7 +34,7 @@ export function rematchControl(
     disabled:
       busy ||
       !room.you ||
-      !seated(room) ||
+      !started(room) ||
       waiting ||
       room.offer?.kind === 'draw',
   };

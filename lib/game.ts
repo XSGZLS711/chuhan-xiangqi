@@ -6,7 +6,7 @@ export type Player={id:string;name:string};
 /** The last thing that happened, as data, so each viewer reads it in their own language. Rooms
  * saved before the English interface hold a plain Chinese string instead; see `noteText`. */
 export type RoomNote=
- |{key:'table-ready'}|{key:'friend-joined'}|{key:'draw-agreed'}|{key:'swapped'}
+ |{key:'table-ready'}|{key:'friend-joined'}|{key:'started'}|{key:'draw-agreed'}|{key:'swapped'}
  |{key:'undo-ended';side:Side}|{key:'rematch-invited';side:Side}|{key:'resigned';side:Side}
  |{key:'declined';side:Side;offer:'draw'|'rematch'}
  |{key:'undone';side:Side;from:number;to:number;text:string}
@@ -20,26 +20,34 @@ export type TimeControl={minutes:number;increment?:number;moveLimit?:number;byoy
 export const TIME_OPTIONS={minutes:[0,10,20,30],moveLimit:[0,60,120,180,300],byoyomi:[0,10,20,30,60],increment:[0,5,10,20,30]} as const;
 /** A seat is null until someone sits there; the one who made the room took the other.
  * `clockIncrement`, `clockMoveLimit` and `clockByoyomi` (seconds) are only there when the room
- * has them, so rooms made before them keep their shape and read as 0. */
-export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
+ * has them, so rooms made before them keep their shape and read as 0. `ready` is there until
+ * the first game starts: who has pressed 准备. Once both have it goes, so a game under way
+ * reads like a room made before the button. */
+export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};ready?:{red:boolean;black:boolean};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
 /** A room ready for its first move, from the opening or from `start`, a set-up position. */
 export function newRoom(id:string,player:Player,clock:number|TimeControl,now:number,side:Side='red',start?:{board:Board;turn:Side}):Room{const {minutes:clockMinutes,increment=0,moveLimit=0,byoyomi=0}=typeof clock==='number'?{minutes:clock}:clock;return {id,board:start?.board??initialBoard(),turn:start?.turn??'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,...(clockMinutes&&increment>0?{clockIncrement:increment}:{}),...(clockMinutes&&moveLimit>0?{clockMoveLimit:moveLimit}:{}),...(clockMinutes&&byoyomi>0?{clockByoyomi:byoyomi}:{}),clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
-/** Both seats are taken, so the game is on. */
+/** A friend room: as `newRoom`, but its first game starts only once both players have pressed
+ * 准备. AI games and replayed archives start as soon as both seats are taken. */
+export function newFriendRoom(...args:Parameters<typeof newRoom>):Room{return {...newRoom(...args),ready:{red:false,black:false}};}
+/** Both seats are taken. */
 export function seated(r:{players:{red:unknown;black:unknown}}):boolean{return !!r.players.red&&!!r.players.black;}
+/** Both are seated and have pressed 准备 (rooms made before the button need only the seats):
+ * moves count and the clocks run. */
+export function started(r:{players:{red:unknown;black:unknown};ready?:{red:boolean;black:boolean}}):boolean{return seated(r)&&!r.ready;}
 export function playerSide(r:Room,id:string):Side|null{return r.players.red?.id===id?'red':r.players.black?.id===id?'black':null;}
 /** How long a move may take from the start of the turn, for a side with `main` ms of game time
  * left: the move limit when it ends first, else what is left of game time and then byoyomi. */
 export function turnBudget(r:Pick<Room,'clockMoveLimit'|'clockByoyomi'>,main:number):number{const step=(r.clockMoveLimit??0)*1000;return step&&step<main?step:Math.max(0,main)+(r.clockByoyomi??0)*1000;}
-export function clockDeadline(r:Room):number{return r.clockMinutes&&seated(r)&&!r.result?r.turnAt+turnBudget(r,r.clocks[r.turn]):Infinity;}
+export function clockDeadline(r:Room):number{return r.clockMinutes&&started(r)&&!r.result?r.turnAt+turnBudget(r,r.clocks[r.turn]):Infinity;}
 /** A side's clock at `now`, untimed rooms aside: its game time, the time until it loses if it
  * does not move (for the side not to move, what its next turn will give it) and the second line
  * a clock shows when there is one: the move limit counting down, or byoyomi once game time is
  * spent (until then its length). */
 export function clockView(r:Omit<Room,'players'>&{players:{red:unknown;black:unknown}},s:Side,now:number):{main:number;left:number;extra:{kind:'step'|'byoyomi';ms:number}|null}|null{
  if(!r.clockMinutes)return null;
- const running=seated(r)&&!r.result&&r.turn===s,spent=running?Math.max(0,now-r.turnAt):0;
+ const running=started(r)&&!r.result&&r.turn===s,spent=running?Math.max(0,now-r.turnAt):0;
  const main=Math.max(0,r.clocks[s]-spent),left=Math.max(0,turnBudget(r,r.clocks[s])-spent);
  const step=(r.clockMoveLimit??0)*1000,byoyomi=(r.clockByoyomi??0)*1000;
  const extra=byoyomi&&!main?{kind:'byoyomi' as const,ms:left}:step?{kind:'step' as const,ms:Math.max(0,step-spent)}:byoyomi?{kind:'byoyomi' as const,ms:byoyomi}:null;
@@ -52,7 +60,9 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  if(!side)throw new GameError('spectator',403);
  if(type==='name'){r.players[side]!.name=cleanName(a.name);return;}
  if(type==='chat'){const said=chatContent(a);if(!said)throw new GameError('chat-empty');if(chatTooFast(r.chat,side,now))throw new GameError('chat-too-fast',429);r.chat=[...r.chat,{side,...said,at:now}].slice(-60);return;}
+ if(type==='ready'){if(!r.ready||r.ready[side])return;r.ready={...r.ready,[side]:true};if(r.ready.red&&r.ready.black){delete r.ready;r.turnAt=now;r.note={key:'started'};}return;}
  if(!seated(r))throw new GameError('waiting-for-friend');
+ if(r.ready)throw new GameError('waiting-for-ready');
  if(type==='undo'){
   if(!r.history.length){if(r.result){r.result=null;r.offer=null;r.turnAt=now;r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.note={key:'undo-ended',side};return;}throw new GameError('nothing-to-undo');}
   const m=r.history.pop()!;r.board=m.before;r.turn=m.side;r.clocks=m.clocks;r.quiet=m.quietBefore;r.result=null;r.offer=null;r.turnAt=now;r.note={key:'undone',side,from:m.from,to:m.to,text:m.text};return;

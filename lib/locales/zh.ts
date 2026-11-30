@@ -87,6 +87,7 @@ export const zhMessages = {
   'err.chat-empty': '请输入消息。',
   'err.chat-too-fast': '发送太快，请稍等片刻。',
   'err.waiting-for-friend': '请等待好友入座。',
+  'err.waiting-for-ready': '请等待双方准备。',
   'err.nothing-to-undo': '还没有可以悔回的棋。',
   'err.no-offer-to-cancel': '没有可撤回的邀请。',
   'err.no-offer-to-answer': '没有等待你回应的请求。',
@@ -246,6 +247,12 @@ export const zhMessages = {
   'room.offer.acceptRematch': '应邀出战',
   'room.rematch.waiting': '等待应战',
   'room.rematch.again': '再来一局',
+  'room.ready': '准备',
+  'room.ready.done': '已准备',
+  'room.ready.seal': '已准备',
+  'room.ready.hint': '双方都点准备，对局开始',
+  'room.ready.waiting': '等待对方准备',
+  'room.status.ready': '等待准备',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': '推演 {n} 步',
@@ -424,6 +431,7 @@ export const zhMessages = {
   // Room notes (the last event of a room)
   'note.tableReady': '棋桌已备好，等待好友入座',
   'note.friendJoined': '好友已入座，红方先行',
+  'note.started': '双方已准备，红方先行',
   'note.undoEnded': '{side}撤回终局，继续对弈',
   'note.undone': '{side}悔了一步 · {move}',
   'note.rematchInvited': '{side}邀请重新开局',

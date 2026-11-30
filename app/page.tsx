@@ -59,6 +59,7 @@ import { NAME } from '@/lib/tokens';
 import {
   clockView,
   seated,
+  started,
   TIME_OPTIONS,
   type PublicRoom,
   type TimeControl,
@@ -434,7 +435,7 @@ export default function Home() {
         ? historyMoves[reviewIndex - 1]
         : null;
   const participant = !!room?.you,
-    canAct = participant && !!room && seated(room) && !busy;
+    canAct = participant && !!room && started(room) && !busy;
   function square(n: number) {
     if (!analysis) {
       if (review !== null) return;
@@ -696,15 +697,18 @@ export default function Home() {
         !!clock &&
         clock.left <= LOW_CLOCK_MS &&
         !!room &&
-        seated(room) &&
+        started(room) &&
         !room.result;
     return (
       <div className={`player-seat seat-${s}`}>
         <div
-          className={`player-bar ${room && seated(room) && !room.result && room.turn === s ? 'active-player' : ''}`}
+          className={`player-bar ${room && started(room) && !room.result && room.turn === s ? 'active-player' : ''}`}
         >
           <div className="player-avatar">
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
+            {room?.ready?.[s] && (
+              <span className="ready-seal">{t('room.ready.seal')}</span>
+            )}
             {emote && (
               <output
                 className="avatar-emote"
@@ -789,15 +793,54 @@ export default function Home() {
           ? 'room.pill.over'
           : room && !room.you
             ? 'room.status.watching'
-            : room && seated(room)
+            : room && started(room)
               ? check
                 ? 'room.pill.check'
                 : 'room.pill.toMove'
-              : room
-                ? 'room.status.waiting'
-                : 'room.pill.connecting',
+              : room && seated(room)
+                ? 'room.status.ready'
+                : room
+                  ? 'room.status.waiting'
+                  : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
+  /** Over the board until the first game starts: the time control, 准备 and 邀请, as a
+   * friend room opens in the apps people know. Each seat shows its 已准备 seal. */
+  function readyCard(r: PublicRoom) {
+    const mine = r.you ? !!r.ready?.[r.you] : false;
+    return (
+      <section className="ready-card" aria-label={t('room.friendGame')}>
+        <h2>{t('room.friendGame')}</h2>
+        <p className="ready-timing">{timingText(r)}</p>
+        <p className="ready-hint">
+          {t(
+            !seated(r)
+              ? 'room.status.waiting'
+              : mine
+                ? 'room.ready.waiting'
+                : 'room.ready.hint',
+          )}
+        </p>
+        {r.you && (
+          <div className="ready-actions">
+            <button
+              className="primary-button compact ready-button"
+              disabled={mine || busy}
+              onClick={() => void action('ready')}
+            >
+              {t(mine ? 'room.ready.done' : 'room.ready')}
+            </button>
+            <button
+              className="secondary-button ready-invite"
+              onClick={copyInvite}
+            >
+              {t('room.invite')}
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
   const untimed = timing.minutes === '0';
   /** One row of the create dialog's time control: its name and meaning, and its choices. */
   function timingRow(row: TimingRow) {
@@ -1054,6 +1097,11 @@ export default function Home() {
                 animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : 'live'}`}
                 animate={!!analysis || review === null}
               />
+              {room &&
+                room.ready &&
+                !analysis &&
+                review === null &&
+                readyCard(room)}
             </div>
             {ownSeat}
             {analysis ? (
@@ -1184,7 +1232,7 @@ export default function Home() {
                   </span>
                   {participant && (
                     <button
-                      disabled={!seated(room) || busy || !!room.offer}
+                      disabled={!started(room) || busy || !!room.offer}
                       onClick={() => setConfirm('rematch')}
                     >
                       <RefreshCw size={14} /> {t('room.rematch')}

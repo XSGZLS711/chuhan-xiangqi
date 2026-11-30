@@ -83,6 +83,7 @@ const messages: Record<MessageKey, string> = {
   'err.chat-empty': 'Hãy nhập tin nhắn.',
   'err.chat-too-fast': 'Bạn gửi nhanh quá. Hãy đợi một chút.',
   'err.waiting-for-friend': 'Hãy đợi bạn cờ vào bàn.',
+  'err.waiting-for-ready': 'Hãy đợi cả hai bên sẵn sàng.',
   'err.nothing-to-undo': 'Chưa có nước nào để đi lại.',
   'err.no-offer-to-cancel': 'Không có lời mời nào để rút lại.',
   'err.no-offer-to-answer': 'Không có đề nghị nào đang chờ bạn trả lời.',
@@ -256,6 +257,12 @@ const messages: Record<MessageKey, string> = {
   'room.offer.acceptRematch': 'Nhận lời đấu lại',
   'room.rematch.waiting': 'Đang chờ trả lời',
   'room.rematch.again': 'Chơi ván nữa',
+  'room.ready': 'Sẵn sàng',
+  'room.ready.done': 'Đã sẵn sàng',
+  'room.ready.seal': 'Sẵn sàng',
+  'room.ready.hint': 'Ván cờ bắt đầu khi cả hai bấm Sẵn sàng.',
+  'room.ready.waiting': 'Đang chờ bạn cờ',
+  'room.status.ready': 'Chờ sẵn sàng',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Đang thử · {n} nước',
@@ -441,6 +448,7 @@ const messages: Record<MessageKey, string> = {
   // Room notes (the last event of a room)
   'note.tableReady': 'Bàn cờ đã sẵn sàng. Đang chờ bạn cờ vào bàn.',
   'note.friendJoined': 'Bạn cờ đã vào bàn. Đỏ đi trước.',
+  'note.started': 'Cả hai đã sẵn sàng. Đỏ đi trước.',
   'note.undoEnded': '{side} đã rút lại nước kết thúc. Ván cờ tiếp tục.',
   'note.undone': '{side} đã đi lại một nước · {move}',
   'note.rematchInvited': '{side} mời chơi lại từ đầu',

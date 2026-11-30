@@ -83,6 +83,7 @@ const messages: Record<MessageKey, string> = {
   'err.chat-empty': 'Type a message first.',
   'err.chat-too-fast': 'You are sending too fast. Wait a moment.',
   'err.waiting-for-friend': 'Wait for your friend to take a seat.',
+  'err.waiting-for-ready': 'Wait until you are both ready.',
   'err.nothing-to-undo': 'There is no move to take back yet.',
   'err.no-offer-to-cancel': 'There is no invitation to withdraw.',
   'err.no-offer-to-answer': 'There is no request waiting for your answer.',
@@ -260,6 +261,12 @@ const messages: Record<MessageKey, string> = {
   'room.offer.acceptRematch': 'Accept rematch',
   'room.rematch.waiting': 'Waiting for a reply',
   'room.rematch.again': 'Play again',
+  'room.ready': 'Ready',
+  'room.ready.done': 'Ready',
+  'room.ready.seal': 'Ready',
+  'room.ready.hint': 'The game starts once you both press Ready.',
+  'room.ready.waiting': 'Waiting for your friend',
+  'room.status.ready': 'Getting ready',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Exploring · {n} moves',
@@ -445,6 +452,7 @@ const messages: Record<MessageKey, string> = {
   // Room notes (the last event of a room)
   'note.tableReady': 'The table is set. Waiting for a friend to sit down.',
   'note.friendJoined': 'Your friend has taken a seat. Red moves first.',
+  'note.started': 'Both are ready. Red moves first.',
   'note.undoEnded': '{side} took back the ending. Play continues.',
   'note.undone': '{side} took back a move · {move}',
   'note.rematchInvited': '{side} invites a restart',
