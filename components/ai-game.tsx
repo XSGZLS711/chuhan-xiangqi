@@ -1256,7 +1256,9 @@ export default function AiGame() {
                   className={human === side ? 'selected' : ''}
                   onClick={() => setHuman(side)}
                 >
-                  {t(side === 'red' ? 'ai.setup.red' : 'ai.setup.black')}
+                  {sideChoice(
+                    t(side === 'red' ? 'ai.setup.red' : 'ai.setup.black'),
+                  )}
                 </button>
               ))}
             </div>
@@ -1311,5 +1313,19 @@ export default function AiGame() {
         </DialogContent>
       </Dialog>
     </main>
+  );
+}
+
+/** A side's label, "colour · who moves first", in parts: Latin languages set the second part
+ * under the first, where Chinese keeps one line. */
+function sideChoice(label: string) {
+  const [colour, ...rest] = label.split(' · ');
+  if (!rest.length) return label;
+  return (
+    <>
+      <span className="ai-side-colour">{colour}</span>
+      <span className="ai-side-dot"> · </span>
+      <span className="ai-side-move">{rest.join(' · ')}</span>
+    </>
   );
 }
