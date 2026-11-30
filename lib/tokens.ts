@@ -8,6 +8,8 @@ export const REASON = {
   stalemate: '困毙',
   timeout: '超时',
   perpetual: '长将判负',
+  chase: '长捉判负',
+  kill: '长杀判负',
   agreed: '双方同意和棋',
   repetition: '三次重复局面',
   quiet: '连续 60 回合未吃子',

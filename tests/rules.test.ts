@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {initialBoard,legalMove,legalTargets,moveBoard,pseudoLegal,inCheck,hasLegalMove,notation,opposite,outcome,type Board,type Side,type Kind} from '../lib/xiangqi';
+import {initialBoard,legalMove,legalTargets,moveBoard,pseudoLegal,inCheck,hasLegalMove,notation,opposite,outcome,moveThreat,type Move,type Board,type Side,type Kind} from '../lib/xiangqi';
 import {newRoom,applyAction,clockDeadline,expireClock,playerSide} from '../lib/game';
 let count=0;const test=(name:string,fn:()=>void)=>{fn();count++;console.log('✓ '+name);};
 function setup(pieces:[number,Side,Kind][]):Board{const b:Board=Array(90).fill(null);for(const [i,side,kind]of pieces)b[i]={side,kind,id:String(i)};return b;}
@@ -49,6 +49,75 @@ test('不限时对局不会超时',()=>assert.equal(expireClock(fresh(),now+9999
 test('计时截止点与超时判定一致，停表时为无穷',()=>{const r=fresh(10);const end=clockDeadline(r);assert.equal(end,r.turnAt+600000);assert.equal(expireClock(r,end-1),false);assert(expireClock(r,end));assert.equal(clockDeadline(r),Infinity);assert.equal(clockDeadline(fresh()),Infinity);assert.equal(clockDeadline(newRoom('x',{id:red,name:'红'},10,now)),Infinity);});
 test('三次重复局面判和',()=>{const r=fresh();for(let i=0;i<2;i++)for(const [id,from,to]of [[red,82,63],[black,1,18],[red,63,82],[black,18,1]] as [string,number,number][])applyAction(r,id,{action:'move',from,to},now);assert.equal(r.result?.reason,'三次重复局面');});
 test('单方循环长将判负',()=>{const x=setup([[4,'black','k'],[85,'red','k'],[49,'red','p'],[12,'red','r']]);const history=Array.from({length:4},(_,i)=>({before:x,side:(i%2?'black':'red') as Side,check:i%2===0,from:12,to:13,text:'测试',captured:null,clocks:{red:0,black:0},quietBefore:0}));assert.equal(outcome(x,'red',history,4)?.winner,'black');});
+// ---- 循环着法：长捉、长杀与交替"打"（《象棋竞赛规则》2011，第 24–26 条） ----
+const at=(row:number,col:number)=>row*9+col;
+/** 从 board 起、side 先走，按顺序走完 moves，得到终局面、轮到谁和着法记录。 */
+function line(board:Board,side:Side,moves:[number,number][]){const history:Move[]=[];for(const [from,to]of moves){assert(legalMove(board,from,to,side),`非法着法 ${from}→${to}`);const next=moveBoard(board,from,to);history.push({from,to,text:'测试',side,captured:board[to],check:inCheck(next,opposite(side)),before:board,clocks:{red:0,black:0},quietBefore:0});board=next;side=opposite(side);}return {board,side,history};}
+const ruling=(board:Board,side:Side,moves:[number,number][])=>{const end=line(board,side,moves);return outcome(end.board,end.side,end.history,0);};
+const twice=<T,>(moves:T[])=>[...moves,...moves];
+const threat=(board:Board,from:number,to:number)=>{const side=board[from]!.side;return moveThreat({before:board,from,to,side,check:inCheck(moveBoard(board,from,to),opposite(side))});};
+// 黑将 (0,3)、红帅 (9,5)，中路空着，将有路可走；黑马在 (2,2) 与 (4,3) 之间来回，红车在边线上下追。
+const kings:[number,Side,Kind][]=[[at(0,3),'black','k'],[at(9,5),'red','k']];
+const horseA=at(2,2),horseB=at(4,3),rookA=at(2,8),rookB=at(4,8);
+const chaseCycle:[number,number][]=[[rookB,rookA],[horseA,horseB],[rookA,rookB],[horseB,horseA]];
+test('长捉无根子：第三次出现同一局面时，追捉的一方判负',()=>{
+  const x=setup([...kings,[rookB,'red','r'],[horseA,'black','h']]);
+  assert.equal(ruling(x,'red',chaseCycle),null);
+  assert.deepEqual(ruling(x,'red',twice(chaseCycle)),{winner:'black',reason:'长捉判负'});
+  // 在真实房间里走出来也一样：最后一步落下就判。
+  const r=fresh();r.board=x;
+  for(const [i,[from,to]]of twice(chaseCycle).entries()){assert.equal(r.result,null);applyAction(r,i%2?black:red,{action:'move',from,to},now);}
+  assert.deepEqual(r.result,{winner:'black',reason:'长捉判负'});
+});
+test('一捉一闲是允许着法，双方不变作和',()=>{
+  const idle=at(3,8),x=setup([...kings,[idle,'red','r'],[horseA,'black','h']]);
+  assert.deepEqual(ruling(x,'red',twice([[idle,rookA],[horseA,horseB],[rookA,idle],[horseB,horseA]])),{winner:'draw',reason:'三次重复局面'});
+});
+test('双方都是长捉，不变作和',()=>{
+  // 黑马每跳一步也在捉红方一只无根炮。
+  const x=setup([...kings,[rookB,'red','r'],[horseA,'black','h'],[at(1,4),'red','c'],[at(6,2),'red','c']]);
+  assert.equal(threat(line(x,'red',chaseCycle.slice(0,1)).board,horseA,horseB),'chase');
+  assert.deepEqual(ruling(x,'red',twice(chaseCycle)),{winner:'draw',reason:'三次重复局面'});
+});
+test('一将一捉也是禁止着法；长将比它重，仍判长将一方负',()=>{
+  const x=setup([...kings,[rookB,'red','r'],[horseA,'black','h']]);
+  const move=(side:Side,from:number,to:number,check:boolean):Move=>({before:x,side,from,to,check,text:'测试',captured:null,clocks:{red:0,black:0},quietBefore:0});
+  const chase=move('red',rookB,rookA,false),check=move('red',rookB,at(0,8),true),step=move('black',at(0,3),at(1,3),false);
+  assert.deepEqual(outcome(x,'red',[chase,step,check,step,chase,step,check,step],0),{winner:'black',reason:'长捉判负'});
+  assert.deepEqual(outcome(x,'red',[check,step,check,step,check,step,check,step],0),{winner:'black',reason:'长将判负'});
+});
+test('长杀：步步要杀而循环，不变判负',()=>{
+  // 红车守住 2 线，另一只车在 6 线上来回，每一步都威胁沉底将死。
+  const x=setup([...kings,[at(1,8),'red','r'],[at(5,7),'red','r'],[at(0,2),'black','e']]);
+  const cycle:[number,number][]=[[at(5,7),at(5,6)],[at(0,2),at(2,0)],[at(5,6),at(5,7)],[at(2,0),at(0,2)]];
+  assert.equal(threat(x,at(5,7),at(5,6)),'kill');
+  assert.deepEqual(ruling(x,'red',twice(cycle)),{winner:'black',reason:'长杀判负'});
+});
+test('什么算"捉"：有根子、兑、兵卒、未过河的卒都不算；车被马捉、假根、闪开的捉都算',()=>{
+  const horse:[number,Side,Kind]=[horseA,'black','h'];
+  // 车捉无根马是捉；马有车看着（真根）就不是。
+  assert.equal(threat(setup([...kings,[rookB,'red','r'],horse]),rookB,rookA),'chase');
+  assert.equal(threat(setup([...kings,[rookB,'red','r'],horse,[at(0,2),'black','r']]),rookB,rookA),'idle');
+  // 假根：象一离开中路，将帅就照面，它吃不回来。
+  assert.equal(threat(setup([[at(0,4),'black','k'],[at(9,4),'red','k'],[at(2,4),'black','e'],[at(4,2),'black','h'],[at(6,8),'red','r']]),at(6,8),at(4,8)),'chase');
+  // 马捉车：车有根也算捉。车对车是邀兑，不算。
+  const rooks:[number,Side,Kind][]=[...kings,[at(4,2),'black','r'],[at(0,2),'black','r']];
+  assert.equal(threat(setup([...rooks,[at(8,2),'red','h']]),at(8,2),at(6,1)),'chase');
+  assert.equal(threat(setup([...rooks,[at(6,8),'red','r']]),at(6,8),at(6,2)),'idle');
+  // 兵可以长捉。
+  assert.equal(threat(setup([...kings,horse,[at(3,3),'red','p']]),at(3,3),at(3,2)),'idle');
+  // 捉未过河的卒不算，过了河的无根卒算。
+  assert.equal(threat(setup([...kings,[at(3,0),'black','p'],[at(5,8),'red','r']]),at(5,8),at(3,8)),'idle');
+  assert.equal(threat(setup([...kings,[at(5,0),'black','p'],[at(4,8),'red','r']]),at(4,8),at(5,8)),'chase');
+  // 兵让开车路，车新捉到马：算捉。原来就捉着的，走别的子不算。
+  assert.equal(threat(setup([...kings,horse,[rookA,'red','r'],[at(2,5),'red','p']]),at(2,5),at(1,5)),'chase');
+  assert.equal(threat(setup([...kings,horse,[rookA,'red','r']]),at(9,5),at(8,5)),'idle');
+  // 帅走开后车捉到马算捉；但若是在应将，就按闲处理。
+  const uncover:[number,Side,Kind][]=[[at(0,3),'black','k'],[at(8,4),'red','k'],[at(9,4),'red','r'],[at(5,4),'black','h']];
+  assert.equal(threat(setup(uncover),at(8,4),at(8,5)),'chase');
+  assert.equal(threat(setup([...uncover,[at(6,3),'black','h']]),at(8,4),at(8,5)),'idle');
+  assert.equal(threat(setup([...kings,[rookB,'red','r']]),rookB,at(0,8)),'check');
+});
 test('连续 60 回合不吃子自动和棋',()=>assert.equal(outcome(b,'red',[],120)?.reason,'连续 60 回合未吃子'));
 test('推演不修改正式棋盘',()=>{const r=fresh();const copy=moveBoard(r.board,54,45);assert.notDeepEqual(copy,r.board);assert.deepEqual(r.board,b);});
 console.log(`\n${count} checks passed`);

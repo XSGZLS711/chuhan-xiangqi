@@ -42,6 +42,8 @@ export const zhMessages = {
   'reason.stalemate': '困毙',
   'reason.timeout': '超时',
   'reason.perpetual': '长将判负',
+  'reason.chase': '长捉判负',
+  'reason.kill': '长杀判负',
   'reason.agreed': '双方同意和棋',
   'reason.repetition': '三次重复局面',
   'reason.quiet': '连续 60 回合未吃子',
@@ -67,6 +69,8 @@ export const zhMessages = {
   'stamp.stalemate': '困毙',
   'stamp.timeout': '超时',
   'stamp.perpetual': '长将判负',
+  'stamp.chase': '长捉判负',
+  'stamp.kill': '长杀判负',
   'stamp.over': '终局',
   'stamp.exploring': '推演 · ',
   'stamp.exploring.label': '独立推演',
@@ -344,9 +348,9 @@ export const zhMessages = {
   'rules.3.title': '推演与复盘',
   'rules.3.body':
     '点击棋谱可以回看每一步，也可从任意局面独立推演。推演不会发送给对手；正式对局及计时照常进行。棋谱可导出保存。',
-  'rules.4.title': '好友局循环规则',
+  'rules.4.title': '循环规则',
   'rules.4.body':
-    '同一局面第三次出现时，单方持续将军者判负；否则判和。连续 60 回合未吃子自动和棋。长捉等复杂竞赛争议采用好友协商提和，本平台不执行完整赛事裁判细则。',
+    '同一局面第三次出现时，单方长将、长捉、长杀（含一将一捉等交替着法）者判负；双方都犯或都不犯则判和。帅和兵可以长捉；捉有根子、未过河的兵卒不算捉。连续 60 回合未吃子自动和棋。本平台按核心条文裁决，不执行完整的棋例细则。',
   'rules.5.title': '提和、重开与连接',
   'rules.5.body':
     '提和、重新开局需对方同意；重开会交换红黑方。离线不会立即判负，计时局仍继续计时。原浏览器刷新可回到座位；清除浏览器数据会失去座位身份。',

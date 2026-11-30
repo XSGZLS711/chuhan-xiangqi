@@ -126,6 +126,37 @@ assert.throws(() => replayArchive({ ...game, finalFen: 'wrong' }));
 assert.throws(() =>
   replayArchive({ ...game, result: { winner: 'red', reason: '红方认输' } }),
 );
+// A chariot chasing an unguarded cannon from the opening position: ruled lost for the chaser
+// now, drawn as a threefold repetition in games saved before the chase rules.
+const chased = fresh();
+const lead = ['a1a2', 'b8d8', 'a2d2', 'd8f8', 'd2f2', 'f8d8'];
+for (const token of [...lead, 'f2d2', 'd8f8', 'd2f2', 'f8d8', 'f2d2']) {
+  assert.equal(chased.result, null);
+  const from = (10 - Number(token[1])) * 9 + token.charCodeAt(0) - 97;
+  const to = (10 - Number(token[3])) * 9 + token.charCodeAt(2) - 97;
+  applyAction(chased, chased.turn, { action: 'move', from, to }, now);
+}
+assert.deepEqual(chased.result, { winner: 'black', reason: '长捉判负' });
+const chasedGame = record(chased, 'friend:chased');
+assert.deepEqual(replayArchive(chasedGame).result, chased.result);
+const drawnThen = {
+  ...chasedGame,
+  result: { winner: 'draw' as const, reason: '三次重复局面' },
+};
+assert.deepEqual(replayArchive(drawnThen).result, drawnThen.result);
+// Only that one older ruling is kept: any other difference is still a mismatch.
+assert.throws(() =>
+  replayArchive({
+    ...chasedGame,
+    result: { winner: 'red', reason: '长捉判负' },
+  }),
+);
+assert.throws(() =>
+  replayArchive({
+    ...chasedGame,
+    result: { winner: 'draw', reason: '双方同意和棋' },
+  }),
+);
 const many = Array.from({ length: 205 }, (_, i) => ({
   ...game,
   id: `game-${i}`,

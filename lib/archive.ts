@@ -147,6 +147,13 @@ export function replayArchive(game: ArchivedGame): Room {
       );
     }
   }
+  // A game drawn by repetition before chasing was ruled on stays drawn, as it was ruled then.
+  if (
+    game.result.reason === REASON.repetition &&
+    (room.result?.reason === REASON.chase ||
+      room.result?.reason === REASON.kill)
+  )
+    room.result = { ...game.result };
   if (
     room.result?.winner !== game.result.winner ||
     room.result?.reason !== game.result.reason ||

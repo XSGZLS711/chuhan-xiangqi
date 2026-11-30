@@ -539,11 +539,38 @@
   .ai-room .ai-desktop-actions {
     gap: 6px;
   }
+  /* Four actions and the sound button share a column as narrow as 300px: the icon sits over
+     its label, so a two-character label stays on one line. */
   .ai-room .ai-desktop-actions button {
+    flex-direction: column;
     min-width: 0;
-    padding-inline: 6px;
-    gap: 5px;
+    padding: 7px 4px;
+    gap: 3px;
     font-size: 14px;
+  }
+  /* The AI's draw offer is one row, so the analysis and the record keep their room. */
+  .ai-room .offer-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .ai-room .offer-panel > svg {
+    flex: none;
+    margin: 0;
+  }
+  .ai-room .offer-panel h3 {
+    flex: 1 1 96px;
+    margin: 0;
+    font-size: 16px;
+  }
+  .ai-room .offer-panel .button-pair {
+    flex: none;
+    gap: 8px;
+    margin-left: auto;
   }
   .ai-room .ai-engine-credit {
     font-size: 11px;

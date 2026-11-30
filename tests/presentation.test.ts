@@ -307,6 +307,8 @@ test('认输、超时、困毙与和棋不会误显示绝杀', () => {
     [{ winner: 'black', reason: '超时' }, '超时'],
     [{ winner: 'red', reason: '困毙' }, '困毙'],
     [{ winner: 'black', reason: '长将判负' }, '长将判负'],
+    [{ winner: 'black', reason: '长捉判负' }, '长捉判负'],
+    [{ winner: 'red', reason: '长杀判负' }, '长杀判负'],
     [{ winner: 'draw', reason: '双方同意和棋' }, '和棋'],
   ] as [Result, string][]) {
     const effect = resultEffect(result, 'test');

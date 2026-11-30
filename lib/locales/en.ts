@@ -39,6 +39,8 @@ const messages: Record<MessageKey, string> = {
   'reason.stalemate': 'No legal moves',
   'reason.timeout': 'Out of time',
   'reason.perpetual': 'Perpetual check',
+  'reason.chase': 'Perpetual chase',
+  'reason.kill': 'Perpetual mate threat',
   'reason.agreed': 'Draw by agreement',
   'reason.repetition': 'Threefold repetition',
   'reason.quiet': '60 moves without a capture',
@@ -64,6 +66,8 @@ const messages: Record<MessageKey, string> = {
   'stamp.stalemate': 'No moves',
   'stamp.timeout': 'Time out',
   'stamp.perpetual': 'Perpetual check',
+  'stamp.chase': 'Perpetual chase',
+  'stamp.kill': 'Perpetual mate threat',
   'stamp.over': 'Game over',
   'stamp.exploring': 'Exploring · ',
   'stamp.exploring.label': 'Exploring',
@@ -362,9 +366,9 @@ const messages: Record<MessageKey, string> = {
   'rules.3.title': 'Exploring and review',
   'rules.3.body':
     'Tap the move list to look back at any move, or explore on your own from any position. Exploring is never sent to your opponent, and the real game and its clocks carry on. The record can be exported.',
-  'rules.4.title': 'Repetition in friend games',
+  'rules.4.title': 'Repetition rules',
   'rules.4.body':
-    'When the same position appears a third time, the side that has been giving check all along loses; otherwise the game is drawn. Sixty moves in a row without a capture is an automatic draw. Other tournament disputes, such as perpetual chasing, are left to friends to settle by agreeing a draw; this site does not apply the full tournament arbitration rules.',
+    'When the same position appears a third time, the side that kept up a perpetual check, chase or mate threat (or alternated them, such as a check then a chase) loses; if both sides did, or neither, the game is drawn. The General and Soldiers may chase for ever; attacking a protected piece, or a Soldier that has not crossed the river, is not a chase. Sixty moves in a row without a capture is an automatic draw. This site rules by the core articles and does not apply the full tournament casebook.',
   'rules.5.title': 'Draws, restarts and connection',
   'rules.5.body':
     "Offering a draw or restarting needs your opponent's agreement, and a restart swaps colors. Going offline does not lose the game at once, though timed games keep their clocks running. Refreshing the same browser returns you to your seat; clearing browser data loses your seat.",

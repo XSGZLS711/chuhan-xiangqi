@@ -115,6 +115,8 @@ const REASON_KEYS: Record<string, MessageKey> = {
   [REASON.stalemate]: 'reason.stalemate',
   [REASON.timeout]: 'reason.timeout',
   [REASON.perpetual]: 'reason.perpetual',
+  [REASON.chase]: 'reason.chase',
+  [REASON.kill]: 'reason.kill',
   [REASON.agreed]: 'reason.agreed',
   [REASON.repetition]: 'reason.repetition',
   [REASON.quiet]: 'reason.quiet',
