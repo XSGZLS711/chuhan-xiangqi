@@ -8,7 +8,7 @@
 - 中国象棋合法走棋、将军、将死、困毙、超时判负。
 - 任意一方无限撤回最近一步，无需另一方确认；恢复棋子、吃子、轮次和该步开始时的用时。终局后仍可悔棋。
 - 提和、认输、双方同意重新开局并交换红黑。
-- 不限时或每方 10 / 20 / 30 分钟，服务器裁决时钟。
+- 不限时或每方 10 / 20 / 30 分钟局时；计时局可加步时（1 / 2 / 3 / 5 分钟），再选经典计时的读秒（10 / 20 / 30 / 60 秒）或每步加时（5 / 10 / 20 / 30 秒）。服务器裁决时钟。
 - 逐步棋谱、历史回看、从任意局面独立推演、棋谱文本导出。
 - 翻转棋盘、合法落点提示、落子音效、聊天、称呼修改、在线状态、刷新恢复。
 - 手机对局固定在一个可视屏幕内，键盘弹出时自动调整高度；底栏为菜单、棋谱、聊天框、推演。
@@ -104,6 +104,7 @@ npm run preview      # 本地预览构建结果
 - 象棋引擎 Fairy-Stockfish（`public/ai/engine/`）：GPL-3.0，见该目录的 `SOURCE.md`、`Copying.txt` 与 `AUTHORS`。
 - 棋子字体 `assets/chuhan-pieces.woff2` 是 Ma Shan Zheng 的子集（含经典着法名称的字）：SIL Open Font License 1.1，见 `public/fonts/OFL-MaShanZheng.txt`。
 - 落子声 `public/sounds/move.mp3`：CC0，见 `public/sounds/SOURCE.md`。
+- 残局练习题库 `lib/endgames.json`：入门杀法的局面来自 [xiangqi-lan](https://github.com/QiXinia/xiangqi-lan)（MIT，© 2026 QiXinia）；古谱名局的局面（《适情雅趣》《梦入神机》《烂柯神机》等明清古谱，本身属公有领域）取自 [canju12](https://github.com/liudada1980/canju12) 整理的题库（GPL-3.0），书名对照参考了 [xiangqi-pwa-offline](https://github.com/dffge552/xiangqi-pwa-offline)（MIT）。解法和步数是我们用 Fairy-Stockfish 算出并逐题核对的。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。
