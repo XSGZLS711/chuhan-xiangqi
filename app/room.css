@@ -217,7 +217,16 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-  animation: emote-arrive 520ms var(--ease-spring) both;
+  /* Gone at EMOTE_BUBBLE_MS (lib/mobile-game.ts): fades out over its last 300 ms. */
+  animation:
+    emote-arrive 520ms var(--ease-spring) both,
+    emote-leave 300ms ease-in 3200ms forwards;
+}
+@keyframes emote-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
 }
 .avatar-emote img {
   display: block;
