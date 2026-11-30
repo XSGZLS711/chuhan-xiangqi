@@ -6,6 +6,7 @@ import {
   undoAiTurn,
   resignAiMatch,
   ruleSafeMoves,
+  slipMove,
   type AiMatch,
   offerAiDraw,
   answerAiDraw,
@@ -561,4 +562,23 @@ void test('Without the network the engine says so and keeps its own evaluation',
     if (oldWorker) Object.defineProperty(globalThis, 'Worker', oldWorker);
     else Reflect.deleteProperty(globalThis, 'Worker');
   }
+});
+
+void test('the weakest levels slip now and then, the others never', () => {
+  const room = createAiMatch('black', 'starter').room;
+  const draws =
+    (...values: number[]) =>
+    () =>
+      values.shift() ?? 0;
+  // A draw at or above the level's slip rate keeps the engine's move.
+  assert.equal(slipMove(room, AI_LEVELS.starter, draws(0.3)), null);
+  // Below it, the second draw picks among the 44 opening moves.
+  assert.equal(slipMove(room, AI_LEVELS.starter, draws(0.29, 0)), 'a4a5');
+  const last = slipMove(room, AI_LEVELS.starter, draws(0, 0.999));
+  assert(last && engineMove(last));
+  assert.equal(slipMove(room, AI_LEVELS.novice, draws(0.12)), null);
+  for (const level of ['easy', 'medium', 'grandmaster'] as const)
+    assert.equal(slipMove(room, AI_LEVELS[level], draws(0, 0)), null);
+  // The ladder runs weakest first, the two slipping levels at its foot.
+  assert.deepEqual(Object.keys(AI_LEVELS).slice(0, 2), ['starter', 'novice']);
 });

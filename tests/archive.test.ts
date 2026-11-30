@@ -9,6 +9,7 @@ import {
   newestGames,
   syncArchives,
   archiveLabel,
+  aiRecord,
   type ArchivedGame,
   type ArchiveMode,
 } from '../lib/archive';
@@ -17,7 +18,7 @@ import {
   localArchiveBackend,
   type ArchiveBackend,
 } from '../lib/archive-storage';
-import { boardFen } from '../lib/ai-game';
+import { AI_LEVELS, boardFen, type AiLevel } from '../lib/ai-game';
 import { initialBoard, legalMove, moveBoard, opposite } from '../lib/xiangqi';
 
 const now = Date.parse('2026-11-02T04:00:00Z');
@@ -107,13 +108,31 @@ for (const ending of [
 }
 const zero = fresh();
 applyAction(zero, 'red', { action: 'resign' }, now);
-roundTrip(zero, { kind: 'ai', level: 'easy' });
+// Every level keeps its archived games, the ones from before the ladder included.
+for (const level of Object.keys(AI_LEVELS) as AiLevel[])
+  roundTrip(zero, { kind: 'ai', level });
 const game = record(zero);
 assert.equal(archiveLabel(game).result, '负');
 assert.equal(archiveLabel({ ...game, viewerSide: 'black' }).result, '胜');
 assert.equal(
   archiveLabel({ ...game, viewerSide: null }).opponent,
   '红棋友 / 黑棋友',
+);
+// The record against a level counts only that level's games, from the viewer's side.
+const vsStarter = { ...game, mode: { kind: 'ai', level: 'starter' } } as const;
+assert.deepEqual(
+  aiRecord(
+    [
+      vsStarter,
+      { ...vsStarter, viewerSide: 'black' },
+      { ...vsStarter, result: { winner: 'draw', reason: '三次重复局面' } },
+      { ...vsStarter, viewerSide: null },
+      { ...game, mode: { kind: 'ai', level: 'easy' } },
+      game,
+    ],
+    'starter',
+  ),
+  { won: 1, drawn: 1, lost: 1 },
 );
 assert.equal(deserializeArchive('{bad json'), null);
 assert.equal(deserializeArchive(JSON.stringify({ ...game, version: 2 })), null);

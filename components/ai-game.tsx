@@ -26,6 +26,7 @@ import GameAnalysisControls from './game-analysis-controls';
 import { useGameAnalysis } from '@/lib/use-game-analysis';
 import { ratingReviewSelection } from '@/lib/analysis-review';
 import GameSheet from './game-sheet';
+import AiLevelPicker from './ai-level-picker';
 import {
   Dialog,
   DialogContent,
@@ -55,6 +56,7 @@ import {
   playAiMove,
   resignAiMatch,
   ruleSafeMoves,
+  slipMove,
   squareToEngine,
   undoAiTurn,
   type AiLevel,
@@ -444,7 +446,9 @@ export default function AiGame() {
           setSearching(false);
           return;
         }
-        const move = token && engineMove(token);
+        // The weakest levels now and then play a move at random instead.
+        const slip = slipMove(match.room, AI_LEVELS[match.level]);
+        const move = token && engineMove(slip ?? token);
         if (!move || !legalMove(board, move.from, move.to, turn)) {
           setSearching(false);
           setEngineState('error');
@@ -1257,21 +1261,7 @@ export default function AiGame() {
               ))}
             </div>
           </fieldset>
-          <fieldset>
-            <legend>{t('ai.setup.level')}</legend>
-            <div className="ai-choice-row">
-              {(Object.keys(AI_LEVELS) as AiLevel[]).map((key) => (
-                <button
-                  key={key}
-                  aria-pressed={level === key}
-                  className={level === key ? 'selected' : ''}
-                  onClick={() => setLevel(key)}
-                >
-                  {levelName(locale, key)}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <AiLevelPicker level={level} onChange={setLevel} />
           {error && (
             <p className="ai-setup-error" role="alert">
               {errorText(locale, error)}
