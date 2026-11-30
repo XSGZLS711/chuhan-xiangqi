@@ -44,6 +44,7 @@ const messages: Record<MessageKey, string> = {
   'reason.agreed': 'Draw by agreement',
   'reason.repetition': 'Threefold repetition',
   'reason.quiet': '60 moves without a capture',
+  'reason.material': 'No attacking pieces left',
   'reason.resigned.red': 'Red resigned',
   'reason.resigned.black': 'Black resigned',
   'result.draw': 'Draw',

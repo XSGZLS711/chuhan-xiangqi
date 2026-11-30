@@ -153,6 +153,12 @@ export function replayArchive(game: ArchivedGame): Room {
     const move = engineMove(token);
     if (!move) throw new AppError('archive-invalid');
     applyAction(room, room.turn, { action: 'move', ...move }, now);
+    // A game saved before bare boards were drawn may have played on past one: replay it as played.
+    if (
+      room.result?.reason === REASON.material &&
+      game.result.reason !== REASON.material
+    )
+      room.result = null;
   }
   if (!room.result) {
     if (game.result.reason === REASON.agreed) {

@@ -44,6 +44,7 @@ const messages: Record<MessageKey, string> = {
   'reason.agreed': 'Hòa theo thỏa thuận',
   'reason.repetition': 'Lặp lại thế cờ ba lần',
   'reason.quiet': '60 nước không ăn quân',
+  'reason.material': 'Hai bên không còn quân tấn công',
   'reason.resigned.red': 'Đỏ xin thua',
   'reason.resigned.black': 'Đen xin thua',
   'result.draw': 'Hòa',
