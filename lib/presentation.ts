@@ -18,16 +18,22 @@ import { movePattern, type PatternId } from './patterns';
 /** Shared with the board and the patterns: kept here so existing imports keep working. */
 export { checkLines } from './patterns';
 
-const originalPieces = initialBoard().filter(
-  (piece): piece is Piece => !!piece,
-);
+const pieces = (board: Board) =>
+  board.filter((piece): piece is Piece => !!piece);
+const originalPieces = pieces(initialBoard());
 const captureOrder: Kind[] = ['r', 'h', 'c', 'e', 'a', 'p', 'k'];
 export type CaptureGroup = { piece: Piece; count: number };
-export function capturedBy(board: Board, side: Side): CaptureGroup[] {
+/** The pieces `side` has taken: those of the other side on `start` (the opening unless the
+ * game began from a set-up position) that are no longer on `board`. */
+export function capturedBy(
+  board: Board,
+  side: Side,
+  start?: Board,
+): CaptureGroup[] {
   const remaining = new Set(
     board.flatMap((piece) => (piece ? [piece.id] : [])),
   );
-  const missing = originalPieces.filter(
+  const missing = (start ? pieces(start) : originalPieces).filter(
     (piece) => piece.side === opposite(side) && !remaining.has(piece.id),
   );
   return captureOrder.flatMap((kind) => {

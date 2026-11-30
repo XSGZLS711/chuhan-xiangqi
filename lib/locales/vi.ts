@@ -142,6 +142,16 @@ const messages: Record<MessageKey, string> = {
   'err.analysis-mismatch': 'Kết quả phân tích không khớp với ván đã lưu.',
   'err.analysis-engine-failed': 'Máy cờ phân tích thất bại.',
   'err.analysis-failed': 'Phân tích cả ván thất bại. Hãy thử lại.',
+  'err.fen-invalid': 'Mã thế cờ (FEN) viết chưa đúng.',
+  'err.position-kings': 'Mỗi bên cần đúng một Tướng, đứng trong cung.',
+  'err.position-count': 'Có loại quân vượt quá số quân của một bộ cờ.',
+  'err.position-place':
+    'Có quân đứng ở chỗ nó không bao giờ tới được: Sĩ, Tượng và Binh chỉ đứng ở những điểm riêng.',
+  'err.position-check':
+    'Bên không tới lượt đang bị chiếu, thế cờ này không thể xảy ra.',
+  'err.position-over': 'Bên tới lượt đi không còn nước đi hợp lệ.',
+  'err.record-empty': 'Không đọc được thế cờ hay nước đi nào.',
+  'err.record-move': 'Nước {n} “{move}” không đi được, hãy kiểm tra biên bản.',
 
   // Lobby
   'lobby.title': 'Hôm nay, chơi cờ với ai?',
@@ -380,6 +390,8 @@ const messages: Record<MessageKey, string> = {
   'export.inProgress': 'Đang chơi',
   'export.move': '{n}. {side} {text}{check}',
   'export.check': ' chiếu',
+  'export.fen': 'Thế cờ ban đầu (FEN): {fen}',
+  'export.link': 'Mở trực tuyến: {url}',
   'export.coordinates':
     'Tọa độ (cột,hàng tính từ góc trên bên trái, bắt đầu từ 0):',
   'export.filename': 'chuhan-xiangqi-van-{round}.txt',
@@ -691,6 +703,53 @@ const messages: Record<MessageKey, string> = {
   'pattern.corner-horse': 'Quải giác mã',
   'pattern.corner-horse.gloss':
     'Mã chiếu từ góc sĩ; hai sĩ của chính tướng vây tướng lại.',
+  // Setting up a position, importing and exporting a record
+  'lobby.setup': 'Xếp cờ · Nhập ván',
+  'ai.edit': 'Xếp cờ',
+  'ai.edit.label': 'Xếp thế cờ hoặc nhập ván cờ',
+  'ai.imported': 'Biên bản',
+  'ai.imported.mode': 'Ván đã nhập',
+  'ai.imported.banner.one': 'Ván đã nhập · {n} nước',
+  'ai.imported.banner.other': 'Ván đã nhập · {n} nước',
+  'ai.imported.cut':
+    'Ván cờ đã phân thắng bại ở nước {n}; các nước sau đó không được nhập.',
+  'ai.playFromHere': 'Đấu AI từ thế này',
+  'ai.backToRecord': 'Về biên bản',
+  'ai.setup.position': 'Thế cờ ban đầu',
+  'ai.setup.position.opening': 'Khai cuộc',
+  'ai.setup.position.custom': 'Thế đã xếp',
+  'ai.setup.redPlain': 'Cầm quân Đỏ',
+  'ai.setup.blackPlain': 'Cầm quân Đen',
+  'ai.setup.toMove': '{side} đi trước',
+  'editor.title': 'Xếp thế cờ',
+  'editor.hint':
+    'Chọn một quân rồi chạm lên bàn cờ để đặt. Chạm vào quân trên bàn để nhấc lên và đặt sang chỗ khác.',
+  'editor.pieces': 'Quân cờ',
+  'editor.piece.label': '{piece}, còn {n}',
+  'editor.erase': 'Xoá quân',
+  'editor.turn': 'Bên đi',
+  'editor.opening': 'Thế khai cuộc',
+  'editor.clear': 'Xoá hết',
+  'editor.flip': 'Lật bàn cờ',
+  'editor.fen': 'Mã thế cờ (FEN)',
+  'editor.fen.load': 'Nạp',
+  'editor.import': 'Nhập ván cờ',
+  'editor.import.placeholder':
+    'Dán FEN, biên bản theo ký hiệu Trung Quốc, WXF hoặc Việt Nam, hay liên kết chia sẻ',
+  'editor.import.read': 'Đọc',
+  'editor.play': 'Đấu với AI',
+  'editor.analyse': 'Phân tích',
+  'editor.close': 'Đóng',
+  'editor.cannotStand': '{piece} không thể đứng ở đây.',
+  'editor.full': 'Đã hết quân {piece} để đặt.',
+  'editor.ready': 'Thế cờ đã sẵn sàng.',
+  'export.copy': 'Sao chép',
+  'export.copied': 'Đã chép',
+  'export.dialog.fen': 'Thế cờ này (FEN)',
+  'export.dialog.link': 'Liên kết chia sẻ',
+  'export.dialog.hint':
+    'Ai có liên kết đều xem lại được ván này ở đây và phân tích từ bất kỳ nước nào.',
+  'export.dialog.download': 'Tải biên bản về',
 };
 
 export const vi: LocaleBundle = {

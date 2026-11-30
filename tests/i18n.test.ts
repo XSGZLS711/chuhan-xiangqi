@@ -1301,9 +1301,12 @@ test('讲解：同样的局面在每种语言里各个模板都填满了参数',
 const ALLOWED: Record<string, string[]> = {
   'lib/tokens.ts': ['*'],
   'lib/xiangqi.ts': ['*'],
+  // The characters a Chinese game record is written in, which the importer reads.
+  'lib/record.ts': ['*'],
   'lib/locales/zh.ts': ['*'],
   'app/page.tsx': ['楚', '帅', '将'],
   'components/ai-game.tsx': ['楚', '帅', '将'],
+  'components/position-editor.tsx': ['楚'],
   'components/chess-board.tsx': ['楚 河', '漢 界'],
   'components/game-lobby.tsx': ['楚 河', '汉 界', '馬', '将', '帅'],
   'lib/game-audio.ts': ['吃', '将军'],
