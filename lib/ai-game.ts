@@ -14,15 +14,14 @@ import {
   type Side,
 } from './xiangqi';
 
-// 入门 and 进阶 keep the built-in evaluation they were tuned with (the network made 进阶 win
-// nearly every game against its old self); 挑战 plays with the network. `npm run match:ai`.
+// 入门 and 进阶 play as they were tuned: the built-in evaluation on one thread (the network
+// made 进阶 win nearly every game against its old self, and more threads still about two in
+// three). 挑战 plays with the network on the device's threads. `npm run match:ai`.
 export const AI_LEVELS = {
-  easy: { skill: -10, depth: 4, time: 250, nnue: false },
-  medium: { skill: 0, depth: 9, time: 650, nnue: false },
+  easy: { skill: -10, depth: 4, time: 250, nnue: false, threads: 1 },
+  medium: { skill: 0, depth: 9, time: 650, nnue: false, threads: 1 },
   hard: { skill: 20, depth: 30, time: 1500, nnue: true },
 } as const;
-/** The engine's xiangqi network (NNUE), gzipped; the engine plays without it until it has
- * loaded, and for good when it cannot. */
 export const ENGINE_NET = '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz';
 /** Search threads for a device with `cores` logical cores: one is left to the page, and more
  * than four gain little at these search times while they drain a phone's battery. */

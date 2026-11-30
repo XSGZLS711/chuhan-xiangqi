@@ -56,6 +56,7 @@ function setting(spec: string): Setting {
   const level = base.replace(/-classical$/, '') as AiLevel;
   if (!Object.hasOwn(AI_LEVELS, level))
     throw new Error(`unknown level ${base}`);
+  // A level's own thread count (AI_LEVELS) wins over --threads, as in the AI room.
   const s: Setting = classical
     ? { name: spec, nnue: false, threads: 1, hash: 16, ...CLASSICAL[level] }
     : { name: spec, threads, hash: 64, ...AI_LEVELS[level] };

@@ -508,6 +508,27 @@ void test('The network is switched on for the searches after it arrived that wan
     );
     worker.emit('bestmove b3e3');
     await fourth;
+    // 入门 and 进阶 search on one thread; the next search goes back to the device's.
+    const device = engineThreads(navigator.hardwareConcurrency);
+    assert(worker.commands.includes(`setoption name Threads value ${device}`));
+    const fifth = engine.search({ ...options, threads: 1 });
+    await tick();
+    assert.equal(
+      worker.commands.includes('setoption name Threads value 1'),
+      device !== 1,
+    );
+    worker.emit('bestmove b3e3');
+    await fifth;
+    const sixth = engine.search(options);
+    await tick();
+    assert.equal(
+      worker.commands.filter(
+        (c) => c === `setoption name Threads value ${device}`,
+      ).length,
+      device !== 1 ? 2 : 1,
+    );
+    worker.emit('bestmove b3e3');
+    await sixth;
   } finally {
     engine.dispose();
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);

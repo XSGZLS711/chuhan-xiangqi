@@ -37,6 +37,8 @@ export type SearchOptions = {
   /** Evaluate with the xiangqi network once it has loaded (the default); false keeps the
    * built-in evaluation, which the easier levels were tuned with. */
   nnue?: boolean;
+  /** Search threads; by default the device's (engineThreads). A change resizes the hash. */
+  threads?: number;
   signal: AbortSignal;
   onInfo?: (info: EngineInfo) => void;
   searchMoves?: readonly string[];
@@ -57,6 +59,8 @@ export class BrowserEngine {
   private netFile: string | null = null;
   private netFileSet = false;
   private nnueOn = false;
+  private readonly deviceThreads = engineThreads(navigator.hardwareConcurrency);
+  private threads = this.deviceThreads;
   private settleNet: (on: boolean) => void = () => {};
   readonly ready: Promise<void>;
   /** Whether searches can evaluate with the xiangqi network: true once it has arrived, false
@@ -83,7 +87,7 @@ export class BrowserEngine {
           [
             'setoption name UCI_Variant value xiangqi',
             'setoption name Use NNUE value false',
-            `setoption name Threads value ${engineThreads(navigator.hardwareConcurrency)}`,
+            `setoption name Threads value ${this.threads}`,
             `setoption name Hash value ${engineHash((navigator as { deviceMemory?: number }).deviceMemory)}`,
             'isready',
           ].forEach((c) => this.send(c));
@@ -208,6 +212,11 @@ export class BrowserEngine {
       if (nnue !== this.nnueOn) {
         this.send(`setoption name Use NNUE value ${nnue}`);
         this.nnueOn = nnue;
+      }
+      const threads = o.threads ?? this.deviceThreads;
+      if (threads !== this.threads) {
+        this.send(`setoption name Threads value ${threads}`);
+        this.threads = threads;
       }
       this.send(`setoption name Skill Level value ${o.skill}`);
       this.send(o.position);
