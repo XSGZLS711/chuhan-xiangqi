@@ -58,8 +58,8 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The seats hug the board, and what is left of the height goes above and below the
-     three, not between them: the board's own height is what its width needs. */
+  /* The seats stand a little off the board, and what is left of the height goes above and
+     below the three, not between them: the board's own height is what its width needs. */
   .in-room .play-column {
     container-type: inline-size;
     justify-content: center;
@@ -68,7 +68,7 @@
     flex: 0 1 calc(100cqw / 0.9 + 4px);
   }
   .in-room .play-column > .player-seat:first-child {
-    padding: 4px 2px 2px;
+    padding: 4px 2px 14px;
   }
   .dock-chat-button.unread::after {
     content: '';
@@ -83,7 +83,7 @@
   }
   /* The player's own seat, under the board at the right: the top seat mirrored. */
   .in-room .play-column > .board-stage + .player-seat {
-    padding: 2px 2px 4px;
+    padding: 14px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
