@@ -8,7 +8,7 @@ export type Player={id:string;name:string};
 export type RoomNote=
  |{key:'table-ready'}|{key:'friend-joined'}|{key:'draw-agreed'}|{key:'swapped'}
  |{key:'undo-ended';side:Side}|{key:'rematch-invited';side:Side}|{key:'resigned';side:Side}
- |{key:'declined';side:Side;offer:'draw'|'rematch'}
+ |{key:'declined';side:Side;offer:'draw'|'rematch';at?:number}
  |{key:'undone';side:Side;from:number;to:number;text:string}
  |{key:'move';from:number;to:number;text:string;check:boolean};
 /** How a timed room is played, in the units its maker chose: game time (局时) in minutes, and
@@ -61,7 +61,7 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  if(type==='cancel-offer'){if(!r.offer||r.offer.side!==side)throw new GameError('no-offer-to-cancel');r.offer=null;return;}
  if(type==='respond'){
   if(!r.offer||r.offer.side===side)throw new GameError('no-offer-to-answer');
-  if(a.accept!==true){r.note={key:'declined',side,offer:r.offer.kind};r.offer=null;return;}
+  if(a.accept!==true){r.note={key:'declined',side,offer:r.offer.kind,at:now};r.offer=null;return;}
   if(r.offer.kind==='draw'){if(r.result)throw new GameError('game-over');r.result={winner:'draw',reason:REASON.agreed};r.note={key:'draw-agreed'};}
   else{const red=r.players.red;r.players.red=r.players.black;r.players.black=red;r.board=initialBoard();r.history=[];r.result=null;r.turn='red';r.quiet=0;r.round++;r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.turnAt=now;r.note={key:'swapped'};}
   r.offer=null;return;

@@ -1,4 +1,4 @@
-import type { Room } from './game';
+import type { PublicRoom, Room, RoomNote } from './game';
 import { sideName, t, type Locale } from './i18n';
 import { moveText, type NotationStyle } from './notation';
 
@@ -51,4 +51,26 @@ export function noteText(
       return t(locale, note.check ? 'note.moveCheck' : 'note.move', { move });
     }
   }
+}
+
+type NoteRoom = Pick<PublicRoom, 'id' | 'note' | 'offer' | 'you'>;
+/** The note a friend room shows as a banner when it goes from `previous` to `next`: only a
+ * draw offer the other side turned down, which otherwise just vanishes (Lucian's choice: every
+ * other note stays quiet). Nobody is told what they did themselves; a spectator is told. */
+export function announcedNote(
+  previous: NoteRoom | null,
+  next: NoteRoom,
+): RoomNote | null {
+  if (!previous || previous.id !== next.id) return null;
+  const { note } = next;
+  // A refusal carries its time, so a second one is news and a withdrawn offer is not.
+  if (previous.offer?.kind !== 'draw' || next.offer) return null;
+  if (JSON.stringify(previous.note) === JSON.stringify(note)) return null;
+  if (
+    typeof note === 'string' ||
+    note.key !== 'declined' ||
+    note.offer !== 'draw'
+  )
+    return null;
+  return note.side !== previous.you ? note : null;
 }

@@ -45,7 +45,7 @@ import {
   wxfNotation,
 } from '../lib/notation';
 import { resultEffect, stampWords, updateFeedback } from '../lib/presentation';
-import { noteText } from '../lib/room-note';
+import { announcedNote, noteText } from '../lib/room-note';
 import { scoreText } from '../lib/review';
 import { NAME, REASON } from '../lib/tokens';
 import { LocaleProvider } from '../lib/use-locale';
@@ -988,6 +988,95 @@ test('房间提示：越南语用越南记谱', () => {
   );
   applyAction(room, 'red', { action: 'resign' }, 1000);
   assert.equal(noteText('vi', room, 'vietnamese'), 'Đỏ xin thua');
+});
+test('房间提示：只弹对方婉拒提和，其余都不弹', () => {
+  const room = played();
+  const view = (you: 'red' | 'black' | null) => ({
+    ...structuredClone(room),
+    you,
+  });
+  // Each step: what red, black and a spectator see before and after.
+  const step = (act: () => void) => {
+    const before = { red: view('red'), black: view('black'), none: view(null) };
+    act();
+    const after = { red: view('red'), black: view('black'), none: view(null) };
+    return (['red', 'black', 'none'] as const).map((who) => {
+      const told = announcedNote(before[who], after[who]);
+      return told && noteText('zh', { ...after[who], note: told }, 'chinese');
+    });
+  };
+  const quiet = [null, null, null];
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'b', { action: 'join', name: NAME.player }, 1000),
+    ),
+    quiet,
+  );
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'red', { action: 'move', from: 70, to: 67 }, 1000),
+    ),
+    quiet,
+  );
+  assert.deepEqual(
+    step(() => applyAction(room, 'red', { action: 'undo' }, 1000)),
+    quiet,
+  );
+  applyAction(room, 'b', { action: 'offer-draw' }, 1000);
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'red', { action: 'respond', accept: false }, 1000),
+    ),
+    [null, '红方婉拒了提和', '红方婉拒了提和'],
+  );
+  // A second refusal is told again.
+  applyAction(room, 'b', { action: 'offer-draw' }, 2000);
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'red', { action: 'respond', accept: false }, 2000),
+    ),
+    [null, '红方婉拒了提和', '红方婉拒了提和'],
+  );
+  // Taking back one's own offer is not a refusal.
+  applyAction(room, 'b', { action: 'offer-draw' }, 2500);
+  assert.deepEqual(
+    step(() => applyAction(room, 'b', { action: 'cancel-offer' }, 2500)),
+    quiet,
+  );
+  // A chat message changes the room but not the note.
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'red', { action: 'chat', phrase: 'greet' }, 3000),
+    ),
+    quiet,
+  );
+  applyAction(room, 'red', { action: 'resign' }, 4000);
+  assert.deepEqual(
+    step(() => applyAction(room, 'b', { action: 'undo' }, 4000)),
+    quiet,
+  );
+  // A turned-down rematch and the swap for a new game stay quiet too.
+  applyAction(room, 'b', { action: 'resign' }, 5000);
+  applyAction(room, 'b', { action: 'offer-rematch' }, 5000);
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'red', { action: 'respond', accept: false }, 5000),
+    ),
+    quiet,
+  );
+  applyAction(room, 'b', { action: 'offer-rematch' }, 5000);
+  assert.deepEqual(
+    step(() =>
+      applyAction(room, 'red', { action: 'respond', accept: true }, 5000),
+    ),
+    quiet,
+  );
+  // A first look at a room, or another room, tells nothing.
+  assert.equal(announcedNote(null, view('red')), null);
+  assert.equal(
+    announcedNote({ ...view('red'), id: 'other' }, view('red')),
+    null,
+  );
 });
 test('房间的字段保持原样：note 之外没有新增，历史里仍存中文着法', () => {
   const room = played();
