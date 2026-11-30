@@ -39,6 +39,8 @@ const messages: Record<MessageKey, string> = {
   'reason.stalemate': 'Hết nước đi',
   'reason.timeout': 'Hết giờ',
   'reason.perpetual': 'Chiếu dai',
+  'reason.chase': 'Đuổi dai',
+  'reason.kill': 'Dọa hết dai',
   'reason.agreed': 'Hòa theo thỏa thuận',
   'reason.repetition': 'Lặp lại thế cờ ba lần',
   'reason.quiet': '60 nước không ăn quân',
@@ -64,6 +66,8 @@ const messages: Record<MessageKey, string> = {
   'stamp.stalemate': 'Hết nước',
   'stamp.timeout': 'Hết giờ',
   'stamp.perpetual': 'Chiếu dai',
+  'stamp.chase': 'Đuổi dai',
+  'stamp.kill': 'Dọa hết dai',
   'stamp.over': 'Kết thúc',
   'stamp.exploring': 'Thử nước · ',
   'stamp.exploring.label': 'Thử nước',
@@ -360,9 +364,9 @@ const messages: Record<MessageKey, string> = {
   'rules.3.title': 'Thử nước và xem lại',
   'rules.3.body':
     'Chạm vào biên bản để xem lại từng nước, hoặc tự thử nước từ bất kỳ thế cờ nào. Các nước thử không gửi cho đối thủ; ván thật và đồng hồ vẫn chạy bình thường. Biên bản có thể xuất ra để lưu.',
-  'rules.4.title': 'Luật lặp nước trong ván với bạn',
+  'rules.4.title': 'Luật lặp nước',
   'rules.4.body':
-    'Khi cùng một thế cờ xuất hiện lần thứ ba, bên liên tục chiếu sẽ bị xử thua; nếu không thì hòa. 60 nước liên tiếp không ăn quân thì tự động hòa. Các tranh chấp phức tạp khác của luật thi đấu, như đuổi dai, do hai bên tự thỏa thuận hòa; trang này không áp dụng đầy đủ luật trọng tài thi đấu.',
+    'Khi cùng một thế cờ xuất hiện lần thứ ba, bên chiếu dai, đuổi dai hoặc dọa hết dai (kể cả đan xen, như một nước chiếu một nước đuổi) sẽ bị xử thua; nếu cả hai bên cùng phạm hoặc cùng không phạm thì hòa. Tướng và Tốt được phép đuổi dai; đuổi quân có bảo vệ hoặc Tốt chưa qua sông thì không tính là đuổi. 60 nước liên tiếp không ăn quân thì tự động hòa. Trang này xử theo các điều luật cốt lõi, không áp dụng đầy đủ các thế cờ mẫu của luật thi đấu.',
   'rules.5.title': 'Cầu hòa, chơi lại và kết nối',
   'rules.5.body':
     'Cầu hòa và chơi lại từ đầu cần đối thủ đồng ý; chơi lại sẽ đổi màu quân. Mất kết nối không bị xử thua ngay, nhưng ván có giờ thì đồng hồ vẫn chạy. Tải lại trang trên cùng trình duyệt sẽ trở về chỗ ngồi; xóa dữ liệu trình duyệt sẽ mất chỗ ngồi.',

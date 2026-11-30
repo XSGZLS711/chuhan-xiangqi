@@ -1,12 +1,16 @@
 import { applyAction, newRoom, type Room } from './game';
 import { sideName, t, type Locale, type MessageKey } from './i18n';
 import { moveText, type NotationStyle } from './notation';
-import { NAME } from './tokens';
+import { NAME, REASON } from './tokens';
 import {
+  inCheck,
   legalMove,
   moveBoard,
   opposite,
+  outcome,
+  positionKey,
   type Board,
+  type Move,
   type Side,
 } from './xiangqi';
 
@@ -39,7 +43,23 @@ export type AiMatch = {
   human: Side;
   level: AiLevel;
   revision: number;
+  /** How many moves had been played when the AI last offered a draw. */
+  drawOfferedAt?: number;
 };
+// Scores are centipawns from the AI's side; counts are single moves (two to a round).
+export const AI_DRAW = {
+  /** The AI takes a draw at any time once it stands this much worse. */
+  worse: -100,
+  /** A level game: the AI agrees up to this score, from `acceptAfter` moves on. */
+  acceptBelow: 40,
+  acceptAfter: 40,
+  /** The AI offers one itself when the score stays inside ±`offerWithin`, after `offerAfter`
+   * moves, `offerQuiet` of them without a capture, and `offerGap` since its last offer. */
+  offerWithin: 30,
+  offerAfter: 60,
+  offerQuiet: 20,
+  offerGap: 30,
+} as const;
 
 export function createAiMatch(human: Side, level: AiLevel, round = 1): AiMatch {
   const room = newRoom(
@@ -77,6 +97,122 @@ export function resignAiMatch(match: AiMatch): AiMatch {
   const room = structuredClone(match.room);
   applyAction(room, match.human, { action: 'resign' }, Date.now());
   return { ...match, room, revision: match.revision + 1 };
+}
+/** `side` offers a draw. The position is the same, so the revision (and its analysis) stays. */
+export function offerAiDraw(match: AiMatch, side: Side): AiMatch {
+  if (match.room.result || match.room.offer) return match;
+  const room = structuredClone(match.room);
+  applyAction(room, side, { action: 'offer-draw' }, Date.now());
+  return side === match.human
+    ? { ...match, room }
+    : { ...match, room, drawOfferedAt: room.history.length };
+}
+/** `side` answers the other side's offer; only an agreed draw changes the game. An offer that
+ * is no longer there (a move was played, or it was answered already) leaves the match as it is. */
+export function answerAiDraw(
+  match: AiMatch,
+  side: Side,
+  accept: boolean,
+): AiMatch {
+  const { offer, result } = match.room;
+  if (result || offer?.kind !== 'draw' || offer.side === side) return match;
+  const room = structuredClone(match.room);
+  applyAction(room, side, { action: 'respond', accept }, Date.now());
+  return { ...match, room, revision: match.revision + (accept ? 1 : 0) };
+}
+/** The engine's score as the AI sees it: a mate counts as beyond any centipawn score. */
+function aiScore(match: AiMatch, info: EngineInfo): number {
+  const sign = match.human === 'red' ? -1 : 1;
+  if (info.mate !== undefined)
+    return info.mate * sign > 0 ? Infinity : -Infinity;
+  return (info.cp ?? 0) * sign;
+}
+/** Whether the AI agrees to the human's offer, from a search of the position on the board. */
+export function aiAcceptsDraw(
+  match: AiMatch,
+  info: EngineInfo | null,
+): boolean {
+  if (!info) return false;
+  const score = aiScore(match, info);
+  return (
+    score <= AI_DRAW.worse ||
+    (score <= AI_DRAW.acceptBelow &&
+      match.room.history.length >= AI_DRAW.acceptAfter)
+  );
+}
+/** Whether the AI offers a draw with the move it is about to play: a long, level, quiet game. */
+export function aiOffersDraw(match: AiMatch, info: EngineInfo | null): boolean {
+  const { room } = match;
+  const played = room.history.length;
+  return (
+    !!info &&
+    !room.offer &&
+    Math.abs(aiScore(match, info)) <= AI_DRAW.offerWithin &&
+    played >= AI_DRAW.offerAfter &&
+    room.quiet >= AI_DRAW.offerQuiet &&
+    (match.drawOfferedAt === undefined ||
+      played - match.drawOfferedAt >= AI_DRAW.offerGap)
+  );
+}
+/** The moves to search when some of the side to move's would get it ruled lost for checking,
+ * chasing or threatening mate round a cycle, at once or on the reply that closes the cycle:
+ * every other legal move, as engine tokens. Undefined when no move needs keeping out, or when
+ * there is nothing else to play. */
+export function ruleSafeMoves(room: Room): string[] | undefined {
+  const { board, turn, history } = room;
+  const other = opposite(turn);
+  const seen = new Map<string, number>();
+  const count = (key: string) => seen.set(key, (seen.get(key) ?? 0) + 1);
+  for (const m of history) count(positionKey(m.before, m.side));
+  count(positionKey(board, turn));
+  // Only a position that has stood twice already can be ruled on.
+  const twice = (b: Board, side: Side) =>
+    (seen.get(positionKey(b, side)) ?? 0) >= 2;
+  if (![...seen.values()].some((n) => n >= 2)) return undefined;
+  const lost: string[] = [REASON.perpetual, REASON.chase, REASON.kill];
+  const ruledOut = (b: Board, side: Side, moves: Move[], quiet: number) => {
+    if (!twice(b, side)) return false;
+    const result = outcome(b, side, moves, quiet);
+    return result?.winner === other && lost.includes(result.reason);
+  };
+  const step = (b: Board, from: number, to: number, quiet: number): Move => ({
+    from,
+    to,
+    text: '',
+    side: b[from]!.side,
+    captured: b[to],
+    check: inCheck(moveBoard(b, from, to), opposite(b[from]!.side)),
+    before: b,
+    clocks: room.clocks,
+    quietBefore: quiet,
+  });
+  const safe: string[] = [];
+  let barred = 0;
+  for (let from = 0; from < 90; from++) {
+    if (board[from]?.side !== turn) continue;
+    for (let to = 0; to < 90; to++) {
+      if (!legalMove(board, from, to, turn)) continue;
+      const next = moveBoard(board, from, to);
+      const played = [...history, step(board, from, to, room.quiet)];
+      const quiet = board[to] ? 0 : room.quiet + 1;
+      let out = ruledOut(next, other, played, quiet);
+      for (let f = 0; f < 90 && !out; f++) {
+        if (next[f]?.side !== other) continue;
+        for (let t = 0; t < 90 && !out; t++)
+          out =
+            legalMove(next, f, t, other) &&
+            ruledOut(
+              moveBoard(next, f, t),
+              turn,
+              [...played, step(next, f, t, quiet)],
+              next[t] ? 0 : quiet + 1,
+            );
+      }
+      if (out) barred++;
+      else safe.push(squareToEngine(from) + squareToEngine(to));
+    }
+  }
+  return barred && safe.length ? safe : undefined;
 }
 
 // Fairy-Stockfish uses a1..i10 for Xiangqi (Pikafish uses a different convention).

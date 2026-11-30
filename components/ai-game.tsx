@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Flag,
   GitBranch,
+  Handshake,
   Menu,
   RotateCcw,
   ScrollText,
@@ -39,16 +40,21 @@ import {
 } from './ui/dropdown-menu';
 import {
   AI_LEVELS,
+  aiAcceptsDraw,
   aiMovePause,
+  aiOffersDraw,
+  answerAiDraw,
   createAiMatch,
   describeLine,
   engineMove,
   evaluationLabel,
   historyPosition,
   levelName,
+  offerAiDraw,
   pauseLeft,
   playAiMove,
   resignAiMatch,
+  ruleSafeMoves,
   squareToEngine,
   undoAiTurn,
   type AiLevel,
@@ -229,6 +235,28 @@ export default function AiGame() {
   const best = info ? describeLine(board, turn, info.pv, 1, notation)[0] : null;
   const live = review === null && !branch && !archived;
   const aiTurn = started && live && !room.result && room.turn !== match.human;
+  const ai = opposite(match.human);
+  // A draw offer waits on the other side: ours on the AI's answer, the AI's on ours.
+  const drawOffer =
+    started && live && !room.result && room.offer?.kind === 'draw'
+      ? room.offer.side
+      : null;
+  const considering = drawOffer === match.human;
+  // The AI's refusal stands until the position changes; asking again would get the same answer.
+  const declined =
+    live &&
+    !room.result &&
+    typeof room.note !== 'string' &&
+    room.note.key === 'declined' &&
+    room.note.side === ai;
+  const canDraw =
+    started &&
+    live &&
+    !room.result &&
+    room.turn === match.human &&
+    !room.offer &&
+    !declined &&
+    engineState === 'ready';
   const canMove =
     started &&
     !setup &&
@@ -357,7 +385,7 @@ export default function AiGame() {
       setup ||
       !visible ||
       ended ||
-      (!aiTurn && !analysisOn) ||
+      (!aiTurn && !analysisOn && !considering) ||
       !hasLegalMove(board, turn)
     ) {
       setSearching(false);
@@ -369,8 +397,17 @@ export default function AiGame() {
       : { time: 900, depth: 14, skill: 20 };
     // The AI's move waits for a human pace; the analysis of our own turn does not.
     const since = performance.now();
-    const pause = aiTurn ? aiMovePause(match.room.history.length) : 0;
+    // An answer to a draw offer comes at the pace of a reply.
+    const pause = aiTurn
+      ? aiMovePause(match.room.history.length)
+      : considering
+        ? aiMovePause(1)
+        : 0;
     let reply: ReturnType<typeof setTimeout> | undefined;
+    let latest: EngineInfo | null = null;
+    // Neither the AI's move nor our recommendation walks into a ruling: a third perpetual
+    // check, chase or mate threat loses on the spot.
+    const searchMoves = live ? ruleSafeMoves(match.room) : undefined;
     setSearching(true);
     setError(null);
     void engine
@@ -378,11 +415,31 @@ export default function AiGame() {
         position,
         turn,
         ...config,
+        searchMoves,
         signal: controller.signal,
-        onInfo: (next) => setEvaluation({ key: evaluationKey, info: next }),
+        onInfo: (next) => {
+          latest = next;
+          setEvaluation({ key: evaluationKey, info: next });
+        },
       })
       .then((token) => {
         if (controller.signal.aborted) return;
+        if (considering) {
+          const accept = aiAcceptsDraw(match, latest);
+          reply = setTimeout(
+            () => {
+              if (controller.signal.aborted) return;
+              setSearching(false);
+              setMatch((current) =>
+                current === match
+                  ? answerAiDraw(current, opposite(current.human), accept)
+                  : current,
+              );
+            },
+            pauseLeft(pause, performance.now() - since),
+          );
+          return;
+        }
         if (!aiTurn) {
           setSearching(false);
           return;
@@ -394,16 +451,17 @@ export default function AiGame() {
           setError(errorInfo(null, 'engine-no-move'));
           return;
         }
+        const offer = aiOffersDraw(match, latest);
         reply = setTimeout(
           () => {
             if (controller.signal.aborted) return;
             setSearching(false);
             // A result belongs to this exact match object, never a later undo/restart.
-            setMatch((current) =>
-              current === match
-                ? playAiMove(current, move.from, move.to)
-                : current,
-            );
+            setMatch((current) => {
+              if (current !== match) return current;
+              const next = playAiMove(current, move.from, move.to);
+              return offer ? offerAiDraw(next, opposite(next.human)) : next;
+            });
             setSelected(null);
           },
           pauseLeft(pause, performance.now() - since),
@@ -428,6 +486,8 @@ export default function AiGame() {
     position,
     turn,
     aiTurn,
+    considering,
+    live,
     ended,
     analysisOn,
     evaluationKey,
@@ -473,6 +533,14 @@ export default function AiGame() {
   function undo() {
     setMatch(undoAiTurn);
     backToLive();
+  }
+  function offerDraw() {
+    setMatch((current) => offerAiDraw(current, current.human));
+    setSelected(null);
+  }
+  function answerDraw(accept: boolean) {
+    setMatch((current) => answerAiDraw(current, current.human, accept));
+    setSelected(null);
   }
   function navigate(next: number) {
     setRatedPly(null);
@@ -551,11 +619,13 @@ export default function AiGame() {
                   }),
             reason: reasonText(locale, room.result.reason),
           })
-        : aiTurn
+        : aiTurn || considering
           ? t('ai.thinking')
-          : inCheck(board, turn)
-            ? t('room.status.checkYou')
-            : t('room.status.yourTurn');
+          : declined
+            ? t('note.declinedDraw', { side: sideName(locale, ai) })
+            : inCheck(board, turn)
+              ? t('room.status.checkYou')
+              : t('room.status.yourTurn');
 
   // One title (the sheet's, or the card's on wide screens), the verdict in words over the bar,
   // and the move to play. During the AI's own turn its search is not advice for us.
@@ -637,7 +707,7 @@ export default function AiGame() {
   const statusLine = (
     <>
       {engineState === 'loading' ? t('ai.engineLoading') : status}
-      {engineState !== 'loading' && aiTurn && visible && (
+      {engineState !== 'loading' && (aiTurn || considering) && visible && (
         <span className="thinking-dots" aria-hidden="true">
           <i />
           <i />
@@ -791,6 +861,19 @@ export default function AiGame() {
       <output className="ai-status-line">
         <span>{statusLine}</span>
       </output>
+      {drawOffer === ai && (
+        <output className="mobile-offer-bar">
+          <span>
+            {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
+          </span>
+          <button onClick={() => answerDraw(false)}>
+            {t('room.offer.decline')}
+          </button>
+          <button className="accept-offer" onClick={() => answerDraw(true)}>
+            {t('room.offer.accept')}
+          </button>
+        </output>
+      )}
       {(archived || (ratedSelection && !branch)) && (
         <div className="ai-review-details">
           {ratedSelection && !branch && (
@@ -943,6 +1026,10 @@ export default function AiGame() {
                 ? t(archived ? 'ai.backToReview' : 'play.backToGame')
                 : t('play.explore')}
             </button>
+            <button disabled={!canDraw} onClick={offerDraw}>
+              <Handshake size={18} />
+              {t('play.draw')}
+            </button>
             <button
               disabled={!!room.result}
               onClick={() => setConfirmResign(true)}
@@ -965,6 +1052,28 @@ export default function AiGame() {
         <aside
           className={`room-column ${analysisGame ? 'whole-analysis-column' : ''}`}
         >
+          {drawOffer === ai && (
+            <section className="panel offer-panel">
+              <Handshake size={24} />
+              <h3>
+                {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
+              </h3>
+              <div className="button-pair">
+                <button
+                  className="secondary-button"
+                  onClick={() => answerDraw(false)}
+                >
+                  {t('room.offer.decline')}
+                </button>
+                <button
+                  className="primary-button compact"
+                  onClick={() => answerDraw(true)}
+                >
+                  {t('room.offer.accept')}
+                </button>
+              </div>
+            </section>
+          )}
           {analysisPanel()}
           <section className="panel ai-record-panel">
             <div className="panel-heading">
@@ -1028,6 +1137,10 @@ export default function AiGame() {
             <DropdownMenuItem onClick={() => setSetup(true)}>
               <RotateCcw />
               <span>{t('ai.newGame')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
+              <Handshake />
+              <span>{t('play.draw')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!!room.result}

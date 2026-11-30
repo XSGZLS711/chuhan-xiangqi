@@ -54,11 +54,53 @@ export function notation(b:Board,from:number,to:number):string{
 export const displayNotation = (text: string) => text.replaceAll('车', '車');
 export type Move = {from:number;to:number;text:string;side:Side;captured:Piece|null;check:boolean;before:Board;clocks:{red:number;black:number};quietBefore:number};
 export type Result = {winner:Side|'draw';reason:string};
+const squares=Array.from({length:90},(_,i)=>i);
+/** What a move does to the other side, as the repetition rules see it (Xiangqi Competition Rules 2011,
+ * articles 24 to 26): 将 a check, 捉 a threat to win a piece, 杀 a threat of mate on the next move.
+ * Anything else, an exchange offered included, is idle. */
+export type Threat='check'|'chase'|'kill'|'idle';
+/** The squares where the piece on `from` threatens a capture that counts as a chase: of a chariot by a
+ * lesser piece, or of a piece nothing can retake for. A general and a soldier may chase for ever, a
+ * soldier still on its own bank is not worth chasing, and two pieces of one kind that can take each
+ * other are an offer to exchange. */
+function chased(b:Board,from:number):number[]{
+  const p=b[from];if(!p||p.kind==='k'||p.kind==='p')return [];
+  return squares.filter(to=>{
+    const t=b[to];if(!t||t.kind==='k'||!legalMove(b,from,to,p.side))return false;
+    if(t.kind==='p'&&(t.side==='red'?to>=45:to<45))return false;
+    if(t.kind===p.kind&&legalMove(b,to,from,t.side))return false;
+    if(t.kind==='r'&&p.kind!=='r')return true;
+    const taken=moveBoard(b,from,to);return !squares.some(i=>legalMove(taken,i,to,t.side));
+  });
+}
+function mateThreat(b:Board,side:Side):boolean{const other=opposite(side);return squares.some(from=>b[from]?.side===side&&squares.some(to=>{if(!legalMove(b,from,to,side))return false;const n=moveBoard(b,from,to);return inCheck(n,other)&&!hasLegalMove(n,other);}));}
+export function moveThreat(m:Pick<Move,'before'|'from'|'to'|'side'|'check'>):Threat{
+  if(m.check)return 'check';
+  // A general stepping out of check is idle, whatever its step uncovers (26.1.2).
+  if(m.before[m.from]?.kind==='k'&&inCheck(m.before,m.side))return 'idle';
+  const after=moveBoard(m.before,m.from,m.to);
+  // The piece that moved chases whatever it now attacks; another piece only what the move opened to it.
+  if(squares.some(from=>{if(after[from]?.side!==m.side)return false;const now=chased(after,from);if(from===m.to)return now.length>0;if(!now.length)return false;const was=chased(m.before,from);return now.some(to=>!was.includes(to));}))return 'chase';
+  return mateThreat(after,m.side)?'kill':'idle';
+}
 export function outcome(board:Board,turn:Side,history:Move[],quiet:number):Result|null{
   if(!hasLegalMove(board,turn))return {winner:opposite(turn),reason:inCheck(board,turn)?REASON.mate:REASON.stalemate};
   const key=positionKey(board,turn),matches:number[]=[];
   history.forEach((m,i)=>{if(positionKey(m.before,m.side)===key)matches.push(i);});
-  if(matches.length>=2){const segment=history.slice(matches[matches.length-2]);const checking=(side:Side)=>{const own=segment.filter(m=>m.side===side);return own.length>0&&own.every(m=>m.check);};const red=checking('red'),black=checking('black');if(red!==black)return {winner:red?'black':'red',reason:REASON.perpetual};return {winner:'draw',reason:REASON.repetition};}
+  if(matches.length>=2){
+    const segment=history.slice(matches[matches.length-2]),own=(side:Side)=>segment.filter(m=>m.side===side);
+    const checking=(side:Side)=>{const moves=own(side);return moves.length>0&&moves.every(m=>m.check);};const red=checking('red'),black=checking('black');
+    // Checking for ever loses whatever the other side does (25.1); both doing it is a draw.
+    if(red!==black)return {winner:red?'black':'red',reason:REASON.perpetual};
+    if(!red){
+      // A side whose every move in the cycle is a check, a chase or a mate threat must change its
+      // move (24.13, 25.3); when both must, or neither, the game is drawn (25.2, 26.9.4).
+      const threats=(side:Side)=>own(side).map(moveThreat),forced=(t:Threat[])=>t.length>0&&!t.includes('idle');
+      const r=threats('red'),k=threats('black');
+      if(forced(r)!==forced(k))return {winner:forced(r)?'black':'red',reason:(forced(r)?r:k).includes('chase')?REASON.chase:REASON.kill};
+    }
+    return {winner:'draw',reason:REASON.repetition};
+  }
   if(quiet>=120)return {winner:'draw',reason:REASON.quiet};
   return null;
 }

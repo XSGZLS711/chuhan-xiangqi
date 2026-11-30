@@ -204,6 +204,8 @@ function resultTitle(result: Result): MessageKey {
   if (result.reason === REASON.stalemate) return 'stamp.stalemate';
   if (result.reason === REASON.timeout) return 'stamp.timeout';
   if (result.reason === REASON.perpetual) return 'stamp.perpetual';
+  if (result.reason === REASON.chase) return 'stamp.chase';
+  if (result.reason === REASON.kill) return 'stamp.kill';
   return 'stamp.over';
 }
 export function resultEffect(

@@ -5,6 +5,13 @@ import {
   playAiMove,
   undoAiTurn,
   resignAiMatch,
+  ruleSafeMoves,
+  type AiMatch,
+  offerAiDraw,
+  answerAiDraw,
+  aiAcceptsDraw,
+  aiOffersDraw,
+  AI_DRAW,
   squareToEngine,
   engineMove,
   boardFen,
@@ -16,7 +23,7 @@ import {
   AI_PAUSE,
   AI_LEVELS,
 } from '../lib/ai-game';
-import { initialBoard } from '../lib/xiangqi';
+import { initialBoard, type Board } from '../lib/xiangqi';
 import { BrowserEngine } from '../lib/ai-engine';
 
 void test('Fairy coordinates round-trip all squares, including rank 10', () => {
@@ -74,6 +81,183 @@ void test('Undo reopens a resigned game, including resignation before the first 
     assert(match.room.result);
     assert.equal(undoAiTurn(match).room.result, null);
   }
+});
+void test('A draw offer waits for the other side, and only an agreed draw ends the game', () => {
+  for (const human of ['red', 'black'] as const) {
+    const ai = human === 'red' ? 'black' : 'red';
+    const start = createAiMatch(human, 'medium');
+    const asked = offerAiDraw(start, human);
+    assert.deepEqual(asked.room.offer, { kind: 'draw', side: human });
+    // The position did not change, so the analysis of it stays valid.
+    assert.equal(asked.revision, start.revision);
+    assert.equal(asked.drawOfferedAt, undefined);
+    assert.equal(start.room.offer, null);
+    // Nobody answers their own offer, and a second offer does not replace the first.
+    assert.equal(answerAiDraw(asked, human, true), asked);
+    assert.equal(offerAiDraw(asked, ai), asked);
+
+    const refused = answerAiDraw(asked, ai, false);
+    assert.equal(refused.room.result, null);
+    assert.equal(refused.room.offer, null);
+    assert.deepEqual(refused.room.note, {
+      key: 'declined',
+      side: ai,
+      offer: 'draw',
+    });
+    assert.equal(refused.revision, asked.revision);
+
+    const agreed = answerAiDraw(asked, ai, true);
+    assert.deepEqual(agreed.room.result, {
+      winner: 'draw',
+      reason: '双方同意和棋',
+    });
+    assert(agreed.revision > asked.revision);
+    assert.equal(undoAiTurn(agreed).room.result, null);
+    // Answered once, the offer is gone: a second press changes nothing.
+    assert.equal(answerAiDraw(agreed, ai, true), agreed);
+    assert.equal(answerAiDraw(refused, ai, true), refused);
+    assert.equal(offerAiDraw(agreed, human), agreed);
+
+    // The AI's own offer is remembered, and playing on turns it down.
+    const offered = offerAiDraw(start, ai);
+    assert.equal(offered.drawOfferedAt, 0);
+    const taken = answerAiDraw(offered, human, true);
+    assert.equal(taken.room.result?.winner, 'draw');
+  }
+  const offered = offerAiDraw(createAiMatch('red', 'easy'), 'black');
+  const played = playAiMove(offered, 54, 45);
+  assert.equal(played.room.offer, null);
+  assert.equal(played.room.result, null);
+  assert.equal(played.drawOfferedAt, 0);
+});
+void test('The AI agrees to a draw when it stands worse, or level once the game is under way', () => {
+  const info = (cp: number) => ({ depth: 12, cp, pv: [] });
+  const at = (human: 'red' | 'black', played: number) => {
+    const match = playAiMove(createAiMatch(human, 'hard'), 54, 45);
+    match.room.history = Array.from(
+      { length: played },
+      () => match.room.history[0],
+    );
+    return match;
+  };
+  const { worse, acceptBelow, acceptAfter } = AI_DRAW;
+  // Scores are red's; the AI is black against a red human.
+  for (const [human, sign] of [
+    ['red', -1],
+    ['black', 1],
+  ] as const) {
+    const early = at(human, acceptAfter - 1);
+    const late = at(human, acceptAfter);
+    assert.equal(aiAcceptsDraw(early, info(0)), false);
+    assert.equal(aiAcceptsDraw(early, info(sign * (worse + 1))), false);
+    assert.equal(aiAcceptsDraw(early, info(sign * worse)), true);
+    assert.equal(aiAcceptsDraw(late, info(0)), true);
+    assert.equal(aiAcceptsDraw(late, info(sign * acceptBelow)), true);
+    assert.equal(aiAcceptsDraw(late, info(sign * (acceptBelow + 1))), false);
+    assert.equal(aiAcceptsDraw(late, info(sign * 900)), false);
+    // A forced mate outweighs any score: against the AI it takes the draw, for it never.
+    assert.equal(
+      aiAcceptsDraw(early, { depth: 9, mate: -sign * 3, pv: [] }),
+      true,
+    );
+    assert.equal(
+      aiAcceptsDraw(late, { depth: 9, mate: sign * 3, pv: [] }),
+      false,
+    );
+    // No search result, no agreement.
+    assert.equal(aiAcceptsDraw(late, null), false);
+  }
+});
+void test('The AI offers a draw only in a long, level, quiet game, and not again at once', () => {
+  const info = (cp: number) => ({ depth: 12, cp, pv: [] });
+  const { offerWithin, offerAfter, offerQuiet, offerGap } = AI_DRAW;
+  const at = (played: number, quiet: number, drawOfferedAt?: number) => {
+    const match = playAiMove(createAiMatch('red', 'medium'), 54, 45);
+    match.room.history = Array.from(
+      { length: played },
+      () => match.room.history[0],
+    );
+    match.room.quiet = quiet;
+    return { ...match, drawOfferedAt };
+  };
+  const ripe = at(offerAfter, offerQuiet);
+  assert.equal(aiOffersDraw(ripe, info(0)), true);
+  assert.equal(aiOffersDraw(ripe, info(offerWithin)), true);
+  assert.equal(aiOffersDraw(ripe, info(-offerWithin)), true);
+  assert.equal(aiOffersDraw(ripe, info(offerWithin + 1)), false);
+  assert.equal(aiOffersDraw(ripe, info(-offerWithin - 1)), false);
+  assert.equal(aiOffersDraw(ripe, { depth: 9, mate: 4, pv: [] }), false);
+  assert.equal(aiOffersDraw(ripe, { depth: 9, mate: -4, pv: [] }), false);
+  assert.equal(aiOffersDraw(ripe, null), false);
+  assert.equal(aiOffersDraw(at(offerAfter - 1, offerQuiet), info(0)), false);
+  assert.equal(aiOffersDraw(at(offerAfter, offerQuiet - 1), info(0)), false);
+  // Turned down, it waits before asking again, also when moves were taken back in between.
+  const asked = offerAfter + 10;
+  assert.equal(
+    aiOffersDraw(at(asked + offerGap - 1, offerQuiet, asked), info(0)),
+    false,
+  );
+  assert.equal(
+    aiOffersDraw(at(asked + offerGap, offerQuiet, asked), info(0)),
+    true,
+  );
+  assert.equal(aiOffersDraw(at(offerAfter, offerQuiet, asked), info(0)), false);
+  // An offer already on the table is not doubled.
+  assert.equal(aiOffersDraw(offerAiDraw(ripe, 'red'), info(0)), false);
+});
+void test('The search leaves out a move that would get its side ruled lost for chasing', () => {
+  const token = (from: number, to: number) =>
+    squareToEngine(from) + squareToEngine(to);
+  const play = (match: AiMatch, tokens: string[]) =>
+    tokens.reduce((m, t) => {
+      const move = engineMove(t)!;
+      return playAiMove(m, move.from, move.to);
+    }, match);
+  // From the opening: a chariot runs after an unguarded cannon along its rank. The chaser's
+  // own move would bring the position back a third time.
+  const cycle = ['f2d2', 'd8f8', 'd2f2', 'f8d8'];
+  const lead = ['a1a2', 'b8d8', 'a2d2', 'd8f8', 'd2f2', 'f8d8'];
+  const opened = play(createAiMatch('black', 'hard'), lead);
+  assert.equal(ruleSafeMoves(opened.room), undefined);
+  const twice = play(opened, cycle);
+  assert.equal(twice.room.result, null);
+  const safe = ruleSafeMoves(twice.room);
+  assert(safe && safe.length > 30);
+  assert(!safe.includes('f2d2'));
+  assert(safe.includes('f2e2'));
+  assert.deepEqual(play(twice, ['f2d2']).room.result, {
+    winner: 'black',
+    reason: '长捉判负',
+  });
+  // The side being chased has nothing to avoid.
+  assert.equal(ruleSafeMoves(play(opened, cycle.slice(0, 1)).room), undefined);
+
+  // When it is the other side's reply that closes the cycle, the chase is left out a move early.
+  const at = (row: number, col: number) => row * 9 + col;
+  const board: Board = Array(90).fill(null);
+  for (const [square, side, kind] of [
+    [at(0, 3), 'black', 'k'],
+    [at(9, 5), 'red', 'k'],
+    [at(4, 8), 'red', 'r'],
+    [at(2, 2), 'black', 'h'],
+  ] as const)
+    board[square] = { side, kind, id: String(square) };
+  const start = createAiMatch('black', 'hard');
+  start.room.board = board;
+  const round = [
+    token(at(4, 8), at(2, 8)),
+    token(at(2, 2), at(4, 3)),
+    token(at(2, 8), at(4, 8)),
+    token(at(4, 3), at(2, 2)),
+  ];
+  const near = play(start, [...round, ...round.slice(0, 2)]);
+  const left = ruleSafeMoves(near.room);
+  assert(left && !left.includes(round[2]));
+  assert(left.includes(token(at(2, 8), at(3, 8))));
+  assert.deepEqual(play(near, round.slice(2)).room.result, {
+    winner: 'black',
+    reason: '长捉判负',
+  });
 });
 void test('Evaluation always uses red perspective, discards bounds, and validates the PV', () => {
   const line = 'info depth 8 multipv 1 score cp 120 nodes 500 pv a4a5 a7a6';
