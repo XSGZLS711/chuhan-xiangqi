@@ -286,7 +286,7 @@
 .lobby-mode > svg {
   flex-shrink: 0;
 }
-:is(.lobby-explore, .lobby-classics, .lobby-setup) {
+:is(.lobby-explore, .lobby-setup) {
   justify-self: center;
   display: flex;
   align-items: center;
@@ -298,11 +298,11 @@
   color: var(--muted-foreground);
   font-size: 13px;
 }
-:is(.lobby-explore, .lobby-classics, .lobby-setup) {
+:is(.lobby-explore, .lobby-setup) {
   border-radius: 20px;
   padding-inline: 14px;
 }
-:is(.lobby-explore, .lobby-classics, .lobby-setup):hover {
+:is(.lobby-explore, .lobby-setup):hover {
   color: var(--primary);
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
@@ -533,7 +533,7 @@
     width: 36px;
     height: 36px;
   }
-  :is(.lobby-explore, .lobby-classics, .lobby-setup) {
+  :is(.lobby-explore, .lobby-setup) {
     min-height: 32px;
   }
 }
@@ -562,7 +562,7 @@
     width: 50px;
     height: 50px;
   }
-  :is(.lobby-explore, .lobby-classics, .lobby-setup) {
+  :is(.lobby-explore, .lobby-setup) {
     font-size: 15px;
   }
 }

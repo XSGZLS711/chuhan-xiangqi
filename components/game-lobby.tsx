@@ -7,7 +7,6 @@ import { useLocale } from '@/lib/use-locale';
 import { readStars, starTotals } from '@/lib/endgames';
 import {
   ArrowRight,
-  BookOpen,
   Bot,
   GitBranch,
   LayoutGrid,
@@ -20,13 +19,11 @@ export default function GameLobby({
   friendDisabled,
   onCreate,
   onExplore,
-  onClassics,
 }: {
   signedIn: boolean;
   friendDisabled: boolean;
   onCreate: () => void;
   onExplore: () => void;
-  onClassics: () => void;
 }) {
   const { t } = useLocale();
   // The art leans towards the pointer, its layers at different depths; a mouse only, so a
@@ -149,9 +146,6 @@ export default function GameLobby({
         <div className="lobby-extras">
           <button className="lobby-explore" onClick={onExplore}>
             <GitBranch size={16} /> {t('lobby.explore')}
-          </button>
-          <button className="lobby-classics" onClick={onClassics}>
-            <BookOpen size={16} /> {t('classics.title')}
           </button>
           <a className="lobby-setup" href="./ai/?edit">
             <LayoutGrid size={16} /> {t('lobby.setup')}
