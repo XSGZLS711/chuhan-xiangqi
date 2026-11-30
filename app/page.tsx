@@ -1255,7 +1255,6 @@ export default function Home() {
             setChat={setChat}
             participant={participant}
             busy={busy}
-            analysis={!!analysis}
             canUndo={canAct && (!!historyMoves.length || !!room.result)}
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
@@ -1272,19 +1271,8 @@ export default function Home() {
             onUndo={() => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}
             onResign={() => setConfirm('resign')}
-            onRecord={() => setSheet('record')}
-            onAnalysis={analysis ? exitAnalysis : startAnalysis}
-            onRename={() => setModal('name')}
             onSend={sendChat}
             onQuick={sendQuick}
-            sound={sound}
-            settings={settings}
-            onSetting={changeSetting}
-            onFlip={() => {
-              setFlipped(!flipped);
-              setSelected(null);
-            }}
-            onToggleSound={toggleSound}
           />
           <GameSheet
             open={sheet === 'record'}
