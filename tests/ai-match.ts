@@ -19,6 +19,7 @@ import {
   parseEngineInfo,
   playAiMove,
   ruleSafeMoves,
+  slipMove,
   type AiLevel,
   type AiMatch,
 } from '../lib/ai-game';
@@ -32,11 +33,11 @@ type Setting = {
   skill: number;
   depth: number;
   time: number;
+  slip?: number;
 };
 /** The levels as they were before NNUE (classical evaluation, one thread, 16 MiB). */
-const CLASSICAL: Record<
-  AiLevel,
-  { skill: number; depth: number; time: number }
+const CLASSICAL: Partial<
+  Record<AiLevel, { skill: number; depth: number; time: number }>
 > = {
   easy: { skill: -10, depth: 4, time: 250 },
   medium: { skill: 0, depth: 9, time: 650 },
@@ -56,10 +57,13 @@ function setting(spec: string): Setting {
   const level = base.replace(/-classical$/, '') as AiLevel;
   if (!Object.hasOwn(AI_LEVELS, level))
     throw new Error(`unknown level ${base}`);
+  const before = CLASSICAL[level];
+  if (classical && !before) throw new Error(`no ${base} before the network`);
   // A level's own thread count (AI_LEVELS) wins over --threads, as in the AI room.
-  const s: Setting = classical
-    ? { name: spec, nnue: false, threads: 1, hash: 16, ...CLASSICAL[level] }
-    : { name: spec, threads, hash: 64, ...AI_LEVELS[level] };
+  const s: Setting =
+    before && classical
+      ? { name: spec, nnue: false, threads: 1, hash: 16, ...before }
+      : { name: spec, threads, hash: 64, ...AI_LEVELS[level] };
   for (const pair of overrides.split(',').filter(Boolean)) {
     const [key, value] = pair.split('=');
     (s as Record<string, unknown>)[key] =
@@ -161,7 +165,8 @@ async function play(
       .map((l) => parseEngineInfo(l, turn))
       .filter((i) => !!i)
       .pop();
-    const move = engineMove(best);
+    // The weakest levels slip as they do in the AI room.
+    const move = engineMove(slipMove(match.room, s) ?? best);
     if (!move) throw new Error(`no move from ${s.name}: ${best}`);
     match = playAiMove(match, move.from, move.to);
     const score =

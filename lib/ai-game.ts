@@ -15,14 +15,47 @@ import {
   type Side,
 } from './xiangqi';
 
-// 入门 and 进阶 play as they were tuned: the built-in evaluation on one thread (the network
-// made 进阶 win nearly every game against its old self, and more threads still about two in
-// three). 挑战 plays with the network on the device's threads. `npm run match:ai`.
+// The ladder, weakest first; each level should take about three games in four from the one
+// below (`npm run match:ai`). The keys are stored with archived games: never rename one.
+// easy, medium and hard play as they did before the network (the classical evaluation on
+// one thread): the network made medium win nearly every game against its old self, and more
+// threads still about two in three. expert, master and grandmaster play with the network.
+// The engine at its weakest is still about easy, so starter and novice also slip (`slipMove`).
+export type LevelSettings = {
+  skill: number;
+  depth: number;
+  time: number;
+  nnue: boolean;
+  /** Search threads; the device's (`engineThreads`) when left out. */
+  threads?: number;
+  /** How often the move is one at random instead of the engine's. */
+  slip?: number;
+};
 export const AI_LEVELS = {
+  starter: {
+    skill: -20,
+    depth: 1,
+    time: 100,
+    nnue: false,
+    threads: 1,
+    slip: 0.3,
+  },
+  novice: {
+    skill: -20,
+    depth: 1,
+    time: 100,
+    nnue: false,
+    threads: 1,
+    slip: 0.12,
+  },
   easy: { skill: -10, depth: 4, time: 250, nnue: false, threads: 1 },
+  junior: { skill: -4, depth: 6, time: 450, nnue: false, threads: 1 },
   medium: { skill: 0, depth: 9, time: 650, nnue: false, threads: 1 },
-  hard: { skill: 20, depth: 30, time: 1500, nnue: true },
-} as const;
+  hard: { skill: 20, depth: 16, time: 1500, nnue: false, threads: 1 },
+  expert: { skill: 10, depth: 30, time: 100, nnue: true, threads: 1 },
+  master: { skill: 20, depth: 30, time: 400, nnue: true, threads: 1 },
+  grandmaster: { skill: 20, depth: 30, time: 1500, nnue: true },
+} as const satisfies Record<string, LevelSettings>;
 export const ENGINE_NET = '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz';
 /** Search threads for a device with `cores` logical cores: one is left to the page, and more
  * than four gain little at these search times while they drain a phone's battery. */
@@ -240,6 +273,28 @@ export function ruleSafeMoves(room: Room): string[] | undefined {
     }
   }
   return barred && safe.length ? safe : undefined;
+}
+
+/** A slip of the weakest levels: now and then they play a move at random instead of the
+ * engine's, the way a beginner leaves a piece hanging. An engine token, or null to play the
+ * engine's move; `random` draws in [0, 1). */
+export function slipMove(
+  room: Room,
+  { slip = 0 }: LevelSettings,
+  random: () => number = Math.random,
+): string | null {
+  if (!slip || random() >= slip) return null;
+  const moves = ruleSafeMoves(room) ?? legalTokens(room.board, room.turn);
+  return moves.length ? moves[Math.floor(random() * moves.length)] : null;
+}
+function legalTokens(board: Board, side: Side): string[] {
+  const moves: string[] = [];
+  for (let from = 0; from < 90; from++)
+    if (board[from]?.side === side)
+      for (let to = 0; to < 90; to++)
+        if (legalMove(board, from, to, side))
+          moves.push(squareToEngine(from) + squareToEngine(to));
+  return moves;
 }
 
 // Fairy-Stockfish uses a1..i10 for Xiangqi (Pikafish uses a different convention).
