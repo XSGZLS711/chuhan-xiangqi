@@ -52,11 +52,6 @@ export function loadEndgames(): Promise<readonly Endgame[]> {
 }
 export const findEndgame = (list: readonly Endgame[], id: string | null) =>
   list.find((puzzle) => puzzle.id === id) ?? null;
-/** The puzzle after `id`, or the first again after the last. */
-export function nextEndgame(list: readonly Endgame[], id: string): Endgame {
-  const at = list.findIndex((puzzle) => puzzle.id === id);
-  return list[(at + 1) % list.length];
-}
 
 /** Where a puzzle stands: `played` moves of the solver so far, and the game's result. */
 export type EndgameState = 'playing' | 'solved' | 'failed';
