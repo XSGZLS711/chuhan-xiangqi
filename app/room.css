@@ -1,40 +1,20 @@
 /* ==========================================================================
-   Friend room on a phone or a portrait tablet: the board and two seats.
-   The opponent sits at the top with the room's two buttons beside them; the
-   bottom row holds the menu, the chat and the player's own seat.
-   Loaded after globals.css, so equal selectors here win.
+   A game on a phone or a portrait tablet: the board and two seats, under the
+   top bar and over the bottom row (`components/game-bars.tsx`). The opponent
+   sits at the top left, the player at the bottom right. Friend rooms and AI
+   games both load this, after globals.css, so equal selectors here win.
    ========================================================================== */
 @media (max-width: 660px),
   (max-height: 500px) and (pointer: coarse),
   (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  .in-room .mobile-room-nav {
-    position: absolute;
-    z-index: 30;
-    top: calc(env(safe-area-inset-top) + 3px);
-    right: max(6px, env(safe-area-inset-right));
-    height: auto;
-    min-height: 0;
-    flex: none;
-    padding: 0;
-    gap: 2px;
-  }
-  .in-room .mobile-room-nav .mobile-invite > span {
-    display: none;
-  }
-  .in-room .mobile-room-nav :is(.mobile-connect, .mobile-invite) {
-    min-width: 38px;
-    min-height: 38px;
-    border-radius: 50%;
-    color: var(--muted-foreground);
-  }
-
-  /* A seat: the avatar, then the name over the clock and the captured pieces. */
+  /* A seat: the avatar, then the name over the clock and the captured pieces; at the end,
+     what the game puts there (the AI game's 局势 button, where a friend's clock would be). */
   .in-room .player-seat > .player-bar {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'avatar name name'
-      'avatar clock tray';
+      'avatar name name extra'
+      'avatar clock tray extra';
     align-items: center;
     column-gap: 9px;
     row-gap: 1px;
@@ -78,57 +58,43 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The top seat leaves room for the two buttons at its end. */
+  /* The seats hug the board, and what is left of the height goes above and below the
+     three, not between them: the board's own height is what its width needs. */
+  .in-room .play-column {
+    container-type: inline-size;
+    justify-content: center;
+  }
+  .in-room .play-column > .board-stage {
+    flex: 0 1 calc(100cqw / 0.9 + 4px);
+  }
   .in-room .play-column > .player-seat:first-child {
-    padding: 4px 84px 2px 2px;
-  }
-
-  /* The player's own seat moves into the bottom row, mirrored. */
-  .in-room .play-column > .board-stage + .player-seat {
-    display: none;
-  }
-  .mobile-dock {
-    gap: 2px;
-    min-height: 56px;
-    padding-inline: 2px 4px;
-  }
-  .mobile-dock .dock-button {
-    min-width: 44px;
-    min-height: 44px;
-    border-radius: 50%;
-    color: var(--foreground);
-  }
-  .dock-chat-button {
-    position: relative;
+    padding: 4px 2px 2px;
   }
   .dock-chat-button.unread::after {
     content: '';
     position: absolute;
-    top: 9px;
-    right: 8px;
+    top: 7px;
+    left: calc(50% + 7px);
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--primary);
     box-shadow: 0 0 0 2px var(--background);
   }
-  .dock-seat {
-    flex: 1 1 0;
-    min-width: 0;
+  /* The player's own seat, under the board at the right: the top seat mirrored. */
+  .in-room .play-column > .board-stage + .player-seat {
+    padding: 2px 2px 4px;
   }
-  .dock-seat .player-seat {
-    padding: 0;
-  }
-  .in-room .dock-seat .player-seat > .player-bar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+  .in-room .play-column > .board-stage + .player-seat > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'name name avatar'
-      'tray clock avatar';
+      'extra name name avatar'
+      'extra tray clock avatar';
   }
-  .dock-seat .player-name-block > strong {
+  .in-room .board-stage + .player-seat .player-name-block > strong {
     justify-content: flex-end;
   }
-  .dock-seat .captured-tray {
+  .in-room .board-stage + .player-seat .captured-tray {
     justify-content: flex-end;
   }
 
@@ -142,24 +108,12 @@
     max-width: min(240px, 70vw);
     border-radius: 2px 12px 12px 12px;
   }
-  .in-room .dock-seat .player-seat > .player-bar > .avatar-bubble {
+  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
     left: auto;
     right: 0;
     top: auto;
     bottom: calc(100% + 10px);
     border-radius: 12px 2px 12px 12px;
-  }
-}
-/* Phones on their side keep both seats beside the board, as before. */
-@media (max-height: 500px) and (pointer: coarse) and (min-width: 661px) {
-  .in-room .play-column > .board-stage + .player-seat {
-    display: block;
-  }
-  .dock-seat {
-    display: none;
-  }
-  .in-room .play-column > .player-seat:first-child {
-    padding-right: 2px;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
@@ -172,17 +126,6 @@
   }
   .in-room .player-seat > .player-bar .player-clock.timed-clock {
     font-size: 26px;
-  }
-  .in-room .play-column > .player-seat:first-child {
-    padding-right: 100px;
-  }
-  .in-room .mobile-room-nav :is(.mobile-connect, .mobile-invite) {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .mobile-dock .dock-button {
-    min-width: 52px;
-    min-height: 52px;
   }
 }
 

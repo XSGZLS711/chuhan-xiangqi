@@ -24,6 +24,7 @@ import GameRecord from '@/components/game-record';
 import QuickChat, { EmoteImage, type QuickSay } from '@/components/quick-chat';
 import GameSheet from '@/components/game-sheet';
 import MobileDock from '@/components/mobile-dock';
+import { GameTopBar } from '@/components/game-bars';
 import GameLobby from '@/components/game-lobby';
 import { canPlayLive, rematchControl, recentChat } from '@/lib/mobile-game';
 import { useGameViewport } from '@/lib/use-game-viewport';
@@ -91,6 +92,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -861,7 +863,7 @@ export default function Home() {
   );
   const opponent = room?.you ? room.players[opposite(room.you)] : null;
   const lobby = !room && !roomId && !analysis;
-  // Below the board on wide screens, in the dock's row on a phone (`app/room.css`).
+  // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
   return (
     <main
@@ -931,23 +933,59 @@ export default function Home() {
         </div>
       </header>
       {room && (
-        <div className="mobile-room-nav">
-          <button
-            className={`mobile-connect connection-${connection}`}
-            aria-label={t('room.reconnect.label')}
-            onClick={reconnect}
-          >
-            {connection === 'online' ? (
-              <Wifi size={15} />
-            ) : (
-              <WifiOff size={15} />
-            )}
-          </button>
-          <button className="mobile-invite" onClick={copyInvite}>
-            <Users size={16} />
-            <span>{t('room.invite')}</span>
-          </button>
-        </div>
+        <GameTopBar
+          back={{ label: t('dock.leave'), href: './' }}
+          title={t('room.friendGame')}
+          sub={
+            room.you
+              ? t('room.youPlay.meta', {
+                  side: t(
+                    room.you === 'red' ? 'side.red.short' : 'side.black.short',
+                  ),
+                  time: timingText(room),
+                })
+              : t('room.status.watching')
+          }
+          tools={
+            <>
+              <button
+                className={`mobile-connect connection-${connection}`}
+                aria-label={t('room.reconnect.label')}
+                onClick={reconnect}
+              >
+                {connection === 'online' ? (
+                  <Wifi size={17} />
+                ) : (
+                  <WifiOff size={17} />
+                )}
+              </button>
+              <button
+                className="mobile-invite"
+                aria-label={t('room.invite')}
+                onClick={copyInvite}
+              >
+                <Users size={18} />
+              </button>
+            </>
+          }
+          menu={
+            <>
+              {participant && rematchButton && (
+                <DropdownMenuItem
+                  disabled={rematchButton.disabled}
+                  onClick={rematch}
+                >
+                  <RefreshCw />
+                  <span>{rematchButton.label}</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => setModal('rules')}>
+                <BookOpen />
+                <span>{t('room.rules')}</span>
+              </DropdownMenuItem>
+            </>
+          }
+        />
       )}
       {room?.offer && (
         <div className="mobile-offer-bar" role="status">
@@ -1272,7 +1310,6 @@ export default function Home() {
       {room && (
         <>
           <MobileDock
-            seat={ownSeat}
             messages={room.chat}
             you={room.you}
             names={room.players}
@@ -1283,15 +1320,6 @@ export default function Home() {
             canUndo={canAct && (!!historyMoves.length || !!room.result)}
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
-            rematch={
-              participant && rematchButton
-                ? {
-                    label: rematchButton.label,
-                    disabled: rematchButton.disabled,
-                    onClick: rematch,
-                  }
-                : undefined
-            }
             viewportStyle={viewportStyle}
             onUndo={() => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}

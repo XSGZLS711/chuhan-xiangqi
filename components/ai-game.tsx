@@ -13,7 +13,6 @@ import {
   Handshake,
   LayoutGrid,
   Lightbulb,
-  Menu,
   RotateCcw,
   ScrollText,
   Settings2,
@@ -24,7 +23,9 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import ChessBoard from './chess-board';
+import ChessBoard, { type BoardArrow } from './chess-board';
+import { GameActionBar, GameTopBar, type GameAction } from './game-bars';
+import { EvalChart } from './eval-chart';
 import CapturedTray from './captured-tray';
 import GameRecord from './game-record';
 import GameAnalysisControls from './game-analysis-controls';
@@ -38,12 +39,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from './ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from './ui/dropdown-menu';
+import { DropdownMenuItem } from './ui/dropdown-menu';
 import {
   AI_LEVELS,
   boardFen,
@@ -145,6 +141,7 @@ import {
   type Endgame,
 } from '@/lib/endgames';
 import RecordExport from './record-export';
+import { gamePhases, SCORE_CAP, type ReviewPoint } from '@/lib/review';
 
 type Branch = { boards: Board[]; turns: Side[]; base: string; moves: string[] };
 const search = () => new URLSearchParams(location.search);
@@ -156,6 +153,30 @@ function recordId(query: string) {
   return `import:${(hash >>> 0).toString(36)}:${query.length}`;
 }
 type AnalysisResult = { key: string; info: EngineInfo };
+/** Red's advantage in centipawns, a mate counted as the most there is. */
+function infoValue(info: EngineInfo) {
+  if (info.mate !== undefined)
+    return info.mate > 0 ? SCORE_CAP : info.mate < 0 ? -SCORE_CAP : 0;
+  return Math.max(-SCORE_CAP, Math.min(SCORE_CAP, info.cp ?? 0));
+}
+/** Red's share of the bar. */
+function redShareOf(info: EngineInfo | null) {
+  if (info?.mate !== undefined)
+    return info.mate > 0 ? 96 : info.mate < 0 ? 4 : 50;
+  return 50 + 44 * Math.tanh((info?.cp ?? 0) / 500);
+}
+/** A sentence with its move in bold, as the hint's bubble says it. */
+function withMove(text: string, move: string) {
+  const [before, ...after] = text.split(move);
+  if (!after.length) return text;
+  return (
+    <>
+      {before}
+      <b>{move}</b>
+      {after.join(move)}
+    </>
+  );
+}
 
 export default function AiGame() {
   const { locale, t, tn, notation } = useLocale();
@@ -218,7 +239,13 @@ export default function AiGame() {
   const [branch, setBranch] = useState<Branch | null>(null);
   const [analysisOn, setAnalysisOn] = useState(true);
   const [evaluation, setEvaluation] = useState<AnalysisResult | null>(null);
-  const [searching, setSearching] = useState(false);
+  /** The engine's view of each position the player was to move in, for the 局势 button
+   * and its curve; kept by position, so taking a move back keeps what is still true. */
+  const [evals, setEvals] = useState<Record<string, EngineInfo>>({});
+  /** The position 提示 was asked for: its move shows (arrow and bubble) until the board
+   * changes. In a level, the piece to move is lifted instead (`tipAt`). */
+  const [hintAt, setHintAt] = useState<string | null>(null);
+  const [tipAt, setTipAt] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'record' | 'analysis' | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -340,6 +367,13 @@ export default function AiGame() {
   const evaluationKey = `${match.revision}:${position}`;
   const info = evaluation?.key === evaluationKey ? evaluation.info : null;
   const best = info ? describeLine(board, turn, info.pv, 1, notation)[0] : null;
+  const hintOn = hintAt === evaluationKey;
+  const hintMove = hintOn && info?.pv[0] ? engineMove(info.pv[0]) : null;
+  const arrows: BoardArrow[] = hintMove
+    ? [{ from: hintMove.from, to: hintMove.to, tone: 'best' }]
+    : [];
+  // With the analysis on, the move is there already; with it off, 提示 starts a search.
+  const searchHint = hintOn && !analysisOn;
   // An archived or imported game is only replayed; there is no live game behind it.
   const fixed = !!archived || !!imported;
   const live = review === null && !branch && !fixed;
@@ -542,7 +576,7 @@ export default function AiGame() {
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
 
-  // Synchronize loading feedback with the lifetime of the external engine search.
+  // Follow the external engine search: the AI's move, its answer to a draw, or the analysis.
   /* oxlint-disable react/react-compiler */
   useEffect(() => {
     const engine = engineRef.current;
@@ -554,12 +588,10 @@ export default function AiGame() {
       setup ||
       !visible ||
       ended ||
-      (!aiTurn && !analysisOn && !considering) ||
+      (!aiTurn && !analysisOn && !considering && !searchHint) ||
       !hasLegalMove(board, turn)
-    ) {
-      setSearching(false);
+    )
       return;
-    }
     const controller = new AbortController();
     const config = aiTurn
       ? AI_LEVELS[match.level]
@@ -577,7 +609,8 @@ export default function AiGame() {
     // Neither the AI's move nor our recommendation walks into a ruling: a third perpetual
     // check, chase or mate threat loses on the spot.
     const searchMoves = live ? ruleSafeMoves(match.room) : undefined;
-    setSearching(true);
+    // Only the full-strength search of the player's own turn goes on the curve.
+    const record = live && !aiTurn && !considering;
     setError(null);
     void engine
       .search({
@@ -589,6 +622,7 @@ export default function AiGame() {
         onInfo: (next) => {
           latest = next;
           setEvaluation({ key: evaluationKey, info: next });
+          if (record) setEvals((all) => ({ ...all, [position]: next }));
         },
       })
       .then((token) => {
@@ -598,7 +632,6 @@ export default function AiGame() {
           reply = setTimeout(
             () => {
               if (controller.signal.aborted) return;
-              setSearching(false);
               setMatch((current) =>
                 current === match
                   ? answerAiDraw(current, opposite(current.human), accept)
@@ -609,15 +642,11 @@ export default function AiGame() {
           );
           return;
         }
-        if (!aiTurn) {
-          setSearching(false);
-          return;
-        }
+        if (!aiTurn) return;
         // The weakest levels now and then play a move at random instead.
         const slip = slipMove(match.room, AI_LEVELS[match.level]);
         const move = token && engineMove(slip ?? token);
         if (!move || !legalMove(board, move.from, move.to, turn)) {
-          setSearching(false);
           setEngineState('error');
           setError(errorInfo(null, 'engine-no-move'));
           return;
@@ -626,7 +655,6 @@ export default function AiGame() {
         reply = setTimeout(
           () => {
             if (controller.signal.aborted) return;
-            setSearching(false);
             // A result belongs to this exact match object, never a later undo/restart.
             setMatch((current) => {
               if (current !== match) return current;
@@ -640,7 +668,6 @@ export default function AiGame() {
       })
       .catch((e) => {
         if (controller.signal.aborted) return;
-        setSearching(false);
         setEngineState('error');
         setError(errorInfo(e, 'search-failed'));
       });
@@ -661,6 +688,7 @@ export default function AiGame() {
     live,
     ended,
     analysisOn,
+    searchHint,
     evaluationKey,
     board,
     whole.busy,
@@ -701,6 +729,8 @@ export default function AiGame() {
     setBranch(null);
     setSelected(null);
     setEvaluation(null);
+    setEvals({});
+    setHintAt(null);
     setSheet(null);
   }
   /** Replay a pasted record or a shared game: its moves until one decides it, then the
@@ -735,6 +765,8 @@ export default function AiGame() {
     setSelected(null);
     setRatedPly(null);
     setEvaluation(null);
+    setEvals({});
+    setHintAt(null);
     setSheet(null);
     window.history.replaceState(
       null,
@@ -786,6 +818,8 @@ export default function AiGame() {
     setSelected(null);
     setRatedPly(null);
     setEvaluation(null);
+    setEvals({});
+    setHintAt(null);
     setSheet(null);
     window.history.replaceState(
       null,
@@ -967,6 +1001,7 @@ export default function AiGame() {
     if (move && legalMove(board, move.from, move.to, turn)) {
       playSound('select', 0, soundPan(move.from, match.human === 'black'));
       setSelected(move.from);
+      setTipAt(evaluationKey);
     }
   }
   /** 答案 plays the move for you; the level then gives one star. */
@@ -981,19 +1016,83 @@ export default function AiGame() {
       setSelected(null);
     }
   }
+  /** 提示 in a game: the engine's move, drawn on the board and said over the button. */
+  function toggleHint() {
+    setHintAt(hintOn ? null : evaluationKey);
+  }
   /** The map, at this level. */
   function puzzleMap() {
     setPuzzleResult(null);
     setListing(true);
   }
-  const redShare =
-    info?.mate !== undefined
-      ? info.mate > 0
-        ? 96
-        : info.mate < 0
-          ? 4
-          : 50
-      : 50 + 44 * Math.tanh((info?.cp ?? 0) / 500);
+  /** The 局势 curve: the engine's view at each of the player's turns, the plies between
+   * drawn straight across. */
+  const evalSeries = useMemo<ReviewPoint[]>(() => {
+    const known = Array.from({ length: room.history.length + 1 }, (_, ply) => {
+      const seen = evals[historyPosition(room, ply)];
+      return seen ? infoValue(seen) : null;
+    });
+    const at = known.flatMap((v, ply) => (v === null ? [] : [ply]));
+    return known.map((value, ply) => {
+      if (value !== null || !at.length) return { ply, value, rating: null };
+      const after = at.find((p) => p > ply);
+      const before = at.findLast((p) => p < ply);
+      const a = before ?? after!,
+        b = after ?? before!;
+      const va = known[a]!,
+        vb = known[b]!;
+      return {
+        ply,
+        value: a === b ? va : va + ((vb - va) * (ply - a)) / (b - a),
+        rating: null,
+      };
+    });
+  }, [evals, room]);
+  /** What the 局势 button and the panel show: in a game, the last position the player was to
+   * move in (the AI's own search is no advice); on a replay or in 推演, this one. */
+  const shownPly = (() => {
+    if (!live) return null;
+    for (let ply = index; ply >= 0; ply--)
+      if (evals[historyPosition(room, ply)]) return ply;
+    return null;
+  })();
+  const shownInfo = live
+    ? shownPly === null
+      ? null
+      : evals[historyPosition(room, shownPly)]
+    : info;
+  const redShare = redShareOf(shownInfo);
+  // ▲ or ▼: the player's last turn against the one before, from the player's side.
+  const evalTrend = (() => {
+    if (shownPly === null || !shownInfo) return null;
+    let earlier: number | null = null;
+    for (let ply = shownPly - 1; ply >= 0 && earlier === null; ply--) {
+      const seen = evals[historyPosition(room, ply)];
+      if (seen) earlier = infoValue(seen);
+    }
+    if (earlier === null) return null;
+    const gain =
+      (infoValue(shownInfo) - earlier) * (match.human === 'red' ? 1 : -1);
+    return gain >= 40 ? 'up' : gain <= -40 ? 'down' : null;
+  })();
+  const evalWords = ended
+    ? t('ai.mobile.over')
+    : evaluationLabel(shownInfo, locale);
+  const canHint =
+    started &&
+    !puzzle &&
+    !setup &&
+    !aiTurn &&
+    !considering &&
+    !ended &&
+    engineState === 'ready' &&
+    hasLegalMove(board, turn);
+  const hintBubble = hintOn
+    ? best
+      ? withMove(t('ai.mobile.best', { move: best }), best)
+      : t('ai.mobile.analyzing')
+    : null;
+  const tipOn = !!puzzle && tipAt === evaluationKey && selected !== null;
   const status = branch
     ? t('room.status.exploring')
     : review !== null
@@ -1019,17 +1118,8 @@ export default function AiGame() {
                 : t('room.status.yourTurn');
 
   // One title (the sheet's, or the card's on wide screens), the verdict in words over the bar,
-  // and the move to play. During the AI's own turn its search is not advice for us.
+  // and the curve of the game so far. The move to play is 提示's, on the board.
   function analysisPanel(inSheet = false) {
-    const advice = ended
-      ? t('ai.best.ended')
-      : aiTurn
-        ? t('ai.thinking')
-        : best
-          ? t('ai.best.recommended', { move: best })
-          : searching
-            ? t('ai.best.searching')
-            : t('ai.best.idle');
     return (
       <div className="ai-analysis-panel">
         {!inSheet && (
@@ -1040,16 +1130,12 @@ export default function AiGame() {
         )}
         {analysisOn ? (
           <>
-            <strong className="ai-verdict">
-              {ended ? status : evaluationLabel(info, locale)}
-            </strong>
+            <strong className="ai-verdict">{ended ? status : evalWords}</strong>
             {!ended && (
               <>
                 <div
                   className="ai-score-track"
-                  aria-label={t('ai.eval.label', {
-                    label: evaluationLabel(info, locale),
-                  })}
+                  aria-label={t('ai.eval.label', { label: evalWords })}
                   title={t('ai.disclaimer')}
                 >
                   <span style={{ width: `${redShare}%` }} />
@@ -1060,11 +1146,15 @@ export default function AiGame() {
                 </div>
               </>
             )}
-            <p
-              className={`ai-best-move ${best && !ended && !aiTurn ? '' : 'pending'}`}
-            >
-              {advice}
-            </p>
+            {live && evalSeries.some((p) => p.value !== null) && (
+              <EvalChart
+                series={evalSeries}
+                ply={index}
+                phases={gamePhases(room.history, room.board)}
+                onPly={navigate}
+              />
+            )}
+            <p className="ai-muted">{t('ai.eval.note')}</p>
           </>
         ) : (
           <p className="ai-muted">{t('ai.panel.hint')}</p>
@@ -1107,6 +1197,25 @@ export default function AiGame() {
       )}
     </>
   );
+  // A phone has no status line: the turn is the avatar's ring, so the seat says only what
+  // the board cannot.
+  const seatStatus =
+    engineState === 'loading' ? (
+      t('ai.engineLoading')
+    ) : aiTurn || considering ? (
+      <>
+        {t('ai.thinking')}
+        {visible && (
+          <span className="thinking-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+      </>
+    ) : declined ? (
+      t('note.declinedDraw', { side: sideName(locale, ai) })
+    ) : null;
   function player(side: Side) {
     const me = side === match.human;
     return (
@@ -1147,18 +1256,140 @@ export default function AiGame() {
             side={side}
             start={startPosition(room).board}
           />
-          {!me && !fixed && (
+          {!me && !fixed && seatStatus && (
             <span className="bar-status" aria-hidden="true">
-              {statusLine}
+              {seatStatus}
             </span>
           )}
           {!me && !imported && (!archived || archived.mode.kind === 'ai') && (
-            <Bot size={20} aria-label={t('ai.player.computer')} />
+            <Bot
+              className="seat-bot"
+              size={20}
+              aria-label={t('ai.player.computer')}
+            />
+          )}
+          {/* On a phone, the AI's seat ends with the 局势 button, where a friend's clock is. */}
+          {!me && !puzzle && (
+            <button
+              className={`seat-eval ${analysisOn ? '' : 'off'}`}
+              aria-label={
+                analysisOn
+                  ? t('ai.eval.open', { label: evalWords })
+                  : t('ai.mobile.eval')
+              }
+              onClick={() => setSheet('analysis')}
+            >
+              {analysisOn ? (
+                <>
+                  <span>{evalWords}</span>
+                  {!ended && (
+                    <span className="seat-eval-bar" aria-hidden="true">
+                      <i style={{ width: `${redShare}%` }} />
+                    </span>
+                  )}
+                  {evalTrend && !ended && (
+                    <span
+                      className={`seat-eval-trend ${evalTrend}`}
+                      title={t(
+                        evalTrend === 'up' ? 'ai.eval.better' : 'ai.eval.worse',
+                      )}
+                    >
+                      {evalTrend === 'up' ? '▲' : '▼'}
+                    </span>
+                  )}
+                </>
+              ) : (
+                t('ai.eval.off')
+              )}
+            </button>
           )}
         </div>
       </div>
     );
   }
+
+  const hintAction: GameAction = puzzle
+    ? {
+        key: 'hint',
+        icon: <Lightbulb size={21} />,
+        label: t('endgames.hint'),
+        onClick: puzzleHint,
+        disabled: !puzzleTurn,
+        active: tipOn,
+        bubble: tipOn && t('endgames.hint.tip'),
+        className: 'puzzle-hint',
+      }
+    : {
+        key: 'hint',
+        icon: <Lightbulb size={21} />,
+        label: t('play.hint'),
+        onClick: toggleHint,
+        disabled: !canHint,
+        active: hintOn,
+        bubble: hintBubble,
+      };
+  const undoAction: GameAction = {
+    key: 'undo',
+    icon: <Undo2 size={21} />,
+    label: t('play.undo'),
+    onClick: undo,
+    disabled: !canUndo,
+  };
+  // Four places, the same in every game: the helper, 悔棋, then two for this kind of game.
+  const actions: GameAction[] = puzzle
+    ? [
+        hintAction,
+        undoAction,
+        {
+          key: 'retry',
+          icon: <RotateCcw size={21} />,
+          label: t('endgames.retry'),
+          onClick: () => startPuzzle(puzzle),
+        },
+        {
+          key: 'answer',
+          icon: <Eye size={21} />,
+          label: t('endgames.answer'),
+          onClick: puzzleAnswer,
+          disabled: !puzzleTurn,
+          className: 'puzzle-answer',
+        },
+      ]
+    : fixed
+      ? [
+          hintAction,
+          {
+            key: 'explore',
+            icon: <GitBranch size={21} />,
+            label: t(branch ? 'dock.back' : 'play.explore'),
+            onClick: branch ? backToLive : explore,
+            active: !!branch,
+          },
+          {
+            key: 'record',
+            icon: <ScrollText size={21} />,
+            label: t('dock.moves'),
+            onClick: () => setSheet('record'),
+          },
+        ]
+      : [
+          hintAction,
+          undoAction,
+          {
+            key: 'draw',
+            icon: <Handshake size={21} />,
+            label: t('play.draw'),
+            onClick: offerDraw,
+            disabled: !canDraw,
+          },
+          {
+            key: 'resign',
+            icon: <Flag size={21} />,
+            label: t('play.resign'),
+            onClick: () => setConfirmResign(true),
+            disabled: !!room.result,
+          },
+        ];
 
   if (listing)
     return (
@@ -1282,62 +1513,114 @@ export default function AiGame() {
             <Settings2 size={17} />
             <span className="tool-label">{t('ai.newGame')}</span>
           </button>
+          {/* Sound has one switch, here, as in a friend room. */}
+          {started && (
+            <button
+              className="text-button icon-tool"
+              aria-label={t(
+                sound ? 'room.sound.off.label' : 'room.sound.on.label',
+              )}
+              title={t(sound ? 'room.sound.off' : 'room.sound.on')}
+              onClick={toggleSound}
+            >
+              {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            </button>
+          )}
           <AccountMenu account={account} />
         </div>
       </header>
-      <div className="ai-mobile-nav">
-        <a href="../" aria-label={t('ai.back')}>
-          <ArrowLeft size={20} />
-        </a>
-        {puzzle ? (
-          <>
-            <strong>
-              {puzzleLevel
+      {started && (
+        <GameTopBar
+          back={
+            puzzle
+              ? { label: t('endgames.back'), onClick: puzzleMap }
+              : { label: t('ai.back'), href: '../' }
+          }
+          title={
+            puzzle
+              ? puzzleLevel
                 ? t('endgames.levelTitle', puzzleLevel)
-                : t('endgames.title')}
-            </strong>
-            <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
-              <StarRow n={puzzleStars} size={14} />
-            </span>
-            <button onClick={puzzleMap} aria-label={t('endgames.map')}>
-              <Swords size={20} />
-            </button>
-          </>
-        ) : (
-          <>
-            <strong>
-              {t(
-                imported
-                  ? room.history.length
-                    ? 'ai.imported'
-                    : 'editor.analyse'
-                  : archived
-                    ? 'ai.review'
-                    : 'ai.practice',
-              )}
-            </strong>
-            <span>
-              {imported
-                ? room.history.length
-                  ? tn('ai.imported.banner', room.history.length)
-                  : t('ai.setup.toMove', { side: sideName(locale, turn) })
-                : t('ai.mobileSub', {
-                    mode:
-                      archived?.mode.kind === 'friend'
-                        ? t('room.friendGame')
-                        : levelName(locale, match.level),
-                    n: room.round,
-                  })}
-            </span>
-            <button
-              onClick={() => setSetup(true)}
-              aria-label={t('ai.newGame.label')}
-            >
-              <Settings2 size={20} />
-            </button>
-          </>
-        )}
-      </div>
+                : t('endgames.title')
+              : t(
+                  imported
+                    ? room.history.length
+                      ? 'ai.imported'
+                      : 'editor.analyse'
+                    : archived
+                      ? 'ai.review'
+                      : 'ai.practice',
+                )
+          }
+          sub={
+            puzzle ? (
+              <>
+                {t('endgames.goal.short', { mate: puzzle.mate })}
+                <span
+                  className="puzzle-pips"
+                  aria-label={tn(
+                    'endgames.left',
+                    Math.max(0, puzzle.mate - redMoves),
+                  )}
+                >
+                  {Array.from({ length: puzzle.mate }, (_, i) => (
+                    <i key={i} className={i < redMoves ? 'on' : ''} />
+                  ))}
+                </span>
+                <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
+                  <StarRow n={puzzleStars} size={13} />
+                </span>
+              </>
+            ) : imported ? (
+              room.history.length ? (
+                tn('ai.imported.banner', room.history.length)
+              ) : (
+                t('ai.setup.toMove', { side: sideName(locale, turn) })
+              )
+            ) : (
+              t('ai.mobileSub', {
+                mode:
+                  archived?.mode.kind === 'friend'
+                    ? t('room.friendGame')
+                    : levelName(locale, match.level),
+                n: room.round,
+              })
+            )
+          }
+          menu={
+            puzzle ? (
+              <>
+                <DropdownMenuItem onClick={() => setSheet('record')}>
+                  <ScrollText />
+                  <span>{t('record.title')}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => location.assign('../')}>
+                  <ArrowLeft />
+                  <span>{t('ai.back')}</span>
+                </DropdownMenuItem>
+              </>
+            ) : (
+              <>
+                <DropdownMenuItem onClick={() => setSetup(true)}>
+                  <Settings2 />
+                  <span>{t('ai.newGame')}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSheet('record')}>
+                  <ScrollText />
+                  <span>{t('record.title')}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={branch ? backToLive : explore}>
+                  <GitBranch />
+                  <span>{t(branch ? 'dock.back' : 'play.explore')}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSheet('analysis')}>
+                  <Sparkles />
+                  <span>{t('ai.panel.title')}</span>
+                </DropdownMenuItem>
+              </>
+            )
+          }
+        />
+      )}
       <output className="ai-status-line">
         <span>{statusLine}</span>
       </output>
@@ -1458,6 +1741,7 @@ export default function AiGame() {
               selected={selected}
               targets={settings.hints ? targets : []}
               last={branch ? null : room.history[index - 1]}
+              arrows={arrows}
               onSquare={square}
               mover={canMove ? turn : null}
               checkSide={inCheck(board, turn) ? turn : null}
@@ -1540,6 +1824,11 @@ export default function AiGame() {
               <button disabled={!puzzleTurn} onClick={puzzleHint}>
                 <Lightbulb size={18} />
                 {t('endgames.hint')}
+                {tipOn && (
+                  <output className="action-bubble" aria-live="polite">
+                    {t('endgames.hint.tip')}
+                  </output>
+                )}
               </button>
               <button disabled={!canUndo} onClick={undo}>
                 <Undo2 size={18} />
@@ -1557,19 +1846,23 @@ export default function AiGame() {
                 <Eye size={18} />
                 {t('endgames.answer')}
               </button>
-              <button
-                className="ai-sound-toggle"
-                aria-label={t(
-                  sound ? 'room.sound.off.label' : 'room.sound.on.label',
-                )}
-                title={t(sound ? 'room.sound.off' : 'room.sound.on')}
-                onClick={toggleSound}
-              >
-                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
-              </button>
             </div>
           ) : (
             <div className="ai-desktop-actions">
+              <button
+                className={hintOn ? 'active' : ''}
+                aria-pressed={hintOn}
+                disabled={!canHint}
+                onClick={toggleHint}
+              >
+                <Lightbulb size={18} />
+                {t('play.hint')}
+                {hintBubble && (
+                  <output className="action-bubble" aria-live="polite">
+                    {hintBubble}
+                  </output>
+                )}
+              </button>
               <button disabled={!canUndo} onClick={undo}>
                 <Undo2 size={18} />
                 {t('play.undo')}
@@ -1596,16 +1889,6 @@ export default function AiGame() {
               >
                 <Flag size={18} />
                 {t('play.resign')}
-              </button>
-              <button
-                className="ai-sound-toggle"
-                aria-label={t(
-                  sound ? 'room.sound.off.label' : 'room.sound.on.label',
-                )}
-                title={t(sound ? 'room.sound.off' : 'room.sound.on')}
-                onClick={toggleSound}
-              >
-                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
               </button>
             </div>
           )}
@@ -1667,135 +1950,9 @@ export default function AiGame() {
           {engineCredit}
         </aside>
       </div>
-      {!puzzle && (
-        <button
-          className="ai-mobile-evaluation"
-          onClick={() => setSheet('analysis')}
-          aria-label={t('ai.mobile.eval')}
-        >
-          <Sparkles size={17} />
-          <strong>
-            {analysisOn
-              ? ended
-                ? t('ai.mobile.over')
-                : evaluationLabel(info, locale)
-              : t('ai.mobile.off')}
-          </strong>
-          <span>
-            {analysisOn && !ended
-              ? aiTurn
-                ? t('ai.thinking')
-                : best
-                  ? t('ai.mobile.best', { move: best })
-                  : searching
-                    ? t('ai.mobile.analyzing')
-                    : '—'
-              : t('ai.mobile.details')}
-          </span>
-          <ChevronRight size={16} />
-        </button>
+      {started && (
+        <GameActionBar label={t('ai.dock.toolbar')} actions={actions} />
       )}
-      <nav className="mobile-dock ai-dock" aria-label={t('ai.dock.toolbar')}>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="dock-button dock-menu"
-            aria-label={t('play.actions')}
-          >
-            <Menu size={23} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            sideOffset={10}
-            className="game-menu-popover"
-          >
-            {/* Only what a game in progress needs; puzzles and 摆棋 are in the lobby. */}
-            <DropdownMenuItem onClick={() => location.assign('../')}>
-              <ArrowLeft />
-              <span>{t('ai.back')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setSetup(true)}>
-              <RotateCcw />
-              <span>{t('ai.newGame')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!canUndo} onClick={undo}>
-              <Undo2 />
-              <span>{t('play.undo')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
-              <Handshake />
-              <span>{t('play.draw')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!!room.result || fixed}
-              onClick={() => setConfirmResign(true)}
-            >
-              <Flag />
-              <span>{t('play.resign')}</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {puzzle ? (
-          <>
-            <button className="dock-button" onClick={() => startPuzzle(puzzle)}>
-              <RotateCcw size={21} />
-              <span>{t('endgames.retry')}</span>
-            </button>
-            <button
-              className="dock-chat puzzle-hint"
-              disabled={!puzzleTurn}
-              onClick={puzzleHint}
-            >
-              <Lightbulb size={16} />
-              <span>{t('endgames.hint')}</span>
-            </button>
-            <button className="dock-button" disabled={!canUndo} onClick={undo}>
-              <Undo2 size={21} />
-              <span>{t('play.undo')}</span>
-            </button>
-            <button
-              className="dock-button puzzle-answer"
-              disabled={!puzzleTurn}
-              onClick={puzzleAnswer}
-            >
-              <Eye size={21} />
-              <span>{t('endgames.answer')}</span>
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              className="dock-button"
-              onClick={() => setSheet('record')}
-              aria-label={t('dock.openMoves')}
-            >
-              <ScrollText size={21} />
-              <span>{t('dock.moves')}</span>
-            </button>
-            <button
-              className={`dock-chat ai-analysis-toggle ${analysisOn ? 'active' : ''}`}
-              aria-pressed={analysisOn}
-              onClick={() => setAnalysisOn(!analysisOn)}
-            >
-              <Sparkles size={16} />
-              <span>
-                {t(analysisOn ? 'ai.dock.analysisOn' : 'ai.dock.analysisOff')}
-              </span>
-            </button>
-            <button className="dock-button" disabled={!canUndo} onClick={undo}>
-              <Undo2 size={21} />
-              <span>{t('play.undo')}</span>
-            </button>
-            <button
-              className={`dock-button dock-analysis ${branch ? 'active' : ''}`}
-              onClick={branch ? backToLive : explore}
-            >
-              <GitBranch size={21} />
-              <span>{t(branch ? 'dock.back' : 'play.explore')}</span>
-            </button>
-          </>
-        )}
-      </nav>
       <GameSheet
         open={sheet === 'record'}
         onOpenChange={(open) => setSheet(open ? 'record' : null)}
@@ -1830,7 +1987,7 @@ export default function AiGame() {
       <GameSheet
         open={sheet === 'analysis'}
         onOpenChange={(open) => setSheet(open ? 'analysis' : null)}
-        title={t('ai.sheet.eval.title')}
+        title={t('ai.panel.title')}
         hideDescription
         description={t(
           branch
