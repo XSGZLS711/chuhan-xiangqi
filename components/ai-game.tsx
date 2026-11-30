@@ -1352,6 +1352,12 @@ export default function AiGame() {
               {tn('endgames.left', Math.max(0, puzzle.mate - redMoves))}
             </small>
           </span>
+          <span
+            className="puzzle-banner-stars"
+            aria-label={tn('endgames.starsEarned', puzzleStars)}
+          >
+            <StarRow n={puzzleStars} size={15} />
+          </span>
           {puzzleState !== 'playing' && (
             <output className="puzzle-verdict">
               {puzzleState === 'solved' ? t('endgames.won') : puzzleVerdict}
@@ -1624,7 +1630,8 @@ export default function AiGame() {
               </div>
             </section>
           )}
-          {analysisPanel()}
+          {/* A level's help is 提示 and 答案, which cost stars; the analysis would not. */}
+          {!puzzle && analysisPanel()}
           <section className="panel ai-record-panel">
             <div className="panel-heading">
               <strong>{t('record.title')}</strong>

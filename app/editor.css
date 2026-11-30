@@ -386,13 +386,13 @@
   animation: endgame-beckon 1.6s ease-in-out infinite;
 }
 .endgame-node-name {
+  width: max-content;
   max-width: 46vw;
-  overflow: hidden;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
 }
 @keyframes endgame-beckon {
   50% {

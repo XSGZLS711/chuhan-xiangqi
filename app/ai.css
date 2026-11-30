@@ -755,7 +755,8 @@ html:not(:lang(zh)) .ai-side-move {
   .ai-mobile-nav > span .star-row {
     vertical-align: middle;
   }
-  .ai-room.in-room .puzzle-help-note {
+  .ai-room.in-room .puzzle-help-note,
+  .ai-room.in-room .puzzle-banner-stars {
     display: none;
   }
   .dock-chat.puzzle-hint {
