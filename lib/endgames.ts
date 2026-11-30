@@ -100,3 +100,115 @@ export function saveSolved(
     /* Storage may be full or blocked; the puzzle still counts on screen. */
   }
 }
+
+/** 残局闯关: the library as chapters on two tracks, each played in order. The basic set has a
+ * chapter for each length of mate; the classic set too, its few short ones (mate in 3 or
+ * less, `upTo`) together. */
+export type EndgameChapter = {
+  id: string;
+  set: EndgameSet;
+  mate: number;
+  upTo: boolean;
+  puzzles: readonly Endgame[];
+};
+const SHORT_CLASSIC = 3;
+export function endgameChapters(list: readonly Endgame[]): EndgameChapter[] {
+  const chapters: EndgameChapter[] = [];
+  for (const puzzle of list) {
+    const upTo = puzzle.set === 'classic' && puzzle.mate <= SHORT_CLASSIC;
+    const mate = upTo ? SHORT_CLASSIC : puzzle.mate;
+    const id = `${puzzle.set}-${mate}`;
+    let chapter = chapters.find((c) => c.id === id);
+    if (!chapter) {
+      chapter = { id, set: puzzle.set, mate, upTo, puzzles: [] };
+      chapters.push(chapter);
+    }
+    (chapter.puzzles as Endgame[]).push(puzzle);
+  }
+  return chapters;
+}
+export const chapterOf = (chapters: readonly EndgameChapter[], id: string) =>
+  chapters.find((c) => c.puzzles.some((p) => p.id === id)) ?? null;
+
+/** Stars for a solved puzzle: three on your own, two with a hint, one after the answer.
+ * Taking a move back costs nothing. */
+export type Stars = 1 | 2 | 3;
+export function starsFor(help: { hint: boolean; answer: boolean }): Stars {
+  return help.answer ? 1 : help.hint ? 2 : 3;
+}
+
+/** A level is open when it is the first of its track or the one before it is passed; a
+ * passed level stays open, so one solved before the levels were locked is never shut. */
+export function isOpen(
+  list: readonly Endgame[],
+  passed: ReadonlyMap<string, Stars>,
+  id: string,
+): boolean {
+  const at = list.findIndex((puzzle) => puzzle.id === id);
+  if (at < 0) return false;
+  if (passed.has(id) || at === 0) return true;
+  const before = list[at - 1];
+  return before.set !== list[at].set || passed.has(before.id);
+}
+/** Where a track goes on: its first open level not yet passed, else its last. */
+export function currentLevel(
+  list: readonly Endgame[],
+  passed: ReadonlyMap<string, Stars>,
+  set: EndgameSet = 'basic',
+): Endgame | null {
+  const track = list.filter((puzzle) => puzzle.set === set);
+  return (
+    track.find((p) => !passed.has(p.id) && isOpen(list, passed, p.id)) ??
+    track.at(-1) ??
+    null
+  );
+}
+/** The level after `id` on its track, or null after the last. */
+export function nextLevel(
+  list: readonly Endgame[],
+  id: string,
+): Endgame | null {
+  const at = list.findIndex((puzzle) => puzzle.id === id);
+  const next = list[at + 1];
+  return at >= 0 && next && next.set === list[at].set ? next : null;
+}
+
+// The best stars of each passed level, on this device only like the solved list. A level in
+// the solved list without stars was solved before stars were given: it counts as three.
+export const STARS_KEY = 'chuhan-endgames-stars';
+export function readStars(
+  storage: Pick<Storage, 'getItem'> | null,
+): Map<string, Stars> {
+  const stars = new Map<string, Stars>();
+  for (const id of readSolved(storage)) stars.set(id, 3);
+  try {
+    const value: unknown = JSON.parse(storage?.getItem(STARS_KEY) ?? '{}');
+    if (value && typeof value === 'object' && !Array.isArray(value))
+      for (const [id, n] of Object.entries(value))
+        if (n === 1 || n === 2 || n === 3) stars.set(id, n);
+  } catch {
+    /* Unreadable: the solved list alone. */
+  }
+  return stars;
+}
+export function saveStars(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  id: string,
+  stars: Stars,
+) {
+  // Read before it joins the solved list, which would count it as three.
+  const all = readStars(storage);
+  all.set(id, Math.max(all.get(id) ?? 0, stars) as Stars);
+  try {
+    storage?.setItem(STARS_KEY, JSON.stringify(Object.fromEntries(all)));
+  } catch {
+    /* As with the solved list: the level still counts on screen. */
+  }
+  saveSolved(storage, id);
+}
+/** Levels passed and stars earned, for the lobby and the map. */
+export function starTotals(stars: ReadonlyMap<string, Stars>) {
+  let total = 0;
+  for (const n of stars.values()) total += n;
+  return { passed: stars.size, stars: total };
+}

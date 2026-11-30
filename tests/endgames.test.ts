@@ -2,12 +2,22 @@ import assert from 'node:assert/strict';
 import { engineMove } from '../lib/ai-game';
 import {
   ENDGAME_SETS,
+  chapterOf,
+  currentLevel,
+  endgameChapters,
   endgameState,
   findEndgame,
+  isOpen,
   loadEndgames,
   nextEndgame,
+  nextLevel,
   readSolved,
+  readStars,
   saveSolved,
+  saveStars,
+  starsFor,
+  starTotals,
+  type Stars,
 } from '../lib/endgames';
 import { matePattern } from '../lib/patterns';
 import { boardFen, parseFen } from '../lib/position';
@@ -95,6 +105,85 @@ assert.deepEqual([...readSolved(storage)], ['a', 'b']);
 store.set('chuhan-endgames-solved', 'not json');
 assert.equal(readSolved(storage).size, 0);
 assert.equal(readSolved(null).size, 0);
+
+// 残局闯关: every puzzle in exactly one chapter, in library order, each chapter one length of
+// mate (the classic set's short ones together), the basic set's chapters first.
+const chapters = endgameChapters(ENDGAMES);
+assert.deepEqual(
+  chapters.flatMap((c) => c.puzzles),
+  [...ENDGAMES],
+);
+for (const c of chapters)
+  for (const p of c.puzzles) {
+    assert.equal(p.set, c.set);
+    assert(c.upTo ? p.mate <= c.mate : p.mate === c.mate, p.id);
+  }
+assert.deepEqual(
+  chapters.map((c) => c.id),
+  [
+    'basic-1',
+    'basic-2',
+    'basic-3',
+    'basic-4',
+    'classic-3',
+    'classic-4',
+    'classic-5',
+    'classic-6',
+    'classic-7',
+    'classic-8',
+    'classic-9',
+    'classic-10',
+  ],
+);
+assert.equal(chapterOf(chapters, ENDGAMES[0].id)?.id, 'basic-1');
+assert.equal(chapterOf(chapters, 'gone'), null);
+assert.equal(starsFor({ hint: false, answer: false }), 3);
+assert.equal(starsFor({ hint: true, answer: false }), 2);
+assert.equal(starsFor({ hint: true, answer: true }), 1);
+// Each track opens one level at a time from its first; a passed level never closes.
+const firstClassic = ENDGAMES.find((p) => p.set === 'classic')!;
+const none = new Map<string, Stars>();
+assert(isOpen(ENDGAMES, none, ENDGAMES[0].id));
+assert(!isOpen(ENDGAMES, none, ENDGAMES[1].id));
+assert(isOpen(ENDGAMES, none, firstClassic.id));
+assert(!isOpen(ENDGAMES, none, 'gone'));
+assert.equal(currentLevel(ENDGAMES, none), ENDGAMES[0]);
+assert.equal(currentLevel(ENDGAMES, none, 'classic'), firstClassic);
+const some = new Map<string, Stars>([
+  [ENDGAMES[0].id, 2],
+  [ENDGAMES[5].id, 3],
+]);
+assert(isOpen(ENDGAMES, some, ENDGAMES[1].id));
+assert(!isOpen(ENDGAMES, some, ENDGAMES[2].id));
+assert(isOpen(ENDGAMES, some, ENDGAMES[5].id));
+assert(isOpen(ENDGAMES, some, ENDGAMES[6].id));
+assert.equal(currentLevel(ENDGAMES, some), ENDGAMES[1]);
+assert.equal(nextLevel(ENDGAMES, ENDGAMES[0].id), ENDGAMES[1]);
+assert.equal(
+  nextLevel(ENDGAMES, ENDGAMES[ENDGAMES.indexOf(firstClassic) - 1].id),
+  null,
+);
+assert.equal(nextLevel(ENDGAMES, ENDGAMES.at(-1)!.id), null);
+// Stars keep the best try; a puzzle solved before stars counts as three.
+store.clear();
+saveSolved(storage, 'old');
+saveStars(storage, 'x', 2);
+saveStars(storage, 'x', 1);
+saveStars(storage, 'y', 1);
+saveStars(storage, 'y', 3);
+assert.deepEqual(
+  [...readStars(storage)],
+  [
+    ['old', 3],
+    ['x', 2],
+    ['y', 3],
+  ],
+);
+assert(readSolved(storage).has('x'));
+assert.deepEqual(starTotals(readStars(storage)), { passed: 3, stars: 8 });
+store.set('chuhan-endgames-stars', '[1]');
+assert.deepEqual([...readStars(storage).keys()], ['old', 'x', 'y']);
+assert.equal(readStars(null).size, 0);
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
 // mean the puzzle allows more moves than it needs.
