@@ -285,7 +285,7 @@ export default function Home() {
       const said = newPhrase(prev.chat, r.chat),
         voice = said && phraseSound(localeRef.current, said);
       if (voice && soundRef.current) audioRef.current?.clip(voice);
-      // What the other side did that the board does not show: an undo, a refusal, a friend.
+      // A draw offer the other side turned down would otherwise just vanish.
       const told = announcedNote(prev, r);
       if (told)
         setMessage({
