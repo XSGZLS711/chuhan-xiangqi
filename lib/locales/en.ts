@@ -54,6 +54,12 @@ const messages: Record<MessageKey, string> = {
   'result.sideWins': '{side} wins',
   'result.reasonOnly': '{reason}',
   'result.withReason': '{side} wins · {reason}',
+  'result.screen': 'Game result',
+  'result.close': 'Close',
+  'result.tally': 'Your record against {name}',
+  'result.tally.drawn': 'Drawn',
+  'result.share': 'Share',
+  'result.share.copied': 'Copied',
 
   // Ink stamps
   'stamp.capture': 'Capture',

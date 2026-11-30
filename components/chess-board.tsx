@@ -163,6 +163,7 @@ export default function ChessBoard({
   animationContext = 'live',
   animate = true,
   captureEffects = true,
+  shower = true,
   arrows = [],
   marks = [],
   onDeal,
@@ -179,6 +180,8 @@ export default function ChessBoard({
   animationContext?: string;
   animate?: boolean;
   captureEffects?: boolean;
+  /** Whether the end of the game showers the board; the loser's board stays still. */
+  shower?: boolean;
   arrows?: BoardArrow[];
   marks?: BoardMark[];
   /** Called when a new set is dealt onto the board, to sound the pieces landing. */
@@ -812,7 +815,10 @@ export default function ChessBoard({
             flipped={flipped}
           />
         )}
-        <BoardFx ink={ink} celebrate={captureEffects ? celebrate : null} />
+        <BoardFx
+          ink={ink}
+          celebrate={captureEffects && shower ? celebrate : null}
+        />
         <BoardEffect effect={effect} landMs={landMs} />
       </fieldset>
     </div>

@@ -9,6 +9,8 @@ import {
   newestGames,
   syncArchives,
   archiveLabel,
+  tallyGames,
+  opponentScope,
   aiRecord,
   type ArchivedGame,
   type ArchiveMode,
@@ -473,6 +475,52 @@ await assert.rejects(() => createArchiveStore(failed, failed).save(game));
 await assert.rejects(() => createArchiveStore(failed, failed).list());
 values.set('chuhan-archive', 'bad data');
 assert.deepEqual(await fallback.list(), []);
+// The record under a finished game: earlier games against the same opponent, from the
+// side the viewer played each time, and this game once even if it is already saved.
+{
+  const resigned = fresh();
+  applyAction(resigned, 'red', { action: 'resign' }, now);
+  const base = record(resigned, 'x');
+  const game = (
+    id: string,
+    winner: 'red' | 'black' | 'draw',
+    viewerSide: 'red' | 'black' | null,
+    mode: ArchiveMode = { kind: 'ai', level: 'medium' },
+  ): ArchivedGame => ({
+    ...base,
+    id,
+    mode,
+    viewerSide,
+    result: { winner, reason: winner === 'draw' ? '双方同意和棋' : '将死' },
+  });
+  const saved = [
+    game('a', 'red', 'red'),
+    game('b', 'red', 'black'),
+    game('c', 'draw', 'black'),
+    game('d', 'black', null),
+    game('e', 'red', 'red', { kind: 'friend' }),
+    game('now', 'black', 'black'),
+  ];
+  const tally = tallyGames(saved, (g) => g.mode.kind === 'ai', {
+    id: 'now',
+    result: { winner: 'black', reason: '将死' },
+    viewerSide: 'black',
+  });
+  assert.deepEqual(tally, { won: 2, drawn: 1, lost: 1 });
+  assert.equal(opponentScope(game('ai:s:2', 'red', 'red')), 'ai:medium');
+  assert.equal(
+    opponentScope(game('friend:room9:3', 'red', 'red', { kind: 'friend' })),
+    'room:room9',
+  );
+  assert.deepEqual(
+    tallyGames([], () => true, {
+      id: 'only',
+      result: { winner: 'draw', reason: '双方同意和棋' },
+      viewerSide: 'red',
+    }),
+    { won: 0, drawn: 1, lost: 0 },
+  );
+}
 console.log(
-  '✓ 存档往返、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、200 局上限、账号同步合并与存储降级',
+  '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、200 局上限、账号同步合并与存储降级',
 );

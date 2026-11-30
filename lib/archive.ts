@@ -215,6 +215,34 @@ export function mergeGame(
     ...games.filter((entry) => entry.id !== game.id),
   ]);
 }
+/** Who a saved game was against, for the record kept per opponent: the AI at one level,
+ * or whoever sat across in one friend room (its rematches are the same pair). */
+export function opponentScope(game: Pick<ArchivedGame, 'id' | 'mode'>): string {
+  return game.mode.kind === 'ai'
+    ? `ai:${game.mode.level}`
+    : `room:${game.id.split(':')[1] ?? game.id}`;
+}
+/** A viewer's record over a set of games: how many they won, drew and lost. */
+export type Tally = { won: number; drawn: number; lost: number };
+/** The record shown when a game ends: the saved games `same` picks, seen from the side
+ * the viewer played in each, plus the game just finished (counted once, saved or not). */
+export function tallyGames(
+  games: ArchivedGame[],
+  same: (game: ArchivedGame) => boolean,
+  current: { id: string; result: Result; viewerSide: Side },
+): Tally {
+  const tally: Tally = { won: 0, drawn: 0, lost: 0 };
+  const count = (result: Result, side: Side) => {
+    if (result.winner === 'draw') tally.drawn++;
+    else if (result.winner === side) tally.won++;
+    else tally.lost++;
+  };
+  for (const game of games)
+    if (game.id !== current.id && game.viewerSide && same(game))
+      count(game.result, game.viewerSide);
+  count(current.result, current.viewerSide);
+  return tally;
+}
 /** Signed in, 最近对局 lists both copies. Only local games inside the newest 200 are
  * sent up: the server keeps 200 per account and would drop older ones again. */
 export function syncArchives(

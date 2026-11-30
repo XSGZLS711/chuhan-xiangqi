@@ -14,6 +14,11 @@ import { playerName, reasonText, sideName, type MessageKey } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
 import ChessBoard from '@/components/chess-board';
+import ResultScreen, {
+  endSounds,
+  isEndEffect,
+  useResultScreen,
+} from '@/components/result-screen';
 import CapturedTray from '@/components/captured-tray';
 import GameActions from '@/components/game-actions';
 import GameRecord from '@/components/game-record';
@@ -266,7 +271,7 @@ export default function Home() {
     if (prev?.id === r.id && prev.version !== r.version) {
       const feedback = updateFeedback(prev, r);
       feedbackSounds(
-        feedback.sounds,
+        endSounds(feedback.sounds, viewModeRef.current === 'live'),
         r.history.at(-1),
         flippedRef.current,
       ).forEach((sound) => playSound(...sound));
@@ -826,6 +831,14 @@ export default function Home() {
   }
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
+  const resultScreen = useResultScreen(
+    room?.result
+      ? `${room.id}:${room.round}:${room.history.length}:${room.result.reason}`
+      : null,
+    ended,
+    room?.result ?? null,
+  );
+  const opponent = room?.you ? room.players[opposite(room.you)] : null;
   const lobby = !room && !roomId && !analysis;
   // Below the board on wide screens, in the dock's row on a phone (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
@@ -1020,7 +1033,11 @@ export default function Home() {
                 onSquare={square}
                 flipped={flipped}
                 checkSide={check}
-                effect={visibleEffect(boardEffect, settings)}
+                // The end's stamp lands on the result screen, after the board has shrunk.
+                effect={visibleEffect(
+                  ended && isEndEffect(boardEffect) ? null : boardEffect,
+                  settings,
+                )}
                 captureEffects={settings.moveEffects}
                 animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : 'live'}`}
                 animate={!!analysis || review === null}
@@ -1526,6 +1543,43 @@ export default function Home() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {resultScreen.open && room?.result && (
+        <ResultScreen
+          board={board}
+          flipped={flipped}
+          last={last}
+          checkSide={check}
+          result={room.result}
+          viewer={room.you ?? null}
+          players={{
+            red: { name: playerName(locale, room.players.red?.name ?? '') },
+            black: { name: playerName(locale, room.players.black?.name ?? '') },
+          }}
+          round={room.round}
+          record={
+            room.you && opponent
+              ? {
+                  id: `friend:${room.id}:${room.round}`,
+                  name: playerName(locale, opponent.name),
+                  scope: `room:${room.id}`,
+                }
+              : null
+          }
+          effect={visibleEffect(boardEffect, settings)}
+          onStamp={(kind, delay) => playSound(kind, delay)}
+          steam={{ disabled: !canAct, onClick: () => void undoAndContinue() }}
+          rematch={{
+            label: rematchButton?.label,
+            disabled: rematchButton?.disabled,
+            onClick: rematch,
+          }}
+          review={{
+            disabled: !historyMoves.length,
+            onClick: () => void openReview(),
+          }}
+          onClose={resultScreen.close}
+        />
+      )}
     </main>
   );
 }

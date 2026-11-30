@@ -74,6 +74,11 @@ import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
 import ReviewScreen from '@/components/review-screen';
+import ResultScreen, {
+  endSounds,
+  isEndEffect,
+  useResultScreen,
+} from '@/components/result-screen';
 import {
   replayArchive,
   archiveGame,
@@ -209,7 +214,7 @@ export default function AiGame() {
   const audioRef = useRef<GameAudio | null>(null);
   const soundRef = useRef(sound);
   const feedbackRef = useRef<FeedbackRoom | null>(null);
-  const viewRef = useRef({ live: true, branch: false });
+  const viewRef = useRef({ live: true, branch: false, results: true });
   const viewport = useGameViewport(started);
   const { room } = match;
   const reviewing = review !== null;
@@ -366,6 +371,13 @@ export default function AiGame() {
         puzzle.id,
       );
   }, [puzzle, puzzleState]);
+  const resultScreen = useResultScreen(
+    started && live && room.result && !puzzle
+      ? `${sessionId}:${room.round}:${room.history.length}:${room.result.reason}`
+      : null,
+    ended,
+    room.result,
+  );
 
   function unlockSound() {
     if (!soundRef.current) return;
@@ -396,8 +408,10 @@ export default function AiGame() {
     viewRef.current = {
       live: review === null && !branch && !fixed,
       branch: !!branch,
+      // A puzzle ends on its own banner, not the result screen.
+      results: !puzzle,
     };
-  }, [review, branch, fixed]);
+  }, [review, branch, fixed, puzzle]);
   useEffect(() => {
     soundRef.current = sound;
     if (!sound) audioRef.current?.silence();
@@ -427,7 +441,10 @@ export default function AiGame() {
     if (!previous) return;
     const feedback = updateFeedback(previous, current);
     feedbackSounds(
-      feedback.sounds,
+      endSounds(
+        feedback.sounds,
+        viewRef.current.live && viewRef.current.results,
+      ),
       next.history.at(-1),
       match.human === 'black',
     ).forEach((sound) => playSound(...sound));
@@ -1317,8 +1334,16 @@ export default function AiGame() {
               last={branch ? null : room.history[index - 1]}
               onSquare={square}
               checkSide={inCheck(board, turn) ? turn : null}
-              effect={visibleEffect(boardEffect, settings)}
+              // The end's stamp lands on the result screen, after the board has shrunk.
+              effect={visibleEffect(
+                ended && !puzzle && isEndEffect(boardEffect)
+                  ? null
+                  : boardEffect,
+                settings,
+              )}
               captureEffects={settings.moveEffects}
+              // A puzzle ends on this board: the side that failed it gets no shower.
+              shower={room.result?.winner !== ai}
               animationContext={
                 branch
                   ? 'ai-branch'
@@ -1383,7 +1408,8 @@ export default function AiGame() {
               </button>
             </div>
           )}
-          {ended && (
+          {/* Other games end on the result screen, whose buttons replace these. */}
+          {ended && puzzle && (
             <div className="endgame-panel">
               <div className="endgame-buttons">
                 <button
@@ -1638,6 +1664,42 @@ export default function AiGame() {
       >
         {analysisPanel(true)}
       </GameSheet>
+      {resultScreen.open && room.result && (
+        <ResultScreen
+          board={board}
+          flipped={match.human === 'black'}
+          last={room.history.at(-1) ?? null}
+          checkSide={inCheck(board, turn) ? turn : null}
+          result={room.result}
+          viewer={match.human}
+          players={
+            {
+              [match.human]: { name: t('name.me') },
+              [ai]: { name: t('name.ai'), tag: levelName(locale, match.level) },
+            } as Record<Side, { name: string; tag?: string }>
+          }
+          round={room.round}
+          record={{
+            id: `ai:${sessionId}:${room.round}`,
+            name: `${t('name.ai')} · ${levelName(locale, match.level)}`,
+            scope: `ai:${match.level}`,
+          }}
+          effect={visibleEffect(boardEffect, settings)}
+          onStamp={(kind, delay) => playSound(kind, delay)}
+          steam={{ onClick: undo }}
+          rematch={{ onClick: () => setSetup(true) }}
+          // A finished game's review is the full one, with the engine's analysis.
+          review={{
+            disabled: !room.history.length,
+            onClick: () => navigate(0),
+          }}
+          // ✕ leaves the finished game for the choice of the next one.
+          onClose={() => {
+            resultScreen.close();
+            setSetup(true);
+          }}
+        />
+      )}
       <Dialog
         open={setup}
         onOpenChange={(open) => {

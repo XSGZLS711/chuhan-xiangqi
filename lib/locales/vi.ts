@@ -54,6 +54,12 @@ const messages: Record<MessageKey, string> = {
   'result.sideWins': '{side} thắng',
   'result.reasonOnly': '{reason}',
   'result.withReason': '{side} thắng · {reason}',
+  'result.screen': 'Kết quả ván cờ',
+  'result.close': 'Đóng',
+  'result.tally': 'Thành tích với {name}',
+  'result.tally.drawn': 'Hòa',
+  'result.share': 'Chia sẻ',
+  'result.share.copied': 'Đã sao chép',
 
   // Ink stamps
   'stamp.capture': 'Ăn',

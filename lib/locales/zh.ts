@@ -57,6 +57,13 @@ export const zhMessages = {
   'result.sideWins': '{side}获胜',
   'result.reasonOnly': '{reason}',
   'result.withReason': '{side}获胜 · {reason}',
+  // The screen that follows a finished game.
+  'result.screen': '对局结果',
+  'result.close': '关闭',
+  'result.tally': '对 {name} 的战绩',
+  'result.tally.drawn': '和',
+  'result.share': '分享',
+  'result.share.copied': '已复制',
 
   // Ink stamps
   'stamp.capture': '吃',

@@ -1312,6 +1312,7 @@ const ALLOWED: Record<string, string[]> = {
   'components/position-editor.tsx': ['楚'],
   'components/endgame-list.tsx': ['楚'],
   'components/chess-board.tsx': ['楚 河', '漢 界'],
+  'components/result-screen.tsx': ['帅', '将'],
   'components/game-lobby.tsx': ['楚 河', '汉 界', '馬', '将', '帅'],
   'lib/game-audio.ts': ['吃', '将军'],
   // Full-width parentheses: trimming a long Google display name, not interface text.
