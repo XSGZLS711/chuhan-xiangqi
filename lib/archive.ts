@@ -7,6 +7,7 @@ import {
   type AiLevel,
 } from './ai-game';
 import { AppError } from './errors';
+import { isOpening, parseFen, startPosition } from './position';
 import { playerName, sideName, t, type Locale } from './i18n';
 import { REASON } from './tokens';
 import { opposite, type Result, type Side } from './xiangqi';
@@ -27,6 +28,8 @@ export type ArchivedGame = {
   moves: string[];
   result: Result;
   finalFen: string;
+  /** The FEN the game started from, when it was not the opening. */
+  startFen?: string;
 };
 export type ArchiveSource = Pick<
   Room,
@@ -48,6 +51,7 @@ export function archiveGame(
 ): ArchivedGame {
   if (!room.result || !room.players.red || !room.players.black)
     throw new Error('只能保存已结束的完整对局');
+  const start = startPosition(room);
   return {
     version: 1,
     ...options,
@@ -58,8 +62,19 @@ export function archiveGame(
     ),
     result: { ...room.result },
     finalFen: boardFen(room.board, room.turn),
+    ...(isOpening(start)
+      ? {}
+      : { startFen: boardFen(start.board, start.turn) }),
   };
 }
+const playableFen = (fen: string) => {
+  try {
+    parseFen(fen);
+    return true;
+  } catch {
+    return false;
+  }
+};
 export function serializeArchive(game: ArchivedGame): string {
   return JSON.stringify(game);
 }
@@ -88,6 +103,10 @@ export function parseArchive(value: unknown): ArchivedGame | null {
     !game.result.reason ||
     typeof game.finalFen !== 'string' ||
     game.finalFen.length > 150 ||
+    (game.startFen !== undefined &&
+      (typeof game.startFen !== 'string' ||
+        game.startFen.length > 150 ||
+        !playableFen(game.startFen))) ||
     (game.mode?.kind !== 'friend' &&
       (game.mode?.kind !== 'ai' || !Object.hasOwn(AI_LEVELS, game.mode.level)))
   )
@@ -106,6 +125,7 @@ export function parseArchive(value: unknown): ArchivedGame | null {
     moves: [...game.moves],
     result: { ...game.result } as Result,
     finalFen: game.finalFen,
+    ...(game.startFen === undefined ? {} : { startFen: game.startFen }),
   };
 }
 export function deserializeArchive(raw: string): ArchivedGame | null {
@@ -119,7 +139,14 @@ export function deserializeArchive(raw: string): ArchivedGame | null {
 /** Rebuild the existing review model through the same rules used by live games. */
 export function replayArchive(game: ArchivedGame): Room {
   const now = Date.parse(game.date);
-  const room = newRoom(game.id, { id: 'red', name: game.players.red }, 0, now);
+  const room = newRoom(
+    game.id,
+    { id: 'red', name: game.players.red },
+    0,
+    now,
+    'red',
+    game.startFen === undefined ? undefined : parseFen(game.startFen),
+  );
   applyAction(room, 'black', { action: 'join', name: game.players.black }, now);
   room.round = game.round;
   for (const token of game.moves) {

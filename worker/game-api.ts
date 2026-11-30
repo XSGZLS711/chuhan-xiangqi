@@ -15,6 +15,8 @@ import {
   applyAction,
   GameError,
   cleanName,
+  TIME_OPTIONS,
+  type TimeControl,
 } from '../lib/game';
 const headers = {
   'Cache-Control': 'no-store, private',
@@ -118,6 +120,30 @@ async function handleGet(req: Request) {
     return failure(error, cookie);
   }
 }
+/** The time control a new room asks for, checked against `TIME_OPTIONS`. Move limit, byoyomi
+ * and increment need game time, and byoyomi and increment exclude each other. The local server
+ * also takes game time under a minute and the other three under 10 s, so a test can see each
+ * run out. */
+function timeControl(a: Record<string, unknown>, local: boolean): TimeControl {
+  const [minutes, moveLimit, byoyomi, increment] = [
+    a.clockMinutes,
+    a.clockMoveLimit,
+    a.clockByoyomi,
+    a.clockIncrement,
+  ].map((value) => Number(value ?? 0));
+  const allowed = (list: readonly number[], value: number, test: number) =>
+    list.includes(value) || (local && value > 0 && value <= test);
+  if (
+    !allowed(TIME_OPTIONS.minutes, minutes, 1) ||
+    !allowed(TIME_OPTIONS.moveLimit, moveLimit, 10) ||
+    !allowed(TIME_OPTIONS.byoyomi, byoyomi, 10) ||
+    !allowed(TIME_OPTIONS.increment, increment, 10) ||
+    (!minutes && (moveLimit || byoyomi || increment)) ||
+    (byoyomi && increment)
+  )
+    throw new GameError('bad-clock');
+  return { minutes, moveLimit, byoyomi, increment };
+}
 async function handlePost(req: Request) {
   let cookie = '';
   try {
@@ -135,11 +161,7 @@ async function handlePost(req: Request) {
     cookie = me.cookie;
     const now = Date.now();
     if (a.action === 'create') {
-      const clock = Number(a.clockMinutes ?? 0);
-      // The local server also takes clocks under a minute, so a test can see one run out.
-      const testClock = isLocal(req) && clock > 0 && clock <= 1;
-      if (![0, 10, 20, 30].includes(clock) && !testClock)
-        throw new GameError('bad-clock');
+      const clock = timeControl(a, isLocal(req));
       // The one who makes the room picks a side; pages from before the choice send none.
       const side = a.side ?? 'red';
       if (side !== 'red' && side !== 'black')

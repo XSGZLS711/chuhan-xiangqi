@@ -133,6 +133,50 @@ if(local){
  ok(`没有任何请求时 alarm 照样判超时，比时限晚 ${m.room.serverNow-deadline} ms`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&m.room.serverNow>=deadline&&m.room.serverNow-deadline<1000);
  viewed=await b2.request('GET',timed);ok('超时结果已存储',viewed.data.result?.reason==='超时');watch.close();
 }else skip('alarm 判超时','线上只有 10 分钟以上的时钟');
+// ── Time controls: move time (步时), byoyomi (读秒) and increment (每步加时), ruled on by the alarm ──
+const [r10,b10]=await players(client(),client());
+const badClock=async(clock)=>(await r10.request('POST',{action:'create',name:'红方',...clock})).status===400;
+ok('步时、读秒、加时只用于计时局，只收列出的值，读秒和加时不能同用',await badClock({clockMinutes:0,clockIncrement:5})&&await badClock({clockMinutes:0,clockByoyomi:30})&&await badClock({clockMinutes:0,clockMoveLimit:60})&&await badClock({clockMinutes:10,clockIncrement:15})&&await badClock({clockMinutes:10,clockMoveLimit:45})&&await badClock({clockMinutes:10,clockByoyomi:-5})&&await badClock({clockMinutes:10,clockByoyomi:30,clockIncrement:5}));
+made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:30,clockMoveLimit:300,clockByoyomi:60});
+ok('建局时 30 分钟、步时 5 分钟、读秒 60 秒的棋室',made.status===200&&made.data.clockMinutes===30&&made.data.clockMoveLimit===300&&made.data.clockByoyomi===60&&!('clockIncrement'in made.data));
+made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:10,clockIncrement:10});
+ok('建 10 分钟、每步加时 10 秒的棋室',made.status===200&&made.data.clockIncrement===10&&made.data.clocks.red===600000);
+if(local){
+ const timeout=(watch)=>watch.next((x)=>x.t==='room'&&x.room.result,12000);
+ // Increment: 3 s of game time, 5 s a move.
+ made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockIncrement:5});const inc=made.data.id;
+ const watchInc=socket(r10,inc);await watchInc.opened;await watchInc.next(roomAt(0));
+ let step=await b10.request('POST',{action:'join',room:inc,version:0,name:'黑方'});
+ step=await r10.request('POST',{action:'move',room:inc,version:step.data.version,from:70,to:67});const redAfter=step.data.clocks.red;
+ step=await b10.request('POST',{action:'move',room:inc,version:step.data.version,from:19,to:22});
+ const incDeadline=step.data.turnAt+step.data.clocks.red;
+ ok(`加时：走一步给走子方加 5 秒（3 秒的红方走后剩 ${redAfter} ms，黑方 ${step.data.clocks.black} ms）`,redAfter>5000&&redAfter<=8000&&step.data.clocks.black>5000&&step.data.clocks.black<=8000);
+ m=await timeout(watchInc);
+ ok(`没有任何请求时 alarm 按加时后的用时判超时，比时限晚 ${m.room.serverNow-incDeadline} ms，不按原来的 3 秒`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&m.room.serverNow>=incDeadline&&m.room.serverNow-incDeadline<1000&&incDeadline-step.data.turnAt>5000);
+ watchInc.close();
+ // Move time: 30 s of game time, but 2 s a move.
+ made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.5,clockMoveLimit:2});const limited=made.data.id;
+ const watchStep=socket(r10,limited);await watchStep.opened;await watchStep.next(roomAt(0));
+ step=await b10.request('POST',{action:'join',room:limited,version:0,name:'黑方'});
+ m=await timeout(watchStep);const stepLate=m.room.serverNow-(step.data.turnAt+2000);
+ ok(`步时：局时还剩 ${m.room.clocks.red} ms，一步超过 2 秒，alarm 照样判超时（晚 ${stepLate} ms）`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&stepLate>=0&&stepLate<1000&&m.room.clocks.red>20000);
+ watchStep.close();
+ // Byoyomi: 3 s of game time, then 2 s a move.
+ made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockByoyomi:2});const byo=made.data.id;
+ const watchByo=socket(r10,byo);await watchByo.opened;await watchByo.next(roomAt(0));
+ step=await b10.request('POST',{action:'join',room:byo,version:0,name:'黑方'});
+ await sleep(3800);
+ step=await r10.request('POST',{action:'move',room:byo,version:step.data.version,from:70,to:67});
+ ok(`读秒：局时用完后在读秒内落子照常有效（红方局时 ${step.data.clocks.red} ms）`,step.status===200&&!step.data.result&&step.data.clocks.red===0);
+ step=await b10.request('POST',{action:'move',room:byo,version:step.data.version,from:19,to:22});
+ m=await timeout(watchByo);const byoLate=m.room.serverNow-(step.data.turnAt+2000);
+ ok(`读秒：每步重新计 2 秒，超时由 alarm 判负（晚 ${byoLate} ms）`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&byoLate>=0&&byoLate<1000);
+ watchByo.close();
+ made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockIncrement:5,clockMoveLimit:10,store:'d1'});const oldInc=made.data.id;
+ step=await b10.request('POST',{action:'join',room:oldInc,version:0,name:'黑方'});
+ step=await r10.request('POST',{action:'move',room:oldInc,version:step.data.version,from:70,to:67});
+ ok('（本地）D1 棋室也带步时和加时',/^[a-f0-9]{20}$/.test(oldInc)&&made.data.clockIncrement===5&&made.data.clockMoveLimit===10&&step.data.clocks.red>5000);
+}else skip('alarm 按步时、读秒、加时判超时','线上只有 10 分钟以上的时钟');
 
 // The page's own sync code, bundled for Node, with a transport that carries the cookie.
 const {build}=await import('esbuild');const root=new URL('..',import.meta.url).pathname,bundle=root+'work/online/sync.mjs';

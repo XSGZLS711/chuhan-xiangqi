@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
 } from 'react';
 import {
   Board,
@@ -24,6 +25,7 @@ import {
   checkLines,
   STAMP_TIMING,
   stampDelay,
+  tapSquare,
   type BoardEffect as Effect,
 } from '@/lib/presentation';
 import BoardEffect from '@/components/board-effect';
@@ -382,6 +384,22 @@ export default function ChessBoard({
     x: (view(from) % 9) - (view(to) % 9),
     y: Math.floor(view(from) / 9) - Math.floor(view(to) / 9),
   });
+  // A fingertip covers more than a point: a tap goes to the nearest one, or to a
+  // reachable point it only just missed.
+  const tapAt = (event: MouseEvent) => {
+    const box = boardRef.current?.getBoundingClientRect();
+    if (!box?.width || !box.height) return null;
+    return tapSquare(
+      board,
+      {
+        x: ((event.clientX - box.left) / box.width) * 9 - 0.5,
+        y: ((event.clientY - box.top) / box.height) * 10 - 0.5,
+      },
+      selected,
+      targets,
+      flipped,
+    );
+  };
   const ink: InkSplash | null =
     ghost && captureEffects
       ? {
@@ -471,7 +489,10 @@ export default function ChessBoard({
           return (
             <button
               key={n}
-              onClick={() => onSquare(n)}
+              // A key press names its square; a tap or click is placed by where it landed.
+              onClick={(event) =>
+                onSquare(event.detail === 0 ? n : (tapAt(event) ?? n))
+              }
               style={position(n)}
               className={`intersection ${selected === n ? 'selected' : ''} ${possible ? 'legal-target' : ''} ${last?.to === n ? 'last-to' : ''} ${last?.from === n ? 'last-from' : ''}`}
               aria-label={t('board.square', {
@@ -482,6 +503,7 @@ export default function ChessBoard({
               })}
               aria-pressed={selected === n}
             >
+              <i className="tap-area" aria-hidden="true" />
               {possible && (
                 // Markers open outwards from the lifted piece, nearest first.
                 <span
