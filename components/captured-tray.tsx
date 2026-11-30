@@ -6,12 +6,15 @@ import { label, type Board, type Side } from '@/lib/xiangqi';
 export default function CapturedTray({
   board,
   side,
+  start,
 }: {
   board: Board;
   side: Side;
+  /** Where the game began, when not the opening. */
+  start?: Board;
 }) {
   const { locale, t, tn } = useLocale();
-  const groups = capturedBy(board, side);
+  const groups = capturedBy(board, side, start);
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   return (
     <div

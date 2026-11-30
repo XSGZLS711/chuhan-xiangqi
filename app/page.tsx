@@ -11,7 +11,6 @@ import {
 } from '@/lib/room-sync';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import { playerName, reasonText, sideName, type MessageKey } from '@/lib/i18n';
-import { historyMoveText } from '@/lib/notation';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
 import ChessBoard from '@/components/chess-board';
@@ -54,7 +53,13 @@ import {
   Board,
 } from '@/lib/xiangqi';
 import { NAME } from '@/lib/tokens';
-import { seated, type PublicRoom } from '@/lib/game';
+import {
+  clockView,
+  seated,
+  TIME_OPTIONS,
+  type PublicRoom,
+  type TimeControl,
+} from '@/lib/game';
 import { chatText, emoteOf } from '@/lib/quick-chat';
 import {
   Users,
@@ -76,7 +81,6 @@ import {
   X,
   Wifi,
   WifiOff,
-  Clock,
 } from 'lucide-react';
 import {
   Dialog,
@@ -101,6 +105,8 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { startPosition } from '@/lib/position';
+import { recordText } from '@/lib/record';
 type Analysis = {
   boards: Board[];
   turns: Side[];
@@ -132,7 +138,24 @@ function problem(error: unknown, fallback: Parameters<typeof errorInfo>[1]) {
   } satisfies Notice;
 }
 const emptyBoard = initialBoard();
-const timeValues = ['0', '10', '20', '30'];
+/** The create dialog's timing rows, in order; the third shows byoyomi or the increment. */
+const TIMING_ROWS = {
+  minutes: ['timing.main', 'timing.main.hint'],
+  moveLimit: ['timing.step', 'timing.step.hint'],
+  byoyomi: ['timing.byoyomi', 'timing.byoyomi.hint'],
+  increment: ['timing.increment', 'timing.increment.hint'],
+} as const;
+type TimingRow = keyof typeof TIMING_ROWS;
+const NO_TIMING = {
+  minutes: 'room.clock.unlimited',
+  moveLimit: 'timing.none.step',
+  byoyomi: 'timing.none.byoyomi',
+  increment: 'timing.none.increment',
+} as const;
+const clockDigits = (ms: number) => {
+  const secs = Math.ceil(ms / 1000);
+  return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+};
 export default function Home() {
   const { locale, t, tn, notation } = useLocale();
   const { settings, setSetting } = useEffectSettings();
@@ -146,7 +169,14 @@ export default function Home() {
       'loading',
     );
   const [name, setName] = useState<string>(NAME.player),
-    [minutes, setMinutes] = useState('0'),
+    // The create dialog's time control: 经典计时 has byoyomi, 每步加时 an increment.
+    [timingMode, setTimingMode] = useState<'classic' | 'increment'>('classic'),
+    [timing, setTiming] = useState<Record<TimingRow, string>>({
+      minutes: '0',
+      moveLimit: '0',
+      byoyomi: '0',
+      increment: '0',
+    }),
     // The side the maker of a new room sits on, chosen in the create dialog.
     [createSide, setCreateSide] = useState<Side>('red'),
     [modal, setModal] = useState<'create' | 'rules' | 'invite' | 'name' | null>(
@@ -342,7 +372,7 @@ export default function Home() {
         kind === 'create'
           ? await createRoom(
               String(extra.name),
-              Number(extra.clockMinutes),
+              extra.clock as TimeControl,
               extra.side === 'black' ? 'black' : 'red',
             )
           : await sync!.send(kind, extra);
@@ -533,45 +563,23 @@ export default function Home() {
   }
   function download() {
     if (!room) return;
-    const lines = [
-      t('export.title', { round: room.round }),
-      t('export.players', {
-        red: room.players.red
-          ? playerName(locale, room.players.red.name)
-          : t('export.waiting'),
-        black: room.players.black
-          ? playerName(locale, room.players.black.name)
-          : t('export.waiting'),
-      }),
-      room.result
-        ? t('export.result', {
-            outcome:
-              room.result.winner === 'draw'
-                ? t('result.draw')
-                : t('result.sideWon', {
-                    side: sideName(locale, room.result.winner),
-                  }),
-            reason: reasonText(locale, room.result.reason),
-          })
-        : t('export.inProgress'),
-      '',
-      ...historyMoves.map((m, i) =>
-        t('export.move', {
-          n: i + 1,
-          side: sideName(locale, m.side),
-          text: historyMoveText(m, notation),
-          check: m.check ? t('export.check') : '',
-        }),
-      ),
-      '',
-      t('export.coordinates'),
-      ...historyMoves.map(
-        (m) =>
-          `${m.from % 9},${Math.floor(m.from / 9)} → ${m.to % 9},${Math.floor(m.to / 9)}`,
-      ),
-    ];
+    const text = recordText(
+      locale,
+      notation,
+      {
+        round: room.round,
+        players: {
+          red: room.players.red?.name ?? null,
+          black: room.players.black?.name ?? null,
+        },
+        result: room.result,
+        start: startPosition(room),
+        history: historyMoves,
+      },
+      location.origin,
+    );
     const url = URL.createObjectURL(
-      new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }),
+      new Blob([text], { type: 'text/plain;charset=utf-8' }),
     );
     const a = document.createElement('a');
     a.href = url;
@@ -579,18 +587,25 @@ export default function Home() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function clockMs(s: Side): number | null {
-    if (!room?.clockMinutes) return null;
-    let remaining = room.clocks[s];
-    if (seated(room) && !room.result && room.turn === s)
-      remaining -= Math.max(0, tick + clockOffset.current - room.turnAt);
-    return Math.max(0, remaining);
+  /** A move limit in minutes when it is whole minutes; byoyomi and increments in seconds. */
+  function span(secs: number, minutes = false) {
+    return minutes && !(secs % 60)
+      ? t('time.minutes', { n: secs / 60 })
+      : t('time.seconds', { n: secs });
   }
-  function clockText(s: Side) {
-    const remaining = clockMs(s);
-    if (remaining === null) return t('room.clock.unlimited');
-    const secs = Math.ceil(remaining / 1000);
-    return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  /** The room's time control in one line: game time, then each rule it adds. */
+  function timingText(r: PublicRoom) {
+    if (!r.clockMinutes) return t('room.clock.unlimited');
+    return [
+      t('play.clock.limit', { n: r.clockMinutes }),
+      r.clockMoveLimit &&
+        t('clock.part.step', { time: span(r.clockMoveLimit, true) }),
+      r.clockByoyomi && t('clock.part.byoyomi', { time: span(r.clockByoyomi) }),
+      r.clockIncrement &&
+        t('clock.part.increment', { time: span(r.clockIncrement) }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   function scorePanel() {
     return (
@@ -666,10 +681,10 @@ export default function Home() {
       me = room?.you === s,
       bubble = recentChat(room, s, tick + clockOffset.current),
       emote = bubble && emoteOf(bubble),
-      remaining = clockMs(s),
+      clock = room ? clockView(room, s, tick + clockOffset.current) : null,
       lowTime =
-        remaining !== null &&
-        remaining <= LOW_CLOCK_MS &&
+        !!clock &&
+        clock.left <= LOW_CLOCK_MS &&
         !!room &&
         seated(room) &&
         !room.result;
@@ -726,11 +741,25 @@ export default function Home() {
               )}
             </strong>
           </div>
-          <CapturedTray board={board} side={s} />
+          <CapturedTray
+            board={board}
+            side={s}
+            start={room ? startPosition(room).board : undefined}
+          />
           <span
-            className={`player-clock ${room?.clockMinutes ? 'timed-clock' : ''} ${lowTime ? 'low-time' : ''}`}
+            className={`player-clock ${clock ? 'timed-clock' : ''} ${lowTime ? 'low-time' : ''}`}
           >
-            {clockText(s)}
+            {clock ? clockDigits(clock.main) : t('room.clock.unlimited')}
+            {clock?.extra && (
+              <small className="clock-extra">
+                {t(
+                  clock.extra.kind === 'step'
+                    ? 'clock.part.step'
+                    : 'clock.part.byoyomi',
+                  { time: clockDigits(clock.extra.ms) },
+                )}
+              </small>
+            )}
           </span>
         </div>
       </div>
@@ -754,12 +783,47 @@ export default function Home() {
                 : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
-  const timeOptions = timeValues.map((value) => ({
-    value,
-    label: t(value === '0' ? 'play.clock.unlimited' : 'play.clock.limit', {
-      n: value,
-    }),
-  }));
+  const untimed = timing.minutes === '0';
+  /** One row of the create dialog's time control: its name and meaning, and its choices. */
+  function timingRow(row: TimingRow) {
+    const [label, hint] = TIMING_ROWS[row];
+    const items = TIME_OPTIONS[row].map((n) => ({
+      value: String(n),
+      label: !n
+        ? t(NO_TIMING[row])
+        : row === 'minutes'
+          ? t('time.minutes', { n })
+          : span(n, row === 'moveLimit'),
+    }));
+    return (
+      <div className="timing-row" key={row}>
+        <label className="timing-label" id={`timing-${row}`}>
+          <strong>{t(label)}</strong>
+          <span>{t(hint)}</span>
+        </label>
+        <Select
+          value={timing[row]}
+          onValueChange={(v) => setTiming({ ...timing, [row]: v || '0' })}
+          items={items}
+          disabled={row !== 'minutes' && untimed}
+        >
+          <SelectTrigger
+            className="clock-select timing-select"
+            aria-labelledby={`timing-${row}`}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
   const lobby = !room && !roomId && !analysis;
@@ -1124,9 +1188,7 @@ export default function Home() {
                               ? 'side.red.short'
                               : 'side.black.short',
                           ),
-                          time: room.clockMinutes
-                            ? t('play.clock.limit', { n: room.clockMinutes })
-                            : t('room.clock.unlimited'),
+                          time: timingText(room),
                         })
                       : t('room.status.watching')}
                   </span>
@@ -1293,7 +1355,15 @@ export default function Home() {
                 rememberName();
                 await action('create', {
                   name,
-                  clockMinutes: Number(minutes),
+                  clock: {
+                    minutes: Number(timing.minutes),
+                    moveLimit: untimed ? 0 : Number(timing.moveLimit),
+                    ...(untimed
+                      ? {}
+                      : timingMode === 'classic'
+                        ? { byoyomi: Number(timing.byoyomi) }
+                        : { increment: Number(timing.increment) }),
+                  } satisfies TimeControl,
                   side: createSide,
                 });
               }}
@@ -1325,29 +1395,31 @@ export default function Home() {
                   ))}
                 </div>
               </fieldset>
-              <label className="field-label" id="clock-label">
-                {t('dialog.clock')}
-              </label>
-              <Select
-                value={minutes}
-                onValueChange={(v) => setMinutes(v || '0')}
-                items={timeOptions}
-              >
-                <SelectTrigger
-                  className="clock-select"
-                  aria-labelledby="clock-label"
-                >
-                  <Clock size={17} />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {timeOptions.map((t) => (
-                    <SelectItem key={t.value} value={t.value}>
-                      {t.label}
-                    </SelectItem>
+              <fieldset className="side-choice timing-choice">
+                <legend className="field-label">{t('dialog.clock')}</legend>
+                <div>
+                  {(['classic', 'increment'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={timingMode === mode}
+                      className={timingMode === mode ? 'selected' : ''}
+                      onClick={() => setTimingMode(mode)}
+                    >
+                      {t(
+                        mode === 'classic'
+                          ? 'timing.classic'
+                          : 'timing.increment',
+                      )}
+                    </button>
                   ))}
-                </SelectContent>
-              </Select>
+                </div>
+              </fieldset>
+              <div className="timing-rows">
+                {timingRow('minutes')}
+                {timingRow('moveLimit')}
+                {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
+              </div>
               <button className="primary-button" disabled={busy}>
                 {t(busy ? 'dialog.preparing' : 'dialog.create')}
                 <ArrowRight size={17} />

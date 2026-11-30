@@ -181,7 +181,7 @@ function player(base, cookie = '') {
   };
 }
 
-/** Two timed rooms between the signed-in account (red) and an anonymous friend (black): one
+/** Two timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
  * being played, one the friend has resigned after a few moves. */
 async function makeRooms(me, friend) {
   async function room() {
@@ -189,6 +189,8 @@ async function makeRooms(me, friend) {
       action: 'create',
       name: 'Nguyễn Minh Khoa',
       clockMinutes: 10,
+      clockMoveLimit: 300,
+      clockByoyomi: 60,
       side: 'red',
     });
     return friend.request('POST', '/api/game', {
@@ -623,6 +625,21 @@ async function session(task, base, rooms, states) {
       await menu('语言菜单', '.locale-menu', '.locale-panel');
       await dialog('对局规则', () => tap(page.locator('header .rules-button')));
       await dialog('建房', () => tap(page.locator('.lobby-mode-friend')));
+      // A timed game, the 每步加时 tab: every timing row enabled.
+      await dialog('建房（计时规则）', async () => {
+        await tap(page.locator('.lobby-mode-friend'));
+        const clock = page.locator(DIALOG).locator('.clock-select');
+        await clock.first().waitFor({ state: 'visible' });
+        await finish(page);
+        await clock.first().click();
+        await page
+          .locator('[role=option]')
+          .filter({ visible: true })
+          .nth(1)
+          .click();
+        await tap(page.locator(DIALOG).locator('.timing-choice button').nth(1));
+        await clock.nth(2).waitFor({ state: 'visible' });
+      });
       await step('推演页', async () => {
         await tap(page.locator('.lobby-explore'));
         await page.locator('.is-analysis').waitFor();
@@ -708,6 +725,34 @@ async function session(task, base, rooms, states) {
       await dialog('AI 开局设置（对局中）', () =>
         press(page, 'lucide-settings-2', ['.ai-dock .dock-menu']),
       );
+      // Wide screens export from the record's heading; phones from the dock's menu.
+      await dialog('导出棋谱', async () => {
+        const button = await visible(page, [
+          '.ai-record-panel .panel-heading button:has(svg.lucide-download)',
+        ]);
+        if (button) return tap(button);
+        await press(page, 'lucide-download', ['.ai-dock .dock-menu']);
+      });
+      await step('摆棋页', async () => {
+        await page.goto('/ai/?edit');
+        await page.locator('.editor-shell .chess-board').waitFor();
+        await check('摆棋页');
+      });
+      await step('打谱页', async () => {
+        await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
+        await page.locator('.ai-room .play-from-here').waitFor();
+        await check('打谱页');
+      });
+      await step('残局练习', async () => {
+        await page.goto('/ai/?endgames');
+        await page.locator('.endgame-card').first().waitFor();
+        await check('残局练习');
+      });
+      await step('残局题', async () => {
+        await page.goto('/ai/?endgame=c-3fb650');
+        await page.locator('.ai-room .puzzle-banner').waitFor();
+        await check('残局题');
+      });
     }
     await step('复盘页', async () => {
       await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
@@ -836,6 +881,7 @@ const VIEWS = [
   '语言菜单',
   '对局规则',
   '建房',
+  '建房（计时规则）',
   '推演页',
   '好友房',
   '改名',
