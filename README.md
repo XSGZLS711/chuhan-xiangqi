@@ -41,7 +41,7 @@
 
 人机对局与推演同样有落子音效、将军与绝杀动画（音效开关与好友对局共用，位于桌面操作栏或手机菜单）。局势分析可开关，展示红方视角评分、推荐着法、后续变化及搜索深度；评分不是胜率。分析适用于当前练习、复盘或推演局面。手机使用底部详情窗口，棋盘不随窗口开关缩小。
 
-Fairy-Stockfish 以 WebAssembly 在独立 Worker 内计算，选择象棋规则、经典评估器（不加载 NNUE）、单搜索线程与 16 MiB 哈希。难度是搜索预算与引擎技能档位，不对应已测定的等级分。对战和分析串行执行；悔棋、换局、复盘或页面转入后台会取消当前任务，旧结果不能落入新局面。裁决仍以本项目棋规为准，复杂赛事规则未完整覆盖。
+Fairy-Stockfish 以 WebAssembly 在独立 Worker 内计算，选择象棋规则；搜索线程比设备的逻辑核心少一个（1 到 4 个），哈希按设备内存取 32、64 或 128 MiB。象棋神经网络（NNUE，`public/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz`，压缩后约 4.9 MB）和引擎同时下载，不耽误开局：到了之后「挑战」和分析改用它评估，「入门」「进阶」保持调好的经典评估器；下载不了（第一次打开就断网，或浏览器没有 DecompressionStream）就一直用经典评估器。`npm run match:ai` 让两种设置自对弈，用来校准难度。难度是搜索预算与引擎技能档位，不对应已测定的等级分。对战和分析串行执行；悔棋、换局、复盘或页面转入后台会取消当前任务，旧结果不能落入新局面。裁决仍以本项目棋规为准，复杂赛事规则未完整覆盖。
 
 `/ai/` 需要 SharedArrayBuffer，因此页面必须“跨源隔离”。Worker 通过 `public/_headers` 为 `/ai` 与 `/ai/*`（含引擎文件）下发 COOP/COEP，隔离不靠 Service Worker；开发服务器在 `vite.config.ts` 里用中间件下发相同的头。装成应用后的 Service Worker（`web/sw.js`）只在设备上存页面和引擎，存下的响应带着同样的头，所以断网时 `/ai/` 仍然隔离、引擎照常启动。需要支持 WebAssembly SIMD 与 SharedArrayBuffer 的现代浏览器，加载失败会提示重试；不支持的内置浏览器请改用系统浏览器。
 
@@ -102,10 +102,11 @@ npm run preview      # 本地预览构建结果
 下面这些各有自己的许可，不在上面的范围内：
 
 - 象棋引擎 Fairy-Stockfish（`public/ai/engine/`）：GPL-3.0，见该目录的 `SOURCE.md`、`Copying.txt` 与 `AUTHORS`。
+- 象棋神经网络 `public/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz`（Pikafish 开发者训练，随 Fairy-Stockfish-NNUE 发布）：GPL-3.0，来源与校验值见同目录 `SOURCE.md`。
 - 棋子字体 `assets/chuhan-pieces.woff2` 是 Ma Shan Zheng 的子集（含经典着法名称的字）：SIL Open Font License 1.1，见 `public/fonts/OFL-MaShanZheng.txt`。
 - 落子声 `public/sounds/move.mp3`：CC0，见 `public/sounds/SOURCE.md`。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。
 
-**License (English).** The code and our own artwork are licensed under the GNU AGPL, version 3 or (at your option) any later version; see `LICENSE`. If you run a modified version for other people, including as a website, you must offer them its complete source under the same license. The engine (GPL-3.0), the piece font (OFL-1.1), the move sound (CC0) and the bundled npm packages keep their own licenses, listed above. The names 楚汉棋社 and Chuhan Xiangqi, the seal logo and the share card are not licensed (AGPL section 7(e)): a modified version must carry its own name and logo; saying that it is based on Chuhan Xiangqi is fine.
+**License (English).** The code and our own artwork are licensed under the GNU AGPL, version 3 or (at your option) any later version; see `LICENSE`. If you run a modified version for other people, including as a website, you must offer them its complete source under the same license. The engine and its xiangqi network (GPL-3.0), the piece font (OFL-1.1), the move sound (CC0) and the bundled npm packages keep their own licenses, listed above. The names 楚汉棋社 and Chuhan Xiangqi, the seal logo and the share card are not licensed (AGPL section 7(e)): a modified version must carry its own name and logo; saying that it is based on Chuhan Xiangqi is fine.

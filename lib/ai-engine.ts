@@ -1,5 +1,12 @@
 import { AppError } from './errors';
-import { engineMove, parseEngineInfo, type EngineInfo } from './ai-game';
+import {
+  ENGINE_NET,
+  engineHash,
+  engineMove,
+  engineThreads,
+  parseEngineInfo,
+  type EngineInfo,
+} from './ai-game';
 import type { Side } from './xiangqi';
 
 /** Directory of the AI room, with or without a trailing slash in the address. */
@@ -27,6 +34,9 @@ export type SearchOptions = {
   time: number;
   depth: number;
   skill: number;
+  /** Evaluate with the xiangqi network once it has loaded (the default); false keeps the
+   * built-in evaluation, which the easier levels were tuned with. */
+  nnue?: boolean;
   signal: AbortSignal;
   onInfo?: (info: EngineInfo) => void;
   searchMoves?: readonly string[];
@@ -41,9 +51,22 @@ export class BrowserEngine {
   private queue: Promise<unknown> = Promise.resolve();
   private dead = false;
   private fatalError: Error | null = null;
+  /** The network the host has written into the engine's files, and whether the engine has
+   * been told to use it: EvalFile is set once, `Use NNUE` per search (switching is free once
+   * the file is read). */
+  private netFile: string | null = null;
+  private netFileSet = false;
+  private nnueOn = false;
+  private settleNet: (on: boolean) => void = () => {};
   readonly ready: Promise<void>;
+  /** Whether searches can evaluate with the xiangqi network: true once it has arrived, false
+   * when it could not be loaded (the built-in evaluation stays). */
+  readonly net: Promise<boolean>;
   constructor() {
     this.worker = new Worker(new URL('engine-host.js', aiBase()));
+    this.net = new Promise((resolve) => (this.settleNet = resolve));
+    // Fetched alongside the engine; play starts without waiting for it.
+    this.worker.postMessage({ type: 'net', url: ENGINE_NET });
     this.ready = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
         () => this.fail(new AppError('engine-timeout')),
@@ -60,8 +83,8 @@ export class BrowserEngine {
           [
             'setoption name UCI_Variant value xiangqi',
             'setoption name Use NNUE value false',
-            'setoption name Threads value 1',
-            'setoption name Hash value 16',
+            `setoption name Threads value ${engineThreads(navigator.hardwareConcurrency)}`,
+            `setoption name Hash value ${engineHash((navigator as { deviceMemory?: number }).deviceMemory)}`,
             'isready',
           ].forEach((c) => this.send(c));
         }
@@ -78,9 +101,19 @@ export class BrowserEngine {
     // A disposed instance may be replaced while initialization is in flight.
     void this.ready.catch(() => {});
     this.worker.onmessage = (
-      event: MessageEvent<{ type: string; line?: string; message?: string }>,
+      event: MessageEvent<{
+        type: string;
+        line?: string;
+        message?: string;
+        file?: string;
+      }>,
     ) => {
       if (event.data.type === 'loaded') this.send('uci');
+      if (event.data.type === 'net' && event.data.file) {
+        this.netFile = event.data.file;
+        this.settleNet(true);
+      }
+      if (event.data.type === 'net-failed') this.settleNet(false);
       if (event.data.type === 'error')
         this.fail(new AppError('engine-start-failed'));
       if (event.data.type === 'line')
@@ -93,6 +126,7 @@ export class BrowserEngine {
     if (!this.dead) this.worker.postMessage(command);
   }
   private fail(error: Error) {
+    this.settleNet(false);
     this.fatalError = error;
     this.dead = true;
     for (const f of Array.from(this.failures)) f(error);
@@ -165,6 +199,16 @@ export class BrowserEngine {
       this.listeners.add(line);
       this.failures.add(failure);
       o.signal.addEventListener('abort', stop, { once: true });
+      const nnue = !!this.netFile && (o.nnue ?? true);
+      if (nnue && !this.netFileSet) {
+        // The engine reads the file when EvalFile is set, before it takes the next command.
+        this.send(`setoption name EvalFile value ${this.netFile}`);
+        this.netFileSet = true;
+      }
+      if (nnue !== this.nnueOn) {
+        this.send(`setoption name Use NNUE value ${nnue}`);
+        this.nnueOn = nnue;
+      }
       this.send(`setoption name Skill Level value ${o.skill}`);
       this.send(o.position);
       // This vendored engine consumes every token following searchmoves as a move.

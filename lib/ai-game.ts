@@ -14,11 +14,28 @@ import {
   type Side,
 } from './xiangqi';
 
+// 入门 and 进阶 keep the built-in evaluation they were tuned with (the network made 进阶 win
+// nearly every game against its old self); 挑战 plays with the network. `npm run match:ai`.
 export const AI_LEVELS = {
-  easy: { skill: -10, depth: 4, time: 250 },
-  medium: { skill: 0, depth: 9, time: 650 },
-  hard: { skill: 20, depth: 16, time: 1500 },
+  easy: { skill: -10, depth: 4, time: 250, nnue: false },
+  medium: { skill: 0, depth: 9, time: 650, nnue: false },
+  hard: { skill: 20, depth: 30, time: 1500, nnue: true },
 } as const;
+/** The engine's xiangqi network (NNUE), gzipped; the engine plays without it until it has
+ * loaded, and for good when it cannot. */
+export const ENGINE_NET = '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz';
+/** Search threads for a device with `cores` logical cores: one is left to the page, and more
+ * than four gain little at these search times while they drain a phone's battery. */
+export function engineThreads(cores: number | undefined): number {
+  return Math.min(4, Math.max(1, Math.floor(cores || 2) - 1));
+}
+/** The engine's hash table in MiB, from the device memory in GiB where the browser tells it
+ * (Chrome rounds it down and stops at 8): 32 on a phone with 2 GiB or less, else 64, 128
+ * from 8 GiB. */
+export function engineHash(memory: number | undefined): number {
+  if (!memory) return 64;
+  return memory <= 2 ? 32 : memory >= 8 ? 128 : 64;
+}
 export type AiLevel = keyof typeof AI_LEVELS;
 // A reply lands 1.2–1.8 s after the human's move, like a person's; the opening move as red,
 // right after the setup closes, waits less. The search counts towards the pause.

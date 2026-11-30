@@ -22,6 +22,9 @@ import {
   pauseLeft,
   AI_PAUSE,
   AI_LEVELS,
+  ENGINE_NET,
+  engineHash,
+  engineThreads,
 } from '../lib/ai-game';
 import { initialBoard, type Board } from '../lib/xiangqi';
 import { BrowserEngine } from '../lib/ai-engine';
@@ -313,17 +316,31 @@ void test('The search counts towards the pause, and a slower search waits no lon
   assert.equal(pauseLeft(aiMovePause(1, 0.999999), AI_LEVELS.hard.time), 300);
 });
 
+void test('Threads leave a core to the page, and the hash follows the device memory', () => {
+  assert.deepEqual(
+    [undefined, 0, 1, 2, 4, 8, 16].map(engineThreads),
+    [1, 1, 1, 1, 3, 4, 4],
+  );
+  assert.deepEqual(
+    [undefined, 0.5, 2, 4, 8].map(engineHash),
+    [64, 32, 32, 64, 128],
+  );
+});
+
 class FakeWorker {
   static latest: FakeWorker;
   onmessage: ((e: { data: unknown }) => void) | null = null;
   onerror: (() => void) | null = null;
   commands: string[] = [];
+  /** Messages that are not engine commands: the request for the network. */
+  requests: unknown[] = [];
   terminated = false;
   constructor() {
     FakeWorker.latest = this;
   }
-  postMessage(command: string) {
-    this.commands.push(command);
+  postMessage(command: unknown) {
+    if (typeof command === 'string') this.commands.push(command);
+    else this.requests.push(command);
   }
   terminate() {
     this.terminated = true;
@@ -347,6 +364,8 @@ void test('Cancelled search drains bestmove before starting next position and su
   const engine = new BrowserEngine();
   try {
     const worker = FakeWorker.latest;
+    // The network is asked for at once, before the engine has loaded.
+    assert.deepEqual(worker.requests, [{ type: 'net', url: ENGINE_NET }]);
     worker.onmessage?.({ data: { type: 'loaded' } });
     assert.equal(worker.commands[0], 'uci');
     worker.emit('uciok');
@@ -418,6 +437,102 @@ void test('Cancelled search drains bestmove before starting next position and su
     engine.dispose();
     await pendingRejection;
     assert(worker.terminated);
+  } finally {
+    engine.dispose();
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldWorker) Object.defineProperty(globalThis, 'Worker', oldWorker);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+  }
+});
+void test('The network is switched on for the searches after it arrived that want it', async () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { href: 'https://example.com/ai/' } },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'Worker', {
+    value: FakeWorker,
+    configurable: true,
+  });
+  const engine = new BrowserEngine();
+  try {
+    const worker = FakeWorker.latest;
+    worker.onmessage?.({ data: { type: 'loaded' } });
+    worker.emit('uciok');
+    assert(worker.commands.includes('setoption name Use NNUE value false'));
+    worker.emit('readyok');
+    await engine.ready;
+    const options = {
+      turn: 'red' as const,
+      time: 100,
+      depth: 4,
+      skill: 0,
+      position: 'position startpos',
+      signal: new AbortController().signal,
+    };
+    // Before the network: the built-in evaluation.
+    const first = engine.search(options);
+    await tick();
+    assert(
+      !worker.commands.some((c) => c.startsWith('setoption name EvalFile')),
+    );
+    worker.onmessage?.({ data: { type: 'net', file: 'xiangqi-test.nnue' } });
+    assert.equal(await engine.net, true);
+    worker.emit('bestmove b3e3');
+    assert.equal(await first, 'b3e3');
+    const from = worker.commands.length;
+    const second = engine.search(options);
+    await tick();
+    assert.deepEqual(worker.commands.slice(from, from + 2), [
+      'setoption name EvalFile value xiangqi-test.nnue',
+      'setoption name Use NNUE value true',
+    ]);
+    worker.emit('bestmove b3e3');
+    await second;
+    // A level tuned without it switches it off for its search, and the next one back on; the
+    // file is named once.
+    const third = engine.search({ ...options, nnue: false });
+    await tick();
+    assert.equal(worker.commands.at(-4), 'setoption name Use NNUE value false');
+    worker.emit('bestmove b3e3');
+    await third;
+    const fourth = engine.search(options);
+    await tick();
+    assert.equal(worker.commands.at(-4), 'setoption name Use NNUE value true');
+    assert.equal(
+      worker.commands.filter((c) => c.startsWith('setoption name EvalFile'))
+        .length,
+      1,
+    );
+    worker.emit('bestmove b3e3');
+    await fourth;
+  } finally {
+    engine.dispose();
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldWorker) Object.defineProperty(globalThis, 'Worker', oldWorker);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+  }
+});
+void test('Without the network the engine says so and keeps its own evaluation', async () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { href: 'https://example.com/ai/' } },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'Worker', {
+    value: FakeWorker,
+    configurable: true,
+  });
+  const engine = new BrowserEngine();
+  try {
+    FakeWorker.latest.onmessage?.({
+      data: { type: 'net-failed', message: 'offline' },
+    });
+    assert.equal(await engine.net, false);
   } finally {
     engine.dispose();
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
