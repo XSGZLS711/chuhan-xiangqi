@@ -131,8 +131,10 @@ const note = (key: MessageKey, flags: Partial<Notice> = {}): Notice => ({
   ...flags,
 });
 const STICKY = ['unavailable', 'join-failed', 'connection-lost'];
-/** How long both 已准备 seals stay once the game has started; `app/room.css` fades them. */
+/** How long both 已准备 stamps stay once the second is pressed, before the pieces are dealt. */
 const READY_FLASH_MS = 1200;
+/** The board before the first game: no pieces, as the room waits for 准备. */
+const bareBoard: Board = Array(90).fill(null);
 const CONNECTION = ['unavailable', 'connection-lost'];
 /** A failure as a banner; the ones about the connection stay until it is back. */
 function problem(error: unknown, fallback: Parameters<typeof errorInfo>[1]) {
@@ -193,7 +195,7 @@ export default function Home() {
     [selected, setSelected] = useState<number | null>(null),
     [flipped, setFlipped] = useState(false),
     [tick, setTick] = useState(Date.now()),
-    // When the game just started: until then both seats keep their 已准备 seal.
+    // When the game just started: until then both 已准备 stamps stay on the bare board.
     [readyUntil, setReadyUntil] = useState(0),
     [review, setReview] = useState<number | null>(null),
     [analysis, setAnalysis] = useState<Analysis | null>(null),
@@ -439,6 +441,12 @@ export default function Home() {
       : reviewIndex > 0
         ? historyMoves[reviewIndex - 1]
         : null;
+  // Until the first game starts, and a moment after: the bare board and the 准备 stage.
+  const preparing =
+    !!room &&
+    !analysis &&
+    review === null &&
+    (!!room.ready || tick < readyUntil);
   const participant = !!room?.you,
     canAct = participant && !!room && started(room) && !busy;
   function square(n: number) {
@@ -449,7 +457,7 @@ export default function Home() {
         return;
       }
       // Off-turn touches are deliberately silent and never select a piece.
-      if (!canPlayLive(room, busy)) return;
+      if (!canPlayLive(room, busy) || preparing) return;
     }
     if (selected !== null && legalMove(board, selected, n, turn)) {
       if (analysis) {
@@ -611,7 +619,10 @@ export default function Home() {
   }
   /** The room's time control in one line: game time, then each rule it adds. */
   function timingText(r: PublicRoom) {
-    if (!r.clockMinutes) return t('room.clock.unlimited');
+    return timingParts(r).join(' · ');
+  }
+  function timingParts(r: PublicRoom): string[] {
+    if (!r.clockMinutes) return [t('room.clock.unlimited')];
     return [
       t('play.clock.limit', { n: r.clockMinutes }),
       r.clockMoveLimit &&
@@ -619,9 +630,7 @@ export default function Home() {
       r.clockByoyomi && t('clock.part.byoyomi', { time: span(r.clockByoyomi) }),
       r.clockIncrement &&
         t('clock.part.increment', { time: span(r.clockIncrement) }),
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    ].filter((part): part is string => !!part);
   }
   function scorePanel() {
     return (
@@ -711,11 +720,6 @@ export default function Home() {
         >
           <div className="player-avatar">
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
-            {(room?.ready?.[s] || (!!p && tick < readyUntil)) && (
-              <span className={`ready-seal ${room?.ready ? '' : 'leaving'}`}>
-                {t('room.ready.seal')}
-              </span>
-            )}
             {emote && (
               <output
                 className="avatar-emote"
@@ -773,7 +777,7 @@ export default function Home() {
             start={room ? startPosition(room).board : undefined}
           />
           <span
-            className={`player-clock ${clock ? 'timed-clock' : ''} ${lowTime ? 'low-time' : ''}`}
+            className={`player-clock ${clock ? 'timed-clock' : ''} ${lowTime ? 'low-time' : ''} ${preparing ? 'before-start' : ''}`}
           >
             {clock ? clockDigits(clock.main) : t('room.clock.unlimited')}
             {clock?.extra && (
@@ -809,33 +813,50 @@ export default function Home() {
                 : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
-  /** Over the board until the first game starts: the time control, 准备 and 邀请, as a
-   * friend room opens in the apps people know. Each seat shows its 已准备 seal; when the
-   * second is pressed the game starts at once and both seals stay a moment. */
-  function readyCard(r: PublicRoom) {
-    const mine = r.you ? !!r.ready?.[r.you] : false;
+  /** Over the bare board until the first game starts, as a friend room opens in the apps
+   * people know: the time control on a card, 准备 and 邀请 under it, and a red 已准备 stamp
+   * on the half of each player who has pressed it. When the second does, both stamps stay
+   * a moment (`READY_FLASH_MS`) and then the pieces are dealt. */
+  function readyStage(r: PublicRoom) {
+    const both = !r.ready,
+      done = (s: Side) => both || !!r.ready?.[s],
+      mine = r.you ? done(r.you) : false,
+      top: Side = flipped ? 'red' : 'black';
+    const stamp = (s: Side) => (
+      <span
+        className={`ready-stamp ${done(s) ? 'shown' : ''}`}
+        aria-hidden={!done(s)}
+      >
+        {t('room.ready.seal')}
+      </span>
+    );
     return (
-      <section className="ready-card" aria-label={t('room.friendGame')}>
-        <h2>{t('room.friendGame')}</h2>
-        <p className="ready-timing">{timingText(r)}</p>
+      <div className="ready-stage">
+        {stamp(top)}
+        <section className="ready-card" aria-label={t('room.friendGame')}>
+          <h2>{t('room.friendGame')}</h2>
+          <p className="ready-terms">
+            {timingParts(r).map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+          </p>
+        </section>
         {r.you && (
           <div className="ready-actions">
             <button
-              className="primary-button compact ready-button"
+              className="ready-button"
               disabled={mine || busy}
               onClick={() => void action('ready')}
             >
               {t(mine ? 'room.ready.done' : 'room.ready')}
             </button>
-            <button
-              className="secondary-button ready-invite"
-              onClick={copyInvite}
-            >
+            <button className="ready-button ready-invite" onClick={copyInvite}>
               {t('room.invite')}
             </button>
           </div>
         )}
-      </section>
+        {stamp(opposite(top))}
+      </div>
     );
   }
   const untimed = timing.minutes === '0';
@@ -1070,7 +1091,7 @@ export default function Home() {
             <div className="board-stage">
               <EffectSettings settings={settings} onChange={changeSetting} />
               <ChessBoard
-                board={board}
+                board={preparing ? bareBoard : board}
                 onDeal={() => playSound('deal')}
                 onPattern={(_, delay) => playSound('pattern', delay / 1000)}
                 selected={selected}
@@ -1079,7 +1100,10 @@ export default function Home() {
                 onSquare={square}
                 mover={
                   analysis ||
-                  (review === null && room && canPlayLive(room, busy))
+                  (review === null &&
+                    room &&
+                    !preparing &&
+                    canPlayLive(room, busy))
                     ? turn
                     : null
                 }
@@ -1091,14 +1115,10 @@ export default function Home() {
                   settings,
                 )}
                 captureEffects={settings.moveEffects}
-                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : 'live'}`}
+                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing ? 'ready' : 'live'}`}
                 animate={!!analysis || review === null}
               />
-              {room &&
-                room.ready &&
-                !analysis &&
-                review === null &&
-                readyCard(room)}
+              {room && preparing && readyStage(room)}
             </div>
             {ownSeat}
             {analysis ? (
