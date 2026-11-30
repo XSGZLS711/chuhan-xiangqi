@@ -763,6 +763,22 @@ async function session(task, base, rooms, states) {
         await page.locator('.puzzle-result').waitFor();
         await check('残局过关');
       });
+      // Not a layout check, done once: a level whose moves ran out is over, so the AI
+      // must not answer the last move (its reply used to reopen 没解开).
+      if (locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('残局没解开', async () => {
+          await page.goto('/ai/?endgame=b-285a41');
+          await page.locator('.ai-room .puzzle-banner').waitFor();
+          // The red general e0 to e1: a move, but not the mate in 1.
+          const points = page.locator('.ai-room .chess-board .intersection');
+          await points.nth(85).dispatchEvent('click');
+          await points.nth(76).dispatchEvent('click');
+          await page.locator('.puzzle-result').waitFor();
+          await page.waitForTimeout(4000);
+          if (!(await points.nth(76).evaluate((el) => el.matches('.last-to'))))
+            throw new Error('没解开之后 AI 又走了一步');
+          await page.locator('.puzzle-result').waitFor({ timeout: 1000 });
+        });
     }
     await step('复盘页', async () => {
       await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);

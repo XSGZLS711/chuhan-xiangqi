@@ -343,7 +343,21 @@ export default function AiGame() {
   // An archived or imported game is only replayed; there is no live game behind it.
   const fixed = !!archived || !!imported;
   const live = review === null && !branch && !fixed;
-  const aiTurn = started && live && !room.result && room.turn !== match.human;
+  const puzzleState = puzzle
+    ? endgameState(
+        puzzle,
+        room.history.filter((m) => m.side === 'red').length,
+        room.result,
+      )
+    : null;
+  // A level is decided once red's moves run out, before any result: the AI then stops,
+  // or its reply would reopen the level's end.
+  const aiTurn =
+    started &&
+    live &&
+    !room.result &&
+    room.turn !== match.human &&
+    (!puzzleState || puzzleState === 'playing');
   const ai = opposite(match.human);
   // A draw offer waits on the other side: ours on the AI's answer, the AI's on ours.
   const drawOffer =
@@ -375,13 +389,6 @@ export default function AiGame() {
     !fixed &&
     (room.history.some((m) => m.side === match.human) || !!room.result);
   const ended = live && !!room.result;
-  const puzzleState = puzzle
-    ? endgameState(
-        puzzle,
-        room.history.filter((m) => m.side === 'red').length,
-        room.result,
-      )
-    : null;
   const puzzleStars = starsFor(help);
   const redMoves = room.history.filter((m) => m.side === 'red').length;
   const puzzleVerdict = puzzle
