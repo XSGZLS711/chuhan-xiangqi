@@ -10,6 +10,7 @@ import {
   Bot,
   GitBranch,
   LayoutGrid,
+  Swords,
   Users,
 } from 'lucide-react';
 
@@ -125,6 +126,9 @@ export default function GameLobby({
           </button>
           <a className="lobby-setup" href="./ai/?edit">
             <LayoutGrid size={16} /> {t('lobby.setup')}
+          </a>
+          <a className="lobby-setup" href="./ai/?endgames">
+            <Swords size={16} /> {t('lobby.endgames')}
           </a>
         </div>
       </div>

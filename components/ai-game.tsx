@@ -16,6 +16,7 @@ import {
   ScrollText,
   Settings2,
   Sparkles,
+  Swords,
   Undo2,
   Volume2,
   VolumeX,
@@ -119,6 +120,15 @@ import {
 } from '@/lib/record';
 import { NAME } from '@/lib/tokens';
 import PositionEditor from './position-editor';
+import EndgameList from './endgame-list';
+import {
+  endgameState,
+  findEndgame,
+  loadEndgames,
+  nextEndgame,
+  saveSolved,
+  type Endgame,
+} from '@/lib/endgames';
 import RecordExport from './record-export';
 
 type Branch = { boards: Board[]; turns: Side[]; base: string; moves: string[] };
@@ -154,6 +164,8 @@ export default function AiGame() {
     () =>
       !archiveId &&
       !search().has('edit') &&
+      !search().has('endgames') &&
+      !search().has('endgame') &&
       !search().has('fen') &&
       !search().has('moves'),
   );
@@ -166,6 +178,9 @@ export default function AiGame() {
   const [custom, setCustom] = useState<Position | null>(null);
   const [fromCustom, setFromCustom] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // 残局练习: the list (`?endgames`) and the puzzle being played (`?endgame=<id>`).
+  const [listing, setListing] = useState(() => search().has('endgames'));
+  const [puzzle, setPuzzle] = useState<Endgame | null>(null);
   const [human, setHuman] = useState<Side>('red');
   const [level, setLevel] = useState<AiLevel>('medium');
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'error'>(
@@ -335,6 +350,20 @@ export default function AiGame() {
     !fixed &&
     (room.history.some((m) => m.side === match.human) || !!room.result);
   const ended = live && !!room.result;
+  const puzzleState = puzzle
+    ? endgameState(
+        puzzle,
+        room.history.filter((m) => m.side === 'red').length,
+        room.result,
+      )
+    : null;
+  useEffect(() => {
+    if (puzzle && puzzleState === 'solved')
+      saveSolved(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        puzzle.id,
+      );
+  }, [puzzle, puzzleState]);
 
   function unlockSound() {
     if (!soundRef.current) return;
@@ -581,6 +610,7 @@ export default function AiGame() {
     setArchiveLoadError(null);
     setImported(null);
     setImportCut(null);
+    setPuzzle(null);
     window.history.replaceState(null, '', location.pathname);
     const from = fromCustom && custom ? custom : undefined;
     setMatch((current) =>
@@ -616,6 +646,7 @@ export default function AiGame() {
     }
     const query = recordQuery(record.start, record.moves.slice(0, played));
     setImported(recordId(query));
+    setPuzzle(null);
     setImportCut(played < record.moves.length ? played : null);
     setArchived(null);
     setArchiveId(null);
@@ -652,6 +683,50 @@ export default function AiGame() {
         setLinkError(errorInfo(error, 'record-empty'));
         setEditing(true);
       });
+    return () => {
+      active = false;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** A puzzle from 残局练习, against the strongest AI, the analysis off so it does not give
+   * the answer away. */
+  function startPuzzle(next: Endgame) {
+    setPuzzle(next);
+    setMatch(createAiMatch('red', 'hard', 1, parseFen(next.fen)));
+    setHuman('red');
+    setLevel('hard');
+    setAnalysisOn(false);
+    setImported(null);
+    setImportCut(null);
+    setArchived(null);
+    setArchiveId(null);
+    setStarted(true);
+    setSetup(false);
+    setListing(false);
+    setEditing(false);
+    setReview(null);
+    setBranch(null);
+    setSelected(null);
+    setRatedPly(null);
+    setEvaluation(null);
+    setSheet(null);
+    window.history.replaceState(
+      null,
+      '',
+      `${location.pathname}?endgame=${encodeURIComponent(next.id)}`,
+    );
+  }
+  // `?endgame=<id>` opens that puzzle; an id this version does not have opens the list.
+  useEffect(() => {
+    const id = search().get('endgame');
+    if (id === null) return;
+    let active = true;
+    void loadEndgames().then((list) => {
+      if (!active) return;
+      const found = findEndgame(list, id);
+      if (found) startPuzzle(found);
+      else setListing(true);
+    });
     return () => {
       active = false;
     };
@@ -951,6 +1026,16 @@ export default function AiGame() {
     );
   }
 
+  if (listing)
+    return (
+      <EndgameList
+        onPick={startPuzzle}
+        onClose={() => {
+          setListing(false);
+          if (!started) setSetup(true);
+        }}
+      />
+    );
   if (editing)
     return (
       <PositionEditor
@@ -1047,6 +1132,15 @@ export default function AiGame() {
           </button>
           <button
             className="text-button"
+            aria-label={t('ai.endgames')}
+            title={t('ai.endgames')}
+            onClick={() => setListing(true)}
+          >
+            <Swords size={17} />
+            <span className="tool-label">{t('ai.endgames')}</span>
+          </button>
+          <button
+            className="text-button"
             aria-label={t('ai.newGame.label')}
             onClick={() => setSetup(true)}
           >
@@ -1094,6 +1188,43 @@ export default function AiGame() {
       <output className="ai-status-line">
         <span>{statusLine}</span>
       </output>
+      {puzzle && (
+        <div className={`puzzle-banner ${puzzleState ?? ''}`}>
+          <strong>
+            {t('endgames.goal', { n: puzzle.number, mate: puzzle.mate })}
+          </strong>
+          {locale === 'zh' && <span>{puzzle.name}</span>}
+          {puzzleState !== 'playing' && (
+            <output className="puzzle-verdict">
+              {puzzleState === 'solved'
+                ? t('endgames.won')
+                : room.result
+                  ? t('endgames.lost')
+                  : t('endgames.over', { n: puzzle.mate })}
+            </output>
+          )}
+          <span className="puzzle-actions">
+            <button onClick={() => startPuzzle(puzzle)}>
+              <RotateCcw size={15} />
+              {t('endgames.retry')}
+            </button>
+            <button
+              onClick={() =>
+                void loadEndgames().then((list) =>
+                  startPuzzle(nextEndgame(list, puzzle.id)),
+                )
+              }
+            >
+              <ChevronRight size={15} />
+              {t('endgames.next')}
+            </button>
+            <button onClick={() => setListing(true)}>
+              <Swords size={15} />
+              {t('endgames.list')}
+            </button>
+          </span>
+        </div>
+      )}
       {drawOffer === ai && (
         <output className="mobile-offer-bar">
           <span>
@@ -1410,6 +1541,10 @@ export default function AiGame() {
             <DropdownMenuItem onClick={() => setEditing(true)}>
               <LayoutGrid />
               <span>{t('ai.edit.label')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setListing(true)}>
+              <Swords />
+              <span>{t('ai.endgames')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setExporting(true)}>
               <Download />

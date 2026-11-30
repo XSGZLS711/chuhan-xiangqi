@@ -1307,6 +1307,7 @@ const ALLOWED: Record<string, string[]> = {
   'app/page.tsx': ['楚', '帅', '将'],
   'components/ai-game.tsx': ['楚', '帅', '将'],
   'components/position-editor.tsx': ['楚'],
+  'components/endgame-list.tsx': ['楚'],
   'components/chess-board.tsx': ['楚 河', '漢 界'],
   'components/game-lobby.tsx': ['楚 河', '汉 界', '馬', '将', '帅'],
   'lib/game-audio.ts': ['吃', '将军'],

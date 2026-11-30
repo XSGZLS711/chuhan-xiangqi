@@ -694,6 +694,32 @@ export const zhMessages = {
   'export.dialog.hint':
     '打开链接就能在楚汉棋社回看这盘棋，并从任意一步接着分析。',
   'export.dialog.download': '下载棋谱文件',
+  // Endgame puzzles
+  'lobby.endgames': '残局练习',
+  'ai.endgames': '残局练习',
+  'endgames.title': '残局练习',
+  'endgames.intro':
+    '每题都是红先，要在规定步数内将死或困毙对方。AI 全力防守，悔棋和局势分析都不限次，分析会直接给出推荐着法，想自己解就先关着。',
+  'endgames.progress': '已解 {solved} / {total} 题',
+  'endgames.mateIn': '{n} 步杀',
+  'endgames.number': '第 {n} 题',
+  'endgames.solved': '已解',
+  'endgames.goal': '第 {n} 题 · 红先 {mate} 步杀',
+  'endgames.won': '解开了！',
+  'endgames.over': '走了 {n} 步还没取胜，再试一次？',
+  'endgames.lost': '这题没解开，再试一次？',
+  'endgames.retry': '重来',
+  'endgames.next': '下一题',
+  'endgames.list': '题目列表',
+  'endgames.close': '关闭',
+  'endgames.set.basic': '入门杀法',
+  'endgames.set.basic.note':
+    '常见杀法的短题，一到四步杀，题目来自开源项目 xiangqi-lan。',
+  'endgames.set.classic': '古谱名局',
+  'endgames.set.classic.note':
+    '《适情雅趣》《梦入神机》等明清古谱里的胜局，局面由开源项目 canju12 整理，杀法和步数由引擎算出。',
+  'endgames.book.shiqing': '适情雅趣',
+  'endgames.book.mengru': '梦入神机',
 } satisfies Record<string, string>;
 export type MessageKey = keyof typeof zhMessages;
 
