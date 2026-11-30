@@ -4,7 +4,15 @@ import type { CSSProperties, PointerEvent } from 'react';
 import RecentGames from './recent-games';
 import SiteLinks from './site-links';
 import { useLocale } from '@/lib/use-locale';
-import { ArrowRight, BookOpen, Bot, GitBranch, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Bot,
+  GitBranch,
+  LayoutGrid,
+  Swords,
+  Users,
+} from 'lucide-react';
 
 export default function GameLobby({
   signedIn,
@@ -116,6 +124,12 @@ export default function GameLobby({
           <button className="lobby-classics" onClick={onClassics}>
             <BookOpen size={16} /> {t('classics.title')}
           </button>
+          <a className="lobby-setup" href="./ai/?edit">
+            <LayoutGrid size={16} /> {t('lobby.setup')}
+          </a>
+          <a className="lobby-setup" href="./ai/?endgames">
+            <Swords size={16} /> {t('lobby.endgames')}
+          </a>
         </div>
       </div>
       <RecentGames signedIn={signedIn} />

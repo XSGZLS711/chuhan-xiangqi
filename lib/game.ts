@@ -14,7 +14,8 @@ export type RoomNote=
 export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:{side:Side;text:string;at:number}[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
-export function newRoom(id:string,player:Player,clockMinutes:number,now:number,side:Side='red'):Room{return {id,board:initialBoard(),turn:'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
+/** A room ready for its first move, from the opening or from `start`, a set-up position. */
+export function newRoom(id:string,player:Player,clockMinutes:number,now:number,side:Side='red',start?:{board:Board;turn:Side}):Room{return {id,board:start?.board??initialBoard(),turn:start?.turn??'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
 /** Both seats are taken, so the game is on. */
 export function seated(r:{players:{red:unknown;black:unknown}}):boolean{return !!r.players.red&&!!r.players.black;}
 export function playerSide(r:Room,id:string):Side|null{return r.players.red?.id===id?'red':r.players.black?.id===id?'black':null;}

@@ -11,7 +11,6 @@ import {
 } from '@/lib/room-sync';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import { playerName, reasonText, sideName, type MessageKey } from '@/lib/i18n';
-import { historyMoveText } from '@/lib/notation';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
 import ChessBoard from '@/components/chess-board';
@@ -106,6 +105,8 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { startPosition } from '@/lib/position';
+import { recordText } from '@/lib/record';
 type Analysis = {
   boards: Board[];
   turns: Side[];
@@ -535,45 +536,23 @@ export default function Home() {
   }
   function download() {
     if (!room) return;
-    const lines = [
-      t('export.title', { round: room.round }),
-      t('export.players', {
-        red: room.players.red
-          ? playerName(locale, room.players.red.name)
-          : t('export.waiting'),
-        black: room.players.black
-          ? playerName(locale, room.players.black.name)
-          : t('export.waiting'),
-      }),
-      room.result
-        ? t('export.result', {
-            outcome:
-              room.result.winner === 'draw'
-                ? t('result.draw')
-                : t('result.sideWon', {
-                    side: sideName(locale, room.result.winner),
-                  }),
-            reason: reasonText(locale, room.result.reason),
-          })
-        : t('export.inProgress'),
-      '',
-      ...historyMoves.map((m, i) =>
-        t('export.move', {
-          n: i + 1,
-          side: sideName(locale, m.side),
-          text: historyMoveText(m, notation),
-          check: m.check ? t('export.check') : '',
-        }),
-      ),
-      '',
-      t('export.coordinates'),
-      ...historyMoves.map(
-        (m) =>
-          `${m.from % 9},${Math.floor(m.from / 9)} → ${m.to % 9},${Math.floor(m.to / 9)}`,
-      ),
-    ];
+    const text = recordText(
+      locale,
+      notation,
+      {
+        round: room.round,
+        players: {
+          red: room.players.red?.name ?? null,
+          black: room.players.black?.name ?? null,
+        },
+        result: room.result,
+        start: startPosition(room),
+        history: historyMoves,
+      },
+      location.origin,
+    );
     const url = URL.createObjectURL(
-      new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }),
+      new Blob([text], { type: 'text/plain;charset=utf-8' }),
     );
     const a = document.createElement('a');
     a.href = url;
@@ -742,7 +721,11 @@ export default function Home() {
               )}
             </strong>
           </div>
-          <CapturedTray board={board} side={s} />
+          <CapturedTray
+            board={board}
+            side={s}
+            start={room ? startPosition(room).board : undefined}
+          />
           <span
             className={`player-clock ${room?.clockMinutes ? 'timed-clock' : ''} ${lowTime ? 'low-time' : ''}`}
           >

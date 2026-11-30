@@ -11,6 +11,7 @@ import '../app/polish.css';
 import '../app/result-screen.css';
 import '../app/ai.css';
 import '../app/review.css';
+import '../app/editor.css';
 
 startTelemetry('ai');
 startServiceWorker();

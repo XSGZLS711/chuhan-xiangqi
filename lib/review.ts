@@ -14,6 +14,7 @@ import {
   type MessageKey,
   type Params,
 } from './i18n';
+import { isOpening } from './position';
 import { historyMoveText, moveText, type NotationStyle } from './notation';
 import {
   legalMove,
@@ -135,6 +136,12 @@ export function gamePhases(
     ply < history.length ? history[ply].before : finalBoard;
   let middle: number | null = null,
     end: number | null = null;
+  // A game set up from a position has no opening: it starts in the middlegame, or in the
+  // endgame when little is left.
+  if (!isOpening({ board: after(0), turn: history[0]?.side ?? 'red' })) {
+    middle = 0;
+    if (majorMaterial(after(0)) <= ENDGAME_MATERIAL) return { middle, end: 0 };
+  }
   for (let ply = 1; ply <= history.length; ply++) {
     const material = majorMaterial(after(ply));
     if (
