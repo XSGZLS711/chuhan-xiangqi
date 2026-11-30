@@ -7,13 +7,14 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type MouseEvent,
+  type PointerEvent,
 } from 'react';
 import {
   Board,
   hasLegalMove,
   initialBoard,
   label,
+  legalTargets,
   Side,
   type Piece,
 } from '@/lib/xiangqi';
@@ -158,6 +159,7 @@ export default function ChessBoard({
   targets = [],
   last,
   onSquare,
+  mover = null,
   checkSide = null,
   effect = null,
   animationContext = 'live',
@@ -175,6 +177,9 @@ export default function ChessBoard({
   targets?: number[];
   last?: { from: number; to: number } | null;
   onSquare: (n: number) => void;
+  /** The side the viewer may move now, whose pieces a tap just beside them picks up;
+   *  null while taps play nothing, so the board scrolls the page like any other. */
+  mover?: Side | null;
   checkSide?: Side | null;
   effect?: Effect | null;
   animationContext?: string;
@@ -195,6 +200,9 @@ export default function ChessBoard({
     trail = `trail-${uid}`,
     glow = `glow-${uid}`;
   const boardRef = useRef<HTMLFieldSetElement>(null);
+  // Where the finger came down, and when the last tap was taken (its click is then spent).
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
+  const tapped = useRef(0);
   const [frame, setFrame] = useState<Frame>({
     sig: signature,
     board,
@@ -382,26 +390,66 @@ export default function ChessBoard({
       top: `${((Math.floor(pos / 9) + 0.5) / 10) * 100}%`,
     };
   };
+  /** The board's edges a point sits on, as the viewer sees it: its tap area reaches the frame. */
+  const edges = (n: number) => {
+    const v = view(n);
+    return [
+      v < 9 && 'edge-top',
+      v >= 81 && 'edge-bottom',
+      v % 9 === 0 && 'edge-left',
+      v % 9 === 8 && 'edge-right',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
   /** Offset from one square to another in files and ranks, as the viewer sees them. */
   const offset = (from: number, to: number) => ({
     x: (view(from) % 9) - (view(to) % 9),
     y: Math.floor(view(from) / 9) - Math.floor(view(to) / 9),
   });
-  // A fingertip covers more than a point: a tap goes to the nearest one, or to a
-  // reachable point it only just missed.
-  const tapAt = (event: MouseEvent) => {
+  // The legal moves of the lifted piece, shown or not: a near miss is caught either way.
+  const reachable = useMemo(
+    () => (selected === null ? [] : legalTargets(board, selected)),
+    [board, selected],
+  );
+  // A fingertip covers more than a point: a tap goes to the nearest one, or to what it
+  // only just missed (see tapSquare).
+  const tapAt = (clientX: number, clientY: number) => {
     const box = boardRef.current?.getBoundingClientRect();
     if (!box?.width || !box.height) return null;
     return tapSquare(
       board,
       {
-        x: ((event.clientX - box.left) / box.width) * 9 - 0.5,
-        y: ((event.clientY - box.top) / box.height) * 10 - 0.5,
+        x: ((clientX - box.left) / box.width) * 9 - 0.5,
+        y: ((clientY - box.top) / box.height) * 10 - 0.5,
       },
       selected,
-      targets,
+      reachable,
       flipped,
+      mover,
     );
+  };
+  // A tap is taken where the finger came down, when it lifts. While a side may move, the
+  // board keeps the browser from claiming the touch for a scroll (.taking-taps), which
+  // otherwise cancels a tap whose finger drifts a few pixels; a drag of more than a
+  // square is no tap.
+  const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    press.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const pointerUp = (event: PointerEvent<HTMLButtonElement>, n: number) => {
+    const down = press.current;
+    press.current = null;
+    if (down?.id !== event.pointerId) return;
+    tapped.current = event.timeStamp;
+    const cell = (boardRef.current?.clientWidth ?? 0) / 9;
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) <= cell)
+      onSquare(tapAt(down.x, down.y) ?? n);
   };
   const ink: InkSplash | null =
     ghost && captureEffects
@@ -423,7 +471,7 @@ export default function ChessBoard({
     <div className={`board-frame ${effect ? `fx-${effect.kind}` : ''}`}>
       <fieldset
         ref={boardRef}
-        className={`chess-board ${captureEffects ? '' : 'tactics-off'} ${mated ? 'mated' : ''}`}
+        className={`chess-board ${captureEffects ? '' : 'tactics-off'} ${mated ? 'mated' : ''} ${mover ? 'taking-taps' : ''}`}
         aria-label={t('board.label')}
         style={css({
           '--slide': `${PIECE_MOTION.slideMs}ms`,
@@ -492,12 +540,18 @@ export default function ChessBoard({
           return (
             <button
               key={n}
-              // A key press names its square; a tap or click is placed by where it landed.
-              onClick={(event) =>
-                onSquare(event.detail === 0 ? n : (tapAt(event) ?? n))
-              }
+              onPointerDown={pointerDown}
+              onPointerUp={(event) => pointerUp(event, n)}
+              onPointerCancel={() => (press.current = null)}
+              // A key press names its square; a click the pointer already played is
+              // spent, and one with no pointer before it is placed where it landed.
+              onClick={(event) => {
+                if (event.detail === 0) onSquare(n);
+                else if (event.timeStamp - tapped.current > 600)
+                  onSquare(tapAt(event.clientX, event.clientY) ?? n);
+              }}
               style={position(n)}
-              className={`intersection ${selected === n ? 'selected' : ''} ${possible ? 'legal-target' : ''} ${last?.to === n ? 'last-to' : ''} ${last?.from === n ? 'last-from' : ''}`}
+              className={`intersection ${edges(n)} ${selected === n ? 'selected' : ''} ${possible ? 'legal-target' : ''} ${last?.to === n ? 'last-to' : ''} ${last?.from === n ? 'last-from' : ''}`}
               aria-label={t('board.square', {
                 row: Math.floor(n / 9) + 1,
                 col: (n % 9) + 1,

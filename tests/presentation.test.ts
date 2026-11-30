@@ -444,15 +444,36 @@ test('提起棋子后点偏一点，仍落到最近的可走点', () => {
   const targets = [55, 46, 37, 28, 1, 63, 65, 66, 67, 68, 73];
   // Wide of 46 onto the empty 47 beside it: the move to 46 is played.
   assert.equal(tapSquare(initial, { x: 1.6, y: 5.4 }, 64, targets), 46);
+  // Even the middle of 47, a whole square off, is 46.
+  assert.equal(tapSquare(initial, { x: 2, y: 5 }, 64, targets), 46);
+  assert(TAP_REACH >= 1);
   // A tap on a reachable point is that point, even near another.
   assert.equal(tapSquare(initial, { x: 1.4, y: 6.4 }, 64, targets), 55);
-  // Too far from any: the touched point, for the page to judge.
-  const far = { x: 1 + TAP_REACH + 0.3, y: 5.4 };
-  assert.equal(tapSquare(initial, far, 64, [55]), 47);
+  // Too far from any, and from every red piece: the touched point, for the page to judge.
+  assert.equal(tapSquare(initial, { x: 4.3, y: 2.4 }, 64, [55]), 22);
   // One of the mover's own pieces keeps its tap: it picks that piece up instead.
   assert.equal(tapSquare(initial, { x: 1.3, y: 6.6 }, 64, [55, 65]), 64);
   assert.equal(tapSquare(initial, { x: 0.3, y: 6.4 }, 64, [55]), 54);
-  // Nothing lifted, nothing to reach for.
-  assert.equal(tapSquare(initial, { x: 1.6, y: 5.4 }, null, targets), 47);
+  // Far from a reachable point but beside another red piece: that piece is picked up.
+  assert.equal(tapSquare(initial, { x: 3.4, y: 6.3 }, 64, [55]), 58);
+});
+test('点在自己棋子旁边，也能选中它', () => {
+  // Wide of red's cannon onto the empty 65: the cannon, when red is to move.
+  assert.equal(
+    tapSquare(initial, { x: 1.6, y: 7.45 }, null, [], false, 'red'),
+    64,
+  );
+  // With no side to move named, nothing is picked up for it.
+  assert.equal(tapSquare(initial, { x: 1.6, y: 7.45 }, null, []), 65);
+  // An empty point beside only black pieces picks up none for red.
+  assert.equal(
+    tapSquare(initial, { x: 1.6, y: 2.45 }, null, [], false, 'red'),
+    20,
+  );
+  // Black at the bottom of the board: the same tap picks up black's cannon on 25.
+  assert.equal(
+    tapSquare(initial, { x: 1.6, y: 7.45 }, null, [], true, 'black'),
+    25,
+  );
 });
 console.log(`\n${checks} presentation checks passed`);

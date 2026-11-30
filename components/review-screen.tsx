@@ -798,6 +798,11 @@ export default function ReviewScreen({
             targets={targets}
             last={last}
             onSquare={square}
+            mover={
+              practice?.state === 'trying' || practice?.state === 'wrong'
+                ? drillSide
+                : null
+            }
             arrows={arrows}
             marks={marks}
             captureEffects={false}
