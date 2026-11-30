@@ -119,5 +119,16 @@ test('什么算"捉"：有根子、兑、兵卒、未过河的卒都不算；车
   assert.equal(threat(setup([...kings,[rookB,'red','r']]),rookB,at(0,8)),'check');
 });
 test('连续 60 回合不吃子自动和棋',()=>assert.equal(outcome(b,'red',[],120)?.reason,'连续 60 回合未吃子'));
+test('双方都没有车马炮兵时立即判和；还剩一个兵就继续',()=>{
+  const bare=setup([[at(0,4),'black','k'],[at(0,3),'black','a'],[at(0,2),'black','e'],[at(9,3),'red','k'],[at(9,4),'red','a'],[at(9,6),'red','e']]);
+  assert.deepEqual(outcome(bare,'red',[],0),{winner:'draw',reason:'双方均无进攻子力'});
+  assert.equal(outcome(setup([[at(0,4),'black','k'],[at(9,3),'red','k'],[at(6,0),'red','p']]),'black',[],0),null);
+});
+test('吃掉最后一个进攻子的那一步即判和，悔棋后继续',()=>{
+  const r=fresh();r.board=setup([[at(1,4),'black','k'],[at(9,5),'red','k'],[at(1,3),'red','p']]);r.turn='black';
+  applyAction(r,black,{action:'move',from:at(1,4),to:at(1,3)},now);
+  assert.deepEqual(r.result,{winner:'draw',reason:'双方均无进攻子力'});
+  applyAction(r,red,{action:'undo'},now);assert.equal(r.result,null);assert.equal(r.board[at(1,3)]?.kind,'p');
+});
 test('推演不修改正式棋盘',()=>{const r=fresh();const copy=moveBoard(r.board,54,45);assert.notDeepEqual(copy,r.board);assert.deepEqual(r.board,b);});
 console.log(`\n${count} checks passed`);

@@ -649,6 +649,7 @@ const REASONS = [
   REASON.agreed,
   REASON.repetition,
   REASON.quiet,
+  REASON.material,
   REASON.resigned.red,
   REASON.resigned.black,
 ];
@@ -689,6 +690,7 @@ test('存储用的口令没有改动（旧存档、旧房间靠它们比对）',
     '双方同意和棋',
     '三次重复局面',
     '连续 60 回合未吃子',
+    '双方均无进攻子力',
     '红方认输',
     '黑方认输',
   ]);
@@ -779,6 +781,7 @@ test('印章：中文字样不变，英文、越南语显示各自的词，换�
     REASON.perpetual,
     REASON.resigned.red,
     REASON.quiet,
+    REASON.material,
   ]) {
     const words = stampWords(
       'en',

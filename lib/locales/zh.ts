@@ -47,6 +47,7 @@ export const zhMessages = {
   'reason.agreed': '双方同意和棋',
   'reason.repetition': '三次重复局面',
   'reason.quiet': '连续 60 回合未吃子',
+  'reason.material': '双方均无进攻子力',
   'reason.resigned.red': '红方认输',
   'reason.resigned.black': '黑方认输',
   'result.draw': '和棋',

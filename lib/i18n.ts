@@ -120,6 +120,7 @@ const REASON_KEYS: Record<string, MessageKey> = {
   [REASON.agreed]: 'reason.agreed',
   [REASON.repetition]: 'reason.repetition',
   [REASON.quiet]: 'reason.quiet',
+  [REASON.material]: 'reason.material',
   [REASON.resigned.red]: 'reason.resigned.red',
   [REASON.resigned.black]: 'reason.resigned.black',
 };
