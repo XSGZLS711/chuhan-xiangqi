@@ -116,6 +116,8 @@ export class GameAudio {
   private loading = false;
   private bus: { dry: AudioNode; wet: AudioNode | null } | null = null;
   private buzz = new Set<ReturnType<typeof setTimeout>>();
+  private clips = new Map<string, Promise<AudioBuffer>>();
+  private talking: AudioBufferSourceNode | null = null;
   unlock(): void {
     try {
       this.context ??= new AudioContext();
@@ -188,6 +190,40 @@ export class GameAudio {
       speechSynthesis.cancel();
       speechSynthesis.speak(utterance);
     }, delay * 1000);
+  }
+  /** Plays a short recording (a quick phrase), fetched once and kept; a new one cuts off the
+   * one before. Before a tap has unlocked audio nothing plays. */
+  clip(url: string, pan = 0): void {
+    const c = this.context;
+    if (!c || c.state !== 'running' || typeof location === 'undefined') return;
+    let loaded = this.clips.get(url);
+    if (!loaded) {
+      loaded = fetch(new URL(url, location.origin))
+        .then((response) =>
+          response.ok
+            ? response.arrayBuffer()
+            : Promise.reject(new Error(response.statusText)),
+        )
+        .then((data) => c.decodeAudioData(data));
+      this.clips.set(url, loaded);
+      loaded.catch(() => this.clips.delete(url));
+    }
+    void loaded
+      .then((buffer) => {
+        if (this.context !== c || c.state !== 'running') return;
+        try {
+          this.talking?.stop();
+        } catch {}
+        const source = c.createBufferSource(),
+          // A voice stays close: the select click sends the least to the room.
+          out = this.voice(c, 'select', pan, c.currentTime + buffer.duration);
+        source.buffer = buffer;
+        source.connect(out);
+        this.talking = source;
+        this.track(source);
+        source.start();
+      })
+      .catch(() => {});
   }
   close(): void {
     this.silence();
