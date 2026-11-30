@@ -5,6 +5,7 @@ import {
   type CachedAnalysis,
 } from '../lib/analysis-cache';
 import { archiveGame } from '../lib/archive';
+import { GAME_ANALYSIS_PROFILES } from '../lib/analyse-game';
 import { createAiMatch, playAiMove, resignAiMatch } from '../lib/ai-game';
 import {
   createGameAnalysis,
@@ -26,7 +27,10 @@ const evaluation = (cp: number, pv: string[]): PositionEvaluation => ({
   score: { kind: 'cp', value: cp },
   pv,
 });
-const empty = createGameAnalysis(game.id, game.moves);
+const empty = {
+  ...createGameAnalysis(game.id, game.moves),
+  profile: GAME_ANALYSIS_PROFILES.nnue,
+};
 const done = completeMoveAnalysis(
   empty,
   1,
@@ -68,6 +72,27 @@ assert.equal(
   null,
 );
 assert.equal(restoreAnalysisCache({ ...stored, version: 9 }, game), null);
+// A classical analysis stays classical, and the two labels may not disagree.
+const classical = {
+  ...stored!,
+  profile: GAME_ANALYSIS_PROFILES.classical,
+  analysis: { ...stored!.analysis, profile: GAME_ANALYSIS_PROFILES.classical },
+};
+assert.equal(
+  restoreAnalysisCache(classical, game)?.profile,
+  GAME_ANALYSIS_PROFILES.classical,
+);
+assert.equal(
+  restoreAnalysisCache(
+    { ...classical, profile: GAME_ANALYSIS_PROFILES.nnue },
+    game,
+  ),
+  null,
+);
+await assert.rejects(
+  cache.save(game, { ...done, profile: undefined }),
+  /引擎设置/,
+);
 assert.equal(
   restoreAnalysisCache({ ...stored, analysis: { ...done, moves: [] } }, game),
   null,

@@ -10,7 +10,9 @@ import type { Room } from './game';
 import {
   completeMoveAnalysis,
   createGameAnalysis,
+  type EngineLine,
   type GameAnalysis,
+  type MoveAnalysis,
   type PositionEvaluation,
 } from './game-analysis';
 import { REASON } from './tokens';
@@ -23,14 +25,46 @@ import {
   type Side,
 } from './xiangqi';
 
-// Bump this when the vendored engine, evaluator, limits or score interpretation changes.
-export const GAME_ANALYSIS_PROFILE =
-  'fairy-1.1.12-classical-d12-t450-searchmoves-v1';
+// Bump these when the vendored engine, network, evaluator, limits or score interpretation
+// changes. A game is analysed with the network when the engine has it, else classically; a
+// cached analysis keeps the profile it was made with.
+export const GAME_ANALYSIS_PROFILES = {
+  nnue: 'fairy-1.1.12-nnue-c07e94a5c7cb-t1000-d14-mpv3-deep-v2',
+  classical: 'fairy-1.1.12-classical-t1000-d14-mpv3-deep-v2',
+} as const;
+/** Each position searches at least a second, and on until the best line is exact at depth
+ * 12 (a slow phone), but no more than 3 s; a fast device stops at depth 24. The position
+ * before a move also names the next two best lines (MultiPV). */
 export const GAME_ANALYSIS_SEARCH = {
-  depth: 12,
-  time: 450,
+  depth: 24,
+  time: 1000,
+  minDepth: 12,
+  cap: 3000,
   skill: 20,
 } as const;
+const LINES = 3;
+/** A move first rated 差 or 错 is searched again this deep before the rating stands: two and
+ * a half times the time and four plies more. A move that throws away more than a third of
+ * the game (`CLEAR_LOSS`) is plain at any depth and keeps its rating; a missed or allowed
+ * mate is always checked. */
+export const GAME_ANALYSIS_DEEP = {
+  depth: 30,
+  time: 2500,
+  minDepth: 16,
+  cap: 6000,
+  skill: 20,
+} as const;
+const CLEAR_LOSS = 0.35;
+function critical(analysis: MoveAnalysis): boolean {
+  const { rating, winProbabilityLoss } = analysis;
+  if (rating === 'missed-mate' || rating === 'allowed-mate') return true;
+  return (
+    (rating === 'mistake' || rating === 'blunder') &&
+    winProbabilityLoss < CLEAR_LOSS
+  );
+}
+/** How long a review waits for the engine's network before analysing classically. */
+const NET_WAIT = 20000;
 const abort = (signal: AbortSignal) => {
   if (signal.aborted)
     throw new DOMException('Analysis cancelled', 'AbortError');
@@ -78,18 +112,21 @@ async function evaluate(
   room: Room,
   index: number,
   signal: AbortSignal,
+  search: typeof GAME_ANALYSIS_SEARCH | typeof GAME_ANALYSIS_DEEP,
   actual?: string,
 ): Promise<PositionEvaluation> {
   abort(signal);
   const board = room.history[index]?.before ?? room.board;
   const turn = room.history[index]?.side ?? room.turn;
   let latest: PositionEvaluation | null = null;
+  // The other lines by rank, each the deepest exact score heard for it.
+  const others = new Map<number, EngineLine>();
   const options: SearchOptions = {
-    ...GAME_ANALYSIS_SEARCH,
+    ...search,
     position: historyPosition(room, index),
     turn,
     signal,
-    ...(actual ? { searchMoves: [actual] } : {}),
+    ...(actual ? { searchMoves: [actual] } : { multiPv: LINES }),
     onInfo(info) {
       if (
         signal.aborted ||
@@ -104,13 +141,28 @@ async function evaluate(
         /* Wait for a complete exact score instead of inventing one. */
       }
     },
+    onLine(info) {
+      if (actual || info.multipv < 2 || signal.aborted) return;
+      if (!validPv(board, turn, info.pv)) return;
+      try {
+        const line = analysisEvaluation(info, turn);
+        const known = others.get(info.multipv);
+        if (!known || line.depth >= known.depth) others.set(info.multipv, line);
+      } catch {
+        /* As above. */
+      }
+    },
   };
   const best = await engine.search(options);
   abort(signal);
   const result = latest as PositionEvaluation | null;
   if (!result || best !== result.pv[0] || (actual && best !== actual))
     throw new AppError('analysis-ply-incomplete', { n: index + 1 });
-  return result;
+  const alternatives = [...others.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, line]) => line)
+    .filter((line) => line.pv[0] !== result.pv[0]);
+  return alternatives.length ? { ...result, alternatives } : result;
 }
 function terminalAfter(room: Room, ply: number): PositionEvaluation | null {
   const move = room.history[ply - 1];
@@ -139,7 +191,7 @@ export async function analyseGame(
   room: Room,
   options: {
     gameId: string;
-    engine: Pick<BrowserEngine, 'search'>;
+    engine: Pick<BrowserEngine, 'search'> & Partial<Pick<BrowserEngine, 'net'>>;
     signal: AbortSignal;
     initial?: GameAnalysis;
     onProgress: (analysis: GameAnalysis) => void | Promise<void>;
@@ -149,7 +201,17 @@ export async function analyseGame(
   const moves = room.history.map(
     (move) => squareToEngine(move.from) + squareToEngine(move.to),
   );
+  const nnue = await Promise.race([
+    options.engine.net ?? Promise.resolve(false),
+    new Promise<boolean>((resolve) => setTimeout(resolve, NET_WAIT, false)),
+  ]);
+  abort(signal);
+  const profile = GAME_ANALYSIS_PROFILES[nnue ? 'nnue' : 'classical'];
   let analysis = options.initial ?? createGameAnalysis(options.gameId, moves);
+  // Moves analysed with the other evaluator are not mixed with these: start again.
+  if (analysis.profile && analysis.profile !== profile)
+    analysis = createGameAnalysis(options.gameId, moves);
+  analysis = { ...analysis, profile };
   if (
     analysis.gameId !== options.gameId ||
     analysis.moves.length !== moves.length ||
@@ -167,21 +229,43 @@ export async function analyseGame(
     const ply = index + 1;
     try {
       const previous = analysis.moves[index - 1];
-      const before =
-        previous?.status === 'complete'
-          ? previous.analysis.after
-          : await evaluate(engine, room, index, signal);
-      let played = await evaluate(engine, room, index, signal, moves[index]);
-      const terminal = terminalAfter(room, ply);
-      const after = terminal ?? (await evaluate(engine, room, ply, signal));
-      if (terminal)
-        played = {
-          ...played,
-          score:
-            terminal.score.kind === 'mate'
-              ? { ...terminal.score, plies: 1 }
-              : { ...terminal.score },
-        };
+      const search = async (
+        depth: typeof GAME_ANALYSIS_SEARCH | typeof GAME_ANALYSIS_DEEP,
+        reuse?: PositionEvaluation,
+      ) => {
+        const before =
+          reuse ?? (await evaluate(engine, room, index, signal, depth));
+        let played = await evaluate(
+          engine,
+          room,
+          index,
+          signal,
+          depth,
+          moves[index],
+        );
+        const terminal = terminalAfter(room, ply);
+        const after =
+          terminal ?? (await evaluate(engine, room, ply, signal, depth));
+        if (terminal)
+          played = {
+            ...played,
+            score:
+              terminal.score.kind === 'mate'
+                ? { ...terminal.score, plies: 1 }
+                : { ...terminal.score },
+          };
+        return { before, after, played };
+      };
+      let { before, after, played } = await search(
+        GAME_ANALYSIS_SEARCH,
+        previous?.status === 'complete' ? previous.analysis.after : undefined,
+      );
+      abort(signal);
+      // A move about to be marked 差, 错, 漏杀 or 送杀 is searched again, deeper.
+      const first = completeMoveAnalysis(analysis, ply, before, after, played)
+        .moves[index];
+      if (first.status === 'complete' && critical(first.analysis))
+        ({ before, after, played } = await search(GAME_ANALYSIS_DEEP));
       abort(signal);
       analysis = completeMoveAnalysis(analysis, ply, before, after, played);
     } catch (error) {

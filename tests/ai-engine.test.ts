@@ -12,6 +12,8 @@ import {
   squareToEngine,
 } from '../lib/ai-game';
 import { legalMove } from '../lib/xiangqi';
+import { gunzipSync } from 'node:zlib';
+import { ENGINE_NET } from '../lib/ai-game';
 
 // Exercise the exact vendored WASM, not a mock or a JavaScript substitute.
 const factory = createRequire(import.meta.url)(
@@ -29,8 +31,32 @@ let positions = 0;
 let scores = 0;
 let restricted: string | null = null;
 let restrictedScores = 0;
+// The vendored network, unpacked as engine-host.js does, switched on after the classical plies.
+const netFile = ENGINE_NET.split('/').pop()!.replace(/\.gz$/, '');
+engine.FS.writeFile(
+  '/' + netFile,
+  gunzipSync(readFileSync(resolve('public', ENGINE_NET.slice(1)))),
+);
+let nnue: 'off' | 'searching' | 'on' = 'off';
 engine.addMessageListener((line: string) => {
   try {
+    if (line === `info string NNUE evaluation using ${netFile} enabled`)
+      nnue = 'on';
+    if (nnue !== 'off') {
+      if (line.startsWith('bestmove ')) {
+        assert.equal(nnue, 'on', 'the network was not switched on');
+        const move = engineMove(line.split(' ')[1]);
+        assert(
+          move &&
+            legalMove(match.room.board, move.from, move.to, match.room.turn),
+        );
+        console.log(`Real WASM with NNUE (${netFile}): ${line}`);
+        clearTimeout(timeout);
+        engine.postMessage('quit');
+        setTimeout(() => process.exit(0), 50);
+      }
+      return;
+    }
     if (line === 'uciok')
       [
         'setoption name UCI_Variant value xiangqi',
@@ -60,9 +86,14 @@ engine.addMessageListener((line: string) => {
         console.log(
           `Real WASM: ${positions} legal plies, ${scores} scores, restricted search ${restricted}`,
         );
-        clearTimeout(timeout);
-        engine.postMessage('quit');
-        setTimeout(() => process.exit(0), 50);
+        nnue = 'searching';
+        [
+          `setoption name EvalFile value ${netFile}`,
+          'setoption name Use NNUE value true',
+          'setoption name Threads value 2',
+          historyPosition(match.room),
+          'go movetime 200 depth 8',
+        ].forEach((c) => engine.postMessage(c));
         return;
       }
       const move = engineMove(line.split(' ')[1]);

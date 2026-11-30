@@ -15,11 +15,60 @@ import {
   type Side,
 } from './xiangqi';
 
+// The ladder, weakest first; each level should take about three games in four from the one
+// below (`npm run match:ai`). The keys are stored with archived games: never rename one.
+// easy, medium and hard play as they did before the network (the classical evaluation on
+// one thread): the network made medium win nearly every game against its old self, and more
+// threads still about two in three. expert, master and grandmaster play with the network.
+// The engine at its weakest is still about easy, so starter and novice also slip (`slipMove`).
+export type LevelSettings = {
+  skill: number;
+  depth: number;
+  time: number;
+  nnue: boolean;
+  /** Search threads; the device's (`engineThreads`) when left out. */
+  threads?: number;
+  /** How often the move is one at random instead of the engine's. */
+  slip?: number;
+};
 export const AI_LEVELS = {
-  easy: { skill: -10, depth: 4, time: 250 },
-  medium: { skill: 0, depth: 9, time: 650 },
-  hard: { skill: 20, depth: 16, time: 1500 },
-} as const;
+  starter: {
+    skill: -20,
+    depth: 1,
+    time: 100,
+    nnue: false,
+    threads: 1,
+    slip: 0.3,
+  },
+  novice: {
+    skill: -20,
+    depth: 1,
+    time: 100,
+    nnue: false,
+    threads: 1,
+    slip: 0.12,
+  },
+  easy: { skill: -10, depth: 4, time: 250, nnue: false, threads: 1 },
+  junior: { skill: -4, depth: 6, time: 450, nnue: false, threads: 1 },
+  medium: { skill: 0, depth: 9, time: 650, nnue: false, threads: 1 },
+  hard: { skill: 20, depth: 16, time: 1500, nnue: false, threads: 1 },
+  expert: { skill: 10, depth: 30, time: 100, nnue: true, threads: 1 },
+  master: { skill: 20, depth: 30, time: 400, nnue: true, threads: 1 },
+  grandmaster: { skill: 20, depth: 30, time: 1500, nnue: true },
+} as const satisfies Record<string, LevelSettings>;
+export const ENGINE_NET = '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz';
+/** Search threads for a device with `cores` logical cores: one is left to the page, and more
+ * than four gain little at these search times while they drain a phone's battery. */
+export function engineThreads(cores: number | undefined): number {
+  return Math.min(4, Math.max(1, Math.floor(cores || 2) - 1));
+}
+/** The engine's hash table in MiB, from the device memory in GiB where the browser tells it
+ * (Chrome rounds it down and stops at 8): 32 on a phone with 2 GiB or less, else 64, 128
+ * from 8 GiB. */
+export function engineHash(memory: number | undefined): number {
+  if (!memory) return 64;
+  return memory <= 2 ? 32 : memory >= 8 ? 128 : 64;
+}
 export type AiLevel = keyof typeof AI_LEVELS;
 // A reply lands 1.2–1.8 s after the human's move, like a person's; the opening move as red,
 // right after the setup closes, waits less. The search counts towards the pause.
@@ -226,6 +275,28 @@ export function ruleSafeMoves(room: Room): string[] | undefined {
   return barred && safe.length ? safe : undefined;
 }
 
+/** A slip of the weakest levels: now and then they play a move at random instead of the
+ * engine's, the way a beginner leaves a piece hanging. An engine token, or null to play the
+ * engine's move; `random` draws in [0, 1). */
+export function slipMove(
+  room: Room,
+  { slip = 0 }: LevelSettings,
+  random: () => number = Math.random,
+): string | null {
+  if (!slip || random() >= slip) return null;
+  const moves = ruleSafeMoves(room) ?? legalTokens(room.board, room.turn);
+  return moves.length ? moves[Math.floor(random() * moves.length)] : null;
+}
+function legalTokens(board: Board, side: Side): string[] {
+  const moves: string[] = [];
+  for (let from = 0; from < 90; from++)
+    if (board[from]?.side === side)
+      for (let to = 0; to < 90; to++)
+        if (legalMove(board, from, to, side))
+          moves.push(squareToEngine(from) + squareToEngine(to));
+  return moves;
+}
+
 // Fairy-Stockfish uses a1..i10 for Xiangqi (Pikafish uses a different convention).
 export function squareToEngine(square: number): string {
   if (!Number.isInteger(square) || square < 0 || square >= 90)
@@ -261,20 +332,31 @@ export type EngineInfo = {
   mate?: number;
   pv: string[];
 };
-export function parseEngineInfo(line: string, turn: Side): EngineInfo | null {
+/** An exact score line of any MultiPV rank (`multipv` 1 is the best line), red's side up. */
+export function parseEngineLine(
+  line: string,
+  turn: Side,
+): (EngineInfo & { multipv: number }) | null {
   if (!line.startsWith('info ') || /\b(?:lowerbound|upperbound)\b/.test(line))
     return null;
   const score = /\bscore (cp|mate) (-?\d+)/.exec(line);
   const depth = /\bdepth (\d+)/.exec(line);
   const pv = /\bpv (.+)/.exec(line);
-  if (!score || !depth || !pv || /\bmultipv ([2-9]|\d{2,})\b/.test(line))
-    return null;
+  if (!score || !depth || !pv) return null;
   const value = Number(score[2]) * (turn === 'red' ? 1 : -1);
   return {
     depth: Number(depth[1]),
     [score[1]]: value,
     pv: pv[1].trim().split(/\s+/),
+    multipv: Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1),
   };
+}
+/** The best line's exact score, red's side up; other MultiPV ranks are left out. */
+export function parseEngineInfo(line: string, turn: Side): EngineInfo | null {
+  const info = parseEngineLine(line, turn);
+  if (!info || info.multipv !== 1) return null;
+  const { multipv: _, ...best } = info;
+  return best;
 }
 export function describeLine(
   board: Board,

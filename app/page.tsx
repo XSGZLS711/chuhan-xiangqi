@@ -17,7 +17,7 @@ import ChessBoard from '@/components/chess-board';
 import CapturedTray from '@/components/captured-tray';
 import GameActions from '@/components/game-actions';
 import GameRecord from '@/components/game-record';
-import ChatLog from '@/components/chat-log';
+import QuickChat, { EmoteImage, type QuickSay } from '@/components/quick-chat';
 import GameSheet from '@/components/game-sheet';
 import MobileDock from '@/components/mobile-dock';
 import GameLobby from '@/components/game-lobby';
@@ -60,6 +60,7 @@ import {
   type PublicRoom,
   type TimeControl,
 } from '@/lib/game';
+import { chatText, emoteOf } from '@/lib/quick-chat';
 import {
   Users,
   Bot,
@@ -75,7 +76,6 @@ import {
   Volume2,
   VolumeX,
   Download,
-  Send,
   ArrowLeft,
   RefreshCw,
   X,
@@ -488,6 +488,9 @@ export default function Home() {
     if (sent) setChat('');
     return sent;
   }
+  function sendQuick(say: QuickSay) {
+    return action('chat', say);
+  }
   function changeSetting(key: SettingKey, value: boolean) {
     setSetting(key, value);
     if (key === 'sound') {
@@ -656,37 +659,18 @@ export default function Home() {
             </div>
           </TabsContent>
           <TabsContent value="chat">
-            <ChatLog
+            <QuickChat
+              layout="panel"
               messages={room?.chat ?? []}
               you={room?.you ?? null}
               names={room?.players}
+              participant={participant}
+              busy={busy}
+              chat={chat}
+              setChat={setChat}
+              onSend={sendChat}
+              onQuick={sendQuick}
             />
-            <form
-              className="chat-form"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                await sendChat();
-              }}
-            >
-              <input
-                aria-label={t('chat.message')}
-                placeholder={t(
-                  participant
-                    ? 'chat.placeholder'
-                    : 'chat.placeholder.watching',
-                )}
-                value={chat}
-                maxLength={120}
-                disabled={!participant}
-                onChange={(e) => setChat(e.target.value)}
-              />
-              <button
-                aria-label={t('chat.send')}
-                disabled={!participant || !chat.trim() || busy}
-              >
-                <Send size={18} />
-              </button>
-            </form>
           </TabsContent>
         </Tabs>
       </section>
@@ -696,6 +680,7 @@ export default function Home() {
     const p = room?.players[s],
       me = room?.you === s,
       bubble = recentChat(room, s, tick + clockOffset.current),
+      emote = bubble && emoteOf(bubble),
       clock = room ? clockView(room, s, tick + clockOffset.current) : null,
       lowTime =
         !!clock &&
@@ -710,17 +695,21 @@ export default function Home() {
         >
           <div className="player-avatar">
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
-            {bubble && (
-              <output
-                className="avatar-bubble"
-                key={`${s}:${bubble.at}`}
-                aria-live="polite"
-                title={bubble.text}
-              >
-                {bubble.text}
-              </output>
-            )}
           </div>
+          {bubble && (
+            <output
+              className={`avatar-bubble ${emote ? 'emote-bubble' : ''}`}
+              key={`${s}:${bubble.at}`}
+              aria-live="polite"
+              title={chatText(locale, bubble)}
+            >
+              {emote ? (
+                <EmoteImage id={emote} label={t(`emote.${emote}`)} />
+              ) : (
+                <span className="bubble-text">{chatText(locale, bubble)}</span>
+              )}
+            </output>
+          )}
           <div className="player-name-block">
             <strong>
               {p && (
@@ -838,6 +827,8 @@ export default function Home() {
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
   const lobby = !room && !roomId && !analysis;
+  // Below the board on wide screens, in the dock's row on a phone (`app/room.css`).
+  const ownSeat = player(flipped ? 'black' : 'red');
   return (
     <main
       className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
@@ -907,31 +898,6 @@ export default function Home() {
       </header>
       {room && (
         <div className="mobile-room-nav">
-          <span className="mobile-room-title">
-            <strong>{t('room.friendGame')}</strong>{' '}
-            <small>{t('room.round', { n: room.round })}</small>
-          </span>
-          <span className={`mobile-room-status ${check ? 'check-status' : ''}`}>
-            {t(
-              analysis
-                ? 'room.status.exploring'
-                : review !== null
-                  ? 'room.status.replaying'
-                  : room.result
-                    ? 'room.status.over'
-                    : !seated(room)
-                      ? 'room.status.waiting'
-                      : !room.you
-                        ? 'room.status.watching'
-                        : check
-                          ? room.you === room.turn
-                            ? 'room.status.checkYou'
-                            : 'room.status.checkThem'
-                          : room.you === room.turn
-                            ? 'room.status.yourTurn'
-                            : 'room.status.theirTurn',
-            )}
-          </span>
           <button
             className={`mobile-connect connection-${connection}`}
             aria-label={t('room.reconnect.label')}
@@ -1060,7 +1026,7 @@ export default function Home() {
                 animate={!!analysis || review === null}
               />
             </div>
-            {player(flipped ? 'black' : 'red')}
+            {ownSeat}
             {analysis ? (
               <div className="analysis-controls">
                 <span>
@@ -1212,18 +1178,7 @@ export default function Home() {
                 </a>
               </section>
             ) : (
-              <section className="panel invite-panel">
-                <div className="room-card-label">
-                  <span
-                    key={pillText}
-                    className={`status-pill ${analysis ? 'analysis-pill' : ''}`}
-                  >
-                    {pillText}
-                  </span>
-                  <span className="room-code">
-                    {room.id.slice(0, 6).toUpperCase()}
-                  </span>
-                </div>
+              <section className="room-line">
                 <div className="room-meta">
                   <span>
                     {room.you
@@ -1245,11 +1200,22 @@ export default function Home() {
                       <RefreshCw size={14} /> {t('room.rematch')}
                     </button>
                   )}
+                  {seated(room) && (
+                    <button
+                      className="room-link"
+                      title={t('room.copyRoomLink')}
+                      onClick={copyInvite}
+                    >
+                      <Users size={14} /> {t('room.invite')}
+                    </button>
+                  )}
                 </div>
-                <button className="primary-button" onClick={copyInvite}>
-                  <Copy size={17} />
-                  {t(seated(room) ? 'room.copyRoomLink' : 'room.copyInvite')}
-                </button>
+                {!seated(room) && (
+                  <button className="primary-button" onClick={copyInvite}>
+                    <Copy size={17} />
+                    {t('room.copyInvite')}
+                  </button>
+                )}
               </section>
             )}
             {room?.offer && (
@@ -1303,6 +1269,10 @@ export default function Home() {
       {room && (
         <>
           <MobileDock
+            seat={ownSeat}
+            messages={room.chat}
+            you={room.you}
+            names={room.players}
             chat={chat}
             setChat={setChat}
             participant={participant}
@@ -1317,7 +1287,9 @@ export default function Home() {
             onResign={() => setConfirm('resign')}
             onRecord={() => setSheet('record')}
             onAnalysis={analysis ? exitAnalysis : startAnalysis}
+            onRename={() => setModal('name')}
             onSend={sendChat}
+            onQuick={sendQuick}
             sound={sound}
             settings={settings}
             onSetting={changeSetting}
