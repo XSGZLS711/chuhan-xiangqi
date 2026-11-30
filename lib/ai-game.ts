@@ -281,20 +281,31 @@ export type EngineInfo = {
   mate?: number;
   pv: string[];
 };
-export function parseEngineInfo(line: string, turn: Side): EngineInfo | null {
+/** An exact score line of any MultiPV rank (`multipv` 1 is the best line), red's side up. */
+export function parseEngineLine(
+  line: string,
+  turn: Side,
+): (EngineInfo & { multipv: number }) | null {
   if (!line.startsWith('info ') || /\b(?:lowerbound|upperbound)\b/.test(line))
     return null;
   const score = /\bscore (cp|mate) (-?\d+)/.exec(line);
   const depth = /\bdepth (\d+)/.exec(line);
   const pv = /\bpv (.+)/.exec(line);
-  if (!score || !depth || !pv || /\bmultipv ([2-9]|\d{2,})\b/.test(line))
-    return null;
+  if (!score || !depth || !pv) return null;
   const value = Number(score[2]) * (turn === 'red' ? 1 : -1);
   return {
     depth: Number(depth[1]),
     [score[1]]: value,
     pv: pv[1].trim().split(/\s+/),
+    multipv: Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1),
   };
+}
+/** The best line's exact score, red's side up; other MultiPV ranks are left out. */
+export function parseEngineInfo(line: string, turn: Side): EngineInfo | null {
+  const info = parseEngineLine(line, turn);
+  if (!info || info.multipv !== 1) return null;
+  const { multipv: _, ...best } = info;
+  return best;
 }
 export function describeLine(
   board: Board,

@@ -169,6 +169,64 @@ test('每步保留最佳着、前后评分与双方变化，快照不被调用�
     null,
   );
 });
+test('MultiPV 的候选着：与最佳着差距不超过不标线的才算同样好，按名次列出', () => {
+  // Red's side: 200 is best; 190 loses about 0.6 points, 130 about 4.2, -100 far more.
+  const before = {
+    score: cp(200),
+    depth: 18,
+    pv: ['h3e3'],
+    alternatives: [
+      { score: cp(190), depth: 18, pv: ['b3e3', 'h10g8'] },
+      { score: cp(130), depth: 18, pv: ['c4c5'] },
+      { score: cp(-100), depth: 18, pv: ['a4a5'] },
+    ],
+  };
+  const result = analyseMove({
+    ply: 1,
+    side: 'red',
+    move: 'a4a5',
+    before,
+    after: evaluation(cp(-100), ['a7a6']),
+  });
+  assert.deepEqual(result.alsoGood, ['b3e3', 'c4c5']);
+  assert.deepEqual(result.before.alternatives?.[0].pv, ['b3e3', 'h10g8']);
+  before.alternatives[0].pv[0] = 'i4i5';
+  assert.deepEqual(result.alsoGood, ['b3e3', 'c4c5'], '快照不被调用者改写');
+  // Black's side reads the same scores the other way round.
+  const black = analyseMove({
+    ply: 2,
+    side: 'black',
+    move: 'a7a6',
+    before: {
+      score: cp(-200),
+      depth: 18,
+      pv: ['h10g8'],
+      alternatives: [{ score: cp(-100), depth: 18, pv: ['b10c8'] }],
+    },
+    after: evaluation(cp(-200), ['h3e3']),
+  });
+  assert.deepEqual(black.alsoGood, []);
+  assert.deepEqual(
+    analyseMove({
+      ply: 1,
+      side: 'red',
+      move: 'a4a5',
+      before: evaluation(cp(0), ['h3e3']),
+      after: evaluation(cp(0), []),
+    }).alsoGood,
+    [],
+    '没有候选着时为空',
+  );
+  assert.throws(() =>
+    analyseMove({
+      ply: 1,
+      side: 'red',
+      move: 'a4a5',
+      before: { ...before, alternatives: [{ score: cp(0), depth: 4, pv: [] }] },
+      after: evaluation(cp(0), []),
+    }),
+  );
+});
 test('整局结果允许未分析、失败与完成；补入一步不会改写其他步或原对象', () => {
   const config = {
     cpScale: 100,

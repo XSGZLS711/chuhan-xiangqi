@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { analyseGame, analysisEvaluation } from '../lib/analyse-game';
+import {
+  analyseGame,
+  analysisEvaluation,
+  GAME_ANALYSIS_PROFILES,
+} from '../lib/analyse-game';
 import {
   createAiMatch,
   playAiMove,
@@ -15,16 +19,18 @@ const room = resignAiMatch(
   playAiMove(playAiMove(createAiMatch('red', 'medium'), 54, 45), 27, 36),
 ).room;
 const calls: SearchOptions[] = [];
-const engine = {
+// The first move drops from 400 to `dropTo`: by default a blunder worth checking deeper.
+const fakeEngine = (dropTo: number) => ({
   async search(options: SearchOptions) {
     calls.push(options);
     const index = options.position.split(' moves ')[1]?.split(' ').length ?? 0;
     const token = options.searchMoves?.[0] ?? ['h3e3', 'a7a6', 'c4c5'][index];
-    const cp = index === 0 ? (options.searchMoves ? -1000 : 400) : 700;
+    const cp = index === 0 ? (options.searchMoves ? dropTo : 400) : 700;
     options.onInfo?.({ depth: 12, cp, pv: [token] });
     return token;
   },
-};
+});
+const engine = fakeEngine(-100);
 let partial: GameAnalysis | undefined;
 const done = await analyseGame(room, {
   gameId: 'test',
@@ -38,14 +44,43 @@ assert.equal(
   done.moves.filter((entry) => entry.status === 'complete').length,
   2,
 );
-assert.equal(calls.length, 5, '相邻步复用走后最佳搜索');
+// The first move is a blunder: its three searches run again, deeper. The second reuses the
+// position after the first.
+assert.equal(calls.length, 8, '相邻步复用走后最佳搜索，问题着加深重算');
 assert.deepEqual(
   calls.map((call) => call.searchMoves),
-  [undefined, ['a4a5'], undefined, ['a7a6'], undefined],
+  [
+    undefined,
+    ['a4a5'],
+    undefined,
+    undefined,
+    ['a4a5'],
+    undefined,
+    ['a7a6'],
+    undefined,
+  ],
 );
 assert.deepEqual(
   calls.map((call) => call.turn),
-  ['red', 'red', 'black', 'black', 'red'],
+  ['red', 'red', 'black', 'red', 'red', 'black', 'black', 'red'],
+);
+assert.deepEqual(
+  calls.map((call) => call.time),
+  [1000, 1000, 1000, 2500, 2500, 2500, 1000, 1000],
+  '问题着重算用两倍半时间',
+);
+assert(
+  calls.every((call) => call.minDepth && call.cap && call.cap > call.time),
+);
+assert.deepEqual(
+  calls.map((call) => call.multiPv),
+  [3, undefined, 3, 3, undefined, 3, undefined, 3],
+  '未限定的搜索同时找三条线',
+);
+assert.equal(
+  done.profile,
+  GAME_ANALYSIS_PROFILES.classical,
+  '没有网络就记为经典评估',
 );
 const first = done.moves[0];
 assert.equal(first.status, 'complete');
@@ -55,7 +90,7 @@ if (first.status === 'complete') {
     'blunder',
     '实际着评级使用 searchmoves 分数',
   );
-  assert.deepEqual(first.analysis.played?.score, { kind: 'cp', value: -1000 });
+  assert.deepEqual(first.analysis.played?.score, { kind: 'cp', value: -100 });
   assert.deepEqual(
     first.analysis.after.score,
     { kind: 'cp', value: 700 },
@@ -63,6 +98,19 @@ if (first.status === 'complete') {
   );
 }
 assert.equal(partial?.moves[1].status, 'pending', '进度快照不能被后续任务修改');
+// Losing most of the game in one move is plain at any depth: no second pass.
+calls.length = 0;
+const plain = await analyseGame(room, {
+  gameId: 'test',
+  engine: fakeEngine(-1000),
+  signal: new AbortController().signal,
+  onProgress() {},
+});
+assert.equal(calls.length, 5, '明显的错着不重算');
+assert.equal(
+  plain.moves[0].status === 'complete' && plain.moves[0].analysis.rating,
+  'blunder',
+);
 calls.length = 0;
 await analyseGame(room, {
   gameId: 'test',
@@ -85,7 +133,7 @@ await assert.rejects(
   }),
   { name: 'AbortError' },
 );
-assert.equal(calls.length, 3, '取消后不启动下一步搜索');
+assert.equal(calls.length, 6, '取消后不启动下一步搜索');
 let failed: GameAnalysis | undefined;
 await assert.rejects(
   analyseGame(room, {

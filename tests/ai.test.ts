@@ -25,6 +25,7 @@ import {
   ENGINE_NET,
   engineHash,
   engineThreads,
+  parseEngineLine,
 } from '../lib/ai-game';
 import { initialBoard, type Board } from '../lib/xiangqi';
 import { BrowserEngine } from '../lib/ai-engine';
@@ -554,6 +555,102 @@ void test('Without the network the engine says so and keeps its own evaluation',
       data: { type: 'net-failed', message: 'offline' },
     });
     assert.equal(await engine.net, false);
+  } finally {
+    engine.dispose();
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldWorker) Object.defineProperty(globalThis, 'Worker', oldWorker);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+  }
+});
+void test('MultiPV lines keep their rank; the best line alone is the score', () => {
+  const line =
+    'info depth 14 seldepth 20 multipv 2 score cp 30 nodes 1 nps 1 time 9 pv b3e3 h10g8';
+  assert.deepEqual(parseEngineLine(line, 'black'), {
+    depth: 14,
+    cp: -30,
+    pv: ['b3e3', 'h10g8'],
+    multipv: 2,
+  });
+  assert.equal(parseEngineInfo(line, 'black'), null);
+  assert.equal(
+    parseEngineLine(
+      'info depth 14 multipv 1 score cp 30 upperbound pv b3e3',
+      'red',
+    ),
+    null,
+  );
+  assert.equal(
+    parseEngineLine('info depth 3 score mate 2 pv b3e3', 'red')?.multipv,
+    1,
+  );
+});
+void test('An adaptive search stops once its time is up and the best line is deep enough', async () => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { href: 'https://example.com/ai/' } },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'Worker', {
+    value: FakeWorker,
+    configurable: true,
+  });
+  const engine = new BrowserEngine();
+  try {
+    const worker = FakeWorker.latest;
+    worker.onmessage?.({ data: { type: 'loaded' } });
+    worker.emit('uciok');
+    worker.emit('readyok');
+    await engine.ready;
+    const best: number[] = [];
+    const others: number[] = [];
+    const search = engine.search({
+      position: 'position startpos',
+      turn: 'red',
+      time: 40,
+      depth: 24,
+      minDepth: 12,
+      cap: 400,
+      skill: 20,
+      multiPv: 3,
+      signal: new AbortController().signal,
+      onInfo: (info) => best.push(info.depth),
+      onLine: (info) => info.multipv > 1 && others.push(info.multipv),
+    });
+    await tick();
+    assert(worker.commands.includes('setoption name MultiPV value 3'));
+    assert.equal(worker.commands.at(-1), 'go movetime 400 depth 24');
+    // Deep enough at once, but the time is not up yet.
+    worker.emit('info depth 12 multipv 1 score cp 20 pv b3e3');
+    worker.emit('info depth 12 multipv 2 score cp 10 pv h3e3');
+    assert.notEqual(worker.commands.at(-1), 'stop');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(worker.commands.at(-1), 'stop');
+    worker.emit('bestmove b3e3');
+    assert.equal(await search, 'b3e3');
+    assert.deepEqual(best, [12]);
+    assert.deepEqual(others, [2]);
+    // Short of the depth when the time is up: it goes on until the depth comes in.
+    const slow = engine.search({
+      position: 'position startpos',
+      turn: 'red',
+      time: 10,
+      depth: 24,
+      minDepth: 12,
+      cap: 400,
+      skill: 20,
+      signal: new AbortController().signal,
+    });
+    await tick();
+    assert(worker.commands.includes('setoption name MultiPV value 1'));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    worker.emit('info depth 9 score cp 20 pv b3e3');
+    assert.notEqual(worker.commands.at(-1), 'stop');
+    worker.emit('info depth 12 score cp 20 pv b3e3');
+    assert.equal(worker.commands.at(-1), 'stop');
+    worker.emit('bestmove b3e3');
+    assert.equal(await slow, 'b3e3');
   } finally {
     engine.dispose();
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
