@@ -250,9 +250,6 @@ export const zhMessages = {
   'room.ready': '准备',
   'room.ready.done': '已准备',
   'room.ready.seal': '已准备',
-  'room.ready.hint': '双方都点准备，对局开始',
-  'room.ready.waiting': '等待对方准备',
-  'room.status.ready': '等待准备',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': '推演 {n} 步',

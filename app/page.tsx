@@ -131,6 +131,8 @@ const note = (key: MessageKey, flags: Partial<Notice> = {}): Notice => ({
   ...flags,
 });
 const STICKY = ['unavailable', 'join-failed', 'connection-lost'];
+/** How long both 已准备 seals stay once the game has started; `app/room.css` fades them. */
+const READY_FLASH_MS = 1200;
 const CONNECTION = ['unavailable', 'connection-lost'];
 /** A failure as a banner; the ones about the connection stay until it is back. */
 function problem(error: unknown, fallback: Parameters<typeof errorInfo>[1]) {
@@ -191,6 +193,8 @@ export default function Home() {
     [selected, setSelected] = useState<number | null>(null),
     [flipped, setFlipped] = useState(false),
     [tick, setTick] = useState(Date.now()),
+    // When the game just started: until then both seats keep their 已准备 seal.
+    [readyUntil, setReadyUntil] = useState(0),
     [review, setReview] = useState<number | null>(null),
     [analysis, setAnalysis] = useState<Analysis | null>(null),
     [chat, setChat] = useState(''),
@@ -285,6 +289,7 @@ export default function Home() {
       if (feedback.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
       setSelected(null);
+      if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (prev.round !== r.round) {
         setReview(null);
         setAnalysis(null);
@@ -706,8 +711,10 @@ export default function Home() {
         >
           <div className="player-avatar">
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
-            {room?.ready?.[s] && (
-              <span className="ready-seal">{t('room.ready.seal')}</span>
+            {(room?.ready?.[s] || (!!p && tick < readyUntil)) && (
+              <span className={`ready-seal ${room?.ready ? '' : 'leaving'}`}>
+                {t('room.ready.seal')}
+              </span>
             )}
             {emote && (
               <output
@@ -797,30 +804,20 @@ export default function Home() {
               ? check
                 ? 'room.pill.check'
                 : 'room.pill.toMove'
-              : room && seated(room)
-                ? 'room.status.ready'
-                : room
-                  ? 'room.status.waiting'
-                  : 'room.pill.connecting',
+              : room
+                ? 'room.status.waiting'
+                : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
   /** Over the board until the first game starts: the time control, 准备 and 邀请, as a
-   * friend room opens in the apps people know. Each seat shows its 已准备 seal. */
+   * friend room opens in the apps people know. Each seat shows its 已准备 seal; when the
+   * second is pressed the game starts at once and both seals stay a moment. */
   function readyCard(r: PublicRoom) {
     const mine = r.you ? !!r.ready?.[r.you] : false;
     return (
       <section className="ready-card" aria-label={t('room.friendGame')}>
         <h2>{t('room.friendGame')}</h2>
         <p className="ready-timing">{timingText(r)}</p>
-        <p className="ready-hint">
-          {t(
-            !seated(r)
-              ? 'room.status.waiting'
-              : mine
-                ? 'room.ready.waiting'
-                : 'room.ready.hint',
-          )}
-        </p>
         {r.you && (
           <div className="ready-actions">
             <button

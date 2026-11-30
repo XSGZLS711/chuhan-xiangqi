@@ -260,9 +260,6 @@ const messages: Record<MessageKey, string> = {
   'room.ready': 'Sẵn sàng',
   'room.ready.done': 'Đã sẵn sàng',
   'room.ready.seal': 'Sẵn sàng',
-  'room.ready.hint': 'Ván cờ bắt đầu khi cả hai bấm Sẵn sàng.',
-  'room.ready.waiting': 'Đang chờ bạn cờ',
-  'room.status.ready': 'Chờ sẵn sàng',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Đang thử · {n} nước',

@@ -540,10 +540,6 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.in-room .ready-hint {
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
 .in-room .ready-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -588,6 +584,17 @@
     0 1px 3px #3e281540;
   transform: translateX(-50%) rotate(-8deg);
   animation: ready-press 0.36s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+/* The game has started: the seals stay a moment, then fade (READY_FLASH_MS). */
+.in-room .ready-seal.leaving {
+  animation:
+    ready-press 0.36s cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    ready-leave 0.3s ease-in 0.9s forwards;
+}
+@keyframes ready-leave {
+  to {
+    opacity: 0;
+  }
 }
 @keyframes ready-press {
   from {

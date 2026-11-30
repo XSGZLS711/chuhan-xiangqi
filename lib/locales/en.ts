@@ -264,9 +264,6 @@ const messages: Record<MessageKey, string> = {
   'room.ready': 'Ready',
   'room.ready.done': 'Ready',
   'room.ready.seal': 'Ready',
-  'room.ready.hint': 'The game starts once you both press Ready.',
-  'room.ready.waiting': 'Waiting for your friend',
-  'room.status.ready': 'Getting ready',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Exploring · {n} moves',
