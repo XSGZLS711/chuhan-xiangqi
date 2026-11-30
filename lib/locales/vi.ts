@@ -831,8 +831,6 @@ const messages: Record<MessageKey, string> = {
   'endgames.set.classic': 'Thế cờ cổ',
   'endgames.set.classic.note':
     'Các thế thắng trong kỳ phổ cổ thời Minh, Thanh như Thích Tình Nhã Thú, Mộng Nhập Thần Cơ, do dự án mã nguồn mở canju12 sưu tầm; đòn hết cờ và số nước do máy tính toán.',
-  'endgames.book.shiqing': 'Thích Tình Nhã Thú',
-  'endgames.book.mengru': 'Mộng Nhập Thần Cơ',
 };
 
 export const vi: LocaleBundle = {

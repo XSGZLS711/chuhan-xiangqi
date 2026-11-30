@@ -776,8 +776,6 @@ export const zhMessages = {
   'endgames.set.classic': '古谱名局',
   'endgames.set.classic.note':
     '《适情雅趣》《梦入神机》等明清古谱里的胜局，局面由开源项目 canju12 整理，杀法和步数由引擎算出。',
-  'endgames.book.shiqing': '适情雅趣',
-  'endgames.book.mengru': '梦入神机',
 } satisfies Record<string, string>;
 export type MessageKey = keyof typeof zhMessages;
 

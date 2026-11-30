@@ -838,8 +838,6 @@ const messages: Record<MessageKey, string> = {
   'endgames.set.classic': 'Classic compositions',
   'endgames.set.classic.note':
     'Won positions from Ming and Qing manuals such as Shiqing Yaqu and Mengru Shenji, collected by the open-source canju12 project; the engine worked out each mate and its length.',
-  'endgames.book.shiqing': 'Shiqing Yaqu',
-  'endgames.book.mengru': 'Mengru Shenji',
 };
 
 export const en: LocaleBundle = {
