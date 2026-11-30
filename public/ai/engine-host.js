@@ -13,13 +13,17 @@ async function loadNet(url) {
   try {
     const name = url.split('/').pop().replace(/\.gz$/, '');
     const response = await fetch(new URL(url, self.location.href));
-    if (!response.ok || !response.body)
-      throw new Error(`${url}: ${response.status}`);
-    const bytes = new Uint8Array(
-      await new Response(
-        response.body.pipeThrough(new DecompressionStream('gzip')),
-      ).arrayBuffer(),
-    );
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    let bytes = new Uint8Array(await response.arrayBuffer());
+    // A server that sends the file with Content-Encoding: gzip has had it unpacked already.
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b)
+      bytes = new Uint8Array(
+        await new Response(
+          new Blob([bytes])
+            .stream()
+            .pipeThrough(new DecompressionStream('gzip')),
+        ).arrayBuffer(),
+      );
     await started;
     if (!engine) throw new Error('engine not started');
     engine.FS.writeFile('/' + name, bytes);
