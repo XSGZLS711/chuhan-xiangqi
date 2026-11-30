@@ -1,4 +1,4 @@
-import { GAME_ANALYSIS_PROFILE } from './analyse-game';
+import { GAME_ANALYSIS_PROFILES } from './analyse-game';
 import type { ArchivedGame } from './archive';
 import {
   completeMoveAnalysis,
@@ -27,6 +27,7 @@ const fingerprint = (game: ArchivedGame) =>
     game.result,
     ...(game.startFen === undefined ? [] : [game.startFen]),
   ]);
+const PROFILES: readonly string[] = Object.values(GAME_ANALYSIS_PROFILES);
 const completed = (analysis: GameAnalysis) =>
   analysis.moves.filter((entry) => entry?.status === 'complete').length;
 
@@ -41,15 +42,19 @@ export function restoreAnalysisCache(
       !entry ||
       entry.version !== 1 ||
       entry.gameId !== game.id ||
-      entry.profile !== GAME_ANALYSIS_PROFILE ||
+      !PROFILES.includes(entry.profile) ||
       entry.fingerprint !== fingerprint(game) ||
       !Number.isFinite(entry.updatedAt)
     )
       return null;
     const stored = entry.analysis;
-    let fresh = createGameAnalysis(game.id, game.moves);
+    let fresh: GameAnalysis = {
+      ...createGameAnalysis(game.id, game.moves),
+      profile: entry.profile,
+    };
     if (
       stored.version !== 1 ||
+      (stored.profile !== undefined && stored.profile !== entry.profile) ||
       stored.gameId !== game.id ||
       stored.model.kind !== 'logistic' ||
       stored.model.calibrated !== false ||
@@ -98,11 +103,13 @@ export function createAnalysisCache(backend: AnalysisCacheBackend) {
       return restoreAnalysisCache(await backend.read(game.id), game);
     },
     async save(game: ArchivedGame, analysis: GameAnalysis): Promise<void> {
+      if (!analysis.profile)
+        throw new Error('分析结果缺少引擎设置，未写入缓存');
       const entry: CachedAnalysis = {
         version: 1,
         gameId: game.id,
         fingerprint: fingerprint(game),
-        profile: GAME_ANALYSIS_PROFILE,
+        profile: analysis.profile,
         updatedAt: Date.now(),
         analysis,
       };
