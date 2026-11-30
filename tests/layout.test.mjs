@@ -724,7 +724,7 @@ async function session(task, base, rooms, states) {
         await check('残局练习');
       });
       await step('残局题', async () => {
-        await page.goto('/ai/?endgame=m2-4fddeb');
+        await page.goto('/ai/?endgame=c-3fb650');
         await page.locator('.ai-room .puzzle-banner').waitFor();
         await check('残局题');
       });

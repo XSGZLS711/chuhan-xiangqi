@@ -208,10 +208,32 @@
   line-height: 1.7;
   color: var(--muted-foreground);
 }
-.endgame-group h2 {
-  margin: 10px 0 10px;
+.endgame-set {
+  display: grid;
+  gap: 8px;
+}
+.endgame-set h2 {
+  margin: 14px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.endgame-group summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 2px;
   font-size: 15px;
   font-weight: 600;
+  cursor: pointer;
+}
+.endgame-group summary small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.endgame-group[open] summary {
+  margin-bottom: 4px;
 }
 .endgame-grid {
   display: grid;

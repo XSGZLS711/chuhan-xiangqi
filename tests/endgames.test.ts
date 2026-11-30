@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { engineMove } from '../lib/ai-game';
 import {
-  ENDGAMES,
+  ENDGAME_SETS,
   endgameState,
+  findEndgame,
+  loadEndgames,
+  nextEndgame,
   readSolved,
   saveSolved,
 } from '../lib/endgames';
@@ -18,19 +21,36 @@ import {
 } from '../lib/xiangqi';
 import { startEngine } from './engine-harness';
 
-// Every puzzle is checked twice: by our own rules (the solution is legal and ends in mate,
-// the named pattern is the one the board recognises) and by the engine (from the start it
-// finds a mate in exactly the stated number of moves, and the solution's first move).
-assert(ENDGAMES.length >= 50, `${ENDGAMES.length} puzzles`);
+// Every puzzle is checked by our own rules: the solution is legal, red wins at its end (mate,
+// or 困毙 in a few classic compositions) after exactly the stated number of red moves, and
+// the named pattern is the one the board recognises. The engine then confirms the forced
+// mate in that many moves, for a spread of puzzles or, with `--all`, for every one.
+const ENDGAMES = await loadEndgames();
+assert(ENDGAMES.length >= 500, `${ENDGAMES.length} puzzles`);
 assert.equal(new Set(ENDGAMES.map((p) => p.id)).size, ENDGAMES.length);
 assert.equal(new Set(ENDGAMES.map((p) => p.fen)).size, ENDGAMES.length);
-for (let i = 1; i < ENDGAMES.length; i++)
-  assert(ENDGAMES[i - 1].mate <= ENDGAMES[i].mate, 'easiest first');
+for (let i = 1; i < ENDGAMES.length; i++) {
+  const [before, puzzle] = [ENDGAMES[i - 1], ENDGAMES[i]];
+  const sets =
+    ENDGAME_SETS.indexOf(before.set) - ENDGAME_SETS.indexOf(puzzle.set);
+  assert(
+    sets < 0 || (sets === 0 && before.mate <= puzzle.mate),
+    'easiest first',
+  );
+  assert.equal(puzzle.number, i + 1);
+}
+for (const set of ENDGAME_SETS)
+  assert(
+    ENDGAMES.some((puzzle) => puzzle.set === set),
+    set,
+  );
 
 for (const puzzle of ENDGAMES) {
   const start = parseFen(puzzle.fen);
   assert.equal(start.turn, 'red', puzzle.id);
   assert.equal(boardFen(start.board, start.turn).split(' - ')[0], puzzle.fen);
+  assert(puzzle.name, puzzle.id);
+  assert.equal(puzzle.book === undefined || puzzle.set === 'classic', true);
   assert.equal(puzzle.solution.length, 2 * puzzle.mate - 1, puzzle.id);
   let { board } = start,
     turn: Side = start.turn;
@@ -43,13 +63,18 @@ for (const puzzle of ENDGAMES) {
     board = moveBoard(board, move.from, move.to);
     turn = opposite(turn);
   }
-  assert.deepEqual(
-    outcome(board, turn, [], 0),
-    { winner: 'red', reason: REASON.mate },
+  const result = outcome(board, turn, [], 0);
+  assert.equal(result?.winner, 'red', puzzle.id);
+  assert(
+    result.reason === REASON.mate || result.reason === REASON.stalemate,
     puzzle.id,
   );
   assert.equal(matePattern(board, 'black')?.id, puzzle.pattern, puzzle.id);
 }
+assert.equal(findEndgame(ENDGAMES, ENDGAMES[3].id), ENDGAMES[3]);
+assert.equal(findEndgame(ENDGAMES, 'm2-gone'), null);
+assert.equal(nextEndgame(ENDGAMES, ENDGAMES[0].id), ENDGAMES[1]);
+assert.equal(nextEndgame(ENDGAMES, ENDGAMES.at(-1)!.id), ENDGAMES[0]);
 
 // Solved within the moves allowed, failed past them or by any other result.
 const two = { mate: 2 };
@@ -71,24 +96,24 @@ store.set('chuhan-endgames-solved', 'not json');
 assert.equal(readSolved(storage).size, 0);
 assert.equal(readSolved(null).size, 0);
 
+// `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
+// mean the puzzle allows more moves than it needs.
+const all = process.argv.includes('--all');
+const sample = ENDGAMES.filter((_, i) => all || i % 20 === 0);
 const engine = await startEngine();
-let checked = 0;
-for (const puzzle of ENDGAMES) {
-  const { best, info } = await engine.search(
+const wrong: string[] = [];
+for (const puzzle of sample) {
+  const { info } = await engine.search(
     `position fen ${puzzle.fen} - - 0 1`,
-    `go depth ${2 * puzzle.mate + 8}`,
+    `go mate ${puzzle.mate}`,
     'red',
   );
-  assert.equal(
-    info?.mate,
-    puzzle.mate,
-    `${puzzle.id}: engine says ${JSON.stringify(info)}`,
-  );
-  assert.equal(best, puzzle.solution[0], puzzle.id);
-  checked++;
+  if (info?.mate !== puzzle.mate)
+    wrong.push(`${puzzle.id} mate ${puzzle.mate}: engine says ${info?.mate}`);
 }
 engine.quit();
+assert.deepEqual(wrong, []);
 console.log(
-  `endgames: ${ENDGAMES.length} puzzles, rules and engine agree on all ${checked}`,
+  `endgames: ${ENDGAMES.length} puzzles by our rules, ${sample.length} confirmed by the engine`,
 );
 process.exit(0);

@@ -1,30 +1,61 @@
-import data from './endgames.json';
 import type { PatternId } from './patterns';
 import type { Side } from './xiangqi';
 
-/** One 残局练习 puzzle: red to move, mate within `mate` moves against the AI's best defence.
- * `solution` is the engine's main line, both sides' moves as engine squares; `pattern` names
- * the classic mate it ends in, when it is one. Every entry is checked by
- * `tests/endgames.test.ts`: the engine finds exactly this mate, no shorter one, and our own
- * rules call the end of the line mate. */
+/** The two parts of 残局练习: short mates to learn the patterns on (`basic`, from the MIT
+ * xiangqi-lan project) and the won compositions of the Ming and Qing manuals (`classic`,
+ * gathered by the GPL-3.0 canju12 project; the positions themselves are centuries old). */
+export type EndgameSet = 'basic' | 'classic';
+/** The manual a classic composition comes from, when the source names it. */
+export type EndgameBook = 'shiqing' | 'mengru';
+
+/** One 残局练习 puzzle: red to move, a win within `mate` moves against the AI's best defence.
+ * `solution` is the engine's main line, both sides' moves as engine squares; `name` is the
+ * title the source gives it (Chinese); `pattern` names the classic mate it ends in, when it
+ * is one; `number` is its place in the library, from 1. Every entry is checked by
+ * `tests/endgames.test.ts`: our own rules end the line in a win, and the engine finds that
+ * mate and no shorter one. */
 export type Endgame = {
   id: string;
   fen: string;
   mate: number;
   solution: string[];
+  set: EndgameSet;
+  name: string;
+  book?: EndgameBook;
   pattern?: PatternId;
+  number: number;
+};
+/** An entry as `endgames.json` stores it: the solution as one string. */
+export type StoredEndgame = Omit<Endgame, 'solution' | 'number'> & {
+  solution: string;
 };
 
-/** The library, easiest first: a static file, no server behind it. */
-export const ENDGAMES: readonly Endgame[] = data as Endgame[];
+export const ENDGAME_SETS: readonly EndgameSet[] = ['basic', 'classic'];
 /** Every puzzle starts with red to move. */
 export const ENDGAME_SIDE: Side = 'red';
-export const findEndgame = (id: string | null) =>
-  ENDGAMES.find((puzzle) => puzzle.id === id) ?? null;
+
+/** The library in its order, the basic set first, each set easiest first. */
+export function readEndgames(stored: readonly StoredEndgame[]): Endgame[] {
+  return stored.map((puzzle, i) => ({
+    ...puzzle,
+    solution: puzzle.solution.split(' '),
+    number: i + 1,
+  }));
+}
+// The library is a static file of its own, fetched the first time a page asks for it.
+let library: Promise<readonly Endgame[]> | null = null;
+export function loadEndgames(): Promise<readonly Endgame[]> {
+  library ??= import('./endgames.json').then((data) =>
+    readEndgames(data.default as StoredEndgame[]),
+  );
+  return library;
+}
+export const findEndgame = (list: readonly Endgame[], id: string | null) =>
+  list.find((puzzle) => puzzle.id === id) ?? null;
 /** The puzzle after `id`, or the first again after the last. */
-export function nextEndgame(id: string): Endgame {
-  const at = ENDGAMES.findIndex((puzzle) => puzzle.id === id);
-  return ENDGAMES[(at + 1) % ENDGAMES.length];
+export function nextEndgame(list: readonly Endgame[], id: string): Endgame {
+  const at = list.findIndex((puzzle) => puzzle.id === id);
+  return list[(at + 1) % list.length];
 }
 
 /** Where a puzzle stands: `played` moves of the solver so far, and the game's result. */

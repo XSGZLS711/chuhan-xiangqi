@@ -768,6 +768,14 @@ const messages: Record<MessageKey, string> = {
   'endgames.next': 'Bài tiếp theo',
   'endgames.list': 'Danh sách bài',
   'endgames.close': 'Đóng',
+  'endgames.set.basic': 'Đòn sát cơ bản',
+  'endgames.set.basic.note':
+    'Bài ngắn về các đòn chiếu hết thường gặp, hết cờ sau một đến bốn nước, lấy từ dự án mã nguồn mở xiangqi-lan.',
+  'endgames.set.classic': 'Thế cờ cổ',
+  'endgames.set.classic.note':
+    'Các thế thắng trong kỳ phổ cổ thời Minh, Thanh như Thích Tình Nhã Thú, Mộng Nhập Thần Cơ, do dự án mã nguồn mở canju12 sưu tầm; đòn hết cờ và số nước do máy tính toán.',
+  'endgames.book.shiqing': 'Thích Tình Nhã Thú',
+  'endgames.book.mengru': 'Mộng Nhập Thần Cơ',
 };
 
 export const vi: LocaleBundle = {

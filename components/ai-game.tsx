@@ -123,8 +123,8 @@ import PositionEditor from './position-editor';
 import EndgameList from './endgame-list';
 import {
   endgameState,
-  ENDGAMES,
   findEndgame,
+  loadEndgames,
   nextEndgame,
   saveSolved,
   type Endgame,
@@ -721,8 +721,9 @@ export default function AiGame() {
     const id = search().get('endgame');
     if (id === null) return;
     let active = true;
-    void Promise.resolve(findEndgame(id)).then((found) => {
+    void loadEndgames().then((list) => {
       if (!active) return;
+      const found = findEndgame(list, id);
       if (found) startPuzzle(found);
       else setListing(true);
     });
@@ -1190,11 +1191,9 @@ export default function AiGame() {
       {puzzle && (
         <div className={`puzzle-banner ${puzzleState ?? ''}`}>
           <strong>
-            {t('endgames.goal', {
-              n: ENDGAMES.indexOf(puzzle) + 1,
-              mate: puzzle.mate,
-            })}
+            {t('endgames.goal', { n: puzzle.number, mate: puzzle.mate })}
           </strong>
+          {locale === 'zh' && <span>{puzzle.name}</span>}
           {puzzleState !== 'playing' && (
             <output className="puzzle-verdict">
               {puzzleState === 'solved'
@@ -1209,7 +1208,13 @@ export default function AiGame() {
               <RotateCcw size={15} />
               {t('endgames.retry')}
             </button>
-            <button onClick={() => startPuzzle(nextEndgame(puzzle.id))}>
+            <button
+              onClick={() =>
+                void loadEndgames().then((list) =>
+                  startPuzzle(nextEndgame(list, puzzle.id)),
+                )
+              }
+            >
               <ChevronRight size={15} />
               {t('endgames.next')}
             </button>
