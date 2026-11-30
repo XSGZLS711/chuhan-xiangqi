@@ -1,9 +1,10 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The AI entry is a separate document with its own browser isolation. */
-import type { CSSProperties, PointerEvent } from 'react';
+import { useState, type CSSProperties, type PointerEvent } from 'react';
 import RecentGames from './recent-games';
 import SiteLinks from './site-links';
 import { useLocale } from '@/lib/use-locale';
+import { readStars, starTotals } from '@/lib/endgames';
 import {
   ArrowRight,
   BookOpen,
@@ -57,6 +58,14 @@ export default function GameLobby({
     );
   };
   const title = t('lobby.title');
+  // 残局闯关's progress is on this device only, like the levels themselves.
+  const [levels] = useState(() => {
+    try {
+      return starTotals(readStars(window.localStorage));
+    } catch {
+      return { passed: 0, stars: 0 };
+    }
+  });
   return (
     <section className="game-lobby" aria-labelledby="lobby-title">
       <div
@@ -117,6 +126,26 @@ export default function GameLobby({
           </span>
           <ArrowRight size={21} />
         </a>
+        <a
+          className="lobby-mode lobby-mode-ai lobby-endgames"
+          href="./ai/?endgames"
+          onPointerMove={light}
+        >
+          <span className="lobby-mode-icon">
+            <Swords size={22} />
+          </span>
+          <span className="lobby-mode-copy">
+            <strong>{t('lobby.endgames')}</strong>
+            <span>
+              {levels.passed
+                ? t('lobby.endgames.progress', levels)
+                : t('lobby.endgames.start')}
+            </span>
+          </span>
+          <span className="lobby-endgames-go">
+            {t(levels.passed ? 'lobby.endgames.go' : 'lobby.endgames.begin')}
+          </span>
+        </a>
         <div className="lobby-extras">
           <button className="lobby-explore" onClick={onExplore}>
             <GitBranch size={16} /> {t('lobby.explore')}
@@ -126,9 +155,6 @@ export default function GameLobby({
           </button>
           <a className="lobby-setup" href="./ai/?edit">
             <LayoutGrid size={16} /> {t('lobby.setup')}
-          </a>
-          <a className="lobby-setup" href="./ai/?endgames">
-            <Swords size={16} /> {t('lobby.endgames')}
           </a>
         </div>
       </div>

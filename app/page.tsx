@@ -1044,6 +1044,12 @@ export default function Home() {
                 targets={settings.hints ? targets : []}
                 last={last}
                 onSquare={square}
+                mover={
+                  analysis ||
+                  (review === null && room && canPlayLive(room, busy))
+                    ? turn
+                    : null
+                }
                 flipped={flipped}
                 checkSide={check}
                 // The end's stamp lands on the result screen, after the board has shrunk.

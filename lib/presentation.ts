@@ -47,15 +47,20 @@ export function boardSignature(board: Board): string {
   return board.map((piece) => piece?.id ?? '').join('|');
 }
 
-/** How far from a reachable point, in squares, a tap may land and still be taken for it. */
-export const TAP_REACH = 0.75;
+/** How far from a point, in squares, a tap may land and still be taken for it: a little
+ *  over one, so even the middle of the square beside it reaches it. */
+export const TAP_REACH = 1.05;
 /**
  * The square a tap on the board means. `at` is where the finger or pointer came down,
  * in squares as the viewer sees the board (point x, y sits at file x, rank y from the
  * top left); a key press names its square exactly and never comes here. The nearest
- * point is what was touched, so the whole square around a point answers for it, but with a piece lifted, a tap that misses every reachable
- * point and lands on neither of the mover's own pieces goes to the nearest reachable
- * point within `TAP_REACH`, so a slightly wide tap still plays the move.
+ * point is what was touched, so the whole square around a point answers for it, and
+ * a tap off the grid answers for the edge point. A tap that means nothing there is
+ * taken for what it most likely meant, within `TAP_REACH`: with a piece lifted
+ * (`targets` are its legal moves, shown or not), one that misses every reachable point
+ * and lands on none of the mover's own pieces goes to the nearest reachable point,
+ * so a slightly wide tap still plays the move; failing that, one that misses the
+ * mover's pieces (`mover` is the side to move) picks up the nearest of them.
  */
 export function tapSquare(
   board: Board,
@@ -63,25 +68,36 @@ export function tapSquare(
   selected: number | null,
   targets: readonly number[],
   flipped = false,
+  mover: Side | null = null,
 ): number {
   const file = Math.min(8, Math.max(0, Math.round(at.x))),
     rank = Math.min(9, Math.max(0, Math.round(at.y))),
     view = rank * 9 + file,
-    touched = flipped ? 89 - view : view;
-  if (selected === null || targets.includes(touched)) return touched;
-  const mover = board[selected]?.side;
-  if (mover && board[touched]?.side === mover) return touched;
-  let best = touched,
-    nearest = TAP_REACH;
-  for (const target of targets) {
-    const v = flipped ? 89 - target : target,
-      distance = Math.hypot(at.x - (v % 9), at.y - Math.floor(v / 9));
-    if (distance <= nearest) {
-      best = target;
-      nearest = distance;
+    touched = flipped ? 89 - view : view,
+    side = (selected === null ? null : board[selected]?.side) ?? mover;
+  if (!side || targets.includes(touched) || board[touched]?.side === side)
+    return touched;
+  const nearest = (squares: number[]) => {
+    let best: number | null = null,
+      reach = TAP_REACH;
+    for (const square of squares) {
+      const v = flipped ? 89 - square : square,
+        distance = Math.hypot(at.x - (v % 9), at.y - Math.floor(v / 9));
+      if (distance <= reach) {
+        best = square;
+        reach = distance;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  const own = board.flatMap((piece, square) =>
+    piece?.side === side ? [square] : [],
+  );
+  return (
+    (selected === null ? null : nearest([...targets])) ??
+    nearest(own) ??
+    touched
+  );
 }
 
 export type BoardTransition = {

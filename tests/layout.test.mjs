@@ -748,13 +748,20 @@ async function session(task, base, rooms, states) {
       });
       await step('残局练习', async () => {
         await page.goto('/ai/?endgames');
-        await page.locator('.endgame-card').first().waitFor();
+        await page.locator('.endgame-node').first().waitFor();
         await check('残局练习');
       });
       await step('残局题', async () => {
         await page.goto('/ai/?endgame=c-3fb650');
         await page.locator('.ai-room .puzzle-banner').waitFor();
         await check('残局题');
+      });
+      await step('残局过关', async () => {
+        await page.goto('/ai/?endgame=b-285a41');
+        await page.locator('.ai-room .puzzle-banner').waitFor();
+        await tap(page.locator('.puzzle-answer:visible'));
+        await page.locator('.puzzle-result').waitFor();
+        await check('残局过关');
       });
     }
     await step('复盘页', async () => {
@@ -806,9 +813,10 @@ async function remember(base, cookie, rooms, review) {
   if (review) {
     await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
     await page.locator('.review-screen').waitFor();
+    // The whole-game analysis searches each position for 1 to 3 s, longer on a slow runner.
     await page
       .locator('.review-progress')
-      .waitFor({ state: 'detached', timeout: 60000 });
+      .waitFor({ state: 'detached', timeout: 180000 });
   }
   const state = await context.storageState({ indexedDB: true });
   await context.close();
