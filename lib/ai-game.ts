@@ -86,6 +86,39 @@ export function aiMovePause(ply: number, random = Math.random()): number {
 export function pauseLeft(pause: number, elapsed: number): number {
   return Math.max(0, pause - elapsed);
 }
+// The level and side last started with, so the setup opens on them again.
+export const AI_SETUP_KEY = 'chuhan-ai-setup';
+export type AiSetup = { level: AiLevel; human: Side };
+type SetupStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export function loadAiSetup(storage: SetupStorage | null): AiSetup {
+  const setup: AiSetup = { level: 'medium', human: 'red' };
+  try {
+    const value: unknown = JSON.parse(storage?.getItem(AI_SETUP_KEY) ?? '{}');
+    if (!value || typeof value !== 'object') return setup;
+    const { level, human } = value as Record<string, unknown>;
+    if (typeof level === 'string' && Object.hasOwn(AI_LEVELS, level))
+      setup.level = level as AiLevel;
+    if (human === 'red' || human === 'black') setup.human = human;
+  } catch {
+    /* Unreadable or blocked storage: the defaults. */
+  }
+  return setup;
+}
+/** Remembers what was started with; a game from a set-up position keeps the side stored
+ * before, since the position chose it. */
+export function saveAiSetup(
+  storage: SetupStorage | null,
+  setup: Partial<AiSetup>,
+) {
+  try {
+    storage?.setItem(
+      AI_SETUP_KEY,
+      JSON.stringify({ ...loadAiSetup(storage), ...setup }),
+    );
+  } catch {
+    /* Private mode or a full quota: the next visit opens on the defaults. */
+  }
+}
 export const levelName = (locale: Locale, level: AiLevel) =>
   t(locale, `ai.level.${level}` as MessageKey);
 export type AiMatch = {

@@ -60,6 +60,8 @@ import {
   playAiMove,
   resignAiMatch,
   ruleSafeMoves,
+  loadAiSetup,
+  saveAiSetup,
   slipMove,
   squareToEngine,
   undoAiTurn,
@@ -188,8 +190,12 @@ export default function AiGame() {
   // 残局练习: the list (`?endgames`) and the puzzle being played (`?endgame=<id>`).
   const [listing, setListing] = useState(() => search().has('endgames'));
   const [puzzle, setPuzzle] = useState<Endgame | null>(null);
-  const [human, setHuman] = useState<Side>('red');
-  const [level, setLevel] = useState<AiLevel>('medium');
+  const [human, setHuman] = useState<Side>(
+    () => loadAiSetup(setupStorage()).human,
+  );
+  const [level, setLevel] = useState<AiLevel>(
+    () => loadAiSetup(setupStorage()).level,
+  );
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'error'>(
     'loading',
   );
@@ -634,6 +640,7 @@ export default function AiGame() {
     setPuzzle(null);
     window.history.replaceState(null, '', location.pathname);
     const from = fromCustom && custom ? custom : undefined;
+    saveAiSetup(setupStorage(), from ? { level } : { level, human });
     setMatch((current) =>
       createAiMatch(
         human,
@@ -1836,4 +1843,12 @@ function sideChoice(label: string) {
       <span className="ai-side-move">{rest.join(' · ')}</span>
     </>
   );
+}
+
+function setupStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
