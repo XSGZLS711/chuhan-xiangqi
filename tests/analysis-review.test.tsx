@@ -30,6 +30,26 @@ assert.equal(selection?.index, 2);
 assert.equal(selection?.recommendation, '車一进一');
 assert.equal(history[selection!.index].before[89]?.kind, 'r');
 assert.equal(history[selection!.index].before[88], null);
+// Moves the engine rates as good as its best are named after it.
+const withOthers = completeMoveAnalysis(
+  analysis,
+  3,
+  {
+    depth: 12,
+    score: { kind: 'cp', value: 400 },
+    pv: ['i1i2'],
+    alternatives: [
+      { depth: 12, score: { kind: 'cp', value: 395 }, pv: ['b1c3'] },
+      { depth: 12, score: { kind: 'cp', value: -100 }, pv: ['a4a5'] },
+    ],
+  },
+  { depth: 12, score: { kind: 'cp', value: -500 }, pv: ['h8h1'] },
+  { depth: 12, score: { kind: 'cp', value: -600 }, pv: ['i1h1', 'h8h1'] },
+);
+assert.equal(
+  ratingReviewSelection(history, withOthers, 3)?.recommendation,
+  '車一进一 / 马八进七',
+);
 assert.equal(ratingReviewSelection(history, analysis, 0), null);
 assert.equal(ratingReviewSelection(history, analysis, 5), null);
 assert.equal(

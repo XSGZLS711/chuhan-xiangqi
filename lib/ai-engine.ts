@@ -4,7 +4,7 @@ import {
   engineHash,
   engineMove,
   engineThreads,
-  parseEngineInfo,
+  parseEngineLine,
   type EngineInfo,
 } from './ai-game';
 import type { Side } from './xiangqi';
@@ -31,9 +31,17 @@ export async function prepareAiPage(): Promise<void> {
 export type SearchOptions = {
   position: string;
   turn: Side;
+  /** The search time in ms; with `minDepth`, the least it searches. */
   time: number;
   depth: number;
   skill: number;
+  /** Adaptive search: past `time`, go on until an exact score at `minDepth` or deeper, but
+   * stop at `cap` ms. A slow device searches longer, a fast one gets deeper in the same time. */
+  minDepth?: number;
+  cap?: number;
+  /** Lines to search (MultiPV, default 1); `onLine` hears each exact score of every rank. */
+  multiPv?: number;
+  onLine?: (info: EngineInfo & { multipv: number }) => void;
   /** Evaluate with the xiangqi network once it has loaded (the default); false keeps the
    * built-in evaluation, which the easier levels were tuned with. */
   nnue?: boolean;
@@ -61,6 +69,7 @@ export class BrowserEngine {
   private nnueOn = false;
   private readonly deviceThreads = engineThreads(navigator.hardwareConcurrency);
   private threads = this.deviceThreads;
+  private multiPv = 1;
   private settleNet: (on: boolean) => void = () => {};
   readonly ready: Promise<void>;
   /** Whether searches can evaluate with the xiangqi network: true once it has arrived, false
@@ -161,13 +170,27 @@ export class BrowserEngine {
       throw new Error('无效的限定搜索着法');
     return new Promise((resolve, reject) => {
       let stopTimer: ReturnType<typeof setTimeout> | undefined;
+      const limit = o.minDepth ? Math.max(o.time, o.cap ?? o.time) : o.time;
       const timer = setTimeout(
         () => this.fail(new AppError('search-timeout')),
-        o.time + 10000,
+        limit + 10000,
       );
+      let soft: ReturnType<typeof setTimeout> | undefined;
+      // Set by the timer itself: a timer can fire a millisecond before Date.now() says so.
+      let timeUp = false;
+      let deepest = 0;
+      let stopping = false;
+      // Past `time`, stop as soon as the best line is exact at `minDepth`.
+      const enough = () => {
+        if (!stopping && o.minDepth && deepest >= o.minDepth && timeUp) {
+          stopping = true;
+          this.send('stop');
+        }
+      };
       const cleanup = () => {
         clearTimeout(timer);
         clearTimeout(stopTimer);
+        clearTimeout(soft);
         this.listeners.delete(line);
         this.failures.delete(failure);
         o.signal.removeEventListener('abort', stop);
@@ -178,8 +201,16 @@ export class BrowserEngine {
       };
       const line = (message: string) => {
         if (!o.signal.aborted) {
-          const info = parseEngineInfo(message, o.turn);
-          if (info) o.onInfo?.(info);
+          const info = parseEngineLine(message, o.turn);
+          if (info) {
+            o.onLine?.(info);
+            if (info.multipv === 1) {
+              const { multipv: _, ...best } = info;
+              o.onInfo?.(best);
+              deepest = Math.max(deepest, info.depth);
+              enough();
+            }
+          }
         }
         if (message.startsWith('bestmove ')) {
           cleanup();
@@ -218,12 +249,23 @@ export class BrowserEngine {
         this.send(`setoption name Threads value ${threads}`);
         this.threads = threads;
       }
+      const lines = o.multiPv ?? 1;
+      if (lines !== this.multiPv) {
+        this.send(`setoption name MultiPV value ${lines}`);
+        this.multiPv = lines;
+      }
       this.send(`setoption name Skill Level value ${o.skill}`);
       this.send(o.position);
       // This vendored engine consumes every token following searchmoves as a move.
       this.send(
-        `go movetime ${o.time} depth ${o.depth}${o.searchMoves ? ` searchmoves ${o.searchMoves.join(' ')}` : ''}`,
+        `go movetime ${limit} depth ${o.depth}${o.searchMoves ? ` searchmoves ${o.searchMoves.join(' ')}` : ''}`,
       );
+      // A score deep enough before `time` waits for it.
+      if (o.minDepth)
+        soft = setTimeout(() => {
+          timeUp = true;
+          enough();
+        }, o.time);
     });
   }
 }

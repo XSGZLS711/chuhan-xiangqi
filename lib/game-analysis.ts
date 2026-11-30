@@ -10,11 +10,16 @@ export type AnalysisScore =
   | { kind: 'cp'; value: number }
   | { kind: 'result'; winner: Side | 'draw' }
   | { kind: 'mate'; winner: Side; plies: number };
-export type PositionEvaluation = {
+export type EngineLine = {
   score: AnalysisScore;
   depth: number;
+  pv: readonly string[];
+};
+export type PositionEvaluation = EngineLine & {
   /** Engine-coordinate PV; its first move is the recommendation for this position. */
   pv: readonly string[];
+  /** The next best lines of a MultiPV search, best first, each with its own first move. */
+  alternatives?: readonly EngineLine[];
 };
 export type LossThresholds = {
   unmarked: number;
@@ -61,6 +66,9 @@ export type MoveAnalysis = MoveIdentity & {
   played?: PositionEvaluation;
   playedWinProbability?: number;
   recommendedMove: string | null;
+  /** Other first moves from the position before that lose no more than an unmarked move
+   * would (`thresholds.unmarked`), best first: as good as the recommendation to the engine. */
+  alsoGood: string[];
   beforeWinProbability: number;
   afterWinProbability: number;
   winProbabilityLoss: number;
@@ -77,6 +85,8 @@ export type MoveAnalysisEntry = MoveIdentity &
 export type GameAnalysis = {
   version: 1;
   gameId: string;
+  /** The engine and search settings the evaluations came from (GAME_ANALYSIS_PROFILES). */
+  profile?: string;
   /** Keep model parameters with cached results so later calibration is explicit. */
   model: { kind: 'logistic'; calibrated: false; config: AnalysisConfig };
   moves: MoveAnalysisEntry[];
@@ -115,16 +125,24 @@ function validMove(move: string) {
   const parsed = engineMove(move);
   if (!parsed || parsed.from === parsed.to) throw new Error('无效引擎记谱');
 }
-function copyEvaluation(evaluation: PositionEvaluation): PositionEvaluation {
-  validScore(evaluation.score);
-  if (!Number.isInteger(evaluation.depth) || evaluation.depth < 0)
+function copyLine(line: EngineLine): EngineLine {
+  validScore(line.score);
+  if (!Number.isInteger(line.depth) || line.depth < 0)
     throw new Error('搜索深度必须为非负整数');
-  evaluation.pv.forEach(validMove);
-  return {
-    ...evaluation,
-    score: { ...evaluation.score },
-    pv: [...evaluation.pv],
-  };
+  line.pv.forEach(validMove);
+  return { score: { ...line.score }, depth: line.depth, pv: [...line.pv] };
+}
+function copyEvaluation(evaluation: PositionEvaluation): PositionEvaluation {
+  const copy: PositionEvaluation = copyLine(evaluation);
+  if (evaluation.alternatives) {
+    if (!Array.isArray(evaluation.alternatives))
+      throw new Error('候选着必须是列表');
+    copy.alternatives = evaluation.alternatives.map((line) => {
+      if (!line.pv.length) throw new Error('候选着缺少着法');
+      return copyLine(line);
+    });
+  }
+  return copy;
 }
 
 /** Heuristic probability proxy, not a WDL model; extreme finite scores stay stable. */
@@ -209,6 +227,16 @@ export function analyseMove(
   const compared = played?.score ?? after.score;
   const missedMate = winsMate(before.score) && !winsMate(compared);
   const allowedMate = !losesMate(before.score) && losesMate(compared);
+  const alsoGood = (before.alternatives ?? [])
+    .filter(
+      (line) =>
+        line.pv[0] !== before.pv[0] &&
+        beforeWinProbability -
+          scoreToWinProbability(line.score, input.side, config.cpScale) -
+          config.thresholds.unmarked <=
+          Number.EPSILON * 8,
+    )
+    .map((line) => line.pv[0]);
   // A winning mate thrown into a losing mate is both; show 送杀 first.
   const rating = allowedMate
     ? 'allowed-mate'
@@ -232,6 +260,7 @@ export function analyseMove(
         }
       : {}),
     recommendedMove: before.pv[0] ?? null,
+    alsoGood,
     beforeWinProbability,
     afterWinProbability,
     winProbabilityLoss,
