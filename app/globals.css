@@ -3916,6 +3916,10 @@ html {
 .chat-sheet .game-sheet-heading {
   align-items: center;
 }
+.sheet-heading-action {
+  margin-left: auto;
+  margin-right: -4px;
+}
 
 /* The board stays full size while the keyboard and chat overlay cover it. */
 @media (max-width: 660px),

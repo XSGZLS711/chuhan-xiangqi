@@ -681,9 +681,7 @@ async function session(task, base, rooms, states) {
       );
       await step('好友房终局', async () => {
         await page.goto(`/?room=${rooms.ended}`);
-        await page
-          .locator('.game-ended .endgame-panel')
-          .waitFor({ state: 'attached' });
+        await page.locator('.game-ended').waitFor({ state: 'attached' });
         await check('好友房终局');
       });
     }
@@ -725,13 +723,18 @@ async function session(task, base, rooms, states) {
       await dialog('AI 开局设置（对局中）', () =>
         press(page, 'lucide-settings-2', ['.ai-dock .dock-menu']),
       );
-      // Wide screens export from the record's heading; phones from the dock's menu.
+      // Wide screens export from the record's heading; phones from the record sheet's.
       await dialog('导出棋谱', async () => {
         const button = await visible(page, [
           '.ai-record-panel .panel-heading button:has(svg.lucide-download)',
         ]);
         if (button) return tap(button);
-        await press(page, 'lucide-download', ['.ai-dock .dock-menu']);
+        await tap(page.locator('.ai-dock button:has(svg.lucide-scroll-text)'));
+        const inSheet = page.locator(
+          '[data-slot="sheet-content"] button:has(svg.lucide-download)',
+        );
+        await inSheet.waitFor();
+        await tap(inSheet);
       });
       await step('摆棋页', async () => {
         await page.goto('/ai/?edit');

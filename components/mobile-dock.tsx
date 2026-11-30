@@ -1,25 +1,17 @@
 'use client';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocale } from '@/lib/use-locale';
-import { EffectMenuItems } from '@/components/effect-settings';
 import QuickChat, { type QuickSay } from '@/components/quick-chat';
-import type { EffectSettings, SettingKey } from '@/lib/effect-settings';
 import type { PublicRoom } from '@/lib/game';
 import type { Side } from '@/lib/xiangqi';
 import {
   Menu,
   MessageCircle,
-  ScrollText,
-  GitBranch,
-  ArrowLeft,
   Undo2,
   Handshake,
   Flag,
   LogOut,
-  PenLine,
-  RotateCw,
-  Volume2,
-  VolumeX,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import {
@@ -48,24 +40,16 @@ export default function MobileDock({
   setChat,
   participant,
   busy,
-  analysis,
   canUndo,
   canDraw,
   canResign,
+  rematch,
   viewportStyle,
   onUndo,
   onDraw,
   onResign,
-  onRecord,
-  onAnalysis,
-  onRename,
   onSend,
   onQuick,
-  sound,
-  settings,
-  onSetting,
-  onFlip,
-  onToggleSound,
 }: {
   seat: ReactNode;
   messages: PublicRoom['chat'];
@@ -75,24 +59,17 @@ export default function MobileDock({
   setChat: (text: string) => void;
   participant: boolean;
   busy: boolean;
-  analysis: boolean;
   canUndo: boolean;
   canDraw: boolean;
   canResign: boolean;
+  /** 再来一局, for a player: a finished game's next step once the result screen is closed. */
+  rematch?: { label: string; disabled: boolean; onClick: () => void };
   viewportStyle?: CSSProperties;
   onUndo: () => void;
   onDraw: () => void;
   onResign: () => void;
-  onRecord: () => void;
-  onAnalysis: () => void;
-  onRename: () => void;
   onSend: () => Promise<boolean>;
   onQuick: (say: QuickSay) => Promise<boolean>;
-  sound: boolean;
-  settings: EffectSettings;
-  onSetting: (key: SettingKey, value: boolean) => void;
-  onFlip: () => void;
-  onToggleSound: () => void;
 }) {
   const { t } = useLocale();
   const [chatOpen, setChatOpen] = useState(false);
@@ -128,6 +105,20 @@ export default function MobileDock({
             sideOffset={10}
             className="game-menu-popover"
           >
+            {/* Only what a game in progress needs. */}
+            <DropdownMenuItem onClick={() => window.location.assign('./')}>
+              <LogOut />
+              <span>{t('dock.leave')}</span>
+            </DropdownMenuItem>
+            {rematch && (
+              <DropdownMenuItem
+                disabled={rematch.disabled}
+                onClick={rematch.onClick}
+              >
+                <RefreshCw />
+                <span>{rematch.label}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={!canUndo} onClick={onUndo}>
               <Undo2 />
               <span>{t('play.undo')}</span>
@@ -139,35 +130,6 @@ export default function MobileDock({
             <DropdownMenuItem disabled={!canResign} onClick={onResign}>
               <Flag />
               <span>{t('play.resign')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onRecord}>
-              <ScrollText />
-              <span>{t('dock.moves')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onAnalysis}>
-              {analysis ? <ArrowLeft /> : <GitBranch />}
-              <span>
-                {t(analysis ? 'dock.exploring.exit' : 'play.explore')}
-              </span>
-            </DropdownMenuItem>
-            {participant && (
-              <DropdownMenuItem onClick={onRename}>
-                <PenLine />
-                <span>{t('dock.rename')}</span>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={onFlip}>
-              <RotateCw />
-              <span>{t('room.flip')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onToggleSound}>
-              {sound ? <Volume2 /> : <VolumeX />}
-              <span>{t(sound ? 'room.sound.off' : 'room.sound.on')}</span>
-            </DropdownMenuItem>
-            <EffectMenuItems settings={settings} onChange={onSetting} />
-            <DropdownMenuItem onClick={() => window.location.assign('./')}>
-              <LogOut />
-              <span>{t('dock.leave')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
