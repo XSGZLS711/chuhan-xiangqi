@@ -1452,6 +1452,7 @@ export default function AiGame() {
               targets={settings.hints ? targets : []}
               last={branch ? null : room.history[index - 1]}
               onSquare={square}
+              mover={canMove ? turn : null}
               checkSide={inCheck(board, turn) ? turn : null}
               // The end's stamp lands on the result screen, after the board has shrunk.
               effect={visibleEffect(

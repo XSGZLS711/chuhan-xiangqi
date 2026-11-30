@@ -508,10 +508,28 @@ button:not(:disabled):active {
   pointer-events: none;
 }
 /* The round button leaves the corners of its square dead; this fills the whole square
-   (a little over, so no gap is left between neighbours) to take the tap. */
+   (a little over, so no gap is left between neighbours) to take the tap, and along the
+   edges of the board it reaches out over the frame (6px: its narrowest padding). While
+   a side may move, the board keeps the browser from claiming a touch for a scroll, which
+   cancels a tap whose finger drifts a few pixels (the board takes taps itself). */
 .tap-area {
   position: absolute;
   inset: -2.5%;
+}
+.board-frame .chess-board.taking-taps {
+  touch-action: none;
+}
+.edge-top > .tap-area {
+  top: calc(-2.5% - 6px);
+}
+.edge-bottom > .tap-area {
+  bottom: calc(-2.5% - 6px);
+}
+.edge-left > .tap-area {
+  left: calc(-2.5% - 6px);
+}
+.edge-right > .tap-area {
+  right: calc(-2.5% - 6px);
 }
 @media (hover: hover) {
   .intersection:hover::before {
