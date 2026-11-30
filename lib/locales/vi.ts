@@ -57,6 +57,8 @@ const messages: Record<MessageKey, string> = {
   'result.close': 'Đóng',
   'result.tally': 'Thành tích với {name}',
   'result.tally.drawn': 'Hòa',
+  'result.share': 'Chia sẻ',
+  'result.share.copied': 'Đã sao chép',
 
   // Ink stamps
   'stamp.capture': 'Ăn',

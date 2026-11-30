@@ -57,6 +57,8 @@ const messages: Record<MessageKey, string> = {
   'result.close': 'Close',
   'result.tally': 'Your record against {name}',
   'result.tally.drawn': 'Drawn',
+  'result.share': 'Share',
+  'result.share.copied': 'Copied',
 
   // Ink stamps
   'stamp.capture': 'Capture',

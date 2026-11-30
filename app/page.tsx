@@ -15,7 +15,11 @@ import { historyMoveText } from '@/lib/notation';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
 import ChessBoard from '@/components/chess-board';
-import ResultScreen, { useResultScreen } from '@/components/result-screen';
+import ResultScreen, {
+  endSounds,
+  isEndEffect,
+  useResultScreen,
+} from '@/components/result-screen';
 import CapturedTray from '@/components/captured-tray';
 import GameActions from '@/components/game-actions';
 import GameRecord from '@/components/game-record';
@@ -237,7 +241,7 @@ export default function Home() {
     if (prev?.id === r.id && prev.version !== r.version) {
       const feedback = updateFeedback(prev, r);
       feedbackSounds(
-        feedback.sounds,
+        endSounds(feedback.sounds, viewModeRef.current === 'live'),
         r.history.at(-1),
         flippedRef.current,
       ).forEach((sound) => playSound(...sound));
@@ -999,7 +1003,11 @@ export default function Home() {
                 onSquare={square}
                 flipped={flipped}
                 checkSide={check}
-                effect={visibleEffect(boardEffect, settings)}
+                // The end's stamp lands on the result screen, after the board has shrunk.
+                effect={visibleEffect(
+                  ended && isEndEffect(boardEffect) ? null : boardEffect,
+                  settings,
+                )}
                 captureEffects={settings.moveEffects}
                 animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : 'live'}`}
                 animate={!!analysis || review === null}
@@ -1513,24 +1521,18 @@ export default function Home() {
                 }
               : null
           }
-          actions={[
-            {
-              label: rematchButton?.label ?? t('room.rematch.again'),
-              primary: true,
-              disabled: rematchButton?.disabled,
-              onClick: rematch,
-            },
-            {
-              label: t('play.steam'),
-              disabled: !canAct,
-              onClick: () => void undoAndContinue(),
-            },
-            {
-              label: t('play.review'),
-              disabled: !historyMoves.length,
-              onClick: () => void openReview(),
-            },
-          ]}
+          effect={visibleEffect(boardEffect, settings)}
+          onStamp={(kind, delay) => playSound(kind, delay)}
+          steam={{ disabled: !canAct, onClick: () => void undoAndContinue() }}
+          rematch={{
+            label: rematchButton?.label,
+            disabled: rematchButton?.disabled,
+            onClick: rematch,
+          }}
+          review={{
+            disabled: !historyMoves.length,
+            onClick: () => void openReview(),
+          }}
           onClose={resultScreen.close}
         />
       )}

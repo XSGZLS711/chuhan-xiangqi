@@ -1,6 +1,7 @@
 'use client';
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import {
 } from '@/lib/archive';
 import { gameArchive } from '@/lib/archive-storage';
 import { reasonText, sideName, sideShort } from '@/lib/i18n';
+import { STAMP_TIMING, type BoardEffect } from '@/lib/presentation';
 import { REASON } from '@/lib/tokens';
 import { useLocale } from '@/lib/use-locale';
 import type { Board, Result, Side } from '@/lib/xiangqi';
@@ -28,7 +30,8 @@ const reducedMotion = () =>
 
 /** Opens the result screen once for each game that ends while the page is open: a game
  * already over when the page loads, or one returned to from the review, does not open it
- * again. A mate waits for its stamp; a resignation, a timeout or a draw follows at once.
+ * again. A game ended by a move waits for that move to land; a resignation, a timeout or an
+ * agreed draw follows at once. The end's stamp and sound wait for the screen (`endSounds`).
  * `game` names the finished game (null while it is in play); `ended` is false while the
  * position is being reviewed or explored, which hides the screen. */
 export function useResultScreen(
@@ -44,7 +47,18 @@ export function useResultScreen(
     setWasEnded(ended);
     if (!ended) setShown(null);
   }
-  const delay = result?.reason === REASON.mate ? 1500 : 600;
+  const delay =
+    result &&
+    (
+      [
+        REASON.resigned.red,
+        REASON.resigned.black,
+        REASON.timeout,
+        REASON.agreed,
+      ] as string[]
+    ).includes(result.reason)
+      ? 250
+      : 650;
   useEffect(() => {
     if (!game || seen.current === game) return;
     const timer = setTimeout(() => {
@@ -59,19 +73,28 @@ export function useResultScreen(
   };
 }
 
+/** The end of a game is sounded with its stamp on the result screen, not as it happens. */
+export const endSounds = <T extends string>(sounds: T[], live: boolean) =>
+  live ? sounds.filter((kind) => kind !== 'mate' && kind !== 'result') : sounds;
+
+/** The stamp a game ends with, which the result screen plays rather than the page. */
+export const isEndEffect = (effect: BoardEffect | null) =>
+  effect?.kind === 'mate' || effect?.kind === 'result';
+
 export type ResultAction = {
-  label: string;
   onClick: () => void;
   disabled?: boolean;
-  primary?: boolean;
+  /** Replaces the usual label, as a friend room's rematch does while it waits. */
+  label?: string;
 };
 type Seat = { name: string; tag?: string };
 
 /** The screen after a game, on the lines of the big xiangqi apps: the controls of the game
- * step back, the final position stays and settles into the middle of the card, the two
- * players slide in from the sides with a seal between them (胜, 负 or 和 for a player;
- * the winning side for a spectator), how the game ended, the viewer's record against this
- * opponent with this game counted, and the next steps. ✕ closes it onto the board. */
+ * step back and the final position shrinks a little into the middle of the card, where the
+ * end's stamp (绝杀, 认输, ...) then lands; the two players slide in from the sides with a
+ * seal between them (胜, 负 or 和 for a player; the winning side for a spectator), how the
+ * game ended, the viewer's record against this opponent with this game counted, and four
+ * next steps. ✕ closes it onto the board. */
 export default function ResultScreen({
   board,
   flipped,
@@ -83,7 +106,11 @@ export default function ResultScreen({
   round,
   record,
   from = pageBoard,
-  actions,
+  effect,
+  onStamp,
+  steam,
+  rematch,
+  review,
   onClose,
 }: {
   board: Board;
@@ -100,11 +127,21 @@ export default function ResultScreen({
   record: { id: string; name: string; scope: string } | null;
   /** The board on the page, which this screen's board takes over from. */
   from?: () => Element | null;
-  actions: ResultAction[];
+  /** The end's stamp, played on this board once it has settled. */
+  effect: BoardEffect | null;
+  /** Sounds the end with its stamp: 'mate' or 'result', after `delay` seconds. */
+  onStamp?: (kind: 'mate' | 'result', delay: number) => void;
+  steam: ResultAction;
+  rematch: ResultAction;
+  review: ResultAction;
   onClose: () => void;
 }) {
   const { locale, t } = useLocale();
   const boardRef = useRef<HTMLDivElement>(null);
+  // The page clears its effect after a while; the screen keeps the one it opened with.
+  const [stamp] = useState(() => (isEndEffect(effect) ? effect : null));
+  const [landed, setLanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [tally, setTally] = useState<Tally | null>(null);
   // The record shows its old total first; this game is added once the card has settled.
   const [counted, setCounted] = useState(false);
@@ -186,6 +223,23 @@ export default function ResultScreen({
     );
   }, [from]);
 
+  // The stamp waits for the board to settle into the card (680 ms), and its sound for the
+  // stamp.
+  const sound = useEffectEvent((kind: 'mate' | 'result') =>
+    onStamp?.(kind, STAMP_TIMING.delayMs / 1000),
+  );
+  useEffect(() => {
+    if (!stamp) return;
+    const timer = setTimeout(
+      () => {
+        setLanded(true);
+        sound(stamp.kind as 'mate' | 'result');
+      },
+      reducedMotion() ? 0 : 760,
+    );
+    return () => clearTimeout(timer);
+  }, [stamp]);
+
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -205,6 +259,41 @@ export default function ResultScreen({
           lost: tally.lost - (outcome === 'lost' ? 1 : 0),
         });
   const bump = counted ? outcome : null;
+  const how =
+    t(result.winner === 'draw' ? 'result.reasonOnly' : 'result.withReason', {
+      side: result.winner === 'draw' ? '' : sideName(locale, result.winner),
+      reason: reasonText(locale, result.reason),
+    }) +
+    ' · ' +
+    t('room.round', { n: round });
+  /** The system share sheet where there is one; elsewhere the line and link are copied. */
+  async function share() {
+    const text = `${t('brand.name')} · ${how}`,
+      url = `${location.origin}/`;
+    try {
+      if (navigator.share) await navigator.share({ text, url });
+      else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1600);
+      }
+    } catch {
+      // Dismissed, or no clipboard: nothing to undo.
+    }
+  }
+  const actions = [
+    { ...steam, label: steam.label ?? t('play.steam') },
+    {
+      ...rematch,
+      label: rematch.label ?? t('room.rematch.again'),
+      primary: true,
+    },
+    {
+      label: t(copied ? 'result.share.copied' : 'result.share'),
+      onClick: () => void share(),
+    },
+    { ...review, label: review.label ?? t('review.title') },
+  ];
   const seat = (side: Side) => (
     <div className={`result-player ${side === me ? 'me' : 'them'}`}>
       <span className={`avatar ${side}`} aria-hidden="true">
@@ -242,20 +331,7 @@ export default function ResultScreen({
           </span>
           {seat(me === 'red' ? 'black' : 'red')}
         </div>
-        <p className="result-how">
-          {t(
-            result.winner === 'draw'
-              ? 'result.reasonOnly'
-              : 'result.withReason',
-            {
-              side:
-                result.winner === 'draw' ? '' : sideName(locale, result.winner),
-              reason: reasonText(locale, result.reason),
-            },
-          )}
-          {' · '}
-          {t('room.round', { n: round })}
-        </p>
+        <p className="result-how">{how}</p>
         {record && shown && (
           <div className="result-tally">
             <p>
@@ -280,8 +356,9 @@ export default function ResultScreen({
               last={last}
               checkSide={checkSide}
               onSquare={() => {}}
+              effect={landed ? stamp : null}
               animate={false}
-              captureEffects={false}
+              captureEffects={!!stamp}
               animationContext="result"
             />
           </div>
@@ -289,8 +366,10 @@ export default function ResultScreen({
         <div className="result-actions">
           {actions.map((action, i) => (
             <button
-              key={action.label}
-              className={action.primary ? 'primary-button' : 'secondary-button'}
+              key={i}
+              className={
+                'primary' in action ? 'primary-button' : 'secondary-button'
+              }
               style={{ '--i': i } as CSSProperties}
               disabled={action.disabled}
               onClick={action.onClick}

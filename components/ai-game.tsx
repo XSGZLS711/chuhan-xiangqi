@@ -68,7 +68,11 @@ import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
 import ReviewScreen from '@/components/review-screen';
-import ResultScreen, { useResultScreen } from '@/components/result-screen';
+import ResultScreen, {
+  endSounds,
+  isEndEffect,
+  useResultScreen,
+} from '@/components/result-screen';
 import {
   replayArchive,
   archiveGame,
@@ -335,7 +339,7 @@ export default function AiGame() {
     if (!previous) return;
     const feedback = updateFeedback(previous, current);
     feedbackSounds(
-      feedback.sounds,
+      endSounds(feedback.sounds, viewRef.current.live),
       next.history.at(-1),
       match.human === 'black',
     ).forEach((sound) => playSound(...sound));
@@ -941,7 +945,11 @@ export default function AiGame() {
               last={branch ? null : room.history[index - 1]}
               onSquare={square}
               checkSide={inCheck(board, turn) ? turn : null}
-              effect={visibleEffect(boardEffect, settings)}
+              // The end's stamp lands on the result screen, after the board has shrunk.
+              effect={visibleEffect(
+                ended && isEndEffect(boardEffect) ? null : boardEffect,
+                settings,
+              )}
               captureEffects={settings.moveEffects}
               animationContext={
                 branch
@@ -1250,19 +1258,15 @@ export default function AiGame() {
             name: `${t('name.ai')} · ${levelName(locale, match.level)}`,
             scope: `ai:${match.level}`,
           }}
-          actions={[
-            {
-              label: t('room.rematch.again'),
-              primary: true,
-              onClick: () => setSetup(true),
-            },
-            { label: t('play.steam'), onClick: undo },
-            {
-              label: t('play.review'),
-              disabled: !room.history.length,
-              onClick: () => navigate(0),
-            },
-          ]}
+          effect={visibleEffect(boardEffect, settings)}
+          onStamp={(kind, delay) => playSound(kind, delay)}
+          steam={{ onClick: undo }}
+          rematch={{ onClick: () => setSetup(true) }}
+          // A finished game's review is the full one, with the engine's analysis.
+          review={{
+            disabled: !room.history.length,
+            onClick: () => navigate(0),
+          }}
           onClose={resultScreen.close}
         />
       )}
