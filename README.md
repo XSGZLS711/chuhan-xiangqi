@@ -104,8 +104,9 @@ npm run preview      # 本地预览构建结果
 - 象棋引擎 Fairy-Stockfish（`public/ai/engine/`）：GPL-3.0，见该目录的 `SOURCE.md`、`Copying.txt` 与 `AUTHORS`。
 - 棋子字体 `assets/chuhan-pieces.woff2` 是 Ma Shan Zheng 的子集（含经典着法名称的字）：SIL Open Font License 1.1，见 `public/fonts/OFL-MaShanZheng.txt`。
 - 落子声 `public/sounds/move.mp3`：CC0，见 `public/sounds/SOURCE.md`。
+- 好友房的表情图 `public/emotes/`：微软 Fluent Emoji，MIT，见该目录的 `SOURCE.md` 与 `LICENSE-fluentui-emoji.txt`。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。
 
-**License (English).** The code and our own artwork are licensed under the GNU AGPL, version 3 or (at your option) any later version; see `LICENSE`. If you run a modified version for other people, including as a website, you must offer them its complete source under the same license. The engine (GPL-3.0), the piece font (OFL-1.1), the move sound (CC0) and the bundled npm packages keep their own licenses, listed above. The names 楚汉棋社 and Chuhan Xiangqi, the seal logo and the share card are not licensed (AGPL section 7(e)): a modified version must carry its own name and logo; saying that it is based on Chuhan Xiangqi is fine.
+**License (English).** The code and our own artwork are licensed under the GNU AGPL, version 3 or (at your option) any later version; see `LICENSE`. If you run a modified version for other people, including as a website, you must offer them its complete source under the same license. The engine (GPL-3.0), the piece font (OFL-1.1), the move sound (CC0), the emote pictures (Fluent Emoji, MIT) and the bundled npm packages keep their own licenses, listed above. The names 楚汉棋社 and Chuhan Xiangqi, the seal logo and the share card are not licensed (AGPL section 7(e)): a modified version must carry its own name and logo; saying that it is based on Chuhan Xiangqi is fine.

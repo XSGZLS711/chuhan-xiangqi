@@ -1,0 +1,392 @@
+/* ==========================================================================
+   Friend room on a phone or a portrait tablet: the board and two seats.
+   The opponent sits at the top with the room's two buttons beside them; the
+   bottom row holds the menu, the chat and the player's own seat.
+   Loaded after globals.css, so equal selectors here win.
+   ========================================================================== */
+@media (max-width: 660px),
+  (max-height: 500px) and (pointer: coarse),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .in-room .mobile-room-nav {
+    position: absolute;
+    z-index: 30;
+    top: calc(env(safe-area-inset-top) + 3px);
+    right: max(6px, env(safe-area-inset-right));
+    height: auto;
+    min-height: 0;
+    flex: none;
+    padding: 0;
+    gap: 2px;
+  }
+  .in-room .mobile-room-nav .mobile-invite > span {
+    display: none;
+  }
+  .in-room .mobile-room-nav :is(.mobile-connect, .mobile-invite) {
+    min-width: 38px;
+    min-height: 38px;
+    border-radius: 50%;
+    color: var(--muted-foreground);
+  }
+
+  /* A seat: the avatar, then the name over the clock and the captured pieces. */
+  .in-room .player-seat > .player-bar {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'avatar name name'
+      'avatar clock tray';
+    align-items: center;
+    column-gap: 9px;
+    row-gap: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 2px 0;
+    background: none;
+  }
+  .in-room .player-seat > .player-bar .player-avatar {
+    grid-area: avatar;
+    width: 38px;
+    height: 38px;
+  }
+  .in-room .player-seat > .player-bar .avatar {
+    font-size: 25px;
+  }
+  .in-room .player-seat > .player-bar .player-name-block {
+    grid-area: name;
+    min-width: 0;
+  }
+  .in-room .player-seat > .player-bar .player-clock {
+    grid-area: clock;
+    line-height: 1.1;
+  }
+  .in-room .player-seat > .player-bar .player-clock.timed-clock {
+    font-size: 19px;
+  }
+  .in-room .player-seat > .player-bar .captured-tray {
+    grid-area: tray;
+    order: 0;
+    min-width: 0;
+    height: 20px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .in-room .player-seat > .player-bar .mini-piece {
+    width: 17px;
+    height: 17px;
+    font-size: 14px;
+  }
+  .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
+    display: none;
+  }
+  /* The top seat leaves room for the two buttons at its end. */
+  .in-room .play-column > .player-seat:first-child {
+    padding: 4px 84px 2px 2px;
+  }
+
+  /* The player's own seat moves into the bottom row, mirrored. */
+  .in-room .play-column > .board-stage + .player-seat {
+    display: none;
+  }
+  .mobile-dock {
+    gap: 2px;
+    min-height: 56px;
+    padding-inline: 2px 4px;
+  }
+  .mobile-dock .dock-button {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 50%;
+    color: var(--foreground);
+  }
+  .dock-chat-button {
+    position: relative;
+  }
+  .dock-chat-button.unread::after {
+    content: '';
+    position: absolute;
+    top: 9px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .dock-seat {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .dock-seat .player-seat {
+    padding: 0;
+  }
+  .in-room .dock-seat .player-seat > .player-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'name name avatar'
+      'tray clock avatar';
+  }
+  .dock-seat .player-name-block > strong {
+    justify-content: flex-end;
+  }
+  .dock-seat .captured-tray {
+    justify-content: flex-end;
+  }
+
+  /* Speech floats off the seat over the board: under the top seat, above the own one. */
+  .in-room .player-seat .avatar-bubble {
+    left: 0;
+    right: auto;
+    top: calc(100% + 8px);
+    bottom: auto;
+    border-radius: 2px 12px 12px 12px;
+  }
+  .in-room .dock-seat .avatar-bubble {
+    left: auto;
+    right: 0;
+    top: auto;
+    bottom: calc(100% + 10px);
+    border-radius: 12px 12px 2px 12px;
+  }
+}
+/* Phones on their side keep both seats beside the board, as before. */
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 661px) {
+  .in-room .play-column > .board-stage + .player-seat {
+    display: block;
+  }
+  .dock-seat {
+    display: none;
+  }
+  .in-room .play-column > .player-seat:first-child {
+    padding-right: 2px;
+  }
+  .in-room .play-column > .board-stage + .player-seat .avatar-bubble {
+    top: auto;
+    bottom: calc(100% + 8px);
+  }
+}
+@media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .in-room .player-seat > .player-bar .player-avatar {
+    width: 46px;
+    height: 46px;
+  }
+  .in-room .player-seat > .player-bar .avatar {
+    font-size: 29px;
+  }
+  .in-room .player-seat > .player-bar .player-clock.timed-clock {
+    font-size: 26px;
+  }
+  .in-room .play-column > .player-seat:first-child {
+    padding-right: 100px;
+  }
+  .in-room .mobile-room-nav :is(.mobile-connect, .mobile-invite) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mobile-dock .dock-button {
+    min-width: 52px;
+    min-height: 52px;
+  }
+}
+
+@media (max-width: 660px),
+  (max-height: 500px) and (pointer: coarse),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .in-room .emote-bubble img {
+    width: 58px;
+    height: 58px;
+  }
+}
+/* An emote arrives as a picture, without the speech balloon. */
+.avatar-bubble.emote-bubble {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+  animation: emote-arrive 520ms var(--ease-spring) both;
+}
+.emote-bubble img {
+  display: block;
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(0 4px 8px #3e281540);
+}
+@keyframes emote-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.4) rotate(-12deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* ── Quick chat: phrases, emotes, a line to type ── */
+.quick-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.quick-chat-tabs {
+  min-height: 0;
+  gap: 0;
+}
+.quick-chat-tabs > [data-slot='tabs-list'] {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.quick-chat-tabs [data-slot='tabs-trigger'] {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 0;
+  border-color: transparent;
+}
+.quick-chat-tabs [data-slot='tabs-trigger'][data-active] {
+  color: var(--emphasis);
+}
+.quick-chat-tabs [data-slot='tabs-trigger']::after {
+  bottom: -1px !important;
+  background: var(--emphasis) !important;
+  border-radius: 2px;
+}
+.quick-chat-tabs [data-slot='tabs-trigger']:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.quick-chat .phrase-list[data-slot='tabs-content'] {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.phrase-list > button {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--foreground);
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.4;
+  min-height: 46px;
+  padding: 10px 12px;
+}
+.phrase-list > button:last-child {
+  border-bottom: 0;
+}
+.phrase-list > button:not(:disabled):hover,
+.emote-grid > button:not(:disabled):hover {
+  background: var(--accent);
+}
+.phrase-list > button:disabled,
+.emote-grid > button:disabled {
+  opacity: 0.45;
+}
+.quick-chat .emote-grid[data-slot='tabs-content'] {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 10px 6px;
+  align-content: start;
+}
+.emote-grid > button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  min-height: 44px;
+  transition: transform 160ms var(--ease-out);
+}
+.emote-grid > button:not(:disabled):active {
+  transform: scale(0.88);
+}
+.emote-grid img {
+  width: min(44px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+  user-select: none;
+}
+.chat-emote {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+.chat-message > p:has(> .chat-emote) {
+  background: none;
+  padding: 0;
+}
+
+/* The phone's sheet: tabs over a list that scrolls, the line to type at the foot. */
+.chat-sheet .quick-chat {
+  flex: 1 1 auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+.chat-sheet .quick-chat-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.chat-sheet .quick-chat-tabs [data-slot='tabs-trigger'] {
+  font-size: 15px;
+  min-height: 44px;
+}
+.chat-sheet .quick-chat [data-slot='tabs-content'] {
+  height: clamp(180px, 40dvh, 360px);
+  overflow-y: auto;
+}
+.chat-sheet .quick-chat-log .chat-list {
+  height: 100%;
+}
+.chat-sheet .chat-form input {
+  font-size: 16px;
+}
+
+/* The desktop column: the history first, then phrases as chips and a row of emotes. */
+.quick-chat-panel .chat-list {
+  height: 200px;
+}
+.quick-chat-panel .quick-chat-tabs > [data-slot='tabs-list'] {
+  border-top: 1px solid var(--border);
+}
+.quick-chat-panel .phrase-list[data-slot='tabs-content'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  max-height: 96px;
+}
+.quick-chat-panel .phrase-list > button {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.quick-chat-panel .phrase-list > button:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.quick-chat-panel .emote-grid[data-slot='tabs-content'] {
+  padding: 8px 10px;
+  max-height: 96px;
+}
+.quick-chat-panel .emote-grid > button {
+  min-height: 0;
+}
+.quick-chat-panel .emote-grid img {
+  width: min(32px, 100%);
+}
