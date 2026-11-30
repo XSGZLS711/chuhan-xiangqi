@@ -92,6 +92,25 @@ export function chatText(locale: Locale, m: ChatMessage): string {
 }
 
 export const emoteImage = (id: EmoteId) => `/emotes/${id}.webp`;
+
+/** Languages with a recorded voice for the phrases (`public/sounds/phrases/`). */
+const VOICED: readonly Locale[] = ['zh', 'en'];
+/** The recording that reads a phrase message aloud in this language, or null for anything
+ * else (text, an emote, a language without a voice). */
+export function phraseSound(locale: Locale, m: ChatMessage): string | null {
+  return m.phrase && isPhrase(m.phrase) && VOICED.includes(locale)
+    ? `/sounds/phrases/${locale}-${m.phrase}.mp3`
+    : null;
+}
+/** The newest phrase that arrived between two versions of a room's chat, to be read aloud;
+ * null when nothing new is a phrase. */
+export function newPhrase(
+  before: readonly ChatMessage[],
+  after: readonly ChatMessage[],
+): ChatMessage | null {
+  const seen = before.at(-1)?.at ?? -Infinity;
+  return after.findLast((m) => m.at > seen && !!m.phrase) ?? null;
+}
 /** An emote a renderer can draw, or null for text (or an id this build does not know). */
 export const emoteOf = (m: ChatMessage): EmoteId | null =>
   m.emote && isEmote(m.emote) ? m.emote : null;

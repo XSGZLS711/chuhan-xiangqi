@@ -94,7 +94,6 @@ npm run preview      # 本地预览构建结果
 
 旧的 GitHub Pages 前端与旧后端互相独立：本版本不再向 Pages 发布，旧站停留在最后一次发布的状态；新旧站点使用各自的数据库，棋局不会迁移。
 
-
 ## 许可
 
 本项目的代码和我们自己画的美术（SVG、CSS）以 GNU Affero General Public License 第 3 版或（由你选择）任何更新的版本授权，全文见 `LICENSE`。简单说：可以用、改、自己架站；但把改过的版本提供给别人用，包括只是架成网站让人访问，就要按同一许可向这些用户提供完整源码。
@@ -107,6 +106,7 @@ npm run preview      # 本地预览构建结果
 - 落子声 `public/sounds/move.mp3`：CC0，见 `public/sounds/SOURCE.md`。
 - 残局练习题库 `lib/endgames.json`：入门杀法的局面来自 [xiangqi-lan](https://github.com/QiXinia/xiangqi-lan)（MIT，© 2026 QiXinia）；古谱名局的局面（《适情雅趣》《梦入神机》《烂柯神机》等明清古谱，本身属公有领域）取自 [canju12](https://github.com/liudada1980/canju12) 整理的题库（GPL-3.0），书名对照参考了 [xiangqi-pwa-offline](https://github.com/dffge552/xiangqi-pwa-offline)（MIT）。解法和步数是我们用 Fairy-Stockfish 算出并逐题核对的。
 - 好友房的表情图 `public/emotes/`：微软 Fluent Emoji，MIT，见该目录的 `SOURCE.md` 与 `LICENSE-fluentui-emoji.txt`。
+- 快捷短语的语音 `public/sounds/phrases/`：我们用开源语音模型 Kokoro-82M（Apache-2.0）生成，随本项目许可，生成方法见该目录的 `SOURCE.md`。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。

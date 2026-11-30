@@ -10,7 +10,15 @@ import {
 import { newRoom, applyAction, type PublicRoom, type Room } from '../lib/game';
 import { initialBoard, label, notation } from '../lib/xiangqi';
 import { capturedBy } from '../lib/presentation';
-import { CHAT_BURST, CHAT_BURST_MS, chatText } from '../lib/quick-chat';
+import { existsSync } from 'node:fs';
+import {
+  CHAT_BURST,
+  CHAT_BURST_MS,
+  PHRASES,
+  chatText,
+  newPhrase,
+  phraseSound,
+} from '../lib/quick-chat';
 import { GameError } from '../lib/game';
 let checks = 0;
 function test(name: string, run: () => void) {
@@ -196,6 +204,30 @@ test('表情存编号和对应的 emoji，未知编号不发送', () => {
       (e) => e instanceof GameError && e.code === 'chat-empty',
     );
   assert.equal(r.chat.length, 1);
+});
+test('新到的快捷短语按看的人的语言念出来，越南语和文字、表情不念', () => {
+  const r = fresh();
+  applyAction(r, 'red', { action: 'chat', text: 'hi' }, now);
+  const before = [...r.chat];
+  applyAction(r, 'black', { action: 'chat', phrase: 'hurry' }, now + 1000);
+  applyAction(r, 'red', { action: 'chat', emote: 'tea' }, now + 2000);
+  const said = newPhrase(before, r.chat);
+  assert.equal(said?.phrase, 'hurry');
+  assert.equal(phraseSound('zh', said!), '/sounds/phrases/zh-hurry.mp3');
+  assert.equal(phraseSound('en', said!), '/sounds/phrases/en-hurry.mp3');
+  assert.equal(phraseSound('vi', said!), null);
+  assert.equal(newPhrase(r.chat, r.chat), null);
+  assert.equal(newPhrase(before, before), null);
+  for (const m of r.chat)
+    if (!m.phrase) assert.equal(phraseSound('zh', m), null);
+});
+test('每条快捷短语都有中文和英文录音', () => {
+  for (const id of PHRASES)
+    for (const locale of ['zh', 'en'] as const)
+      assert.ok(
+        existsSync(`public/sounds/phrases/${locale}-${id}.mp3`),
+        `${locale}-${id}.mp3`,
+      );
 });
 test('聊天限流：每秒一条，十五秒内最多五条', () => {
   const r = fresh();

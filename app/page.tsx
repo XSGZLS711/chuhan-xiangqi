@@ -65,7 +65,7 @@ import {
   type PublicRoom,
   type TimeControl,
 } from '@/lib/game';
-import { chatText, emoteOf } from '@/lib/quick-chat';
+import { chatText, emoteOf, newPhrase, phraseSound } from '@/lib/quick-chat';
 import {
   Users,
   Bot,
@@ -208,6 +208,7 @@ export default function Home() {
   const viewportStyle = useGameViewport(!!room);
   const roomRef = useRef<PublicRoom | null>(null),
     nameRef = useRef(name),
+    localeRef = useRef(locale),
     autoJoin = useRef(''),
     clockOffset = useRef(0),
     soundRef = useRef(sound),
@@ -221,6 +222,9 @@ export default function Home() {
   useEffect(() => {
     nameRef.current = name;
   }, [name]);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
   useEffect(() => {
     soundRef.current = sound;
     if (!sound) audioRef.current?.silence();
@@ -275,6 +279,10 @@ export default function Home() {
         r.history.at(-1),
         flippedRef.current,
       ).forEach((sound) => playSound(...sound));
+      // A quick phrase is read aloud, in the viewer's language where we have a voice.
+      const said = newPhrase(prev.chat, r.chat),
+        voice = said && phraseSound(localeRef.current, said);
+      if (voice && soundRef.current) audioRef.current?.clip(voice);
       if (feedback.reset) setBoardEffect(null);
       if (feedback.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
@@ -700,19 +708,24 @@ export default function Home() {
         >
           <div className="player-avatar">
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
+            {emote && (
+              <output
+                className="avatar-emote"
+                key={`${s}:${bubble.at}`}
+                aria-live="polite"
+              >
+                <EmoteImage id={emote} label={t(`emote.${emote}`)} />
+              </output>
+            )}
           </div>
-          {bubble && (
+          {bubble && !emote && (
             <output
-              className={`avatar-bubble ${emote ? 'emote-bubble' : ''}`}
+              className="avatar-bubble"
               key={`${s}:${bubble.at}`}
               aria-live="polite"
               title={chatText(locale, bubble)}
             >
-              {emote ? (
-                <EmoteImage id={emote} label={t(`emote.${emote}`)} />
-              ) : (
-                <span className="bubble-text">{chatText(locale, bubble)}</span>
-              )}
+              <span className="bubble-text">{chatText(locale, bubble)}</span>
             </output>
           )}
           <div className="player-name-block">
