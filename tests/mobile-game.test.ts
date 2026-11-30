@@ -10,6 +10,8 @@ import {
 import { newRoom, applyAction, type PublicRoom, type Room } from '../lib/game';
 import { initialBoard, label, notation } from '../lib/xiangqi';
 import { capturedBy } from '../lib/presentation';
+import { CHAT_BURST, CHAT_BURST_MS, chatText } from '../lib/quick-chat';
+import { GameError } from '../lib/game';
 let checks = 0;
 function test(name: string, run: () => void) {
   run();
@@ -168,6 +170,49 @@ test('刷新不重新弹出过期消息，异常未来时间也不显示', () =>
   r.chat = [{ side: 'red', text: '旧消息', at: now }];
   assert.equal(recentChat(publicRoom(r), 'red', now + 60000), null);
   assert.equal(recentChat(publicRoom(r), 'red', now - 5000), null);
+});
+test('快捷短语存编号，各语言按编号显示，中文原句留给旧页面', () => {
+  const r = fresh();
+  applyAction(r, 'red', { action: 'chat', phrase: 'nice' }, now);
+  const m = r.chat.at(-1)!;
+  assert.equal(m.phrase, 'nice');
+  assert.equal(m.text, '好棋！');
+  assert.equal(chatText('en', m), 'Good move!');
+  assert.equal(chatText('zh', m), '好棋！');
+  assert.deepEqual(recentChat(publicRoom(r), 'red', now + 100), m);
+});
+test('表情存编号和对应的 emoji，未知编号不发送', () => {
+  const r = fresh();
+  applyAction(r, 'black', { action: 'chat', emote: 'tea' }, now);
+  assert.deepEqual(r.chat.at(-1), {
+    side: 'black',
+    text: '🍵',
+    emote: 'tea',
+    at: now,
+  });
+  for (const bad of [{ emote: 'toString' }, { phrase: 'x' }, { emote: 3 }])
+    assert.throws(
+      () => applyAction(r, 'red', { action: 'chat', ...bad }, now + 5000),
+      (e) => e instanceof GameError && e.code === 'chat-empty',
+    );
+  assert.equal(r.chat.length, 1);
+});
+test('聊天限流：每秒一条，十五秒内最多五条', () => {
+  const r = fresh();
+  for (let i = 0; i < CHAT_BURST; i++)
+    applyAction(r, 'red', { action: 'chat', emote: 'clap' }, now + i * 1000);
+  assert.throws(
+    () => applyAction(r, 'red', { action: 'chat', phrase: 'nice' }, now + 5500),
+    (e) => e instanceof GameError && e.code === 'chat-too-fast',
+  );
+  applyAction(r, 'black', { action: 'chat', phrase: 'nice' }, now + 5500);
+  applyAction(
+    r,
+    'red',
+    { action: 'chat', phrase: 'nice' },
+    now + CHAT_BURST_MS,
+  );
+  assert.equal(r.chat.length, CHAT_BURST + 2);
 });
 test('双方所有车使用車字，新的中文棋谱同时更新', () => {
   const b = initialBoard();

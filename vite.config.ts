@@ -68,6 +68,8 @@ const serviceWorker: Plugin = {
       '/ai/engine/stockfish.js',
       '/ai/engine/stockfish.wasm',
       '/ai/engine/stockfish.worker.js',
+      // ENGINE_NET in lib/ai-game.ts.
+      '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz',
     ];
     const shell = [
       '/',

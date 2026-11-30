@@ -19,6 +19,7 @@ const ENGINE = [
   '/ai/engine/stockfish.js',
   '/ai/engine/stockfish.wasm',
   '/ai/engine/stockfish.worker.js',
+  '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz',
 ];
 const failures = [];
 let passed = 0;
@@ -134,7 +135,8 @@ function savedFiles() {
   })();
 }
 
-/** Runs in the page: starts the engine the way lib/ai-engine.ts does and searches once. */
+/** Runs in the page: starts the engine the way lib/ai-engine.ts does, with the network, and
+ * searches once. Answers the bestmove line once the engine said it evaluates with the network. */
 function engineSearch() {
   return new Promise((resolve, reject) => {
     const worker = new Worker('/ai/engine-host.js');
@@ -144,19 +146,47 @@ function engineSearch() {
       worker.terminate();
       fn(value);
     };
+    let net = null;
+    let ready = false;
+    let nnue = false;
+    const go = () => {
+      if (!net || !ready) return;
+      [
+        `setoption name EvalFile value ${net}`,
+        'setoption name Use NNUE value true',
+        'position startpos',
+        'go depth 6',
+      ].forEach((command) => worker.postMessage(command));
+    };
+    worker.postMessage({
+      type: 'net',
+      url: '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz',
+    });
     worker.onerror = (event) => done(reject, new Error(event.message));
     worker.onmessage = ({ data }) => {
       if (data.type === 'error') done(reject, new Error(data.message));
+      if (data.type === 'net-failed')
+        done(reject, new Error(`网络文件：${data.message}`));
+      if (data.type === 'net') {
+        net = data.file;
+        go();
+      }
       if (data.type === 'loaded') worker.postMessage('uci');
       if (data.type !== 'line') return;
       if (data.line === 'uciok')
         [
           'setoption name UCI_Variant value xiangqi',
           'setoption name Use NNUE value false',
-          'position startpos',
-          'go depth 6',
+          'isready',
         ].forEach((command) => worker.postMessage(command));
-      if (data.line.startsWith('bestmove')) done(resolve, data.line);
+      if (data.line === 'readyok') {
+        ready = true;
+        go();
+      }
+      if (data.line.startsWith('info string NNUE evaluation using'))
+        nnue = true;
+      if (data.line.startsWith('bestmove'))
+        done(resolve, nnue ? data.line : `没用上网络：${data.line}`);
     };
   });
 }
@@ -368,7 +398,7 @@ try {
     .evaluate(engineSearch)
     .catch((error) => `失败：${error.message}`);
   check(
-    '断网后引擎能搜索出一步棋',
+    '断网后引擎载入象棋网络（NNUE）并搜索出一步棋',
     /^bestmove [a-i]\d+[a-i]\d+/.test(bestmove),
     bestmove,
   );

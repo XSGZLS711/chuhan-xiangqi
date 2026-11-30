@@ -181,7 +181,7 @@ function player(base, cookie = '') {
   };
 }
 
-/** Two timed rooms between the signed-in account (red) and an anonymous friend (black): one
+/** Two timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
  * being played, one the friend has resigned after a few moves. */
 async function makeRooms(me, friend) {
   async function room() {
@@ -189,6 +189,8 @@ async function makeRooms(me, friend) {
       action: 'create',
       name: 'Nguyễn Minh Khoa',
       clockMinutes: 10,
+      clockMoveLimit: 300,
+      clockByoyomi: 60,
       side: 'red',
     });
     return friend.request('POST', '/api/game', {
@@ -623,6 +625,21 @@ async function session(task, base, rooms, states) {
       await menu('语言菜单', '.locale-menu', '.locale-panel');
       await dialog('对局规则', () => tap(page.locator('header .rules-button')));
       await dialog('建房', () => tap(page.locator('.lobby-mode-friend')));
+      // A timed game, the 每步加时 tab: every timing row enabled.
+      await dialog('建房（计时规则）', async () => {
+        await tap(page.locator('.lobby-mode-friend'));
+        const clock = page.locator(DIALOG).locator('.clock-select');
+        await clock.first().waitFor({ state: 'visible' });
+        await finish(page);
+        await clock.first().click();
+        await page
+          .locator('[role=option]')
+          .filter({ visible: true })
+          .nth(1)
+          .click();
+        await tap(page.locator(DIALOG).locator('.timing-choice button').nth(1));
+        await clock.nth(2).waitFor({ state: 'visible' });
+      });
       await step('推演页', async () => {
         await tap(page.locator('.lobby-explore'));
         await page.locator('.is-analysis').waitFor();
@@ -646,11 +663,19 @@ async function session(task, base, rooms, states) {
       await dialog('邀请', async () => {
         const button = await visible(page, [
           '.mobile-invite',
-          '.invite-panel .primary-button',
+          '.room-line .room-link',
+          '.room-line .primary-button',
         ]);
         if (!button) throw new Error('找不到邀请入口');
         await tap(button);
       });
+      // Phones and the portrait tablet chat from the bottom row: phrases, emotes, a line to type.
+      if (DEVICES[widths[0]].phone)
+        await dialog(
+          '聊天',
+          () => tap(page.locator('.dock-chat-button')),
+          '[data-slot="sheet-content"]',
+        );
       await dialog('认输确认', () =>
         press(page, 'lucide-flag', ['.dock-menu', '.actions-trigger']),
       );
@@ -856,6 +881,7 @@ const VIEWS = [
   '语言菜单',
   '对局规则',
   '建房',
+  '建房（计时规则）',
   '推演页',
   '好友房',
   '改名',

@@ -1,6 +1,6 @@
 import { ApiError, apiError, gameFetch } from './client-api';
 import type { ErrorCode } from './errors';
-import type { PublicRoom } from './game';
+import type { PublicRoom, TimeControl } from './game';
 import type { Side } from './xiangqi';
 import { unpack, type Wire } from './room-wire';
 
@@ -81,14 +81,25 @@ async function post(transport: Transport, body: Record<string, unknown>) {
   return read(data);
 }
 
-/** A new room with its maker on `side`; the friend who opens the link takes the other. */
+/** A new room with its maker on `side`; the friend who opens the link takes the other. A
+ * number is game time alone, as pages before the other rules sent it. */
 export function createRoom(
   name: string,
-  clockMinutes: number,
+  clock: number | TimeControl,
   side: Side = 'red',
   transport = browser,
 ): Promise<PublicRoom> {
-  return post(transport, { action: 'create', name, clockMinutes, side });
+  const { minutes, moveLimit, byoyomi, increment } =
+    typeof clock === 'number' ? { minutes: clock } : clock;
+  return post(transport, {
+    action: 'create',
+    name,
+    clockMinutes: minutes,
+    ...(moveLimit ? { clockMoveLimit: moveLimit } : {}),
+    ...(byoyomi ? { clockByoyomi: byoyomi } : {}),
+    ...(increment ? { clockIncrement: increment } : {}),
+    side,
+  });
 }
 
 /** Keeps the page's room current: a socket to the room's Durable Object, held polls when

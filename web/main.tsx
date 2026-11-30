@@ -8,6 +8,7 @@ import { LocaleProvider } from '../lib/use-locale';
 import '../app/globals.css';
 import '../app/patterns.css';
 import '../app/polish.css';
+import '../app/room.css';
 import '../app/result-screen.css';
 
 startTelemetry('home');
