@@ -343,6 +343,7 @@ const messages: Record<MessageKey, string> = {
   'dock.openMoves': 'Mở biên bản ván cờ',
   'dock.exploring.exit': 'Dừng thử nước và về ván cờ',
   'dock.back': 'Quay lại',
+  'dock.chat.description': 'Gửi tin nhắn cho đối thủ, tối đa 120 ký tự',
   'dock.chat.close': 'Đóng trò chuyện',
 
   // Dialogs

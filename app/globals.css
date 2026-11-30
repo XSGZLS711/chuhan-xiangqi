@@ -3854,6 +3854,22 @@ html {
 .game-menu-popover svg {
   color: var(--muted-foreground);
 }
+.game-sheet.chat-sheet {
+  bottom: var(--game-keyboard-inset, 0px);
+  max-height: calc(var(--game-visible-height, 100dvh) - 12px);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  box-shadow: 0 -8px 36px #0002;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chat-sheet .game-sheet-heading {
+  align-items: center;
+}
 
 /* The board stays full size while the keyboard and chat overlay cover it. */
 @media (max-width: 660px),

@@ -328,6 +328,7 @@ export const zhMessages = {
   'dock.openMoves': '打开对局棋谱',
   'dock.exploring.exit': '退出推演，返回对局',
   'dock.back': '返回',
+  'dock.chat.description': '给对方发送消息，最多 120 字',
   'dock.chat.close': '关闭聊天',
 
   // Dialogs

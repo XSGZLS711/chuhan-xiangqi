@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocale } from '@/lib/use-locale';
 import { EffectMenuItems } from '@/components/effect-settings';
 import QuickChat, { type QuickSay } from '@/components/quick-chat';
@@ -28,11 +28,17 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+  SheetClose,
+} from '@/components/ui/sheet';
 
 /** The phone's bottom row: the game menu and the chat on the left, the player's own seat on
- * the right. Every game command lives in the menu; the chat opens a panel of phrases and
- * emotes, with a line to type under them, that takes its room from the board's column
- * instead of covering the board. */
+ * the right. Every game command lives in the menu; the chat opens a sheet of phrases and
+ * emotes, with a line to type under them. */
 export default function MobileDock({
   seat,
   messages,
@@ -46,6 +52,7 @@ export default function MobileDock({
   canUndo,
   canDraw,
   canResign,
+  viewportStyle,
   onUndo,
   onDraw,
   onResign,
@@ -72,6 +79,7 @@ export default function MobileDock({
   canUndo: boolean;
   canDraw: boolean;
   canResign: boolean;
+  viewportStyle?: CSSProperties;
   onUndo: () => void;
   onDraw: () => void;
   onResign: () => void;
@@ -98,14 +106,6 @@ export default function MobileDock({
     setChatOpen(open);
     setSeen(newest(messages));
   }
-  useEffect(() => {
-    if (!chatOpen) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setChatOpen(false);
-    };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
-  }, [chatOpen]);
   async function sent(done: Promise<boolean>) {
     const ok = await done;
     if (ok) changeChatOpen(false);
@@ -114,29 +114,6 @@ export default function MobileDock({
 
   return (
     <>
-      {chatOpen && (
-        <section className="chat-dock-panel" aria-label={t('chat.title')}>
-          <QuickChat
-            layout="sheet"
-            messages={messages}
-            you={you}
-            names={names}
-            participant={participant}
-            busy={busy}
-            chat={chat}
-            setChat={setChat}
-            onSend={() => sent(onSend())}
-            onQuick={(say) => sent(onQuick(say))}
-          />
-          <button
-            className="chat-dock-close"
-            aria-label={t('dock.chat.close')}
-            onClick={() => changeChatOpen(false)}
-          >
-            <X size={18} />
-          </button>
-        </section>
-      )}
       <nav className="mobile-dock" aria-label={t('dock.toolbar')}>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -197,13 +174,49 @@ export default function MobileDock({
         <button
           className={`dock-button dock-chat-button ${unread ? 'unread' : ''}`}
           aria-label={t(participant ? 'chat.quick' : 'chat.title')}
+          aria-haspopup="dialog"
           aria-expanded={chatOpen}
-          onClick={() => changeChatOpen(!chatOpen)}
+          onClick={() => changeChatOpen(true)}
         >
           <MessageCircle size={21} />
         </button>
         <div className="dock-seat">{seat}</div>
       </nav>
+      <Sheet open={chatOpen} onOpenChange={changeChatOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="game-sheet chat-sheet"
+          style={viewportStyle}
+          initialFocus={false}
+        >
+          <div className="sheet-grip" aria-hidden="true" />
+          <div className="game-sheet-heading">
+            <SheetTitle>{t('chat.title')}</SheetTitle>
+            <SheetDescription className="sr-only">
+              {t('dock.chat.description')}
+            </SheetDescription>
+            <SheetClose
+              className="sheet-close-button"
+              aria-label={t('dock.chat.close')}
+            >
+              <X size={21} />
+            </SheetClose>
+          </div>
+          <QuickChat
+            layout="sheet"
+            messages={messages}
+            you={you}
+            names={names}
+            participant={participant}
+            busy={busy}
+            chat={chat}
+            setChat={setChat}
+            onSend={() => sent(onSend())}
+            onQuick={(say) => sent(onQuick(say))}
+          />
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

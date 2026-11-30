@@ -345,6 +345,7 @@ const messages: Record<MessageKey, string> = {
   'dock.openMoves': 'Open the move list',
   'dock.exploring.exit': 'Stop exploring and return to the game',
   'dock.back': 'Back',
+  'dock.chat.description': 'Send your opponent a message, up to 120 characters',
   'dock.chat.close': 'Close chat',
 
   // Dialogs

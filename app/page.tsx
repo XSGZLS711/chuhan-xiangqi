@@ -1219,6 +1219,7 @@ export default function Home() {
             canUndo={canAct && (!!historyMoves.length || !!room.result)}
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
+            viewportStyle={viewportStyle}
             onUndo={() => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}
             onResign={() => setConfirm('resign')}
