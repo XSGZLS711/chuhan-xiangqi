@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Flag,
   GitBranch,
+  Download,
   Handshake,
+  LayoutGrid,
   Menu,
   RotateCcw,
   ScrollText,
@@ -40,6 +42,7 @@ import {
 } from './ui/dropdown-menu';
 import {
   AI_LEVELS,
+  boardFen,
   aiAcceptsDraw,
   aiMovePause,
   aiOffersDraw,
@@ -100,8 +103,33 @@ import {
   type Side,
 } from '@/lib/xiangqi';
 import { useGameViewport } from '@/lib/use-game-viewport';
+import { applyAction } from '@/lib/game';
+import {
+  isOpening,
+  parseFen,
+  startPosition,
+  type Position,
+} from '@/lib/position';
+import {
+  parseRecordLink,
+  recordLink,
+  recordQuery,
+  recordText,
+  type ImportedRecord,
+} from '@/lib/record';
+import { NAME } from '@/lib/tokens';
+import PositionEditor from './position-editor';
+import RecordExport from './record-export';
 
 type Branch = { boards: Board[]; turns: Side[]; base: string; moves: string[] };
+const search = () => new URLSearchParams(location.search);
+/** A short stable name for an imported game, so its analysis is cached under one id. */
+function recordId(query: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < query.length; i++)
+    hash = Math.imul(hash ^ query.charCodeAt(i), 16777619);
+  return `import:${(hash >>> 0).toString(36)}:${query.length}`;
+}
 type AnalysisResult = { key: string; info: EngineInfo };
 
 export default function AiGame() {
@@ -119,7 +147,25 @@ export default function AiGame() {
   );
   const [match, setMatch] = useState(() => createAiMatch('red', 'medium'));
   const [started, setStarted] = useState(false);
-  const [setup, setSetup] = useState(!archiveId);
+  // 摆棋 (`?edit`, optionally `?edit=<FEN>`) and a shared game (`?fen=…&moves=…`) open
+  // without the setup dialog.
+  const [editing, setEditing] = useState(() => search().has('edit'));
+  const [setup, setSetup] = useState(
+    () =>
+      !archiveId &&
+      !search().has('edit') &&
+      !search().has('fen') &&
+      !search().has('moves'),
+  );
+  /** The id of the game being replayed from a pasted record or a link, if one is. */
+  const [imported, setImported] = useState<string | null>(null);
+  /** The move at which an imported game was decided, when the record went on past it. */
+  const [importCut, setImportCut] = useState<number | null>(null);
+  const [linkError, setLinkError] = useState<ErrorInfo | null>(null);
+  /** A set-up position the next game may start from, and whether it will. */
+  const [custom, setCustom] = useState<Position | null>(null);
+  const [fromCustom, setFromCustom] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [human, setHuman] = useState<Side>('red');
   const [level, setLevel] = useState<AiLevel>('medium');
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'error'>(
@@ -154,14 +200,33 @@ export default function AiGame() {
     () =>
       archived ??
       (started && reviewing && room.result
-        ? archiveGame(room, {
-            id: `ai:${sessionId}:${room.round}`,
-            date: new Date(room.createdAt).toISOString(),
-            mode: { kind: 'ai', level: match.level },
-            viewerSide: match.human,
-          })
+        ? archiveGame(
+            room,
+            imported
+              ? {
+                  id: imported,
+                  date: new Date(room.createdAt).toISOString(),
+                  mode: { kind: 'friend' },
+                  viewerSide: null,
+                }
+              : {
+                  id: `ai:${sessionId}:${room.round}`,
+                  date: new Date(room.createdAt).toISOString(),
+                  mode: { kind: 'ai', level: match.level },
+                  viewerSide: match.human,
+                },
+          )
         : null),
-    [archived, started, reviewing, room, sessionId, match.level, match.human],
+    [
+      archived,
+      imported,
+      started,
+      reviewing,
+      room,
+      sessionId,
+      match.level,
+      match.human,
+    ],
   );
   const whole = useGameAnalysis(
     analysisGame,
@@ -176,7 +241,9 @@ export default function AiGame() {
   );
   const archiveFailed = useAutoArchive(
     room,
-    started && !archived && !archiveId ? `ai:${sessionId}:${room.round}` : null,
+    started && !archived && !archiveId && !imported
+      ? `ai:${sessionId}:${room.round}`
+      : null,
     { kind: 'ai', level: match.level },
     match.human,
     !!account.user,
@@ -233,7 +300,9 @@ export default function AiGame() {
   const evaluationKey = `${match.revision}:${position}`;
   const info = evaluation?.key === evaluationKey ? evaluation.info : null;
   const best = info ? describeLine(board, turn, info.pv, 1, notation)[0] : null;
-  const live = review === null && !branch && !archived;
+  // An archived or imported game is only replayed; there is no live game behind it.
+  const fixed = !!archived || !!imported;
+  const live = review === null && !branch && !fixed;
   const aiTurn = started && live && !room.result && room.turn !== match.human;
   const ai = opposite(match.human);
   // A draw offer waits on the other side: ours on the AI's answer, the AI's on ours.
@@ -263,7 +332,7 @@ export default function AiGame() {
     (!!branch || (live && !room.result && room.turn === match.human));
   const targets = selected === null ? [] : legalTargets(board, selected);
   const canUndo =
-    !archived &&
+    !fixed &&
     (room.history.some((m) => m.side === match.human) || !!room.result);
   const ended = live && !!room.result;
 
@@ -294,10 +363,10 @@ export default function AiGame() {
 
   useEffect(() => {
     viewRef.current = {
-      live: review === null && !branch && !archived,
+      live: review === null && !branch && !fixed,
       branch: !!branch,
     };
-  }, [review, branch, archived]);
+  }, [review, branch, fixed]);
   useEffect(() => {
     soundRef.current = sound;
     if (!sound) audioRef.current?.silence();
@@ -510,9 +579,17 @@ export default function AiGame() {
     setArchived(null);
     setArchiveId(null);
     setArchiveLoadError(null);
+    setImported(null);
+    setImportCut(null);
     window.history.replaceState(null, '', location.pathname);
+    const from = fromCustom && custom ? custom : undefined;
     setMatch((current) =>
-      createAiMatch(human, level, started ? current.room.round + 1 : 1),
+      createAiMatch(
+        human,
+        level,
+        started && !imported ? current.room.round + 1 : 1,
+        from,
+      ),
     );
     setStarted(true);
     setSetup(false);
@@ -522,10 +599,88 @@ export default function AiGame() {
     setEvaluation(null);
     setSheet(null);
   }
+  /** Replay a pasted record or a shared game: its moves until one decides it, then the
+   * board, the engine's view and 推演 as for a saved game. */
+  function loadRecord(record: ImportedRecord) {
+    const next = createAiMatch('red', level, 1, record.start);
+    const { room: game } = next;
+    game.players = {
+      red: { id: 'red', name: NAME.player },
+      black: { id: 'black', name: NAME.player },
+    };
+    let played = 0;
+    for (const move of record.moves) {
+      if (game.result) break;
+      applyAction(game, game.turn, { action: 'move', ...move }, game.createdAt);
+      played++;
+    }
+    const query = recordQuery(record.start, record.moves.slice(0, played));
+    setImported(recordId(query));
+    setImportCut(played < record.moves.length ? played : null);
+    setArchived(null);
+    setArchiveId(null);
+    setLinkError(null);
+    setMatch(next);
+    setStarted(true);
+    setSetup(false);
+    setEditing(false);
+    // A bare position has nothing to step through.
+    setReview(played ? 0 : null);
+    setBranch(null);
+    setSelected(null);
+    setRatedPly(null);
+    setEvaluation(null);
+    setSheet(null);
+    window.history.replaceState(
+      null,
+      '',
+      `${location.pathname}?${query || 'fen=' + encodeURIComponent(boardFen(record.start.board, record.start.turn).split(' - ')[0])}`,
+    );
+  }
+  // A shared link opens its game; one that cannot be read opens 摆棋 and says why. It is
+  // read once, when the page opens.
+  useEffect(() => {
+    if (!search().has('fen') && !search().has('moves')) return;
+    let active = true;
+    void Promise.resolve(location.search)
+      .then(parseRecordLink)
+      .then((record) => {
+        if (active && record) loadRecord(record);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setLinkError(errorInfo(error, 'record-empty'));
+        setEditing(true);
+      });
+    return () => {
+      active = false;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** 摆棋, from the position on the board, or from `?edit=<FEN>` when the page opened so. */
+  function editorStart(): Position {
+    const fen = search().get('edit');
+    if (fen && !started)
+      try {
+        return parseFen(fen);
+      } catch {
+        /* Start from the board instead. */
+      }
+    return { board, turn };
+  }
+  /** The setup dialog, to play the AI from `position`. */
+  function playFrom(position: Position) {
+    const opening = isOpening(position);
+    setCustom(opening ? null : position);
+    setFromCustom(!opening);
+    setHuman(position.turn);
+    setEditing(false);
+    setSetup(true);
+  }
   function backToLive() {
     setRatedPly(null);
     setBoardEffect(null);
-    setReview(archived ? room.history.length : null);
+    setReview(fixed && room.history.length ? room.history.length : null);
     setBranch(null);
     setSelected(null);
     setSheet(null);
@@ -562,6 +717,31 @@ export default function AiGame() {
     setBranch({ boards: [board], turns: [turn], base: position, moves: [] });
     setSelected(null);
     setSheet(null);
+  }
+  function download() {
+    const text = recordText(
+      locale,
+      notation,
+      {
+        round: room.round,
+        players: {
+          red: room.players.red?.name ?? null,
+          black: room.players.black?.name ?? null,
+        },
+        result: room.result,
+        start: startPosition(room),
+        history: room.history,
+      },
+      location.origin,
+    );
+    const url = URL.createObjectURL(
+      new Blob([text], { type: 'text/plain;charset=utf-8' }),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = t('export.filename', { round: room.round });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function square(n: number) {
     if (!canMove) return;
@@ -619,13 +799,15 @@ export default function AiGame() {
                   }),
             reason: reasonText(locale, room.result.reason),
           })
-        : aiTurn || considering
-          ? t('ai.thinking')
-          : declined
-            ? t('note.declinedDraw', { side: sideName(locale, ai) })
-            : inCheck(board, turn)
-              ? t('room.status.checkYou')
-              : t('room.status.yourTurn');
+        : imported
+          ? t('ai.setup.toMove', { side: sideName(locale, turn) })
+          : aiTurn || considering
+            ? t('ai.thinking')
+            : declined
+              ? t('note.declinedDraw', { side: sideName(locale, ai) })
+              : inCheck(board, turn)
+                ? t('room.status.checkYou')
+                : t('room.status.yourTurn');
 
   // One title (the sheet's, or the card's on wide screens), the verdict in words over the bar,
   // and the move to play. During the AI's own turn its search is not advice for us.
@@ -731,27 +913,37 @@ export default function AiGame() {
           <div className="player-name-block">
             <strong>
               <span className="player-name">
-                {playerName(
-                  locale,
-                  archived
-                    ? archived.players[side]
-                    : me
-                      ? t('name.me')
-                      : t('name.ai'),
-                )}
+                {imported
+                  ? sideName(locale, side)
+                  : playerName(
+                      locale,
+                      archived
+                        ? archived.players[side]
+                        : me
+                          ? t('name.me')
+                          : t('name.ai'),
+                    )}
               </span>
-              {!me && (!archived || archived.mode.kind === 'ai') && (
-                <em className="player-tag">{levelName(locale, match.level)}</em>
-              )}
+              {!me &&
+                !imported &&
+                (!archived || archived.mode.kind === 'ai') && (
+                  <em className="player-tag">
+                    {levelName(locale, match.level)}
+                  </em>
+                )}
             </strong>
           </div>
-          <CapturedTray board={board} side={side} />
-          {!me && !archived && (
+          <CapturedTray
+            board={board}
+            side={side}
+            start={startPosition(room).board}
+          />
+          {!me && !fixed && (
             <span className="bar-status" aria-hidden="true">
               {statusLine}
             </span>
           )}
-          {!me && (!archived || archived.mode.kind === 'ai') && (
+          {!me && !imported && (!archived || archived.mode.kind === 'ai') && (
             <Bot size={20} aria-label={t('ai.player.computer')} />
           )}
         </div>
@@ -759,6 +951,24 @@ export default function AiGame() {
     );
   }
 
+  if (editing)
+    return (
+      <PositionEditor
+        initial={editorStart()}
+        flipped={match.human === 'black'}
+        error={linkError}
+        onPlay={playFrom}
+        onAnalyse={(position) =>
+          loadRecord({ start: position, moves: [], style: null })
+        }
+        onImport={loadRecord}
+        onClose={() => {
+          setEditing(false);
+          setLinkError(null);
+          if (!started) setSetup(true);
+        }}
+      />
+    );
   if (archiveId && !archived)
     return (
       <main className="app-shell">
@@ -801,7 +1011,7 @@ export default function AiGame() {
         analysis={whole}
         onExplore={explore}
         onExit={
-          archived
+          fixed
             ? () =>
                 window.location.assign(
                   backToRoom
@@ -810,7 +1020,7 @@ export default function AiGame() {
                 )
             : backToLive
         }
-        exitTo={archived && !backToRoom ? 'club' : 'game'}
+        exitTo={fixed && !backToRoom ? 'club' : 'game'}
       />
     );
   return (
@@ -828,6 +1038,15 @@ export default function AiGame() {
         <div className="header-tools">
           <button
             className="text-button"
+            aria-label={t('ai.edit.label')}
+            title={t('ai.edit.label')}
+            onClick={() => setEditing(true)}
+          >
+            <LayoutGrid size={17} />
+            <span className="tool-label">{t('ai.edit')}</span>
+          </button>
+          <button
+            className="text-button"
             aria-label={t('ai.newGame.label')}
             onClick={() => setSetup(true)}
           >
@@ -841,15 +1060,29 @@ export default function AiGame() {
         <a href="../" aria-label={t('ai.back')}>
           <ArrowLeft size={20} />
         </a>
-        <strong>{t(archived ? 'ai.review' : 'ai.practice')}</strong>
+        <strong>
+          {t(
+            imported
+              ? room.history.length
+                ? 'ai.imported'
+                : 'editor.analyse'
+              : archived
+                ? 'ai.review'
+                : 'ai.practice',
+          )}
+        </strong>
         <span>
-          {t('ai.mobileSub', {
-            mode:
-              archived?.mode.kind === 'friend'
-                ? t('room.friendGame')
-                : levelName(locale, match.level),
-            n: room.round,
-          })}
+          {imported
+            ? room.history.length
+              ? tn('ai.imported.banner', room.history.length)
+              : t('ai.setup.toMove', { side: sideName(locale, turn) })
+            : t('ai.mobileSub', {
+                mode:
+                  archived?.mode.kind === 'friend'
+                    ? t('room.friendGame')
+                    : levelName(locale, match.level),
+                n: room.round,
+              })}
         </span>
         <button
           onClick={() => setSetup(true)}
@@ -874,7 +1107,7 @@ export default function AiGame() {
           </button>
         </output>
       )}
-      {(archived || (ratedSelection && !branch)) && (
+      {(fixed || (ratedSelection && !branch)) && (
         <div className="ai-review-details">
           {ratedSelection && !branch && (
             <output className="rated-recommendation" aria-live="polite">
@@ -893,6 +1126,22 @@ export default function AiGame() {
                 reason: reasonText(locale, archived.result.reason),
               })}
             </p>
+          )}
+          {imported && room.history.length > 0 && (
+            <p className="archive-banner">
+              {tn('ai.imported.banner', room.history.length)}
+              {importCut !== null &&
+                ` · ${t('ai.imported.cut', { n: importCut })}`}
+            </p>
+          )}
+          {fixed && hasLegalMove(board, turn) && (
+            <button
+              className="secondary-button play-from-here"
+              onClick={() => playFrom({ board, turn })}
+            >
+              <Bot size={16} />
+              {t('ai.playFromHere')}
+            </button>
           )}
         </div>
       )}
@@ -989,7 +1238,13 @@ export default function AiGame() {
                 </>
               )}
               <button onClick={backToLive}>
-                {t(archived ? 'ai.backToReview' : 'play.backToGame')}
+                {t(
+                  imported
+                    ? 'ai.backToRecord'
+                    : archived
+                      ? 'ai.backToReview'
+                      : 'play.backToGame',
+                )}
               </button>
             </div>
           )}
@@ -1023,7 +1278,13 @@ export default function AiGame() {
             <button onClick={branch ? backToLive : explore}>
               <GitBranch size={18} />
               {branch
-                ? t(archived ? 'ai.backToReview' : 'play.backToGame')
+                ? t(
+                    imported
+                      ? 'ai.backToRecord'
+                      : archived
+                        ? 'ai.backToReview'
+                        : 'play.backToGame',
+                  )
                 : t('play.explore')}
             </button>
             <button disabled={!canDraw} onClick={offerDraw}>
@@ -1031,7 +1292,7 @@ export default function AiGame() {
               {t('play.draw')}
             </button>
             <button
-              disabled={!!room.result}
+              disabled={!!room.result || fixed}
               onClick={() => setConfirmResign(true)}
             >
               <Flag size={18} />
@@ -1079,6 +1340,14 @@ export default function AiGame() {
             <div className="panel-heading">
               <strong>{t('record.title')}</strong>
               <span>{tn('recent.moves', room.history.length)}</span>
+              <button
+                className="icon-button"
+                aria-label={t('record.export')}
+                title={t('record.export')}
+                onClick={() => setExporting(true)}
+              >
+                <Download size={16} />
+              </button>
             </div>
             {analysisGame && <GameAnalysisControls analysis={whole} />}
             <GameRecord
@@ -1138,12 +1407,20 @@ export default function AiGame() {
               <RotateCcw />
               <span>{t('ai.newGame')}</span>
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setEditing(true)}>
+              <LayoutGrid />
+              <span>{t('ai.edit.label')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setExporting(true)}>
+              <Download />
+              <span>{t('record.export')}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
               <Handshake />
               <span>{t('play.draw')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!!room.result}
+              disabled={!!room.result || fixed}
               onClick={() => setConfirmResign(true)}
             >
               <Flag />
@@ -1242,6 +1519,25 @@ export default function AiGame() {
           {started && (
             <DialogDescription>{t('ai.setup.replaces')}</DialogDescription>
           )}
+          {custom && (
+            <fieldset>
+              <legend>{t('ai.setup.position')}</legend>
+              <div className="ai-choice-row">
+                {[false, true].map((on) => (
+                  <button
+                    key={String(on)}
+                    aria-pressed={fromCustom === on}
+                    className={fromCustom === on ? 'selected' : ''}
+                    onClick={() => setFromCustom(on)}
+                  >
+                    {on
+                      ? `${t('ai.setup.position.custom')} · ${t('ai.setup.toMove', { side: sideName(locale, custom.turn) })}`
+                      : t('ai.setup.position.opening')}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset>
             <legend>{t('ai.setup.side')}</legend>
             <div className="ai-choice-row">
@@ -1252,7 +1548,15 @@ export default function AiGame() {
                   className={human === side ? 'selected' : ''}
                   onClick={() => setHuman(side)}
                 >
-                  {t(side === 'red' ? 'ai.setup.red' : 'ai.setup.black')}
+                  {t(
+                    custom && fromCustom
+                      ? side === 'red'
+                        ? 'ai.setup.redPlain'
+                        : 'ai.setup.blackPlain'
+                      : side === 'red'
+                        ? 'ai.setup.red'
+                        : 'ai.setup.black',
+                  )}
                 </button>
               ))}
             </div>
@@ -1301,6 +1605,13 @@ export default function AiGame() {
           {engineCredit}
         </DialogContent>
       </Dialog>
+      <RecordExport
+        open={exporting}
+        onOpenChange={setExporting}
+        fen={boardFen(board, turn)}
+        link={recordLink(location.origin, startPosition(room), room.history)}
+        onDownload={download}
+      />
       <Dialog open={confirmResign} onOpenChange={setConfirmResign}>
         <DialogContent className="ai-setup">
           <DialogTitle>{t('dialog.resign.title')}</DialogTitle>

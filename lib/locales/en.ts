@@ -144,6 +144,18 @@ const messages: Record<MessageKey, string> = {
   'err.analysis-mismatch': 'The analysis does not match the saved game.',
   'err.analysis-engine-failed': 'The engine analysis failed.',
   'err.analysis-failed': 'The whole-game analysis failed. Please try again.',
+  'err.fen-invalid': 'That FEN is not written correctly.',
+  'err.position-kings':
+    'Each side needs exactly one general, inside its palace.',
+  'err.position-count': 'One kind of piece is over the number in a set.',
+  'err.position-place':
+    'A piece stands where it can never go: advisors, elephants and soldiers keep to their own points.',
+  'err.position-check':
+    'The side not to move is in check, so this position cannot arise.',
+  'err.position-over': 'The side to move has no legal move.',
+  'err.record-empty': 'No position or moves found.',
+  'err.record-move':
+    'Move {n}, “{move}”, cannot be played. Please check the record.',
 
   // Lobby
   'lobby.title': 'Who are you playing today?',
@@ -382,6 +394,8 @@ const messages: Record<MessageKey, string> = {
   'export.inProgress': 'In progress',
   'export.move': '{n}. {side} {text}{check}',
   'export.check': ' check',
+  'export.fen': 'Starting position (FEN): {fen}',
+  'export.link': 'Open online: {url}',
   'export.coordinates':
     'Coordinates (column,row from the top left, counted from 0):',
   'export.filename': 'chuhan-xiangqi-game-{round}.txt',
@@ -696,6 +710,53 @@ const messages: Record<MessageKey, string> = {
   'pattern.corner-horse': 'Corner Horse',
   'pattern.corner-horse.gloss':
     'The horse checks from the advisor’s corner; the general’s own advisors hem it in.',
+  // Setting up a position, importing and exporting a record
+  'lobby.setup': 'Set up · Import',
+  'ai.edit': 'Set up',
+  'ai.edit.label': 'Set up a position or import a game',
+  'ai.imported': 'Game record',
+  'ai.imported.mode': 'Imported',
+  'ai.imported.banner.one': 'Imported game · {n} move',
+  'ai.imported.banner.other': 'Imported game · {n} moves',
+  'ai.imported.cut':
+    'The game was decided at move {n}; the moves after it were left out.',
+  'ai.playFromHere': 'Play the AI from here',
+  'ai.backToRecord': 'Back to the record',
+  'ai.setup.position': 'Starting position',
+  'ai.setup.position.opening': 'The opening',
+  'ai.setup.position.custom': 'The set-up position',
+  'ai.setup.redPlain': 'Red',
+  'ai.setup.blackPlain': 'Black',
+  'ai.setup.toMove': '{side} to move',
+  'editor.title': 'Set up a position',
+  'editor.hint':
+    'Pick a piece and tap the board to place it. Tap a piece on the board to pick it up and put it somewhere else.',
+  'editor.pieces': 'Pieces',
+  'editor.piece.label': '{piece}, {n} left',
+  'editor.erase': 'Erase',
+  'editor.turn': 'Side to move',
+  'editor.opening': 'Opening',
+  'editor.clear': 'Clear',
+  'editor.flip': 'Flip the board',
+  'editor.fen': 'Position code (FEN)',
+  'editor.fen.load': 'Load',
+  'editor.import': 'Import a game',
+  'editor.import.placeholder':
+    'Paste a FEN, a record in Chinese, WXF or Vietnamese notation, or a share link',
+  'editor.import.read': 'Read',
+  'editor.play': 'Play the AI',
+  'editor.analyse': 'Analyse',
+  'editor.close': 'Close',
+  'editor.cannotStand': 'A {piece} cannot stand there.',
+  'editor.full': 'There is no {piece} left to place.',
+  'editor.ready': 'The position is ready.',
+  'export.copy': 'Copy',
+  'export.copied': 'Copied',
+  'export.dialog.fen': 'This position (FEN)',
+  'export.dialog.link': 'Share link',
+  'export.dialog.hint':
+    'Anyone with the link can replay this game here and analyse it from any move.',
+  'export.dialog.download': 'Download the record',
 };
 
 export const en: LocaleBundle = {

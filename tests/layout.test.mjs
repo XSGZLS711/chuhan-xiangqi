@@ -700,6 +700,24 @@ async function session(task, base, rooms, states) {
       await dialog('AI 开局设置（对局中）', () =>
         press(page, 'lucide-settings-2', ['.ai-dock .dock-menu']),
       );
+      // Wide screens export from the record's heading; phones from the dock's menu.
+      await dialog('导出棋谱', async () => {
+        const button = await visible(page, [
+          '.ai-record-panel .panel-heading button:has(svg.lucide-download)',
+        ]);
+        if (button) return tap(button);
+        await press(page, 'lucide-download', ['.ai-dock .dock-menu']);
+      });
+      await step('摆棋页', async () => {
+        await page.goto('/ai/?edit');
+        await page.locator('.editor-shell .chess-board').waitFor();
+        await check('摆棋页');
+      });
+      await step('打谱页', async () => {
+        await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
+        await page.locator('.ai-room .play-from-here').waitFor();
+        await check('打谱页');
+      });
     }
     await step('复盘页', async () => {
       await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
