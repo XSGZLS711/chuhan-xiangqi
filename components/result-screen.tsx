@@ -186,7 +186,7 @@ export default function ResultScreen({
       });
     const timer = setTimeout(
       () => setCounted(true),
-      reducedMotion() ? 0 : 1100,
+      reducedMotion() ? 0 : 1500,
     );
     return () => {
       active = false;
@@ -203,27 +203,32 @@ export default function ResultScreen({
     const node = boardRef.current,
       source = from()?.getBoundingClientRect();
     if (!node || !source?.width || reducedMotion()) return;
-    const target = node.getBoundingClientRect();
-    if (!target.width) return;
-    const scale = source.width / target.width;
+    // Board onto board: the frame's wood scales with it, so the two line up exactly.
+    const target = node.getBoundingClientRect(),
+      inner =
+        node.querySelector('.chess-board')?.getBoundingClientRect() ?? target;
+    if (!inner.width) return;
+    const scale = source.width / inner.width,
+      x = source.left - target.left - (inner.left - target.left) * scale,
+      y = source.top - target.top - (inner.top - target.top) * scale;
     node.animate(
       [
         {
           transformOrigin: '0 0',
-          transform: `translate(${source.left - target.left}px, ${source.top - target.top}px) scale(${scale})`,
+          transform: `translate(${x}px, ${y}px) scale(${scale})`,
         },
         { transformOrigin: '0 0', transform: 'none' },
       ],
       {
-        duration: 560,
-        delay: 120,
-        easing: 'cubic-bezier(.2,.8,.2,1)',
+        duration: 720,
+        delay: 40,
+        easing: 'cubic-bezier(.33,.75,.25,1)',
         fill: 'backwards',
       },
     );
   }, [from]);
 
-  // The stamp waits for the board to settle into the card (680 ms), and its sound for the
+  // The stamp waits for the board to settle into the card (760 ms), and its sound for the
   // stamp.
   const sound = useEffectEvent((kind: 'mate' | 'result') =>
     onStamp?.(kind, STAMP_TIMING.delayMs / 1000),
@@ -235,7 +240,7 @@ export default function ResultScreen({
         setLanded(true);
         sound(stamp.kind as 'mate' | 'result');
       },
-      reducedMotion() ? 0 : 760,
+      reducedMotion() ? 0 : 820,
     );
     return () => clearTimeout(timer);
   }, [stamp]);
@@ -332,17 +337,21 @@ export default function ResultScreen({
           {seat(me === 'red' ? 'black' : 'red')}
         </div>
         <p className="result-how">{how}</p>
-        {record && shown && (
-          <div className="result-tally">
+        {/* Laid out before the archive answers, so the board does not move when it does. */}
+        {record && (
+          <div
+            className="result-tally"
+            style={shown ? undefined : { visibility: 'hidden' }}
+          >
             <p>
               <span className={bump === 'won' ? 'bump' : ''}>
-                {t('result.won')} <b>{shown.won}</b>
+                {t('result.won')} <b>{shown?.won ?? 0}</b>
               </span>
               <span className={bump === 'draw' ? 'bump' : ''}>
-                {t('result.tally.drawn')} <b>{shown.drawn}</b>
+                {t('result.tally.drawn')} <b>{shown?.drawn ?? 0}</b>
               </span>
               <span className={bump === 'lost' ? 'bump' : ''}>
-                {t('result.lost')} <b>{shown.lost}</b>
+                {t('result.lost')} <b>{shown?.lost ?? 0}</b>
               </span>
             </p>
             <small>{t('result.tally', { name: record.name })}</small>
@@ -359,6 +368,7 @@ export default function ResultScreen({
               effect={landed ? stamp : null}
               animate={false}
               captureEffects={!!stamp}
+              shower={outcome !== 'lost'}
               animationContext="result"
             />
           </div>

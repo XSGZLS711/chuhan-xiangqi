@@ -1338,6 +1338,8 @@ export default function AiGame() {
                 settings,
               )}
               captureEffects={settings.moveEffects}
+              // A puzzle ends on this board: the side that failed it gets no shower.
+              shower={room.result?.winner !== ai}
               animationContext={
                 branch
                   ? 'ai-branch'
@@ -1402,7 +1404,8 @@ export default function AiGame() {
               </button>
             </div>
           )}
-          {ended && (
+          {/* Other games end on the result screen, whose buttons replace these. */}
+          {ended && puzzle && (
             <div className="endgame-panel">
               <div className="endgame-buttons">
                 <button
@@ -1686,7 +1689,11 @@ export default function AiGame() {
             disabled: !room.history.length,
             onClick: () => navigate(0),
           }}
-          onClose={resultScreen.close}
+          // ✕ leaves the finished game for the choice of the next one.
+          onClose={() => {
+            resultScreen.close();
+            setSetup(true);
+          }}
         />
       )}
       <Dialog

@@ -48,7 +48,7 @@
     ),
     radial-gradient(120% 70% at 50% 0%, #7a5232 0, transparent 70%),
     linear-gradient(172deg, #5e3d23, #3b2515 62%, #2b1b0f);
-  animation: result-ground 300ms ease-out both;
+  animation: result-ground 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @media (min-width: 640px) {
   .result-screen::before {
@@ -57,7 +57,7 @@
     inset: 0;
     background: #1a110acc;
     backdrop-filter: blur(3px);
-    animation: result-ground 300ms ease-out both;
+    animation: result-ground 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
   }
   .result-sheet {
     width: min(440px, calc(100% - 32px));
@@ -76,6 +76,20 @@
     opacity: 0;
   }
 }
+/* The page's board has handed over to the screen's: only one board is seen moving, and
+   the rest of the page sinks back under the ground as it fades in. */
+:root:has(.result-screen) .board-stage .chess-board {
+  visibility: hidden;
+}
+:root:has(.result-screen) main > :not(.result-screen) {
+  animation: result-recede 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes result-recede {
+  to {
+    transform: scale(0.97);
+    filter: blur(2px);
+  }
+}
 
 .result-close {
   position: absolute;
@@ -89,7 +103,7 @@
   border: 1.5px solid #f6ead6a6;
   background: #00000033;
   color: #f6ead6;
-  animation: result-fade 300ms ease-out 0.9s both;
+  animation: result-fade 400ms ease-out 1.15s both;
 }
 .result-close:hover {
   background: #0000004d;
@@ -118,7 +132,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  animation: result-from-left 420ms var(--ease-out) 0.3s both;
+  animation: result-from-left 520ms var(--ease-out) 0.45s both;
 }
 .result-player.them {
   flex-direction: row-reverse;
@@ -183,7 +197,7 @@
     inset 0 0 0 3px var(--seal),
     inset 0 0 0 4.5px color-mix(in srgb, var(--seal-ink) 75%, transparent),
     0 8px 18px #0008;
-  animation: result-badge-in 380ms var(--ease-out) 0.56s both;
+  animation: result-badge-in 460ms var(--ease-out) 0.75s both;
 }
 .result-badge.lost,
 .result-badge.black {
@@ -213,12 +227,12 @@ html:not(:lang(zh)) .result-badge {
   font-size: 12px;
   line-height: 1.3;
   opacity: 0.85;
-  animation: result-rise 300ms var(--ease-out) 0.7s both;
+  animation: result-rise 420ms var(--ease-out) 0.9s both;
 }
 .result-tally {
   text-align: center;
   line-height: 1.2;
-  animation: result-rise 320ms var(--ease-out) 0.76s both;
+  animation: result-rise 420ms var(--ease-out) 0.98s both;
 }
 .result-tally p {
   margin: 0;
@@ -280,7 +294,7 @@ html:not(:lang(zh)) .result-tally p {
 .result-actions button {
   min-height: 42px;
   font-size: 15px;
-  animation: result-rise 320ms var(--ease-out) calc(0.9s + var(--i, 0) * 60ms)
+  animation: result-rise 440ms var(--ease-out) calc(1.15s + var(--i, 0) * 70ms)
     both;
 }
 @keyframes result-rise {
@@ -297,6 +311,7 @@ html:not(:lang(zh)) .result-tally p {
 @media (prefers-reduced-motion: reduce) {
   .result-screen *,
   .result-screen::before,
+  :root:has(.result-screen) main > :not(.result-screen),
   .result-sheet::before {
     animation: none !important;
   }
