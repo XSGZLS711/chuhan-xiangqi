@@ -306,6 +306,36 @@
   color: var(--primary);
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
+/* 残局闯关: a lower card under the two ways to play, with where the levels stand. */
+.lobby-endgames {
+  min-height: 78px;
+  padding: 14px 18px;
+  gap: 14px;
+}
+.lobby-endgames .lobby-mode-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.lobby-endgames .lobby-mode-copy {
+  gap: 3px;
+}
+.lobby-endgames .lobby-mode-copy strong {
+  font-size: 16px;
+}
+.lobby-endgames .lobby-mode-copy > span {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.lobby-endgames-go {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff9ef;
+  font-size: 14px;
+  font-weight: 600;
+}
 /* The lobby assembles itself, one piece after another. */
 .lobby-art {
   animation: lobby-rise 0.9s var(--ease-out) both;
@@ -321,6 +351,9 @@
 }
 .lobby-choices > :nth-child(3) {
   animation: lobby-rise 0.8s var(--ease-out) 0.42s both;
+}
+.lobby-choices > :nth-child(4) {
+  animation: lobby-rise 0.8s var(--ease-out) 0.5s both;
 }
 .lobby-footnote {
   animation: lobby-rise 0.8s var(--ease-out) 0.52s both;

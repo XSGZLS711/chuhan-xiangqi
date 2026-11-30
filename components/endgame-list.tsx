@@ -1,30 +1,87 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
-import { useEffect, useState } from 'react';
-import { Check, Swords, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, Star, Swords, X } from 'lucide-react';
 import {
   ENDGAME_SETS,
+  chapterOf,
+  currentLevel,
+  endgameChapters,
+  isOpen,
   loadEndgames,
-  readSolved,
+  readStars,
+  starTotals,
   type Endgame,
+  type EndgameChapter,
+  type Stars,
 } from '@/lib/endgames';
 import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
 
-/** 残局练习: the two sets, each by the number of moves to mate, the solved ones ticked. A
- * group opens on a tap, the first one open from the start. */
+/** Up to three stars, the earned ones filled. */
+export function StarRow({ n, size = 12 }: { n: number; size?: number }) {
+  return (
+    <span className="star-row" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <Star key={i} size={size} className={i < n ? 'on' : ''} />
+      ))}
+    </span>
+  );
+}
+
+/** A chapter's name: the basic set's by its length of mate, the classic set's likewise. */
+export function useChapterName() {
+  const { t } = useLocale();
+  return (chapter: EndgameChapter) =>
+    chapter.set === 'basic'
+      ? t('endgames.mateIn', { n: chapter.mate })
+      : t(
+          chapter.upTo
+            ? 'endgames.chapter.classicUpTo'
+            : 'endgames.chapter.classic',
+          {
+            n: chapter.mate,
+          },
+        );
+}
+/** A puzzle's title: Chinese reads its own, the others the mate it ends in, or its length. */
+export function usePuzzleTitle() {
+  const { locale, t } = useLocale();
+  return (puzzle: Endgame) =>
+    locale === 'zh'
+      ? puzzle.name
+      : puzzle.pattern
+        ? t(`pattern.${puzzle.pattern}` as MessageKey)
+        : t('endgames.mateIn', { n: puzzle.mate });
+}
+
+// The path winds across the page, a level every ROW pixels.
+const ROW = 88;
+const TOP = 52;
+const across = (i: number) => 50 + Math.sin(i * 0.95) * 27;
+
+/** 残局闯关: the chapters along the top, the chosen one's levels as a winding path. Levels
+ * open one at a time on each track (the basic set, the classic set); passed ones show their
+ * stars. The chapter of the level being played, or else of where the basic track goes on,
+ * opens first, scrolled to that level. */
 export default function EndgameList({
+  focus,
   onPick,
   onClose,
 }: {
+  focus?: string | null;
   onPick: (puzzle: Endgame) => void;
   onClose: () => void;
 }) {
-  const { locale, t } = useLocale();
-  const [solved] = useState(() =>
-    readSolved(typeof localStorage === 'undefined' ? null : localStorage),
+  const { t, tn } = useLocale();
+  const chapterName = useChapterName();
+  const title = usePuzzleTitle();
+  const [stars] = useState<Map<string, Stars>>(() =>
+    readStars(typeof localStorage === 'undefined' ? null : localStorage),
   );
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const here = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let active = true;
     void loadEndgames().then((list) => {
@@ -34,13 +91,29 @@ export default function EndgameList({
       active = false;
     };
   }, []);
-  // Chinese reads each puzzle's own title; the others the mate it ends in, or its length.
-  const title = (puzzle: Endgame) =>
-    locale === 'zh'
-      ? puzzle.name
-      : puzzle.pattern
-        ? t(`pattern.${puzzle.pattern}` as MessageKey)
-        : t('endgames.mateIn', { n: puzzle.mate });
+  const chapters = useMemo(
+    () => (endgames ? endgameChapters(endgames) : []),
+    [endgames],
+  );
+  const start = endgames
+    ? ((focus ? chapterOf(chapters, focus) : null) ??
+      chapterOf(chapters, currentLevel(endgames, stars)?.id ?? ''))
+    : null;
+  const chapter = chapters.find((c) => c.id === chosen) ?? start;
+  useEffect(() => {
+    here.current?.scrollIntoView({ block: 'center' });
+  }, [chapter?.id]);
+  const totals = starTotals(stars);
+  const passedIn = (c: EndgameChapter) =>
+    c.puzzles.filter((p) => stars.has(p.id)).length;
+  const now =
+    endgames && chapter
+      ? chapter.puzzles.find(
+          (p) => !stars.has(p.id) && isOpen(endgames, stars, p.id),
+        )
+      : undefined;
+  const path = chapter?.puzzles.map((_, i) => `${across(i)},${TOP + i * ROW}`);
+  const height = chapter ? TOP + chapter.puzzles.length * ROW : 0;
   return (
     <main className="app-shell editor-shell">
       <header className="site-header">
@@ -60,76 +133,121 @@ export default function EndgameList({
         </div>
       </header>
       <section className="endgame-list">
-        <h1 className="editor-title">
-          <Swords size={20} />
-          {t('endgames.title')}
-        </h1>
-        <p className="endgame-intro">{t('endgames.intro')}</p>
-        {endgames && (
-          <p className="endgame-progress">
-            {t('endgames.progress', {
-              solved: endgames.filter((puzzle) => solved.has(puzzle.id)).length,
-              total: endgames.length,
-            })}
-          </p>
+        <div className="endgame-heading">
+          <h1 className="editor-title">
+            <Swords size={20} />
+            {t('endgames.title')}
+          </h1>
+          <span
+            className="endgame-total"
+            aria-label={t('endgames.totals', totals)}
+          >
+            <Star size={15} />
+            {totals.stars}
+          </span>
+        </div>
+        <p className="endgame-intro">{t('endgames.howto')}</p>
+        {chapter && endgames && (
+          <>
+            <nav
+              className="endgame-chapters"
+              aria-label={t('endgames.chapters')}
+            >
+              {chapters.map((c, i) => {
+                const passed = passedIn(c);
+                return (
+                  <button
+                    key={c.id}
+                    aria-pressed={c === chapter}
+                    className={passed === c.puzzles.length ? 'done' : ''}
+                    onClick={() => setChosen(c.id)}
+                  >
+                    <span>
+                      {t('endgames.chapter', { n: i + 1 })} · {chapterName(c)}
+                    </span>
+                    <small>
+                      {passed} / {c.puzzles.length}
+                    </small>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="endgame-chapter-head">
+              <span className="endgame-chapter-seal">
+                {chapters.indexOf(chapter) + 1}
+              </span>
+              <div>
+                <h2>{chapterName(chapter)}</h2>
+                <p>
+                  {t('endgames.chapter.progress', {
+                    passed: passedIn(chapter),
+                    total: chapter.puzzles.length,
+                    stars: chapter.puzzles.reduce(
+                      (sum, p) => sum + (stars.get(p.id) ?? 0),
+                      0,
+                    ),
+                  })}
+                </p>
+              </div>
+            </div>
+            <div className="endgame-path" style={{ height }}>
+              <svg
+                viewBox={`0 0 100 ${height}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <polyline points={path?.join(' ')} />
+              </svg>
+              {chapter.puzzles.map((puzzle, i) => {
+                const earned = stars.get(puzzle.id);
+                const open = isOpen(endgames, stars, puzzle.id);
+                const current = puzzle === now;
+                const label = `${t('endgames.level', { n: i + 1 })} · ${title(puzzle)}`;
+                return (
+                  <button
+                    key={puzzle.id}
+                    ref={
+                      puzzle.id === focus || (!focus && current)
+                        ? here
+                        : undefined
+                    }
+                    className={`endgame-node ${earned ? 'passed' : current ? 'current' : open ? '' : 'locked'} ${i === chapter.puzzles.length - 1 ? 'last' : ''}`}
+                    style={{ left: `${across(i)}%`, top: TOP + i * ROW }}
+                    disabled={!open}
+                    title={open ? label : t('endgames.locked')}
+                    aria-label={
+                      earned
+                        ? `${label} · ${tn('endgames.starsEarned', earned)}`
+                        : open
+                          ? label
+                          : `${t('endgames.level', { n: i + 1 })} · ${t('endgames.locked')}`
+                    }
+                    onClick={() => onPick(puzzle)}
+                  >
+                    <span className="endgame-disc">
+                      {open ? i + 1 : <Lock size={17} />}
+                    </span>
+                    {earned ? (
+                      <StarRow n={earned} />
+                    ) : (
+                      current && (
+                        <span className="endgame-node-name">{label}</span>
+                      )
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <footer className="endgame-sources">
+              {ENDGAME_SETS.map((set) => (
+                <p key={set}>
+                  <strong>{t(`endgames.set.${set}`)}</strong>{' '}
+                  {t(`endgames.set.${set}.note`)}
+                </p>
+              ))}
+            </footer>
+          </>
         )}
-        {endgames &&
-          ENDGAME_SETS.map((set, s) => {
-            const puzzles = endgames.filter((puzzle) => puzzle.set === set);
-            const groups = [...new Set(puzzles.map((p) => p.mate))].sort(
-              (a, b) => a - b,
-            );
-            return (
-              <section key={set} className="endgame-set">
-                <h2>{t(`endgames.set.${set}`)}</h2>
-                <p className="endgame-intro">{t(`endgames.set.${set}.note`)}</p>
-                {groups.map((mate, g) => {
-                  const group = puzzles.filter((p) => p.mate === mate);
-                  return (
-                    <details
-                      key={mate}
-                      className="endgame-group"
-                      open={s === 0 && g === 0}
-                    >
-                      <summary>
-                        {t('endgames.mateIn', { n: mate })}
-                        <small>
-                          {
-                            group.filter((puzzle) => solved.has(puzzle.id))
-                              .length
-                          }{' '}
-                          / {group.length}
-                        </small>
-                      </summary>
-                      <div className="endgame-grid">
-                        {group.map((puzzle) => (
-                          <button
-                            key={puzzle.id}
-                            className={`endgame-card ${solved.has(puzzle.id) ? 'solved' : ''}`}
-                            onClick={() => onPick(puzzle)}
-                          >
-                            <strong>
-                              {t('endgames.number', { n: puzzle.number })}
-                            </strong>
-                            <span>{title(puzzle)}</span>
-                            {puzzle.book && (
-                              <span>{t(`endgames.book.${puzzle.book}`)}</span>
-                            )}
-                            {solved.has(puzzle.id) && (
-                              <Check
-                                size={15}
-                                aria-label={t('endgames.solved')}
-                              />
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    </details>
-                  );
-                })}
-              </section>
-            );
-          })}
       </section>
     </main>
   );

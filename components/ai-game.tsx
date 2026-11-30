@@ -9,8 +9,10 @@ import {
   Flag,
   GitBranch,
   Download,
+  Eye,
   Handshake,
   LayoutGrid,
+  Lightbulb,
   Menu,
   RotateCcw,
   ScrollText,
@@ -129,13 +131,17 @@ import {
 } from '@/lib/record';
 import { NAME } from '@/lib/tokens';
 import PositionEditor from './position-editor';
-import EndgameList from './endgame-list';
+import EndgameList, { StarRow } from './endgame-list';
+import PuzzleResult from './puzzle-result';
+import { historyMoveText } from '@/lib/notation';
 import {
   endgameState,
+  endgameChapters,
   findEndgame,
   loadEndgames,
-  nextEndgame,
-  saveSolved,
+  nextLevel,
+  saveStars,
+  starsFor,
   type Endgame,
 } from '@/lib/endgames';
 import RecordExport from './record-export';
@@ -190,6 +196,12 @@ export default function AiGame() {
   // 残局练习: the list (`?endgames`) and the puzzle being played (`?endgame=<id>`).
   const [listing, setListing] = useState(() => search().has('endgames'));
   const [puzzle, setPuzzle] = useState<Endgame | null>(null);
+  /** The library, once a puzzle has loaded it: for the level's place and the next one. */
+  const [library, setLibrary] = useState<readonly Endgame[] | null>(null);
+  /** What this puzzle has been helped with, which sets its stars; a retry keeps it. */
+  const [help, setHelp] = useState({ hint: false, answer: false });
+  /** The try whose end is showing (`puzzleEnd`), or null. */
+  const [puzzleResult, setPuzzleResult] = useState<string | null>(null);
   const [human, setHuman] = useState<Side>(
     () => loadAiSetup(setupStorage()).human,
   );
@@ -370,13 +382,40 @@ export default function AiGame() {
         room.result,
       )
     : null;
+  const puzzleStars = starsFor(help);
+  const redMoves = room.history.filter((m) => m.side === 'red').length;
+  const puzzleVerdict = puzzle
+    ? room.result
+      ? t('endgames.lost')
+      : t('endgames.over', { n: puzzle.mate })
+    : '';
   useEffect(() => {
     if (puzzle && puzzleState === 'solved')
-      saveSolved(
+      saveStars(
         typeof localStorage === 'undefined' ? null : localStorage,
         puzzle.id,
+        puzzleStars,
       );
-  }, [puzzle, puzzleState]);
+  }, [puzzle, puzzleState, puzzleStars]);
+  // The level's end opens once its stamp has landed on the board; it belongs to that try.
+  const puzzleEnd =
+    puzzle && puzzleState && puzzleState !== 'playing'
+      ? `${puzzle.id}:${room.round}:${room.history.length}:${puzzleState}`
+      : null;
+  useEffect(() => {
+    if (!puzzleEnd) return;
+    const timer = setTimeout(() => setPuzzleResult(puzzleEnd), 1100);
+    return () => clearTimeout(timer);
+  }, [puzzleEnd]);
+  /** Where a level stands: its chapter, its number in it. */
+  const puzzleLevel = useMemo(() => {
+    if (!puzzle || !library) return null;
+    const chapters = endgameChapters(library);
+    const at = chapters.findIndex((c) => c.puzzles.includes(puzzle));
+    return at < 0
+      ? null
+      : { chapter: at + 1, n: chapters[at].puzzles.indexOf(puzzle) + 1 };
+  }, [puzzle, library]);
   const resultScreen = useResultScreen(
     started && live && room.result && !puzzle
       ? `${sessionId}:${room.round}:${room.history.length}:${room.result.reason}`
@@ -719,6 +758,9 @@ export default function AiGame() {
   /** A puzzle from 残局练习, against the strongest AI, the analysis off so it does not give
    * the answer away. */
   function startPuzzle(next: Endgame) {
+    if (next.id !== puzzle?.id) setHelp({ hint: false, answer: false });
+    setPuzzleResult(null);
+    void loadEndgames().then(setLibrary);
     setPuzzle(next);
     setMatch(createAiMatch('red', 'grandmaster', 1, parseFen(next.fen)));
     setHuman('red');
@@ -879,6 +921,63 @@ export default function AiGame() {
         playSound('select', 0, soundPan(n, match.human === 'black'));
       setSelected(n === selected ? null : n);
     }
+  }
+  const puzzleTurn =
+    !!puzzle &&
+    started &&
+    live &&
+    !branch &&
+    !room.result &&
+    room.turn === match.human &&
+    puzzleState === 'playing';
+  /** The move a puzzle wants now: the next of its line while the game follows it, else the
+   * engine's best. */
+  async function puzzleMove() {
+    if (!puzzle) return null;
+    const played = room.history.map(
+      (m) => squareToEngine(m.from) + squareToEngine(m.to),
+    );
+    if (played.every((m, i) => m === puzzle.solution[i]))
+      return engineMove(puzzle.solution[played.length] ?? '');
+    const engine = engineRef.current;
+    if (!engine || engineState !== 'ready') return null;
+    const token = await engine.search({
+      position,
+      turn,
+      time: 1500,
+      depth: 40,
+      skill: 20,
+      searchMoves: ruleSafeMoves(match.room),
+      signal: new AbortController().signal,
+    });
+    return token ? engineMove(token) : null;
+  }
+  /** 提示 lifts the piece to move, its moves shown; it costs a star. */
+  async function puzzleHint() {
+    if (!puzzleTurn) return;
+    setHelp((h) => ({ ...h, hint: true }));
+    const move = await puzzleMove();
+    if (move && legalMove(board, move.from, move.to, turn)) {
+      playSound('select', 0, soundPan(move.from, match.human === 'black'));
+      setSelected(move.from);
+    }
+  }
+  /** 答案 plays the move for you; the level then gives one star. */
+  async function puzzleAnswer() {
+    if (!puzzleTurn) return;
+    setHelp({ hint: true, answer: true });
+    const move = await puzzleMove();
+    if (move && legalMove(board, move.from, move.to, turn)) {
+      setMatch((current) =>
+        current === match ? playAiMove(current, move.from, move.to) : current,
+      );
+      setSelected(null);
+    }
+  }
+  /** The map, at this level. */
+  function puzzleMap() {
+    setPuzzleResult(null);
+    setListing(true);
   }
   const redShare =
     info?.mate !== undefined
@@ -1057,6 +1156,7 @@ export default function AiGame() {
   if (listing)
     return (
       <EndgameList
+        focus={puzzle?.id}
         onPick={startPuzzle}
         onClose={() => {
           setListing(false);
@@ -1182,75 +1282,81 @@ export default function AiGame() {
         <a href="../" aria-label={t('ai.back')}>
           <ArrowLeft size={20} />
         </a>
-        <strong>
-          {t(
-            imported
-              ? room.history.length
-                ? 'ai.imported'
-                : 'editor.analyse'
-              : archived
-                ? 'ai.review'
-                : 'ai.practice',
-          )}
-        </strong>
-        <span>
-          {imported
-            ? room.history.length
-              ? tn('ai.imported.banner', room.history.length)
-              : t('ai.setup.toMove', { side: sideName(locale, turn) })
-            : t('ai.mobileSub', {
-                mode:
-                  archived?.mode.kind === 'friend'
-                    ? t('room.friendGame')
-                    : levelName(locale, match.level),
-                n: room.round,
-              })}
-        </span>
-        <button
-          onClick={() => setSetup(true)}
-          aria-label={t('ai.newGame.label')}
-        >
-          <Settings2 size={20} />
-        </button>
+        {puzzle ? (
+          <>
+            <strong>
+              {puzzleLevel
+                ? t('endgames.levelTitle', puzzleLevel)
+                : t('endgames.title')}
+            </strong>
+            <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
+              <StarRow n={puzzleStars} size={14} />
+            </span>
+            <button onClick={puzzleMap} aria-label={t('endgames.map')}>
+              <Swords size={20} />
+            </button>
+          </>
+        ) : (
+          <>
+            <strong>
+              {t(
+                imported
+                  ? room.history.length
+                    ? 'ai.imported'
+                    : 'editor.analyse'
+                  : archived
+                    ? 'ai.review'
+                    : 'ai.practice',
+              )}
+            </strong>
+            <span>
+              {imported
+                ? room.history.length
+                  ? tn('ai.imported.banner', room.history.length)
+                  : t('ai.setup.toMove', { side: sideName(locale, turn) })
+                : t('ai.mobileSub', {
+                    mode:
+                      archived?.mode.kind === 'friend'
+                        ? t('room.friendGame')
+                        : levelName(locale, match.level),
+                    n: room.round,
+                  })}
+            </span>
+            <button
+              onClick={() => setSetup(true)}
+              aria-label={t('ai.newGame.label')}
+            >
+              <Settings2 size={20} />
+            </button>
+          </>
+        )}
       </div>
       <output className="ai-status-line">
         <span>{statusLine}</span>
       </output>
       {puzzle && (
         <div className={`puzzle-banner ${puzzleState ?? ''}`}>
-          <strong>
-            {t('endgames.goal', { n: puzzle.number, mate: puzzle.mate })}
-          </strong>
+          <strong>{t('endgames.goal.short', { mate: puzzle.mate })}</strong>
           {locale === 'zh' && <span>{puzzle.name}</span>}
+          <span
+            className="puzzle-pips"
+            aria-label={tn(
+              'endgames.left',
+              Math.max(0, puzzle.mate - redMoves),
+            )}
+          >
+            {Array.from({ length: puzzle.mate }, (_, i) => (
+              <i key={i} className={i < redMoves ? 'on' : ''} />
+            ))}
+            <small aria-hidden="true">
+              {tn('endgames.left', Math.max(0, puzzle.mate - redMoves))}
+            </small>
+          </span>
           {puzzleState !== 'playing' && (
             <output className="puzzle-verdict">
-              {puzzleState === 'solved'
-                ? t('endgames.won')
-                : room.result
-                  ? t('endgames.lost')
-                  : t('endgames.over', { n: puzzle.mate })}
+              {puzzleState === 'solved' ? t('endgames.won') : puzzleVerdict}
             </output>
           )}
-          <span className="puzzle-actions">
-            <button onClick={() => startPuzzle(puzzle)}>
-              <RotateCcw size={15} />
-              {t('endgames.retry')}
-            </button>
-            <button
-              onClick={() =>
-                void loadEndgames().then((list) =>
-                  startPuzzle(nextEndgame(list, puzzle.id)),
-                )
-              }
-            >
-              <ChevronRight size={15} />
-              {t('endgames.next')}
-            </button>
-            <button onClick={() => setListing(true)}>
-              <Swords size={15} />
-              {t('endgames.list')}
-            </button>
-          </span>
         </div>
       )}
       {drawOffer === ai && (
@@ -1415,68 +1521,83 @@ export default function AiGame() {
               </button>
             </div>
           )}
-          {/* Other games end on the result screen, whose buttons replace these. */}
-          {ended && puzzle && (
-            <div className="endgame-panel">
-              <div className="endgame-buttons">
-                <button
-                  className="primary-button"
-                  onClick={() => setSetup(true)}
-                >
-                  {t('room.rematch.again')}
-                </button>
-                <button className="secondary-button" onClick={undo}>
-                  {t('play.steam.small')}
-                </button>
-                <button
-                  className="secondary-button"
-                  disabled={!room.history.length}
-                  onClick={() => navigate(0)}
-                >
-                  {t('play.review')}
-                </button>
-              </div>
+          {puzzle ? (
+            <div className="ai-desktop-actions puzzle-actions">
+              <button disabled={!puzzleTurn} onClick={puzzleHint}>
+                <Lightbulb size={18} />
+                {t('endgames.hint')}
+              </button>
+              <button disabled={!canUndo} onClick={undo}>
+                <Undo2 size={18} />
+                {t('play.undo')}
+              </button>
+              <button onClick={() => startPuzzle(puzzle)}>
+                <RotateCcw size={18} />
+                {t('endgames.retry')}
+              </button>
+              <button
+                className="puzzle-answer"
+                disabled={!puzzleTurn}
+                onClick={puzzleAnswer}
+              >
+                <Eye size={18} />
+                {t('endgames.answer')}
+              </button>
+              <button
+                className="ai-sound-toggle"
+                aria-label={t(
+                  sound ? 'room.sound.off.label' : 'room.sound.on.label',
+                )}
+                title={t(sound ? 'room.sound.off' : 'room.sound.on')}
+                onClick={toggleSound}
+              >
+                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+              </button>
+            </div>
+          ) : (
+            <div className="ai-desktop-actions">
+              <button disabled={!canUndo} onClick={undo}>
+                <Undo2 size={18} />
+                {t('play.undo')}
+              </button>
+              <button onClick={branch ? backToLive : explore}>
+                <GitBranch size={18} />
+                {branch
+                  ? t(
+                      imported
+                        ? 'ai.backToRecord'
+                        : archived
+                          ? 'ai.backToReview'
+                          : 'play.backToGame',
+                    )
+                  : t('play.explore')}
+              </button>
+              <button disabled={!canDraw} onClick={offerDraw}>
+                <Handshake size={18} />
+                {t('play.draw')}
+              </button>
+              <button
+                disabled={!!room.result || fixed}
+                onClick={() => setConfirmResign(true)}
+              >
+                <Flag size={18} />
+                {t('play.resign')}
+              </button>
+              <button
+                className="ai-sound-toggle"
+                aria-label={t(
+                  sound ? 'room.sound.off.label' : 'room.sound.on.label',
+                )}
+                title={t(sound ? 'room.sound.off' : 'room.sound.on')}
+                onClick={toggleSound}
+              >
+                {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+              </button>
             </div>
           )}
-          <div className="ai-desktop-actions">
-            <button disabled={!canUndo} onClick={undo}>
-              <Undo2 size={18} />
-              {t('play.undo')}
-            </button>
-            <button onClick={branch ? backToLive : explore}>
-              <GitBranch size={18} />
-              {branch
-                ? t(
-                    imported
-                      ? 'ai.backToRecord'
-                      : archived
-                        ? 'ai.backToReview'
-                        : 'play.backToGame',
-                  )
-                : t('play.explore')}
-            </button>
-            <button disabled={!canDraw} onClick={offerDraw}>
-              <Handshake size={18} />
-              {t('play.draw')}
-            </button>
-            <button
-              disabled={!!room.result || fixed}
-              onClick={() => setConfirmResign(true)}
-            >
-              <Flag size={18} />
-              {t('play.resign')}
-            </button>
-            <button
-              className="ai-sound-toggle"
-              aria-label={t(
-                sound ? 'room.sound.off.label' : 'room.sound.on.label',
-              )}
-              title={t(sound ? 'room.sound.off' : 'room.sound.on')}
-              onClick={toggleSound}
-            >
-              {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
-            </button>
-          </div>
+          {puzzle && (
+            <p className="puzzle-help-note">{t('endgames.helpNote')}</p>
+          )}
         </section>
         <aside
           className={`room-column ${analysisGame ? 'whole-analysis-column' : ''}`}
@@ -1531,32 +1652,34 @@ export default function AiGame() {
           {engineCredit}
         </aside>
       </div>
-      <button
-        className="ai-mobile-evaluation"
-        onClick={() => setSheet('analysis')}
-        aria-label={t('ai.mobile.eval')}
-      >
-        <Sparkles size={17} />
-        <strong>
-          {analysisOn
-            ? ended
-              ? t('ai.mobile.over')
-              : evaluationLabel(info, locale)
-            : t('ai.mobile.off')}
-        </strong>
-        <span>
-          {analysisOn && !ended
-            ? aiTurn
-              ? t('ai.thinking')
-              : best
-                ? t('ai.mobile.best', { move: best })
-                : searching
-                  ? t('ai.mobile.analyzing')
-                  : '—'
-            : t('ai.mobile.details')}
-        </span>
-        <ChevronRight size={16} />
-      </button>
+      {!puzzle && (
+        <button
+          className="ai-mobile-evaluation"
+          onClick={() => setSheet('analysis')}
+          aria-label={t('ai.mobile.eval')}
+        >
+          <Sparkles size={17} />
+          <strong>
+            {analysisOn
+              ? ended
+                ? t('ai.mobile.over')
+                : evaluationLabel(info, locale)
+              : t('ai.mobile.off')}
+          </strong>
+          <span>
+            {analysisOn && !ended
+              ? aiTurn
+                ? t('ai.thinking')
+                : best
+                  ? t('ai.mobile.best', { move: best })
+                  : searching
+                    ? t('ai.mobile.analyzing')
+                    : '—'
+              : t('ai.mobile.details')}
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      )}
       <nav className="mobile-dock ai-dock" aria-label={t('ai.dock.toolbar')}>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -1597,35 +1720,66 @@ export default function AiGame() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <button
-          className="dock-button"
-          onClick={() => setSheet('record')}
-          aria-label={t('dock.openMoves')}
-        >
-          <ScrollText size={21} />
-          <span>{t('dock.moves')}</span>
-        </button>
-        <button
-          className={`dock-chat ai-analysis-toggle ${analysisOn ? 'active' : ''}`}
-          aria-pressed={analysisOn}
-          onClick={() => setAnalysisOn(!analysisOn)}
-        >
-          <Sparkles size={16} />
-          <span>
-            {t(analysisOn ? 'ai.dock.analysisOn' : 'ai.dock.analysisOff')}
-          </span>
-        </button>
-        <button className="dock-button" disabled={!canUndo} onClick={undo}>
-          <Undo2 size={21} />
-          <span>{t('play.undo')}</span>
-        </button>
-        <button
-          className={`dock-button dock-analysis ${branch ? 'active' : ''}`}
-          onClick={branch ? backToLive : explore}
-        >
-          <GitBranch size={21} />
-          <span>{t(branch ? 'dock.back' : 'play.explore')}</span>
-        </button>
+        {puzzle ? (
+          <>
+            <button className="dock-button" onClick={() => startPuzzle(puzzle)}>
+              <RotateCcw size={21} />
+              <span>{t('endgames.retry')}</span>
+            </button>
+            <button
+              className="dock-chat puzzle-hint"
+              disabled={!puzzleTurn}
+              onClick={puzzleHint}
+            >
+              <Lightbulb size={16} />
+              <span>{t('endgames.hint')}</span>
+            </button>
+            <button className="dock-button" disabled={!canUndo} onClick={undo}>
+              <Undo2 size={21} />
+              <span>{t('play.undo')}</span>
+            </button>
+            <button
+              className="dock-button puzzle-answer"
+              disabled={!puzzleTurn}
+              onClick={puzzleAnswer}
+            >
+              <Eye size={21} />
+              <span>{t('endgames.answer')}</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="dock-button"
+              onClick={() => setSheet('record')}
+              aria-label={t('dock.openMoves')}
+            >
+              <ScrollText size={21} />
+              <span>{t('dock.moves')}</span>
+            </button>
+            <button
+              className={`dock-chat ai-analysis-toggle ${analysisOn ? 'active' : ''}`}
+              aria-pressed={analysisOn}
+              onClick={() => setAnalysisOn(!analysisOn)}
+            >
+              <Sparkles size={16} />
+              <span>
+                {t(analysisOn ? 'ai.dock.analysisOn' : 'ai.dock.analysisOff')}
+              </span>
+            </button>
+            <button className="dock-button" disabled={!canUndo} onClick={undo}>
+              <Undo2 size={21} />
+              <span>{t('play.undo')}</span>
+            </button>
+            <button
+              className={`dock-button dock-analysis ${branch ? 'active' : ''}`}
+              onClick={branch ? backToLive : explore}
+            >
+              <GitBranch size={21} />
+              <span>{t(branch ? 'dock.back' : 'play.explore')}</span>
+            </button>
+          </>
+        )}
       </nav>
       <GameSheet
         open={sheet === 'record'}
@@ -1707,6 +1861,27 @@ export default function AiGame() {
             resultScreen.close();
             setSetup(true);
           }}
+        />
+      )}
+      {puzzle && puzzleState && puzzleState !== 'playing' && (
+        <PuzzleResult
+          open={!!puzzleEnd && puzzleResult === puzzleEnd}
+          onOpenChange={(open) => setPuzzleResult(open ? puzzleEnd : null)}
+          solved={puzzleState === 'solved'}
+          stars={puzzleStars}
+          level={
+            puzzleLevel
+              ? t('endgames.levelTitle', puzzleLevel)
+              : t('endgames.title')
+          }
+          moves={room.history.map((move) => historyMoveText(move, notation))}
+          verdict={puzzleVerdict}
+          onAgain={() => startPuzzle(puzzle)}
+          onNext={(() => {
+            const next = library && nextLevel(library, puzzle.id);
+            return next ? () => startPuzzle(next) : null;
+          })()}
+          onMap={puzzleMap}
         />
       )}
       <Dialog

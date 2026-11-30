@@ -747,3 +747,24 @@ html:not(:lang(zh)) .ai-side-move {
     height: 180px;
   }
 }
+/* 残局闯关 on a phone: the level and its stars in the top bar, 提示 the dock's middle button,
+   the note on stars left to the larger screens. */
+@media (max-width: 660px),
+  (max-height: 500px) and (pointer: coarse),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .ai-mobile-nav > span .star-row {
+    vertical-align: middle;
+  }
+  .ai-room.in-room .puzzle-help-note {
+    display: none;
+  }
+  .dock-chat.puzzle-hint {
+    justify-content: center;
+    gap: 6px;
+    color: var(--emphasis);
+    font-weight: 600;
+  }
+  .dock-chat.puzzle-hint:disabled {
+    opacity: 0.5;
+  }
+}
