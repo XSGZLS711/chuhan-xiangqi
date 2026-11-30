@@ -87,7 +87,7 @@ import {
 } from '@/lib/archive';
 import AccountMenu from '@/components/account-menu';
 import { useAccount } from '@/lib/use-account';
-import EffectSettings, { EffectMenuItems } from '@/components/effect-settings';
+import EffectSettings from '@/components/effect-settings';
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect, type SettingKey } from '@/lib/effect-settings';
 import type { MoveStyle } from '@/lib/motion';
@@ -1564,21 +1564,18 @@ export default function AiGame() {
             sideOffset={10}
             className="game-menu-popover"
           >
+            {/* Only what a game in progress needs; puzzles and 摆棋 are in the lobby. */}
+            <DropdownMenuItem onClick={() => location.assign('../')}>
+              <ArrowLeft />
+              <span>{t('ai.back')}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setSetup(true)}>
               <RotateCcw />
               <span>{t('ai.newGame')}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setEditing(true)}>
-              <LayoutGrid />
-              <span>{t('ai.edit.label')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setListing(true)}>
-              <Swords />
-              <span>{t('ai.endgames')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setExporting(true)}>
-              <Download />
-              <span>{t('record.export')}</span>
+            <DropdownMenuItem disabled={!canUndo} onClick={undo}>
+              <Undo2 />
+              <span>{t('play.undo')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
               <Handshake />
@@ -1590,15 +1587,6 @@ export default function AiGame() {
             >
               <Flag />
               <span>{t('play.resign')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={toggleSound}>
-              {sound ? <Volume2 /> : <VolumeX />}
-              <span>{t(sound ? 'room.sound.off' : 'room.sound.on')}</span>
-            </DropdownMenuItem>
-            <EffectMenuItems settings={settings} onChange={changeSetting} />
-            <DropdownMenuItem onClick={() => location.assign('../')}>
-              <ArrowLeft />
-              <span>{t('ai.back')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1637,6 +1625,20 @@ export default function AiGame() {
         onOpenChange={(open) => setSheet(open ? 'record' : null)}
         title={t('record.title')}
         description={t('ai.sheet.moves.description')}
+        action={
+          // On a phone the record is exported from here, not the game menu.
+          <button
+            className="sheet-close-button"
+            aria-label={t('record.export')}
+            title={t('record.export')}
+            onClick={() => {
+              setSheet(null);
+              setExporting(true);
+            }}
+          >
+            <Download size={19} />
+          </button>
+        }
       >
         {analysisGame && <GameAnalysisControls analysis={whole} />}
         <GameRecord

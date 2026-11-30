@@ -15,6 +15,7 @@ export default function GameSheet({
   title,
   description,
   hideDescription = false,
+  action,
   children,
 }: {
   open: boolean;
@@ -23,6 +24,8 @@ export default function GameSheet({
   description: string;
   /** Kept for screen readers only, where the title says enough on screen. */
   hideDescription?: boolean;
+  /** A button beside the close button, for what the sheet's contents can be used for. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useLocale();
@@ -43,6 +46,7 @@ export default function GameSheet({
               {description}
             </SheetDescription>
           </div>
+          {action && <div className="sheet-heading-action">{action}</div>}
           <SheetClose
             className="sheet-close-button"
             aria-label={t('sheet.close')}

@@ -10,7 +10,7 @@ import {
   type RoomSync,
 } from '@/lib/room-sync';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
-import { playerName, reasonText, sideName, type MessageKey } from '@/lib/i18n';
+import { playerName, sideName, type MessageKey } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
 import ChessBoard from '@/components/chess-board';
@@ -1130,46 +1130,7 @@ export default function Home() {
                 onRematch={() => setConfirm('rematch')}
               />
             )}
-            {room?.result && !analysis && review === null && (
-              <div className="endgame-panel">
-                <div className="endgame-caption">
-                  <strong>
-                    {room.result.winner === 'draw'
-                      ? t('result.draw')
-                      : t('result.sideWins', {
-                          side: sideName(locale, room.result.winner),
-                        })}
-                  </strong>
-                  <span>{reasonText(locale, room.result.reason)}</span>
-                </div>
-                <div className="endgame-buttons">
-                  <button
-                    className="primary-button"
-                    disabled={rematchButton?.disabled}
-                    onClick={rematch}
-                  >
-                    {rematchButton?.label ?? t('room.rematch.again')}
-                  </button>
-                  <button
-                    className="secondary-button steam-button"
-                    disabled={!canAct}
-                    onClick={() => void undoAndContinue()}
-                  >
-                    {t('play.steam')}
-                    {t('play.steam.hint') && (
-                      <small>{t('play.steam.hint')}</small>
-                    )}
-                  </button>
-                  <button
-                    className="secondary-button"
-                    disabled={!historyMoves.length}
-                    onClick={() => void openReview()}
-                  >
-                    {t('play.review')}
-                  </button>
-                </div>
-              </div>
-            )}
+            {/* A finished game's next steps are on the result screen. */}
           </section>
           <aside className="room-column">
             {!room ? (
@@ -1298,6 +1259,15 @@ export default function Home() {
             canUndo={canAct && (!!historyMoves.length || !!room.result)}
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
+            rematch={
+              participant && rematchButton
+                ? {
+                    label: rematchButton.label,
+                    disabled: rematchButton.disabled,
+                    onClick: rematch,
+                  }
+                : undefined
+            }
             viewportStyle={viewportStyle}
             onUndo={() => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}

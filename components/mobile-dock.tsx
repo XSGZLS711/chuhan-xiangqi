@@ -18,6 +18,7 @@ import {
   LogOut,
   PenLine,
   RotateCw,
+  RefreshCw,
   Volume2,
   VolumeX,
   X,
@@ -52,6 +53,7 @@ export default function MobileDock({
   canUndo,
   canDraw,
   canResign,
+  rematch,
   viewportStyle,
   onUndo,
   onDraw,
@@ -79,6 +81,8 @@ export default function MobileDock({
   canUndo: boolean;
   canDraw: boolean;
   canResign: boolean;
+  /** 再来一局, for a player: a finished game's next step once the result screen is closed. */
+  rematch?: { label: string; disabled: boolean; onClick: () => void };
   viewportStyle?: CSSProperties;
   onUndo: () => void;
   onDraw: () => void;
@@ -128,6 +132,15 @@ export default function MobileDock({
             sideOffset={10}
             className="game-menu-popover"
           >
+            {rematch && (
+              <DropdownMenuItem
+                disabled={rematch.disabled}
+                onClick={rematch.onClick}
+              >
+                <RefreshCw />
+                <span>{rematch.label}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={!canUndo} onClick={onUndo}>
               <Undo2 />
               <span>{t('play.undo')}</span>
