@@ -1,4 +1,4 @@
-import type { Room } from './game';
+import type { PublicRoom, Room, RoomNote } from './game';
 import { sideName, t, type Locale } from './i18n';
 import { moveText, type NotationStyle } from './notation';
 
@@ -50,5 +50,43 @@ export function noteText(
           : note.text;
       return t(locale, note.check ? 'note.moveCheck' : 'note.move', { move });
     }
+  }
+}
+
+type NoteRoom = Pick<PublicRoom, 'id' | 'round' | 'note' | 'offer' | 'you'>;
+/** The note a friend room shows as a banner when it goes from `previous` to `next`: what the
+ * other side did that the board does not say on its own (a friend sat down, a move or a
+ * finished game was taken back, an offer turned down, the sides swapped for a new game). Moves,
+ * offers and results have their own signs, and nobody is told what they did themselves; a
+ * spectator is told all of it. */
+export function announcedNote(
+  previous: NoteRoom | null,
+  next: NoteRoom,
+): RoomNote | null {
+  if (!previous || previous.id !== next.id) return null;
+  const { note } = next;
+  if (typeof note === 'string') return null;
+  // A second refusal of the same offer leaves the note as it was; the offer going is news.
+  const changed =
+    JSON.stringify(previous.note) !== JSON.stringify(note) ||
+    (!!previous.offer && !next.offer);
+  if (!changed) return null;
+  const me = previous.you;
+  switch (note.key) {
+    case 'friend-joined':
+      // The one who just sat down was not seated before.
+      return me || !next.you ? note : null;
+    case 'undone':
+    case 'undo-ended':
+    case 'declined':
+      return note.side !== me ? note : null;
+    case 'swapped':
+      // The one who accepted the rematch is the side that did not offer it.
+      return previous.round !== next.round &&
+        (!me || previous.offer?.side === me)
+        ? note
+        : null;
+    default:
+      return null;
   }
 }

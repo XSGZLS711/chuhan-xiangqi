@@ -110,6 +110,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { startPosition } from '@/lib/position';
 import { recordText } from '@/lib/record';
+import { announcedNote, noteText } from '@/lib/room-note';
 type Analysis = {
   boards: Board[];
   turns: Side[];
@@ -117,11 +118,15 @@ type Analysis = {
   moves: [number, number][];
   base: number;
 };
-/** What the banner says: a dictionary key or an error code, never a finished sentence, so
- * switching language rewrites it in place. `sticky` banners wait to be resolved instead
- * of fading; `connection` ones go away once the room answers again. */
+/** What the banner says: a dictionary key, an error code or the room's note (with the board
+ * it was written on), never a finished sentence, so switching language rewrites it in place.
+ * `sticky` banners wait to be resolved instead of fading; `connection` ones go away once the
+ * room answers again. */
 type Notice = {
-  text: { key: MessageKey } | { error: ErrorInfo };
+  text:
+    | { key: MessageKey }
+    | { error: ErrorInfo }
+    | { room: Pick<PublicRoom, 'note' | 'board' | 'history'> };
   sticky?: boolean;
   connection?: boolean;
 };
@@ -280,6 +285,12 @@ export default function Home() {
       const said = newPhrase(prev.chat, r.chat),
         voice = said && phraseSound(localeRef.current, said);
       if (voice && soundRef.current) audioRef.current?.clip(voice);
+      // What the other side did that the board does not show: an undo, a refusal, a friend.
+      const told = announcedNote(prev, r);
+      if (told)
+        setMessage({
+          text: { room: { note: told, board: r.board, history: r.history } },
+        });
       if (feedback.reset) setBoardEffect(null);
       if (feedback.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
@@ -997,7 +1008,9 @@ export default function Home() {
           <span>
             {'key' in message.text
               ? t(message.text.key)
-              : errorText(locale, message.text.error)}
+              : 'error' in message.text
+                ? errorText(locale, message.text.error)
+                : noteText(locale, message.text.room, notation)}
           </span>
           <button
             aria-label={t('notice.dismiss')}
