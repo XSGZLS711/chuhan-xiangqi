@@ -175,18 +175,14 @@ export class BrowserEngine {
         () => this.fail(new AppError('search-timeout')),
         limit + 10000,
       );
-      const started = Date.now();
       let soft: ReturnType<typeof setTimeout> | undefined;
+      // Set by the timer itself: a timer can fire a millisecond before Date.now() says so.
+      let timeUp = false;
       let deepest = 0;
       let stopping = false;
       // Past `time`, stop as soon as the best line is exact at `minDepth`.
       const enough = () => {
-        if (
-          !stopping &&
-          o.minDepth &&
-          deepest >= o.minDepth &&
-          Date.now() - started >= o.time
-        ) {
+        if (!stopping && o.minDepth && deepest >= o.minDepth && timeUp) {
           stopping = true;
           this.send('stop');
         }
@@ -265,7 +261,11 @@ export class BrowserEngine {
         `go movetime ${limit} depth ${o.depth}${o.searchMoves ? ` searchmoves ${o.searchMoves.join(' ')}` : ''}`,
       );
       // A score deep enough before `time` waits for it.
-      if (o.minDepth) soft = setTimeout(enough, o.time);
+      if (o.minDepth)
+        soft = setTimeout(() => {
+          timeUp = true;
+          enough();
+        }, o.time);
     });
   }
 }
