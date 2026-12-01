@@ -279,6 +279,7 @@ export const zhMessages = {
   'msg.restored': '连接已恢复。',
   'msg.stillOffline': '仍然无法连接，请检查网络后再试。',
   'msg.inviteCopied': '链接已复制',
+  'msg.inviteShare': '来楚汉棋社和我下一盘',
   'msg.copyManually': '请长按或选中链接复制。',
 
   // Record, chat, sheets

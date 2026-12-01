@@ -295,6 +295,7 @@ const messages: Record<MessageKey, string> = {
   'msg.restored': 'Connection restored.',
   'msg.stillOffline': 'Still cannot connect. Check your network and try again.',
   'msg.inviteCopied': 'Link copied',
+  'msg.inviteShare': 'Come play a game of xiangqi with me on Chuhan Xiangqi',
   'msg.copyManually': 'Press and hold, or select the link, to copy it.',
 
   // Record, chat, sheets

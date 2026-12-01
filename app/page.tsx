@@ -597,7 +597,7 @@ export default function Home() {
   async function copyInvite() {
     if (navigator.share && matchMedia('(pointer: coarse)').matches)
       try {
-        await navigator.share({ url: inviteUrl });
+        await navigator.share({ text: t('msg.inviteShare'), url: inviteUrl });
         return;
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return;

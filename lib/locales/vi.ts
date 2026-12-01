@@ -291,6 +291,7 @@ const messages: Record<MessageKey, string> = {
   'msg.restored': 'Đã kết nối lại.',
   'msg.stillOffline': 'Vẫn chưa kết nối được. Hãy kiểm tra mạng rồi thử lại.',
   'msg.inviteCopied': 'Đã sao chép liên kết',
+  'msg.inviteShare': 'Vào Chuhan Xiangqi chơi với mình một ván cờ tướng nhé',
   'msg.copyManually': 'Nhấn giữ hoặc chọn liên kết để sao chép.',
 
   // Record, chat, sheets
