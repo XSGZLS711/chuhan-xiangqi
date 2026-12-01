@@ -436,9 +436,7 @@ function inspect({ width, popup, centered }) {
         detail: `页面宽 ${page.scrollWidth} px，屏宽 ${width} px${innerWidth > width + 0.5 ? `，手机会把页面缩小成 ${innerWidth} px 宽` : ''}`,
       });
     }
-    for (const header of document.querySelectorAll(
-      'header, .mobile-room-nav, .ai-mobile-nav',
-    ))
+    for (const header of document.querySelectorAll('header, .game-top-bar'))
       if (shown(header)) outside(header);
     buttons(document.body);
     return { problems, allowed };
@@ -521,13 +519,15 @@ async function tap(locator) {
     await locator.dispatchEvent('click');
   }
 }
-/** Desktop shows the action as a button; phones put it in the dock's menu or a panel. */
+/** Desktop shows the action as a button; phones as a button in the top bar or the bottom
+ * row, or in the top bar's menu. */
 async function press(page, icon, menus) {
   const direct = await visible(page, [
     `.desktop-game-actions button:has(svg.${icon})`,
     `.ai-desktop-actions button:has(svg.${icon})`,
     `header button:has(svg.${icon})`,
-    `.ai-mobile-nav button:has(svg.${icon})`,
+    `.game-top-bar > button:has(svg.${icon})`,
+    `.game-action-bar button:has(svg.${icon})`,
   ]);
   if (direct) return tap(direct);
   const menu = await visible(page, menus);
@@ -702,7 +702,7 @@ async function session(task, base, rooms, states) {
           '[data-slot="sheet-content"]',
         );
       await dialog('认输确认', () =>
-        press(page, 'lucide-flag', ['.dock-menu', '.actions-trigger']),
+        press(page, 'lucide-flag', ['.game-top-menu', '.actions-trigger']),
       );
       await step('好友房终局', async () => {
         await page.goto(`/?room=${rooms.ended}`);
@@ -735,26 +735,33 @@ async function session(task, base, rooms, states) {
         await page.locator('.ai-room.in-room').waitFor();
         await check('AI 对局页');
       });
-      // Phones and the portrait tablet open the analysis from the bar under the board.
+      // Phones and the portrait tablet open the analysis from the 局势 button in the AI's seat.
       if (DEVICES[widths[0]].phone)
         await dialog(
-          '局势与推荐',
-          () => tap(page.locator('.ai-mobile-evaluation')),
+          '局势分析',
+          () => tap(page.locator('.seat-eval')),
           '[data-slot="sheet-content"]',
         );
       await dialog('AI 认输确认', () =>
-        press(page, 'lucide-flag', ['.ai-dock .dock-menu']),
+        press(page, 'lucide-flag', ['.game-top-menu']),
       );
       await dialog('AI 开局设置（对局中）', () =>
-        press(page, 'lucide-settings-2', ['.ai-dock .dock-menu']),
+        press(page, 'lucide-settings-2', ['.game-top-menu']),
       );
-      // Wide screens export from the record's heading; phones from the record sheet's.
+      // Wide screens export from the record's heading; phones from the record sheet's, which
+      // the top bar's menu opens.
       await dialog('导出棋谱', async () => {
         const button = await visible(page, [
           '.ai-record-panel .panel-heading button:has(svg.lucide-download)',
         ]);
         if (button) return tap(button);
-        await tap(page.locator('.ai-dock button:has(svg.lucide-scroll-text)'));
+        await tap(page.locator('.game-top-menu'));
+        await tap(
+          page
+            .locator('[role="menuitem"]:has(svg.lucide-scroll-text)')
+            .filter({ visible: true })
+            .first(),
+        );
         const inSheet = page.locator(
           '[data-slot="sheet-content"] button:has(svg.lucide-download)',
         );
@@ -778,12 +785,16 @@ async function session(task, base, rooms, states) {
       });
       await step('残局题', async () => {
         await page.goto('/ai/?endgame=c-3fb650');
-        await page.locator('.ai-room .puzzle-banner').waitFor();
+        await page
+          .locator('.ai-room .puzzle-banner')
+          .waitFor({ state: 'attached' });
         await check('残局题');
       });
       await step('残局过关', async () => {
         await page.goto('/ai/?endgame=b-285a41');
-        await page.locator('.ai-room .puzzle-banner').waitFor();
+        await page
+          .locator('.ai-room .puzzle-banner')
+          .waitFor({ state: 'attached' });
         await tap(page.locator('.puzzle-answer:visible'));
         await page.locator('.puzzle-result').waitFor();
         await check('残局过关');
@@ -793,7 +804,9 @@ async function session(task, base, rooms, states) {
       if (locale === 'zh' && widths[0] === GROUPS[0][0])
         await step('残局没解开', async () => {
           await page.goto('/ai/?endgame=b-285a41');
-          await page.locator('.ai-room .puzzle-banner').waitFor();
+          await page
+            .locator('.ai-room .puzzle-banner')
+            .waitFor({ state: 'attached' });
           // The red general e0 to e1: a move, but not the mate in 1.
           const points = page.locator('.ai-room .chess-board .intersection');
           await points.nth(85).dispatchEvent('click');

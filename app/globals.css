@@ -1582,6 +1582,10 @@ p {
 .timing-select[data-disabled] {
   opacity: 0.5;
 }
+/* The hourglass and the stopwatch mark the two times in a phone's clock pill only. */
+.clock-icon {
+  display: none;
+}
 /* Move time or byoyomi, under a running clock's game time. */
 .clock-extra {
   display: block;
@@ -3144,8 +3148,7 @@ p {
   }
 }
 
-.mobile-game-actions,
-.mobile-room-nav {
+.mobile-game-actions {
   display: none;
 }
 .text-button:hover {
@@ -3192,13 +3195,6 @@ html {
   .header-tools > .text-button {
     min-height: 44px;
     padding: 8px;
-  }
-  .mobile-room-nav {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 3px 0;
-    min-height: 45px;
   }
   .mobile-invite {
     display: flex;
@@ -3415,8 +3411,9 @@ html {
 .piece > span {
   padding-bottom: 0;
 }
-.mobile-dock,
-.mobile-offer-bar {
+.mobile-offer-bar,
+.game-top-bar,
+.game-action-bar {
   display: none;
 }
 .player-avatar {
@@ -3658,6 +3655,33 @@ html {
   margin-right: -4px;
 }
 
+/* What a button says, such as a hint's move, rises from it, over the board's edge. */
+.action-bubble {
+  position: absolute;
+  z-index: 32;
+  left: 4px;
+  bottom: calc(100% + 8px);
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px 12px 12px 2px;
+  background: var(--card);
+  box-shadow: 0 6px 20px #3e281526;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: bubble-rise 0.22s var(--ease-out) both;
+}
+.action-bubble b {
+  color: var(--emphasis);
+}
+@keyframes bubble-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
 /* The board stays full size while the keyboard and chat overlay cover it. */
 @media (max-width: 660px),
   (max-height: 500px) and (pointer: coarse),
@@ -3687,15 +3711,6 @@ html {
   .in-room .mobile-game-actions,
   .in-room > footer {
     display: none;
-  }
-  .in-room .mobile-room-nav {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0 3px;
-    min-height: 38px;
-    height: 38px;
-    flex: 0 0 38px;
   }
   .mobile-connect,
   .in-room .mobile-invite {
@@ -3844,76 +3859,98 @@ html {
     padding: 5px;
     font-size: 12px;
   }
-  .mobile-dock {
+  /* Every game on a phone: the same top bar and the same row of four labelled buttons
+     (components/game-bars.tsx). */
+  .in-room .game-top-bar {
     display: flex;
-    flex: 0 0 auto;
     align-items: center;
-    gap: 4px;
-    min-height: 58px;
-    padding: 5px 4px max(5px, env(safe-area-inset-bottom));
+    gap: 2px;
+    flex: 0 0 48px;
+    min-height: 48px;
+    border-bottom: 1px solid var(--border);
+  }
+  .in-room .game-top-bar > :is(a, button),
+  .in-room .game-top-bar .game-top-menu {
+    display: grid;
+    place-items: center;
+    flex: none;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--foreground);
+  }
+  .in-room .game-top-bar > :is(.mobile-connect, .mobile-invite) {
+    color: var(--muted-foreground);
+  }
+  .game-top-bar .game-top-menu[data-popup-open] {
+    background: var(--accent);
+  }
+  .game-top-title {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    line-height: 1.3;
+  }
+  .game-top-title > strong {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .game-top-title > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .in-room .game-action-bar {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 4px 0 max(6px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
     background: var(--background);
   }
-  .dock-button {
-    border: 0;
-    background: none;
-    min-width: 43px;
-    min-height: 46px;
-    padding: 3px;
+  .game-action {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 3px;
-    color: var(--muted-foreground);
-    flex-shrink: 0;
-  }
-  .dock-button span {
-    font-size: 11px;
-    line-height: 1;
-  }
-  .dock-menu {
-    min-width: 37px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
     color: var(--foreground);
   }
-  .dock-analysis {
-    min-width: 45px;
+  .game-action > span {
+    max-width: 100%;
+    font-size: 12px;
+    line-height: 1.15;
+    text-align: center;
   }
-  .dock-analysis.active {
-    color: var(--emphasis);
+  .game-action:disabled {
+    opacity: 0.4;
+  }
+  .game-action.active {
     background: var(--accent);
-    border-radius: 9px;
+    color: var(--emphasis);
   }
-  .dock-chat {
-    flex: 1 1 0;
-    min-width: 0;
-    border-radius: 18px;
-    border: 1px solid var(--border);
-    background: var(--field);
-    display: flex;
-    align-items: center;
-    height: 38px;
-    overflow: hidden;
-  }
-  .dock-chat {
-    text-align: left;
-    padding: 8px 10px;
-    color: var(--muted-foreground);
-  }
-  .dock-chat > span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 14px;
-  }
-  .dock-chat:focus-visible,
-  .dock-button:focus-visible {
+  .game-action:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
-  }
-  .dock-menu[data-popup-open] {
-    background: var(--accent);
-    border-radius: 9px;
   }
   .mobile-offer-bar {
     display: flex;
@@ -3954,15 +3991,6 @@ html {
     width: 17px;
     height: 17px;
     font-size: 14px;
-  }
-  .dock-button {
-    min-width: 36px;
-  }
-  .dock-menu {
-    min-width: 33px;
-  }
-  .dock-chat {
-    padding-inline: 8px;
   }
 }
 @media (max-height: 500px) and (pointer: coarse) and (min-width: 661px) {
@@ -4011,11 +4039,6 @@ html {
     left: auto;
     right: 0;
     bottom: 38px;
-  }
-  .mobile-dock {
-    min-height: 50px;
-    padding-top: 1px;
-    padding-bottom: max(1px, env(safe-area-inset-bottom));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4396,13 +4419,6 @@ html {
   .app-shell.in-room {
     padding-inline: max(14px, env(safe-area-inset-left));
   }
-  .in-room .mobile-room-nav {
-    min-height: 48px;
-    height: 48px;
-    flex-basis: 48px;
-    padding: 0 6px;
-    gap: 10px;
-  }
   .in-room .mobile-connect,
   .in-room .mobile-invite {
     min-height: 40px;
@@ -4473,29 +4489,6 @@ html {
   }
   .in-room .player-clock {
     font-size: 14px;
-  }
-  .mobile-dock {
-    min-height: 68px;
-    gap: 8px;
-    padding-inline: 10px;
-  }
-  .dock-button {
-    min-width: 60px;
-    min-height: 56px;
-  }
-  .dock-button span {
-    font-size: 13px;
-  }
-  .dock-chat {
-    height: 46px;
-    border-radius: 23px;
-    padding-inline: 18px;
-  }
-  .dock-chat > span {
-    font-size: 16px;
-  }
-  .dock-menu {
-    min-width: 52px;
   }
   .in-room .analysis-controls {
     min-height: 48px;

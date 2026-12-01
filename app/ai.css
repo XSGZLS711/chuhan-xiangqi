@@ -9,9 +9,7 @@
   flex-direction: column;
   gap: 16px;
 }
-.ai-mobile-nav,
-.ai-mobile-evaluation,
-.ai-dock {
+.seat-eval {
   display: none;
 }
 .ai-status-line {
@@ -135,27 +133,15 @@
   color: var(--muted-foreground);
   margin-top: 6px;
 }
-/* The move to play is the largest thing on the card; while there is none yet (or it is the
- * AI's turn) the same box holds a quiet line, so the card keeps its height. */
-.ai-best-move {
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  margin: 18px 0 0;
-  padding: 10px 16px;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.4;
-  border-radius: 12px;
-  border-left: 3px solid var(--primary);
-  background: color-mix(in srgb, var(--accent) 80%, transparent);
-  animation: row-in 0.4s var(--ease-out) both;
+/* The game so far, under the verdict; the move to play is 提示's, on the board. */
+.ai-analysis-panel .eval-chart {
+  margin-top: 14px;
 }
-.ai-best-move.pending {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  border-left-color: var(--border);
+.ai-analysis-panel .eval-chart-area {
+  height: 104px;
+}
+.ai-analysis-panel .eval-chart-ticks {
+  display: none;
 }
 .ai-muted {
   font-size: 12px;
@@ -187,6 +173,7 @@
   margin: 12px 0;
 }
 .ai-desktop-actions button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -209,9 +196,9 @@
   background: var(--accent);
   border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
 }
-.ai-desktop-actions .ai-sound-toggle {
-  flex: 0 0 48px;
-  color: var(--muted-foreground);
+.ai-desktop-actions button.active {
+  color: var(--emphasis);
+  background: var(--accent);
 }
 .ai-setup {
   width: calc(100% - 32px);
@@ -423,30 +410,6 @@ html:not(:lang(zh)) .ai-side-move {
 @media (max-width: 660px),
   (max-height: 500px) and (pointer: coarse),
   (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  .ai-room.in-room .ai-mobile-nav {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    flex: 0 0 40px;
-    min-height: 40px;
-  }
-  .ai-mobile-nav a,
-  .ai-mobile-nav button {
-    display: grid;
-    place-items: center;
-    min-height: 36px;
-    min-width: 36px;
-    border: 0;
-    background: none;
-  }
-  .ai-mobile-nav strong {
-    font-size: 14px;
-  }
-  .ai-mobile-nav > span {
-    color: var(--muted-foreground);
-    font-size: 12px;
-    flex: 1;
-  }
   /* The status sits in the opponent's bar (.bar-status) so the board keeps the height of its
      own row; this line stays for screen readers. */
   .ai-room.in-room .ai-status-line {
@@ -460,77 +423,85 @@ html:not(:lang(zh)) .ai-side-move {
     white-space: nowrap;
     border: 0;
   }
-  .ai-room.in-room .player-seat .player-name-block {
-    flex: none;
-  }
   .ai-room.in-room .bar-status {
+    grid-area: clock;
     display: block;
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     color: var(--muted-foreground);
     font-size: 12px;
-    text-align: right;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .ai-room.in-room .seat-bot,
+  .ai-room.in-room .puzzle-banner {
+    display: none;
+  }
+  /* The 局势 button: the verdict over a small red and black bar, ▲ or ▼ when the player's
+     last turn moved it. */
+  .ai-room.in-room .seat-eval {
+    grid-area: extra;
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    min-height: 40px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--foreground);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .seat-eval.off {
+    color: var(--muted-foreground);
+    font-weight: 500;
+  }
+  .seat-eval-bar {
+    position: relative;
+    display: block;
+    width: 56px;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--piece-black, #2f2a25);
+  }
+  .seat-eval-bar > i {
+    display: block;
+    height: 100%;
+    background: var(--primary);
+    transition: width 0.4s var(--ease-out);
+  }
+  .seat-eval-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1.5px;
+    background: var(--card);
+  }
+  .seat-eval-trend {
+    position: absolute;
+    top: -7px;
+    right: -5px;
+    font-size: 10px;
+  }
+  .seat-eval-trend.up {
+    color: var(--success);
+  }
+  .seat-eval-trend.down {
+    color: var(--destructive);
   }
   .ai-room.in-room .ai-desktop-actions {
     display: none;
   }
   .ai-room.in-room .room-column {
     display: none;
-  }
-  .ai-room.in-room .ai-mobile-evaluation {
-    display: flex;
-    align-items: center;
-    flex: 0 0 42px;
-    min-height: 42px;
-    gap: 7px;
-    width: 100%;
-    padding: 6px 8px;
-    border: 0;
-    border-top: 1px solid var(--border);
-    background: var(--card);
-    text-align: left;
-    font-size: 12px;
-  }
-  .ai-mobile-evaluation > svg {
-    color: var(--emphasis);
-    flex-shrink: 0;
-  }
-  .ai-mobile-evaluation > strong {
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .ai-mobile-evaluation > span {
-    flex: 1;
-    color: var(--muted-foreground);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    text-align: right;
-  }
-  .ai-room.in-room .ai-dock {
-    display: flex;
-  }
-  .ai-analysis-toggle {
-    justify-content: center;
-    gap: 5px;
-  }
-  .ai-analysis-toggle.active {
-    color: var(--emphasis);
-    background: var(--accent);
-  }
-  .ai-analysis-toggle {
-    padding-block: 3px;
-  }
-  /* "Đang phân tích" is wider than the button at 320px: the words wrap instead of being cut. */
-  .ai-analysis-toggle > span {
-    font-size: 12px;
-    line-height: 1.15;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
   }
   .ai-room.in-room .ai-error {
     margin: 2px 0;
@@ -544,6 +515,12 @@ html:not(:lang(zh)) .ai-side-move {
   }
   .game-sheet .ai-verdict {
     font-size: 22px;
+  }
+  .game-sheet .ai-analysis-panel .eval-chart-area {
+    height: 140px;
+  }
+  .game-sheet .ai-analysis-panel .ai-muted {
+    margin: 10px 0 4px;
   }
   .game-sheet .ai-toggle {
     min-height: 40px;
@@ -616,14 +593,11 @@ html:not(:lang(zh)) .ai-side-move {
     margin-top: 4px;
     font-size: 11px;
   }
-  .ai-room .ai-best-move {
-    min-height: 46px;
-    margin-top: 12px;
-    padding: 7px 12px;
-    font-size: 18px;
+  .ai-room .ai-analysis-panel .eval-chart {
+    margin-top: 10px;
   }
-  .ai-room .ai-best-move.pending {
-    font-size: 13px;
+  .ai-room .ai-analysis-panel .eval-chart-area {
+    height: 84px;
   }
   .ai-room .ai-desktop-actions {
     gap: 6px;
@@ -752,20 +726,14 @@ html:not(:lang(zh)) .ai-side-move {
 @media (max-width: 660px),
   (max-height: 500px) and (pointer: coarse),
   (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  .ai-mobile-nav > span .star-row {
-    vertical-align: middle;
-  }
-  .ai-room.in-room .puzzle-help-note,
-  .ai-room.in-room .puzzle-banner-stars {
+  .ai-room.in-room .puzzle-help-note {
     display: none;
   }
-  .dock-chat.puzzle-hint {
-    justify-content: center;
-    gap: 6px;
-    color: var(--emphasis);
-    font-weight: 600;
+  .game-top-title .puzzle-pips {
+    gap: 4px;
   }
-  .dock-chat.puzzle-hint:disabled {
-    opacity: 0.5;
+  .game-top-title .puzzle-pips i {
+    width: 8px;
+    height: 8px;
   }
 }

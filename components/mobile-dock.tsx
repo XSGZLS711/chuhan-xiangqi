@@ -1,25 +1,11 @@
 'use client';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useLocale } from '@/lib/use-locale';
 import QuickChat, { type QuickSay } from '@/components/quick-chat';
 import type { PublicRoom } from '@/lib/game';
 import type { Side } from '@/lib/xiangqi';
-import {
-  Menu,
-  MessageCircle,
-  Undo2,
-  Handshake,
-  Flag,
-  LogOut,
-  RefreshCw,
-  X,
-} from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu';
+import { MessageCircle, Undo2, Handshake, Flag, X } from 'lucide-react';
+import { GameActionBar } from '@/components/game-bars';
 import {
   Sheet,
   SheetContent,
@@ -28,11 +14,9 @@ import {
   SheetClose,
 } from '@/components/ui/sheet';
 
-/** The phone's bottom row: the game menu and the chat on the left, the player's own seat on
- * the right. Every game command lives in the menu; the chat opens a sheet of phrases and
- * emotes, with a line to type under them. */
+/** The friend room's bottom row on a phone: 聊天, 悔棋, 提和, 认输. The chat opens a sheet
+ * of phrases and emotes, with a line to type under them. */
 export default function MobileDock({
-  seat,
   messages,
   you,
   names,
@@ -43,7 +27,6 @@ export default function MobileDock({
   canUndo,
   canDraw,
   canResign,
-  rematch,
   viewportStyle,
   onUndo,
   onDraw,
@@ -51,7 +34,6 @@ export default function MobileDock({
   onSend,
   onQuick,
 }: {
-  seat: ReactNode;
   messages: PublicRoom['chat'];
   you: Side | null;
   names?: PublicRoom['players'];
@@ -62,8 +44,6 @@ export default function MobileDock({
   canUndo: boolean;
   canDraw: boolean;
   canResign: boolean;
-  /** 再来一局, for a player: a finished game's next step once the result screen is closed. */
-  rematch?: { label: string; disabled: boolean; onClick: () => void };
   viewportStyle?: CSSProperties;
   onUndo: () => void;
   onDraw: () => void;
@@ -91,59 +71,40 @@ export default function MobileDock({
 
   return (
     <>
-      <nav className="mobile-dock" aria-label={t('dock.toolbar')}>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="dock-button dock-menu"
-            aria-label={t('play.actions')}
-          >
-            <Menu size={22} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            sideOffset={10}
-            className="game-menu-popover"
-          >
-            {/* Only what a game in progress needs. */}
-            <DropdownMenuItem onClick={() => window.location.assign('./')}>
-              <LogOut />
-              <span>{t('dock.leave')}</span>
-            </DropdownMenuItem>
-            {rematch && (
-              <DropdownMenuItem
-                disabled={rematch.disabled}
-                onClick={rematch.onClick}
-              >
-                <RefreshCw />
-                <span>{rematch.label}</span>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem disabled={!canUndo} onClick={onUndo}>
-              <Undo2 />
-              <span>{t('play.undo')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!canDraw} onClick={onDraw}>
-              <Handshake />
-              <span>{t('play.draw')}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!canResign} onClick={onResign}>
-              <Flag />
-              <span>{t('play.resign')}</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <button
-          className={`dock-button dock-chat-button ${unread ? 'unread' : ''}`}
-          aria-label={t(participant ? 'chat.quick' : 'chat.title')}
-          aria-haspopup="dialog"
-          aria-expanded={chatOpen}
-          onClick={() => changeChatOpen(true)}
-        >
-          <MessageCircle size={21} />
-        </button>
-        <div className="dock-seat">{seat}</div>
-      </nav>
+      <GameActionBar
+        label={t('dock.toolbar')}
+        actions={[
+          {
+            key: 'chat',
+            icon: <MessageCircle size={21} />,
+            label: t('dock.chat'),
+            active: chatOpen,
+            className: `dock-chat-button ${unread ? 'unread' : ''}`,
+            onClick: () => changeChatOpen(true),
+          },
+          {
+            key: 'undo',
+            icon: <Undo2 size={21} />,
+            label: t('play.undo'),
+            disabled: !canUndo,
+            onClick: onUndo,
+          },
+          {
+            key: 'draw',
+            icon: <Handshake size={21} />,
+            label: t('play.draw'),
+            disabled: !canDraw,
+            onClick: onDraw,
+          },
+          {
+            key: 'resign',
+            icon: <Flag size={21} />,
+            label: t('play.resign'),
+            disabled: !canResign,
+            onClick: onResign,
+          },
+        ]}
+      />
       <Sheet open={chatOpen} onOpenChange={changeChatOpen}>
         <SheetContent
           side="bottom"
