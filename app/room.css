@@ -504,3 +504,165 @@
     margin-top: 2px;
   }
 }
+
+/* ==========================================================================
+   准备: until the first game starts the board is bare, with the time control
+   on a card, 准备 and 邀请 under it, and a red 已准备 stamp on the half of each
+   player who has pressed it (the opponent's above the card, one's own below).
+   ========================================================================== */
+.in-room .ready-stage {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.6cqw, 16px);
+  padding: 4%;
+  container-type: inline-size;
+  pointer-events: none;
+}
+.in-room .ready-stage > * {
+  pointer-events: auto;
+}
+.in-room .ready-card {
+  width: 80cqw;
+  max-width: 420px;
+  padding: 3cqw 3.5cqw 3.5cqw;
+  display: grid;
+  justify-items: center;
+  gap: 2.4cqw;
+  color: #4a3826;
+  background: #f7f1e5;
+  border: 1px solid #d9c7a6;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 4px #f7f1e5,
+    inset 0 0 0 5px #e2d3b6,
+    0 6px 18px #3e281533;
+  animation: ready-card-in 0.32s var(--ease-out) both;
+}
+.in-room .ready-card h2 {
+  margin: 0;
+  padding: 3px 26px;
+  font-size: clamp(14px, 4.2cqw, 19px);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  border: 1px solid #cdb68c;
+  border-radius: 3px;
+  background: #fbf6ec;
+  /* The plaque's two pointed ends. */
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 50%,
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 50%
+  );
+}
+.in-room .ready-terms {
+  width: 100%;
+  margin: 0;
+  padding: 3.4cqw 2cqw;
+  display: grid;
+  gap: 1.2cqw;
+  justify-items: center;
+  font-size: clamp(13px, 4cqw, 17px);
+  font-variant-numeric: tabular-nums;
+  background: #ece3d2;
+  border-radius: 4px;
+}
+.in-room .ready-actions {
+  width: 86cqw;
+  max-width: 460px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6cqw;
+}
+.in-room .ready-button {
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 2px solid #c99a55;
+  font:
+    600 clamp(15px, 4.6cqw, 20px) / 1.2 'Songti SC',
+    'STSong',
+    serif;
+  letter-spacing: 0.12em;
+  color: #5b3a17;
+  background: linear-gradient(#fdebc0, #edc983);
+  box-shadow:
+    inset 0 1px 0 #fff8e4,
+    0 3px 6px #3e281540;
+  cursor: pointer;
+}
+html:not(:lang(zh)) .in-room .ready-button {
+  letter-spacing: 0;
+}
+.in-room .ready-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.in-room .ready-button:disabled {
+  cursor: default;
+  opacity: 1;
+  color: #857a6c;
+  border-color: #b9ae9f;
+  background: linear-gradient(#ebe5dc, #d3cabd);
+  box-shadow: inset 0 1px 0 #f7f3ee;
+}
+@keyframes ready-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+/* A seal pressed onto the board: red, its edges worn, a little askew. Hidden, it keeps
+   its place so nothing moves when it lands. */
+.in-room .ready-stamp {
+  visibility: hidden;
+  padding: 0.5cqw 4cqw 0.2cqw;
+  font-family: 'Chuhan Pieces', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+  font-size: clamp(22px, 8cqw, 40px);
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  color: #fff4ea;
+  background: #c62a1f;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 3px #c62a1f,
+    inset 0 0 0 5px #ffe6dccc;
+  transform: rotate(-5deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.75'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E")
+    0 0 / 120px 60px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.75'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E")
+    0 0 / 120px 60px;
+}
+html:not(:lang(zh)) .in-room .ready-stamp {
+  font-family: 'Songti SC', 'STSong', serif;
+  font-weight: 700;
+  font-size: clamp(16px, 5.6cqw, 28px);
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+}
+.in-room .ready-stamp.shown {
+  visibility: visible;
+  animation: ready-press 0.36s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes ready-press {
+  from {
+    opacity: 0;
+    transform: scale(1.9) rotate(-14deg);
+  }
+}
+/* No clock before the game starts; the card says the time control. */
+.in-room .player-clock.before-start {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .in-room :is(.ready-card, .ready-stamp.shown) {
+    animation: none;
+  }
+}
