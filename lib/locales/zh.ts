@@ -464,7 +464,6 @@ export const zhMessages = {
   'ai.newGame.label': '设置新的一局',
   'ai.review': '对局复盘',
   'ai.practice': '人机练习',
-  'ai.mobileSub': '{mode} · 第 {n} 局',
   'ai.engineLoading': '正在准备棋手…',
   'ai.thinking': 'AI 思考中',
   'ai.status.result': '{outcome} · {reason}',

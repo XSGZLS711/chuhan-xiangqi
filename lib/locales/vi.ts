@@ -481,7 +481,6 @@ const messages: Record<MessageKey, string> = {
   'ai.newGame.label': 'Thiết lập ván mới',
   'ai.review': 'Xem lại ván cờ',
   'ai.practice': 'Luyện tập',
-  'ai.mobileSub': '{mode} · Ván {n}',
   'ai.engineLoading': 'Đang chuẩn bị máy cờ…',
   'ai.thinking': 'Máy đang suy nghĩ',
   'ai.status.result': '{outcome} · {reason}',

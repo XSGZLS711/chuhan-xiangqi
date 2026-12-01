@@ -7,14 +7,16 @@
 @media (max-width: 660px),
   (max-height: 500px) and (pointer: coarse),
   (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  /* A seat: the avatar, then the name over the clock and the captured pieces; at the end,
-     what the game puts there (the AI game's 局势 button, where a friend's clock would be). */
+  /* A seat: the avatar, then the name over the clock; at the end, what the game puts there
+     (the AI game's 局势 button); the captured pieces on a row of their own, kept even while
+     empty, toward the board. */
   .in-room .player-seat > .player-bar {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'avatar name name extra'
-      'avatar clock tray extra';
+      'avatar name extra'
+      'avatar clock extra'
+      'tray tray tray';
     align-items: center;
     column-gap: 9px;
     row-gap: 1px;
@@ -37,6 +39,8 @@
   }
   .in-room .player-seat > .player-bar .player-clock {
     grid-area: clock;
+    justify-self: start;
+    margin: 0;
     line-height: 1.1;
   }
   /* A running clock is a pill: the game time by an hourglass, the move time or byoyomi by
@@ -73,7 +77,11 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .in-room .board-stage + .player-seat .player-clock.timed-clock {
+  .in-room
+    .board-stage
+    + .player-seat
+    > .player-bar
+    .player-clock.player-clock {
     justify-self: end;
   }
   .in-room .player-seat > .player-bar .captured-tray {
@@ -120,10 +128,11 @@
     padding: 26px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'extra name name avatar'
-      'extra tray clock avatar';
+      'tray tray tray'
+      'extra name avatar'
+      'extra clock avatar';
   }
   .in-room .board-stage + .player-seat .player-name-block > strong {
     justify-content: flex-end;
@@ -132,19 +141,23 @@
     justify-content: flex-end;
   }
 
-  /* Speech stays in the seat's row, in the free space at its far end, never on the board. */
+  /* Speech comes out under the top seat and over the bottom one, past the captured
+     pieces, so it never hides them. */
   .in-room .player-seat > .player-bar > .avatar-bubble {
-    left: auto;
-    right: 0;
-    top: 50%;
-    bottom: auto;
-    translate: 0 -50%;
-    max-width: min(220px, 56%);
-    border-radius: 12px;
-  }
-  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
     left: 0;
     right: auto;
+    top: calc(100% + 6px);
+    bottom: auto;
+    translate: none;
+    max-width: min(240px, 70vw);
+    border-radius: 2px 12px 12px 12px;
+  }
+  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
+    left: auto;
+    right: 0;
+    top: auto;
+    bottom: calc(100% + 6px);
+    border-radius: 12px 12px 2px 12px;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {

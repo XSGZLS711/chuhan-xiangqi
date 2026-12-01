@@ -1230,25 +1230,17 @@ export default function AiGame() {
           </div>
           <div className="player-name-block">
             <strong>
+              {/* The AI goes by its level (中级, 大师…), its name for the player. */}
               <span className="player-name">
                 {imported
                   ? sideName(locale, side)
-                  : playerName(
-                      locale,
-                      archived
-                        ? archived.players[side]
-                        : me
-                          ? t('name.me')
-                          : t('name.ai'),
-                    )}
+                  : !me && (!archived || archived.mode.kind === 'ai')
+                    ? levelName(locale, match.level)
+                    : playerName(
+                        locale,
+                        archived ? archived.players[side] : t('name.me'),
+                      )}
               </span>
-              {!me &&
-                !imported &&
-                (!archived || archived.mode.kind === 'ai') && (
-                  <em className="player-tag">
-                    {levelName(locale, match.level)}
-                  </em>
-                )}
             </strong>
           </div>
           <CapturedTray
@@ -1576,15 +1568,7 @@ export default function AiGame() {
               ) : (
                 t('ai.setup.toMove', { side: sideName(locale, turn) })
               )
-            ) : (
-              t('ai.mobileSub', {
-                mode:
-                  archived?.mode.kind === 'friend'
-                    ? t('room.friendGame')
-                    : levelName(locale, match.level),
-                n: room.round,
-              })
-            )
+            ) : undefined
           }
           menu={
             puzzle ? (

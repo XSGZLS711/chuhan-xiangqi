@@ -940,16 +940,6 @@ export default function Home() {
         <GameTopBar
           back={{ label: t('dock.leave'), href: './' }}
           title={t('room.friendGame')}
-          sub={
-            room.you
-              ? t('room.youPlay.meta', {
-                  side: t(
-                    room.you === 'red' ? 'side.red.short' : 'side.black.short',
-                  ),
-                  time: timingText(room),
-                })
-              : t('room.status.watching')
-          }
           tools={
             <>
               <button

@@ -485,7 +485,6 @@ const messages: Record<MessageKey, string> = {
   'ai.newGame.label': 'New game settings',
   'ai.review': 'Game review',
   'ai.practice': 'Practice',
-  'ai.mobileSub': '{mode} · Game {n}',
   'ai.engineLoading': 'Getting the engine ready…',
   'ai.thinking': 'Computer is thinking',
   'ai.status.result': '{outcome} · {reason}',
