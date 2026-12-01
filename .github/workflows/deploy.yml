@@ -12,10 +12,13 @@ on:
         default: staging
 permissions:
   contents: read
+# A newer push to a pull request stops its older run. Runs on main wait their turn instead,
+# so staging is always deployed in the order of the commits.
 concurrency:
   group: deploy-${{ github.ref }}-${{ inputs.target || 'auto' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Everything but the browser checks, which run beside it in `layout`.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -38,7 +41,21 @@ jobs:
       - run: npm run test:mobile
       - run: npm run test:ai
       - run: npm run build
-      # The layout check drives Chromium; the browser is cached per Playwright version.
+  # The layout check drives Chromium, one language per machine, so the three run at once.
+  layout:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        locale: [zh, en, vi]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The browser is cached per Playwright version.
       - id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
@@ -47,26 +64,28 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: npx playwright install --only-shell chromium
       # The service worker: /ai/ offline, still cross-origin isolated; /api/ never cached.
+      # Once, on the English machine: the Chinese one has an extra 残局 check.
       - name: npm run test:offline
+        if: matrix.locale == 'en'
         timeout-minutes: 5
         run: npm run test:offline
-      - name: npm run test:layout
+      - name: npm run test:layout -- --locale=${{ matrix.locale }}
         id: layout
         timeout-minutes: 10
-        run: npm run test:layout
+        run: npm run test:layout -- --locale=${{ matrix.locale }}
       - name: Layout report
         if: always() && hashFiles('work/layout/report.md') != ''
         run: cat work/layout/report.md >> "$GITHUB_STEP_SUMMARY"
       - if: always() && steps.layout.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
-          name: layout-report
+          name: layout-report-${{ matrix.locale }}
           path: work/layout/
           retention-days: 14
   # A push to main refreshes staging. Production is promoted by hand:
   # Actions → "Test and deploy" → Run workflow → production.
   deploy:
-    needs: test
+    needs: [test, layout]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: ${{ inputs.target || 'staging' }}
