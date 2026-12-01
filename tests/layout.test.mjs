@@ -181,10 +181,11 @@ function player(base, cookie = '') {
   };
 }
 
-/** Two timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
- * being played, one the friend has resigned after a few moves. */
+/** Three timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
+ * being played, one the friend has resigned after a few moves, and one where only the
+ * account has pressed 准备, so the card over the board is still up. */
 async function makeRooms(me, friend) {
-  async function room() {
+  async function room(both = true) {
     const made = await me.request('POST', '/api/game', {
       action: 'create',
       name: 'Nguyễn Minh Khoa',
@@ -193,14 +194,22 @@ async function makeRooms(me, friend) {
       clockByoyomi: 60,
       side: 'red',
     });
-    return friend.request('POST', '/api/game', {
+    let step = await friend.request('POST', '/api/game', {
       action: 'join',
       room: made.id,
       version: made.version,
       name: 'Lan Anh',
     });
+    for (const who of both ? [me, friend] : [me])
+      step = await who.request('POST', '/api/game', {
+        action: 'ready',
+        room: made.id,
+        version: step.version,
+      });
+    return step;
   }
   const playing = await room();
+  const waiting = await room(false);
   let ended = await room();
   const act = async (who, action, extra = {}) =>
     (ended = await who.request('POST', '/api/game', {
@@ -213,7 +222,7 @@ async function makeRooms(me, friend) {
   await act(friend, 'move', { from: 19, to: 22 });
   await act(me, 'move', { from: 70, to: 52 });
   await act(friend, 'resign');
-  return { playing: playing.id, ended: ended.id };
+  return { playing: playing.id, ended: ended.id, waiting: waiting.id };
 }
 
 // ── What is measured, inside the page ──
@@ -656,6 +665,12 @@ async function session(task, base, rooms, states) {
         await check('推演页');
       });
     }
+    // Before the first game: the 准备 card over the board, the account's seat sealed 已准备.
+    await step('好友房准备', async () => {
+      await page.goto(`/?room=${rooms.waiting}`);
+      await page.locator('.in-room .ready-card').waitFor();
+      await check('好友房准备');
+    });
     await step('好友房', async () => {
       await page.goto(`/?room=${rooms.playing}`);
       await page

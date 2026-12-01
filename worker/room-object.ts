@@ -5,7 +5,7 @@ import {
   clockDeadline,
   expireClock,
   GameError,
-  newRoom,
+  newFriendRoom,
   playerSide,
   turnBudget,
   type Player,
@@ -119,7 +119,7 @@ export class GameRoom extends DurableObject {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
-    this.room = newRoom(id, seat, clock, now, side);
+    this.room = newFriendRoom(id, seat, clock, now, side);
     this.packed = pack(this.room);
     const sql = this.ctx.storage.sql;
     for (const cursor of [

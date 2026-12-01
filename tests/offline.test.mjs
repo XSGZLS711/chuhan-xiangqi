@@ -256,7 +256,7 @@ try {
     );
   }
 
-  // ── Online: a friend room with a move in it ──
+  // ── Online: a friend room with a move in it, both ready ──
   const red = player(base);
   const black = player(base);
   const made = await red('POST', '/api/game', {
@@ -264,12 +264,18 @@ try {
     name: 'Offline Red',
     side: 'red',
   });
-  const joined = await black('POST', '/api/game', {
+  let joined = await black('POST', '/api/game', {
     action: 'join',
     room: made.id,
     version: made.version,
     name: 'Offline Black',
   });
+  for (const who of [red, black])
+    joined = await who('POST', '/api/game', {
+      action: 'ready',
+      room: made.id,
+      version: joined.version,
+    });
   await red('POST', '/api/game', {
     action: 'move',
     room: made.id,

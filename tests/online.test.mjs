@@ -26,6 +26,9 @@ let viewed=await black.request('GET',id);ok('邀请链接可从独立身份打�
 result=await black.request('POST',{action:'join',room:id,version:state.version,name:'联机测试黑方'});assert.equal(result.status,200,JSON.stringify(result.data));state=result.data;ok('好友加入执黑，双方开始',state.you==='black'&&state.players.black.name==='联机测试黑方');
 viewed=await red.request('GET',id);ok('红方收到入座同步',viewed.data.players.black.name==='联机测试黑方'&&viewed.data.you==='red');
 const send=async(who,action,extra={})=>{const r=await who.request('POST',{action,room:id,version:state.version,...extra});if(r.status===200)state=r.data;return r;};
+result=await send(red,'move',{from:54,to:45});ok('双方都点准备之前不能走棋，也不计时',result.status===400&&result.data.code==='waiting-for-ready'&&state.ready?.red===false);
+result=await send(red,'ready');ok('房主点了准备，对方看到已准备',result.status===200&&state.ready.red&&!state.ready.black);
+result=await send(black,'ready');ok('好友也点了准备，对局开始，ready 字段消失',result.status===200&&!('ready'in state)&&state.note.key==='started');
 result=await send(black,'move',{from:27,to:36});ok('服务器阻止越回合落子',result.status===400);
 result=await send(red,'move',{from:54,to:45});ok('红方合法落子已存储',result.status===200&&state.history.length===1&&state.board[45]?.kind==='p');
 viewed=await black.request('GET',id);ok('对手看到同一棋盘',viewed.data.board[45]?.side==='red'&&viewed.data.turn==='black');
@@ -76,6 +79,8 @@ const act=(s,action,version,extra={})=>{const request=`t${++sequence}-${Date.now
 const ackOf=(request)=>(m)=>m.t==='ack'&&m.request===request;
 const roomAt=(version)=>(m)=>m.t==='room'&&m.room.version===version;
 const players=async(...list)=>{for(const who of list)await who.request('GET');return list;};
+/** Both press 准备 over HTTP, from the answer `step` to a join; the answer to the last. */
+const ready=async(room,step,...list)=>{for(const who of list)step=await who.request('POST',{action:'ready',room,version:step.data.version});return step;};
 
 const [r1,b1,w1]=await players(client(),client(),client());
 let made=await r1.request('POST',{action:'create',name:'红方',clockMinutes:0});const live=made.data.id;
@@ -87,6 +92,7 @@ await bs.next(roomAt(0));
 let request=act(bs,'join',0,{name:'黑方'});m=await bs.next(ackOf(request));ok('好友经 WebSocket 入座',m.status===200);
 m=await rs.next(roomAt(1));ok('红方即时收到入座和对方在线',m.room.players.black.name==='黑方'&&m.room.players.black.online&&m.room.you==='red');
 let version=1;const latency=[];
+for(const s of [rs,bs]){request=act(s,'ready',version);assert.equal((await s.next(ackOf(request))).status,200);version++;}
 for(const [i,[from,to]] of [[70,67],[19,22],[88,69],[1,20],[54,45],[27,36]].entries()){
  const [me,other]=i%2?[bs,rs]:[rs,bs];const sent=performance.now();request=act(me,'move',version,{from,to});
  latency.push((await other.next(roomAt(version+1))).at-sent);assert.equal((await me.next(ackOf(request))).status,200);version++;
@@ -127,7 +133,7 @@ if(local){
  const [r2,b2]=await players(client(),client());
  made=await r2.request('POST',{action:'create',name:'红方',clockMinutes:0.05});const timed=made.data.id;
  const watch=socket(r2,timed);await watch.opened;await watch.next(roomAt(0));
- const joined=await b2.request('POST',{action:'join',room:timed,version:0,name:'黑方'});
+ const joined=await ready(timed,await b2.request('POST',{action:'join',room:timed,version:0,name:'黑方'}),r2,b2);
  const deadline=joined.data.turnAt+joined.data.clocks.red;
  m=await watch.next((x)=>x.t==='room'&&x.room.result,8000);
  ok(`没有任何请求时 alarm 照样判超时，比时限晚 ${m.room.serverNow-deadline} ms`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&m.room.serverNow>=deadline&&m.room.serverNow-deadline<1000);
@@ -146,7 +152,7 @@ if(local){
  // Increment: 3 s of game time, 5 s a move.
  made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockIncrement:5});const inc=made.data.id;
  const watchInc=socket(r10,inc);await watchInc.opened;await watchInc.next(roomAt(0));
- let step=await b10.request('POST',{action:'join',room:inc,version:0,name:'黑方'});
+ let step=await ready(inc,await b10.request('POST',{action:'join',room:inc,version:0,name:'黑方'}),r10,b10);
  step=await r10.request('POST',{action:'move',room:inc,version:step.data.version,from:70,to:67});const redAfter=step.data.clocks.red;
  step=await b10.request('POST',{action:'move',room:inc,version:step.data.version,from:19,to:22});
  const incDeadline=step.data.turnAt+step.data.clocks.red;
@@ -157,14 +163,14 @@ if(local){
  // Move time: 30 s of game time, but 2 s a move.
  made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.5,clockMoveLimit:2});const limited=made.data.id;
  const watchStep=socket(r10,limited);await watchStep.opened;await watchStep.next(roomAt(0));
- step=await b10.request('POST',{action:'join',room:limited,version:0,name:'黑方'});
+ step=await ready(limited,await b10.request('POST',{action:'join',room:limited,version:0,name:'黑方'}),r10,b10);
  m=await timeout(watchStep);const stepLate=m.room.serverNow-(step.data.turnAt+2000);
  ok(`步时：局时还剩 ${m.room.clocks.red} ms，一步超过 2 秒，alarm 照样判超时（晚 ${stepLate} ms）`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&stepLate>=0&&stepLate<1000&&m.room.clocks.red>20000);
  watchStep.close();
  // Byoyomi: 3 s of game time, then 2 s a move.
  made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockByoyomi:2});const byo=made.data.id;
  const watchByo=socket(r10,byo);await watchByo.opened;await watchByo.next(roomAt(0));
- step=await b10.request('POST',{action:'join',room:byo,version:0,name:'黑方'});
+ step=await ready(byo,await b10.request('POST',{action:'join',room:byo,version:0,name:'黑方'}),r10,b10);
  await sleep(3800);
  step=await r10.request('POST',{action:'move',room:byo,version:step.data.version,from:70,to:67});
  ok(`读秒：局时用完后在读秒内落子照常有效（红方局时 ${step.data.clocks.red} ms）`,step.status===200&&!step.data.result&&step.data.clocks.red===0);
@@ -173,7 +179,7 @@ if(local){
  ok(`读秒：每步重新计 2 秒，超时由 alarm 判负（晚 ${byoLate} ms）`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&byoLate>=0&&byoLate<1000);
  watchByo.close();
  made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockIncrement:5,clockMoveLimit:10,store:'d1'});const oldInc=made.data.id;
- step=await b10.request('POST',{action:'join',room:oldInc,version:0,name:'黑方'});
+ step=await ready(oldInc,await b10.request('POST',{action:'join',room:oldInc,version:0,name:'黑方'}),r10,b10);
  step=await r10.request('POST',{action:'move',room:oldInc,version:step.data.version,from:70,to:67});
  ok('（本地）D1 棋室也带步时和加时',/^[a-f0-9]{20}$/.test(oldInc)&&made.data.clockIncrement===5&&made.data.clockMoveLimit===10&&step.data.clocks.red>5000);
 }else skip('alarm 按步时、读秒、加时判超时','线上只有 10 分钟以上的时钟');
@@ -191,13 +197,15 @@ function transport(who,{socketPath=(path)=>path,onSend}={}){
 /** A page's view of a room through `startRoomSync`. */
 function page(id,t){const rooms=[],lost=[];const sync=lib.startRoomSync(id,{onRoom:(r)=>rooms.push(r),onLost:(e)=>lost.push(e)},t);return {sync,rooms,lost,get room(){return rooms.at(-1);}};}
 const strip=({serverNow:_now,players:_players,...rest})=>rest;
+/** Two pages press 准备, each once it has seen the other's. */
+const readyPages=async(a,b)=>{let r=await a.sync.send('ready');await until(()=>b.room.version>=r.version);r=await b.sync.send('ready');await until(()=>a.room.version>=r.version);};
 const syncs=[];
 
 const [r3,b3]=await players(client(),client());
 let dropAck=false;const bt=transport(b3,{onSend:(ws,message)=>{if(dropAck&&message.includes('"t":"act"')){dropAck=false;ws.close();}}});
 const created=await lib.createRoom('红方',0,'red',transport(r3));
 const red3=page(created.id,transport(r3)),black3=page(created.id,bt);syncs.push(red3,black3);
-await until(()=>black3.room);await black3.sync.send('join',{name:'黑方'});await until(()=>red3.room?.players.black);
+await until(()=>black3.room);await black3.sync.send('join',{name:'黑方'});await until(()=>red3.room?.players.black);await readyPages(red3,black3);
 ok('页面端同步（lib/room-sync.ts）走 WebSocket，入座成功',red3.sync.mode==='socket'&&black3.sync.mode==='socket'&&black3.room.you==='black');
 let after=await red3.sync.send('move',{from:70,to:67});await until(()=>black3.room.version===after.version);
 const full=(await b3.request('GET',created.id)).data;
@@ -212,7 +220,7 @@ const room4=await lib.createRoom('红方',0,'red',transport(r4));
 const blocked=transport(b4,{socketPath:()=>'/api/game/ws?room=blocked'});
 const red4=page(room4.id,transport(r4)),black4=page(room4.id,blocked);syncs.push(red4,black4);
 await until(()=>black4.room);ok('WebSocket 连不上时（公司网络、代理）退回挂起轮询',black4.sync.mode==='poll'&&blocked.counts.sockets===1);
-await black4.sync.send('join',{name:'黑方'});await until(()=>red4.room?.players.black);
+await black4.sync.send('join',{name:'黑方'});await until(()=>red4.room?.players.black);await readyPages(red4,black4);
 // Polls are spaced 1.4 s from the start of the last one; by then the next one is held.
 await sleep(1600);sent=performance.now();await red4.sync.send('move',{from:70,to:67});await until(()=>black4.room.history.length===1);const pollSeen=performance.now()-sent;
 await black4.sync.send('move',{from:19,to:22});await until(()=>red4.room.history.length===2);
@@ -224,11 +232,11 @@ if(local){
  const oldSocket=socket(r5,old);
  ok('（本地）仍能建 D1 棋室（20 位房间号），它不开 WebSocket',/^[a-f0-9]{20}$/.test(old)&&!(await oldSocket.opened));
  const red5=page(old,transport(r5)),black5=page(old,transport(b5));syncs.push(red5,black5);
- await until(()=>black5.room);await black5.sync.send('join',{name:'黑方'});await until(()=>red5.room?.players.black);
+ await until(()=>black5.room);await black5.sync.send('join',{name:'黑方'});await until(()=>red5.room?.players.black);await readyPages(red5,black5);
  await red5.sync.send('move',{from:70,to:67});await until(()=>black5.room.history.length===1);
  await black5.sync.send('move',{from:19,to:22});await until(()=>red5.room.history.length===2);
  await red5.sync.send('resign');await until(()=>black5.room.result);
- ok('旧的 D1 棋室照常下完：入座、走棋、认输都经轮询同步',red5.sync.mode==='poll'&&black5.room.result.winner==='black'&&black5.room.version===4);
+ ok('旧的 D1 棋室照常下完：入座、走棋、认输都经轮询同步',red5.sync.mode==='poll'&&black5.room.result.winner==='black'&&black5.room.version===6);
 }else if(option('legacy')){
  viewed=await r1.request('GET',option('legacy'));
  ok('上线前留下的 D1 棋室仍能打开',viewed.status===200&&/^[a-f0-9]{20}$/.test(viewed.data.id)&&Array.isArray(viewed.data.history));
@@ -243,22 +251,24 @@ m=await guestSocket.next(roomAt(0));ok('好友打开链接看到红方空位',m.
 request=act(hostSocket,'move',0,{from:27,to:36});ok('好友入座前房主不能走',(await hostSocket.next(ackOf(request))).code==='waiting-for-friend');
 request=act(guestSocket,'join',0,{name:'执红的好友'});m=await guestSocket.next(roomAt(1));await guestSocket.next(ackOf(request));
 ok('好友入座执红，房主仍执黑',m.room.you==='red'&&m.room.players.red.name==='执红的好友'&&(await hostSocket.next(roomAt(1))).room.you==='black');
-request=act(hostSocket,'move',1,{from:27,to:36});ok('执黑的房主不能抢先落子',(await hostSocket.next(ackOf(request))).code==='not-your-turn');
-request=act(guestSocket,'move',1,{from:70,to:67});await guestSocket.next(ackOf(request));
-request=act(hostSocket,'move',2,{from:19,to:22});ok('红方先走，黑方应着',(await hostSocket.next(ackOf(request))).status===200);
+request=act(guestSocket,'move',1,{from:70,to:67});ok('入座后、准备前不能走',(await guestSocket.next(ackOf(request))).code==='waiting-for-ready');
+request=act(hostSocket,'ready',1);await hostSocket.next(ackOf(request));request=act(guestSocket,'ready',2);await guestSocket.next(ackOf(request));
+request=act(hostSocket,'move',3,{from:27,to:36});ok('执黑的房主不能抢先落子',(await hostSocket.next(ackOf(request))).code==='not-your-turn');
+request=act(guestSocket,'move',3,{from:70,to:67});await guestSocket.next(ackOf(request));
+request=act(hostSocket,'move',4,{from:19,to:22});ok('红方先走，黑方应着',(await hostSocket.next(ackOf(request))).status===200);
 hostSocket.close();
-const hostBack=socket(b6,sided,{v:2});await hostBack.opened;m=await hostBack.next();
-ok('执黑的房主断线重连，补发其间的着法，座位还是黑方',m.t==='room'&&m.room.version===3&&m.room.moves.length===2&&m.room.you==='black');
+const hostBack=socket(b6,sided,{v:4});await hostBack.opened;m=await hostBack.next();
+ok('执黑的房主断线重连，补发其间的着法，座位还是黑方',m.t==='room'&&m.room.version===5&&m.room.moves.length===2&&m.room.you==='black');
 viewed=await b6.request('GET',sided);ok('刷新（HTTP）也认得执黑的房主',viewed.data.you==='black'&&viewed.data.players.red.name==='执红的好友');
-request=act(hostBack,'offer-rematch',3);await hostBack.next(ackOf(request));
-request=act(guestSocket,'respond',4,{accept:true});const guestRound=await guestSocket.next(roomAt(5));await guestSocket.next(ackOf(request));
-m=await hostBack.next(roomAt(5));
+request=act(hostBack,'offer-rematch',5);await hostBack.next(ackOf(request));
+request=act(guestSocket,'respond',6,{accept:true});const guestRound=await guestSocket.next(roomAt(7));await guestSocket.next(ackOf(request));
+m=await hostBack.next(roomAt(7));
 ok('再来一局换边：房主改执红，好友改执黑',m.room.round===2&&m.room.you==='red'&&m.room.players.red.name==='执黑的房主'&&guestRound.room.you==='black');
 hostBack.close();guestSocket.close();
 const [r7,b7]=await players(client(),client());
 const blackRoom=await lib.createRoom('执黑的房主',0,'black',transport(b7));
 const host7=page(blackRoom.id,transport(b7)),guest7=page(blackRoom.id,transport(r7));syncs.push(host7,guest7);
-await until(()=>guest7.room);await guest7.sync.send('join',{name:'执红的好友'});await until(()=>host7.room?.players.red);
+await until(()=>guest7.room);await guest7.sync.send('join',{name:'执红的好友'});await until(()=>host7.room?.players.red);await readyPages(host7,guest7);
 await guest7.sync.send('move',{from:70,to:67});await until(()=>host7.room.history.length===1);
 await host7.sync.send('move',{from:19,to:22});await until(()=>guest7.room.history.length===2);
 ok('页面端 createRoom 带上 side：执黑的房主和执红的好友照常对局',blackRoom.you==='black'&&host7.room.you==='black'&&guest7.room.you==='red'&&guest7.room.turn==='red');
@@ -266,14 +276,14 @@ if(local){
  const [r8,b8]=await players(client(),client());
  made=await b8.request('POST',{action:'create',name:'执黑的房主',clockMinutes:0.05,side:'black'});const timedBlack=made.data.id;
  const watchBlack=socket(b8,timedBlack);await watchBlack.opened;await watchBlack.next(roomAt(0));
- const joinedRed=await r8.request('POST',{action:'join',room:timedBlack,version:0,name:'执红的好友'});
+ const joinedRed=await ready(timedBlack,await r8.request('POST',{action:'join',room:timedBlack,version:0,name:'执红的好友'}),b8,r8);
  m=await watchBlack.next((x)=>x.t==='room'&&x.room.result,8000);
  ok('执黑开房、好友执红不走：红方超时，执黑的房主获胜',joinedRed.data.you==='red'&&m.room.result.reason==='超时'&&m.room.result.winner==='black'&&m.room.you==='black');
  watchBlack.close();
  const [r9,b9]=await players(client(),client());
  made=await b9.request('POST',{action:'create',name:'执黑的房主',clockMinutes:0,side:'black',store:'d1'});const oldBlack=made.data.id;
  const host9=page(oldBlack,transport(b9)),guest9=page(oldBlack,transport(r9));syncs.push(host9,guest9);
- await until(()=>guest9.room);await guest9.sync.send('join',{name:'执红的好友'});await until(()=>host9.room?.players.red);
+ await until(()=>guest9.room);await guest9.sync.send('join',{name:'执红的好友'});await until(()=>host9.room?.players.red);await readyPages(host9,guest9);
  await guest9.sync.send('move',{from:70,to:67});await until(()=>host9.room.history.length===1);
  await host9.sync.send('offer-rematch');await until(()=>guest9.room.offer);await guest9.sync.send('respond',{accept:true});await until(()=>host9.room.round===2);
  ok('（本地）D1 棋室也能执黑开房：好友执红先走，再来一局换边',/^[a-f0-9]{20}$/.test(oldBlack)&&made.data.you==='black'&&host9.room.you==='red'&&guest9.room.you==='black');
@@ -292,7 +302,7 @@ if(option('game')!==undefined){
  await lib.openSession(tr);await lib.openSession(tb);
  const id=kind==='d1'?(await (await tr.fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',name:'红方',clockMinutes:20,store:'d1'})})).json()).id:(await lib.createRoom('红方',20,'red',tr)).id;
  const redG=page(id,tr),blackG=page(id,tb);
- await until(()=>blackG.room);await blackG.sync.send('join',{name:'黑方'});await until(()=>redG.room?.players.black);
+ await until(()=>blackG.room);await blackG.sync.send('join',{name:'黑方'});await until(()=>redG.room?.players.black);await readyPages(redG,blackG);
  const pick=(room)=>{
   const {board,turn}=room,opponent=lib.opposite(turn),moves=[];
   board.forEach((p,i)=>{if(p?.side===turn)for(const to of lib.legalTargets(board,i))moves.push([i,to]);});
