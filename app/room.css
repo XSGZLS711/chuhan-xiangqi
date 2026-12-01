@@ -27,15 +27,33 @@
   }
   .in-room .player-seat > .player-bar .player-avatar {
     grid-area: avatar;
-    width: 38px;
-    height: 38px;
+    width: 46px;
+    height: 46px;
   }
   .in-room .player-seat > .player-bar .avatar {
-    font-size: 25px;
+    font-size: 30px;
   }
   .in-room .player-seat > .player-bar .player-name-block {
     grid-area: name;
     min-width: 0;
+  }
+  .in-room .player-seat > .player-bar .player-name-block > strong {
+    font-size: 16px;
+  }
+  /* A seat with no clock (the AI and its player, a level) is one line: the name level with
+     the avatar's middle, what the AI is doing after it. */
+  .in-room .player-seat > .player-bar:not(:has(.player-clock)) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'avatar name clock extra'
+      'tray tray tray tray';
+  }
+  .in-room
+    .player-seat
+    > .player-bar:not(:has(.player-clock))
+    .player-name-block
+    > strong {
+    font-size: 17px;
   }
   .in-room .player-seat > .player-bar .player-clock {
     grid-area: clock;
@@ -133,6 +151,16 @@
       'tray tray tray'
       'extra name avatar'
       'extra clock avatar';
+  }
+  .in-room
+    .play-column
+    > .board-stage
+    + .player-seat
+    > .player-bar:not(:has(.player-clock)) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'tray tray tray tray'
+      'extra clock name avatar';
   }
   .in-room .board-stage + .player-seat .player-name-block > strong {
     justify-content: flex-end;
