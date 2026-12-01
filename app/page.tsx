@@ -200,6 +200,10 @@ export default function Home() {
       null,
     ),
     [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null);
+  // The dialog keeps the last one's content while it fades out, so closing 建房 does not
+  // flash the 对局规则 title on its way out.
+  const [shown, setShown] = useState(modal);
+  if (modal && modal !== shown) setShown(modal);
   const [message, setMessage] = useState<Notice | null>(null),
     [selected, setSelected] = useState<number | null>(null),
     [flipped, setFlipped] = useState(false),
@@ -1410,7 +1414,7 @@ export default function Home() {
         }}
       >
         <DialogContent
-          className={`chess-dialog sm:max-w-[430px] ${modal === 'create' ? 'create-dialog' : ''}`}
+          className={`chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`}
           showCloseButton={false}
         >
           <button
@@ -1422,25 +1426,25 @@ export default function Home() {
           </button>
           <DialogTitle>
             {t(
-              modal === 'create'
+              shown === 'create'
                 ? 'dialog.create.title'
-                : modal === 'invite'
+                : shown === 'invite'
                   ? 'dialog.invite.title'
-                  : modal === 'name'
+                  : shown === 'name'
                     ? 'dialog.name.title'
                     : 'dialog.rules.title',
             )}
           </DialogTitle>
-          {(modal === 'invite' || modal === 'rules') && (
+          {(shown === 'invite' || shown === 'rules') && (
             <DialogDescription>
               {t(
-                modal === 'invite'
+                shown === 'invite'
                   ? 'dialog.invite.description'
                   : 'dialog.rules.description',
               )}
             </DialogDescription>
           )}
-          {modal === 'create' && (
+          {shown === 'create' && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -1502,12 +1506,12 @@ export default function Home() {
                 {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
               </div>
               <button className="primary-button" disabled={busy}>
-                {t(busy ? 'dialog.preparing' : 'dialog.create')}
+                {t(busy || !modal ? 'dialog.preparing' : 'dialog.create')}
                 <ArrowRight size={17} />
               </button>
             </form>
           )}
-          {modal === 'invite' && (
+          {shown === 'invite' && (
             <>
               <input
                 className="field-input invite-url"
@@ -1522,7 +1526,7 @@ export default function Home() {
               </button>
             </>
           )}
-          {modal === 'name' && (
+          {shown === 'name' && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -1543,7 +1547,7 @@ export default function Home() {
               </button>
             </form>
           )}
-          {modal === 'rules' && (
+          {shown === 'rules' && (
             <div className="rules-content">
               {([1, 2, 3, 4, 5] as const).map((n) => (
                 <p key={n}>

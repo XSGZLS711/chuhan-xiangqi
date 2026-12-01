@@ -386,7 +386,7 @@ const messages: Record<MessageKey, string> = {
   'clock.part.byoyomi': 'Đếm giây {time}',
   'clock.part.increment': '+{time} mỗi nước',
   'dialog.preparing': 'Đang bày bàn cờ…',
-  'dialog.create': 'Tạo ván và mời bạn',
+  'dialog.create': 'Tạo ván',
   'dialog.inviteLink': 'Liên kết mời',
   'dialog.saveName': 'Lưu tên',
   'dialog.resign.title': 'Xin thua ván này?',

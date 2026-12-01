@@ -1408,6 +1408,15 @@ p {
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
+/* Closing, each part keeps its last frame until the dialog is gone: the backdrop ends
+   before the dialog does, and would otherwise snap back to full blur for a moment. */
+[data-slot='dialog-overlay'][data-closed],
+[data-slot='alert-dialog-overlay'][data-closed],
+[data-slot='sheet-overlay'][data-closed],
+[data-slot='dialog-content'][data-closed],
+[data-slot='alert-dialog-content'][data-closed] {
+  --tw-animation-fill-mode: forwards;
+}
 .chess-dialog,
 .ai-setup {
   --tw-duration: 320ms;
