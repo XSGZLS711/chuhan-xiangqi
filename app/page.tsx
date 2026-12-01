@@ -78,6 +78,8 @@ import {
   Copy,
   RotateCw,
   Volume2,
+  Hourglass,
+  Timer,
   VolumeX,
   Download,
   ArrowLeft,
@@ -777,9 +779,11 @@ export default function Home() {
           <span
             className={`player-clock ${clock ? 'timed-clock' : ''} ${lowTime ? 'low-time' : ''}`}
           >
+            {clock && <Hourglass className="clock-icon" aria-hidden="true" />}
             {clock ? clockDigits(clock.main) : t('room.clock.unlimited')}
             {clock?.extra && (
               <small className="clock-extra">
+                <Timer className="clock-icon" aria-hidden="true" />
                 {t(
                   clock.extra.kind === 'step'
                     ? 'clock.part.step'

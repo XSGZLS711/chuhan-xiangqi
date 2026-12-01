@@ -1582,6 +1582,10 @@ p {
 .timing-select[data-disabled] {
   opacity: 0.5;
 }
+/* The hourglass and the stopwatch mark the two times in a phone's clock pill only. */
+.clock-icon {
+  display: none;
+}
 /* Move time or byoyomi, under a running clock's game time. */
 .clock-extra {
   display: block;

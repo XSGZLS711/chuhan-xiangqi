@@ -39,8 +39,42 @@
     grid-area: clock;
     line-height: 1.1;
   }
+  /* A running clock is a pill: the game time by an hourglass, the move time or byoyomi by
+     a stopwatch beside it. */
   .in-room .player-seat > .player-bar .player-clock.timed-clock {
-    font-size: 19px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    justify-self: start;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--success) 13%, var(--card));
+    color: var(--foreground);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0;
+    opacity: 1;
+  }
+  .in-room .player-clock .clock-icon {
+    display: block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    opacity: 0.65;
+  }
+  .in-room .player-clock .clock-extra {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding-left: 8px;
+    border-left: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .in-room .board-stage + .player-seat .player-clock.timed-clock {
+    justify-self: end;
   }
   .in-room .player-seat > .player-bar .captured-tray {
     grid-area: tray;
@@ -58,11 +92,11 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The seats stand a little off the board, and what is left of the height goes above and
-     below the three, not between them: the board's own height is what its width needs. */
+  /* The seats keep to the top and the bottom, the board between them at the height its
+     width needs. */
   .in-room .play-column {
     container-type: inline-size;
-    justify-content: center;
+    justify-content: space-between;
   }
   .in-room .play-column > .board-stage {
     flex: 0 1 calc(100cqw / 0.9 + 4px);
@@ -98,22 +132,19 @@
     justify-content: flex-end;
   }
 
-  /* Speech floats off the seat: under the top seat, above the own one. */
+  /* Speech stays in the seat's row, in the free space at its far end, never on the board. */
   .in-room .player-seat > .player-bar > .avatar-bubble {
-    left: 0;
-    right: auto;
-    top: calc(100% + 8px);
-    bottom: auto;
-    translate: none;
-    max-width: min(240px, 70vw);
-    border-radius: 2px 12px 12px 12px;
-  }
-  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
     left: auto;
     right: 0;
-    top: auto;
-    bottom: calc(100% + 10px);
-    border-radius: 12px 2px 12px 12px;
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    max-width: min(220px, 56%);
+    border-radius: 12px;
+  }
+  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
+    left: 0;
+    right: auto;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
