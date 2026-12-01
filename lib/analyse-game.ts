@@ -201,10 +201,14 @@ export async function analyseGame(
   const moves = room.history.map(
     (move) => squareToEngine(move.from) + squareToEngine(move.to),
   );
+  let netWait: ReturnType<typeof setTimeout> | undefined;
   const nnue = await Promise.race([
     options.engine.net ?? Promise.resolve(false),
-    new Promise<boolean>((resolve) => setTimeout(resolve, NET_WAIT, false)),
+    new Promise<boolean>((resolve) => {
+      netWait = setTimeout(resolve, NET_WAIT, false);
+    }),
   ]);
+  clearTimeout(netWait);
   abort(signal);
   const profile = GAME_ANALYSIS_PROFILES[nnue ? 'nnue' : 'classical'];
   let analysis = options.initial ?? createGameAnalysis(options.gameId, moves);
