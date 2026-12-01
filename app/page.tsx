@@ -592,7 +592,16 @@ export default function Home() {
     typeof window !== 'undefined' && room
       ? invitationUrl(location.origin, location.pathname, room.id)
       : '';
+  /** Phones and tablets get the system share sheet (WeChat, WhatsApp, a contact); elsewhere,
+   * or where it is refused (WeChat's own browser), the link is copied. */
   async function copyInvite() {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches)
+      try {
+        await navigator.share({ url: inviteUrl });
+        return;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+      }
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setMessage(note('msg.inviteCopied'));
