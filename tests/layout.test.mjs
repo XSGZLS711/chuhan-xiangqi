@@ -566,8 +566,8 @@ async function session(task, base, rooms, states) {
     try {
       localStorage.setItem('chuhan-locale', code);
     } catch {}
-    // Copying fails here, so the room's invite button opens the 邀请 dialog (the one a new
-    // room opens with) rather than copying the link.
+    // Copying fails here, so the room's invite button opens the 邀请 dialog (the fallback
+    // that shows the link to copy by hand) rather than copying the link.
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: () => Promise.reject(new Error('layout check')) },
     });
@@ -689,7 +689,7 @@ async function session(task, base, rooms, states) {
         const button = await visible(page, [
           '.mobile-invite',
           '.room-line .room-link',
-          '.room-line .primary-button',
+          '.ready-invite',
         ]);
         if (!button) throw new Error('找不到邀请入口');
         await tap(button);

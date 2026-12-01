@@ -290,8 +290,8 @@ const messages: Record<MessageKey, string> = {
     'Tạm thời không kết nối được phòng cờ. Chạm biểu tượng kết nối ở góc trên bên phải để kết nối lại.',
   'msg.restored': 'Đã kết nối lại.',
   'msg.stillOffline': 'Vẫn chưa kết nối được. Hãy kiểm tra mạng rồi thử lại.',
-  'msg.inviteCopied':
-    'Đã sao chép liên kết mời. Gửi cho bạn cờ là họ vào bàn được ngay.',
+  'msg.inviteCopied': 'Đã sao chép liên kết',
+  'msg.inviteShare': 'Vào Chuhan Xiangqi chơi với mình một ván cờ tướng nhé',
   'msg.copyManually': 'Nhấn giữ hoặc chọn liên kết để sao chép.',
 
   // Record, chat, sheets

@@ -416,7 +416,8 @@ export default function Home() {
         setReady(true);
         setRoomId(data.id);
         history.replaceState(null, '', '?room=' + data.id);
-        setModal('invite');
+        // Straight to the table: its 邀请 copies the link.
+        setModal(null);
       }
       return true;
     } catch (e) {
@@ -591,7 +592,16 @@ export default function Home() {
     typeof window !== 'undefined' && room
       ? invitationUrl(location.origin, location.pathname, room.id)
       : '';
+  /** Phones and tablets get the system share sheet (WeChat, WhatsApp, a contact); elsewhere,
+   * or where it is refused (WeChat's own browser), the link is copied. */
   async function copyInvite() {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches)
+      try {
+        await navigator.share({ text: t('msg.inviteShare'), url: inviteUrl });
+        return;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+      }
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setMessage(note('msg.inviteCopied'));
@@ -1300,7 +1310,8 @@ export default function Home() {
                       <RefreshCw size={14} /> {t('room.rematch')}
                     </button>
                   )}
-                  {seated(room) && (
+                  {/* While the 准备 card is up it carries 邀请 itself. */}
+                  {(seated(room) || !preparing) && (
                     <button
                       className="room-link"
                       title={t('room.copyRoomLink')}
@@ -1310,12 +1321,6 @@ export default function Home() {
                     </button>
                   )}
                 </div>
-                {!seated(room) && (
-                  <button className="primary-button" onClick={copyInvite}>
-                    <Copy size={17} />
-                    {t('room.copyInvite')}
-                  </button>
-                )}
               </section>
             )}
             {room?.offer && (

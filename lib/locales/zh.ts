@@ -278,7 +278,8 @@ export const zhMessages = {
   'msg.reconnectHint': '暂时连接不上棋室，点击右上角重新连接。',
   'msg.restored': '连接已恢复。',
   'msg.stillOffline': '仍然无法连接，请检查网络后再试。',
-  'msg.inviteCopied': '邀请链接已复制，发给好友即可入座。',
+  'msg.inviteCopied': '链接已复制',
+  'msg.inviteShare': '来楚汉棋社和我下一盘',
   'msg.copyManually': '请长按或选中链接复制。',
 
   // Record, chat, sheets
