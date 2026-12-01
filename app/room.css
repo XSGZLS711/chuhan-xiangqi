@@ -68,7 +68,7 @@
     flex: 0 1 calc(100cqw / 0.9 + 4px);
   }
   .in-room .play-column > .player-seat:first-child {
-    padding: 4px 2px 14px;
+    padding: 4px 2px 26px;
   }
   .dock-chat-button.unread::after {
     content: '';
@@ -83,7 +83,7 @@
   }
   /* The player's own seat, under the board at the right: the top seat mirrored. */
   .in-room .play-column > .board-stage + .player-seat {
-    padding: 14px 2px 4px;
+    padding: 26px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
