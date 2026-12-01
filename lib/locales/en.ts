@@ -294,8 +294,7 @@ const messages: Record<MessageKey, string> = {
     'Cannot reach the room right now. Tap the connection icon at the top right to reconnect.',
   'msg.restored': 'Connection restored.',
   'msg.stillOffline': 'Still cannot connect. Check your network and try again.',
-  'msg.inviteCopied':
-    'Invite link copied. Send it to a friend and they can take a seat.',
+  'msg.inviteCopied': 'Link copied',
   'msg.copyManually': 'Press and hold, or select the link, to copy it.',
 
   // Record, chat, sheets
