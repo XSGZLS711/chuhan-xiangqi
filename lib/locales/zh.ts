@@ -372,7 +372,7 @@ export const zhMessages = {
   'clock.part.byoyomi': '读秒 {time}',
   'clock.part.increment': '每步加时 {time}',
   'dialog.preparing': '正在准备棋桌…',
-  'dialog.create': '创建对局并邀请好友',
+  'dialog.create': '创建对局',
   'dialog.inviteLink': '邀请链接',
   'dialog.saveName': '保存称呼',
   'dialog.resign.title': '确认认输？',

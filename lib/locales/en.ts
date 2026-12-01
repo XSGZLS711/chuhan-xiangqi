@@ -390,7 +390,7 @@ const messages: Record<MessageKey, string> = {
   'clock.part.byoyomi': 'Byoyomi {time}',
   'clock.part.increment': '+{time} per move',
   'dialog.preparing': 'Setting up the table…',
-  'dialog.create': 'Create the game and invite a friend',
+  'dialog.create': 'Create game',
   'dialog.inviteLink': 'Invite link',
   'dialog.saveName': 'Save name',
   'dialog.resign.title': 'Resign the game?',
