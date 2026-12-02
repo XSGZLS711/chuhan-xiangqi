@@ -801,7 +801,9 @@
   border: 3px solid #f6c64f;
   border-radius: 50%;
   pointer-events: none;
-  animation: puzzle-dust 0.45s ease-out var(--land) both;
+  /* Unseen until its star lands. */
+  opacity: 0;
+  animation: puzzle-dust 0.45s ease-out var(--land);
 }
 @keyframes puzzle-dust {
   from {
