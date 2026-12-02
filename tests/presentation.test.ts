@@ -15,6 +15,7 @@ import {
   branchFeedback,
   checkLines,
   effectDuration,
+  endingKey,
   updateFeedback,
   resultEffect,
   STAMP_TIMING,
@@ -58,6 +59,27 @@ const snapshot = (r: Room, version: number): PublicRoom => ({
 const capture = (r: Room) =>
   applyAction(r, 'red', { action: 'move', from: 64, to: 1 }, now);
 const initial = initialBoard();
+
+test('悔棋后再以同样方式结束，是新的一次终局，结算画面会再弹出', () => {
+  const r = fresh();
+  assert.equal(endingKey('t', r), null);
+  applyAction(r, 'red', { action: 'move', from: 64, to: 67 }, now);
+  applyAction(r, 'red', { action: 'offer-draw' }, now + 1);
+  applyAction(r, 'black', { action: 'respond', accept: true }, now + 2);
+  const first = endingKey('t', r);
+  assert(first);
+  // 再蒸一下: both moves taken back, the same move played and the draw agreed again.
+  applyAction(r, 'red', { action: 'undo' }, now + 3);
+  assert.equal(endingKey('t', r), null);
+  applyAction(r, 'red', { action: 'move', from: 64, to: 67 }, now + 4);
+  applyAction(r, 'red', { action: 'offer-draw' }, now + 5);
+  applyAction(r, 'black', { action: 'respond', accept: true }, now + 6);
+  const second = endingKey('t', r);
+  assert(second && second !== first);
+  // Nothing but taking back moves it: a reload, a chat or the review keep the same ending.
+  applyAction(r, 'red', { action: 'chat', text: 'gg' }, now + 7);
+  assert.equal(endingKey('t', r), second);
+});
 
 test('普通走子在滑行后半段开始倾斜放下，两百毫秒落地', () => {
   const timing = pieceMotion();
