@@ -798,8 +798,6 @@ const messages: Record<MessageKey, string> = {
   'lobby.endgames.progress': 'Đã qua {passed} ải · ★ {stars}',
   'lobby.endgames.begin': 'Bắt đầu',
   'lobby.endgames.go': 'Tiếp tục',
-  'endgames.howto':
-    'Ải nào cũng Đỏ đi trước: chiếu hết trong số nước đã cho, AI phòng thủ hết sức. Qua một ải sẽ mở ải tiếp theo; đòn sát cơ bản và thế cờ cổ là hai lộ trình riêng.',
   'endgames.totals': 'Đã qua {passed} ải · ★ {stars}',
   'endgames.chapters': 'Các chương',
   'endgames.chapter': 'Chương {n}',
