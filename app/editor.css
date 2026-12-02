@@ -577,48 +577,116 @@
   border: 1px solid var(--border);
   border-radius: 10px;
 }
-/* The stars of a pass slam onto the card: each falls from large and faint, lands a little
-   squashed, kicks up a ring of dust and jolts the row (SlamStars in puzzle-result.tsx sets
-   when). The middle one stands higher and larger, as on a podium. */
+/* The stars of a pass (SlamStars in puzzle-result.tsx, which sets the times): three
+   sockets, the middle one higher and larger as on a podium. A new star falls from large and
+   faint, lands a little squashed, lights its socket, kicks up a ring and jolts the row; the
+   stars already there glint at each landing; once all are in, a shine sweeps each in turn,
+   and their rays and sparks go on twinkling while the card is open. */
+.puzzle-sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .puzzle-stars {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding-top: 6px;
+  gap: 8px;
+  padding-top: 8px;
 }
 .puzzle-star {
   position: relative;
   display: grid;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
 }
 .puzzle-star:nth-child(2) {
-  width: 76px;
-  height: 76px;
-  margin-bottom: 14px;
+  width: 82px;
+  height: 82px;
+  margin-bottom: 16px;
 }
-.puzzle-star svg {
+.puzzle-star > svg {
   grid-area: 1 / 1;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
-.puzzle-star .frame {
-  color: var(--border);
-  fill: color-mix(in srgb, var(--border) 40%, transparent);
+.puzzle-star polygon {
+  stroke-linejoin: round;
 }
-.puzzle-star.capped .frame {
+/* The socket: a star pressed into the card. */
+.puzzle-star .socket polygon {
+  fill: color-mix(in srgb, var(--border) 55%, var(--secondary));
+  stroke: color-mix(in srgb, var(--border) 80%, #3e2815 20%);
+  stroke-width: 7;
+  filter: drop-shadow(0 1.5px 0 #fffdf6);
+}
+.puzzle-star.capped .socket polygon {
   fill: none;
-  stroke-dasharray: 2.5 2.5;
+  stroke: var(--border);
+  stroke-width: 4;
+  stroke-dasharray: 6 7;
+  filter: none;
 }
-.puzzle-star .earned {
-  color: var(--star);
-  fill: currentColor;
-  filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--star) 60%, #3e2815));
+/* A socket waiting for its star breathes, then flashes gold as the star lands in it. */
+.puzzle-star.slam .socket {
+  animation:
+    puzzle-socket-wait 0.5s ease-in-out infinite alternate,
+    puzzle-socket-flash 0.55s ease-out var(--land) forwards;
 }
-.puzzle-star .earned.slam {
-  animation: puzzle-slam 0.42s var(--fall) both;
+@keyframes puzzle-socket-wait {
+  to {
+    scale: 1.06;
+    filter: brightness(1.12);
+  }
+}
+@keyframes puzzle-socket-flash {
+  from {
+    scale: 1.25;
+    filter: brightness(2.2) saturate(2);
+  }
+  to {
+    scale: 1;
+    filter: none;
+    opacity: 0;
+  }
+}
+/* The star itself: gold from pale to deep, a dark rim, a gloss up top and a sweep of light. */
+.puzzle-star .gem {
+  filter: drop-shadow(0 3px 0 #9b5f12) drop-shadow(0 6px 8px #7a4a1040);
+}
+.puzzle-star .gem .body {
+  stroke: #b06f15;
+  stroke-width: 5;
+}
+.puzzle-star .gem .gloss {
+  fill: #fffbe6;
+  opacity: 0.7;
+}
+.puzzle-star .gem .shine {
+  fill: #fffdf2;
+  opacity: 0.85;
+  transform: skewX(-20deg);
+  animation: puzzle-shine 3.2s ease-in-out
+    calc(var(--done) + 0.12s * var(--n, 0)) infinite;
+}
+.puzzle-star:nth-child(2) .gem .shine {
+  --n: 1;
+}
+.puzzle-star:nth-child(3) .gem .shine {
+  --n: 2;
+}
+@keyframes puzzle-shine {
+  from {
+    translate: 0 0;
+  }
+  22%,
+  to {
+    translate: 150px 0;
+  }
 }
 @keyframes puzzle-slam {
   from {
@@ -634,16 +702,103 @@
     animation-timing-function: ease-out;
   }
   80% {
-    scale: 1.1;
+    scale: 1.12;
   }
   to {
     scale: 1;
   }
 }
+/* A star already earned greets the card, then glints each time a new one lands (the times
+   come from SlamStars). */
+@keyframes puzzle-glint {
+  45% {
+    scale: 1.14;
+    filter: drop-shadow(0 3px 0 #9b5f12) drop-shadow(0 0 10px #ffd56a)
+      brightness(1.25);
+  }
+}
+/* Rays behind an earned star, turning slowly. */
+.puzzle-star .rays {
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #ffd76a66 0deg 9deg,
+    transparent 9deg 30deg
+  );
+  mask: radial-gradient(circle, #000 18%, transparent 68%);
+  animation:
+    puzzle-rays-in 0.5s ease-out var(--land) both,
+    puzzle-rays-turn 9s linear infinite;
+}
+@keyframes puzzle-rays-in {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+@keyframes puzzle-rays-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+/* Sparks: small four-pointed twinkles about each earned star, never all at once. */
+.puzzle-star .spark {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #fff6c8;
+  clip-path: polygon(
+    50% 0,
+    61% 39%,
+    100% 50%,
+    61% 61%,
+    50% 100%,
+    39% 61%,
+    0 50%,
+    39% 39%
+  );
+  filter: drop-shadow(0 0 3px #ffd56a);
+  scale: 0;
+  animation: puzzle-twinkle 1.8s ease-in-out infinite;
+}
+.puzzle-star .spark.a {
+  top: -4%;
+  right: -6%;
+  animation-delay: calc(var(--land) + 0.05s);
+}
+.puzzle-star .spark.b {
+  bottom: 8%;
+  left: -12%;
+  width: 10px;
+  height: 10px;
+  animation-delay: calc(var(--land) + 0.65s);
+}
+.puzzle-star .spark.c {
+  top: 30%;
+  right: -16%;
+  width: 8px;
+  height: 8px;
+  animation-delay: calc(var(--land) + 1.2s);
+}
+@keyframes puzzle-twinkle {
+  0%,
+  45%,
+  to {
+    scale: 0;
+    rotate: 0deg;
+  }
+  15% {
+    scale: 1;
+    rotate: 45deg;
+  }
+}
 .puzzle-star .dust {
   position: absolute;
   inset: 4%;
-  border: 3px solid var(--star);
+  border: 3px solid #f6c64f;
   border-radius: 50%;
   pointer-events: none;
   animation: puzzle-dust 0.45s ease-out var(--land) both;
@@ -654,7 +809,7 @@
     opacity: 0.85;
   }
   to {
-    scale: 1.7;
+    scale: 1.8;
     opacity: 0;
     border-width: 1px;
   }
@@ -669,10 +824,13 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .puzzle-stars,
-  .puzzle-star .earned.slam {
+  .puzzle-star *,
+  .puzzle-star .gem .shine {
     animation: none !important;
   }
-  .puzzle-star .dust {
+  .puzzle-star .dust,
+  .puzzle-star .spark,
+  .puzzle-star.slam .socket {
     display: none;
   }
 }
