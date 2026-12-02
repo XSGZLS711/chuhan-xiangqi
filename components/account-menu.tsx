@@ -4,12 +4,15 @@ import { localeMeta, playerName } from '@/lib/i18n';
 import type { useAccount } from '@/lib/use-account';
 import { useLocale } from '@/lib/use-locale';
 
-// The first character as people see it, even for an emoji or a combined glyph.
+// The first character as people see it, even for an emoji or a combined glyph; a browser
+// without Intl.Segmenter (Chrome before 87) takes the first code point.
 const initial = (name: string, language: string, fallback: string) =>
-  new Intl.Segmenter(language, { granularity: 'grapheme' })
-    .segment(name)
-    [Symbol.iterator]()
-    .next().value?.segment ?? fallback;
+  (typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(language, { granularity: 'grapheme' })
+        .segment(name)
+        [Symbol.iterator]()
+        .next().value?.segment
+    : Array.from(name)[0]) ?? fallback;
 
 /** Google sign-in in the page header. Nothing shows until sign-in is configured. */
 export default function AccountMenu({

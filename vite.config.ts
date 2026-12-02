@@ -112,6 +112,19 @@ const serviceWorker: Plugin = {
   },
 };
 
+// The oldest browsers the pages are built for: those with all of ES2020 (Chrome and Edge 80,
+// Firefox 72, Safari 13.1). Vite's own default is Chrome 111 and Safari 16.4, which leaves
+// the Baidu app, phone WebViews that are not updated and other in-app browsers on an older
+// Chromium with a blank page. Functions those browsers lack come from web/polyfills.ts.
+// The engine on /ai/ still needs cross-origin isolation, which only newer ones give.
+const BROWSER_TARGETS = [
+  'es2020',
+  'chrome80',
+  'edge80',
+  'firefox72',
+  'safari13.1',
+];
+
 export default defineConfig({
   plugins: [aiIsolationHeaders, react(), cloudflare(), serviceWorker],
   // Whether the pages register the worker or remove it (lib/service-worker.ts).
@@ -122,6 +135,7 @@ export default defineConfig({
     // Two HTML pages (friends, AI). The Worker environment has its own entry.
     client: {
       build: {
+        target: BROWSER_TARGETS,
         // Minifying drops the bundled packages' notices, so they are listed here.
         license: { fileName: 'third-party-licenses.md' },
         rolldownOptions: {

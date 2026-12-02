@@ -41,6 +41,7 @@
     "canvas-confetti": "1.9.4",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "core-js": "3.51.0",
     "drizzle-orm": "0.45.2",
     "hono": "4.13.13",
     "lucide-react": "1.31.0",
