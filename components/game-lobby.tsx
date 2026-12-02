@@ -4,7 +4,7 @@ import { useState, type CSSProperties, type PointerEvent } from 'react';
 import RecentGames from './recent-games';
 import SiteLinks from './site-links';
 import { useLocale } from '@/lib/use-locale';
-import { readStars, starTotals } from '@/lib/endgames';
+import { readLast, readStars, starTotals } from '@/lib/endgames';
 import {
   ArrowRight,
   Bot,
@@ -61,6 +61,17 @@ export default function GameLobby({
       return starTotals(readStars(window.localStorage));
     } catch {
       return { passed: 0, stars: 0 };
+    }
+  });
+  // 继续 opens the level last played, or the next once it is passed; the map until then.
+  const [goOn] = useState(() => {
+    try {
+      const last = readLast(window.localStorage);
+      return last
+        ? `./ai/?endgame=${encodeURIComponent(last)}`
+        : './ai/?endgames';
+    } catch {
+      return './ai/?endgames';
     }
   });
   return (
@@ -125,7 +136,7 @@ export default function GameLobby({
         </a>
         <a
           className="lobby-mode lobby-mode-ai lobby-endgames"
-          href="./ai/?endgames"
+          href={goOn}
           onPointerMove={light}
         >
           <span className="lobby-mode-icon">
