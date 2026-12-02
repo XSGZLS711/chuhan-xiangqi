@@ -33,7 +33,7 @@ export function StarRow({ n, size = 12 }: { n: number; size?: number }) {
   );
 }
 
-/** A chapter's name: the basic set's by its length of mate, the classic set's likewise. */
+/** A chapter's name, under its part's tab: its length of mate (the classic set's first, mates up to it). */
 export function useChapterName() {
   const { t } = useLocale();
   return (chapter: EndgameChapter) =>
