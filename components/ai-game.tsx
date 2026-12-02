@@ -83,9 +83,8 @@ import {
   type ArchivedGame,
 } from '@/lib/archive';
 import { useAccount } from '@/lib/use-account';
-import EffectSettings from '@/components/effect-settings';
 import { useEffectSettings } from '@/lib/use-effect-settings';
-import { visibleEffect, type SettingKey } from '@/lib/effect-settings';
+import { visibleEffect } from '@/lib/effect-settings';
 import type { MoveStyle } from '@/lib/motion';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
@@ -178,7 +177,7 @@ function withMove(text: string, move: string) {
 
 export default function AiGame() {
   const { locale, t, tn, notation } = useLocale();
-  const { settings, setSetting } = useEffectSettings();
+  const { settings } = useEffectSettings();
   const account = useAccount();
   const sound = settings.sound;
   const [sessionId] = useState(() => crypto.randomUUID());
@@ -496,14 +495,6 @@ export default function AiGame() {
     style: MoveStyle = 'glide',
   ) {
     if (soundRef.current) audioRef.current?.play(kind, delay, pan, style);
-  }
-  function changeSetting(key: SettingKey, value: boolean) {
-    setSetting(key, value);
-    if (key === 'sound') {
-      soundRef.current = value;
-      if (value) unlockSound();
-      else audioRef.current?.silence();
-    }
   }
 
   useEffect(() => {
@@ -1508,8 +1499,8 @@ export default function AiGame() {
           <span>{t('brand.name')}</span>
         </a>
         {/* One way out on wide screens, as Lucian asked: the next game comes from the result
-            screen, sound from the board's 对局设置, the rest from the lobby. A level leaves
-            for its map, as the phone's back does. */}
+            screen, the rest from the lobby, and sound follows the switch a friend room keeps.
+            A level leaves for its map, as the phone's back does. */}
         <div className="header-tools">
           {puzzle ? (
             <button className="text-button leave-tool" onClick={puzzleMap}>
@@ -1724,7 +1715,6 @@ export default function AiGame() {
         <section className="play-column">
           {player(opposite(match.human))}
           <div className="board-stage">
-            <EffectSettings settings={settings} onChange={changeSetting} />
             <ChessBoard
               board={board}
               onDeal={() => playSound('deal')}

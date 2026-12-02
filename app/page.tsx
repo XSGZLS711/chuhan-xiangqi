@@ -33,7 +33,6 @@ import { archiveGame } from '@/lib/archive';
 import { gameArchive } from '@/lib/archive-storage';
 import AccountMenu from '@/components/account-menu';
 import { useAccount } from '@/lib/use-account';
-import EffectSettings from '@/components/effect-settings';
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect, type SettingKey } from '@/lib/effect-settings';
 import type { MoveStyle } from '@/lib/motion';
@@ -1147,7 +1146,6 @@ export default function Home() {
             )}
             {player(flipped ? 'red' : 'black')}
             <div className="board-stage">
-              <EffectSettings settings={settings} onChange={changeSetting} />
               <ChessBoard
                 board={preparing ? bareBoard : board}
                 onDeal={() => playSound('deal')}
