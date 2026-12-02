@@ -61,8 +61,14 @@ const serviceWorker: Plugin = {
       if (page?.type !== 'asset') throw new Error(`没有 ${name}`);
       return page.source;
     });
-    // The public files the pages load: the tab icon and the move sound (lib/game-audio.ts).
-    const loaded = ['/icon.svg', '/sounds/move.mp3'];
+    // The public files the pages load: the tab icon, the move sound and the called 吃 and 将军
+    // (lib/game-audio.ts).
+    const loaded = [
+      '/icon.svg',
+      '/sounds/move.mp3',
+      '/sounds/calls/capture.mp3',
+      '/sounds/calls/check.mp3',
+    ];
     const engine = [
       '/ai/engine-host.js',
       '/ai/engine/stockfish.js',

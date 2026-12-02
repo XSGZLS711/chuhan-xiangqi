@@ -14,6 +14,8 @@ type Source = {
   stops: number[];
 };
 const sources: Source[] = [];
+/** The node handed out for each source, so a test can see which recording it plays. */
+const nodes: { buffer?: { url?: string }; start(at: number): void }[] = [];
 const pans: number[] = [];
 let rooms = 0;
 const param = (set: (value: number) => void = () => {}) => ({
@@ -28,6 +30,15 @@ class AudioContextStub {
   destination = {};
   async resume() {}
   async close() {}
+  // A fetched recording "decodes" to a buffer that remembers its URL.
+  async decodeAudioData(url: string) {
+    return {
+      url,
+      duration: 0.5,
+      sampleRate: 48000,
+      getChannelData: () => new Float32Array(64),
+    };
+  }
   createOscillator() {
     return this.source();
   }
@@ -37,9 +48,10 @@ class AudioContextStub {
   source() {
     const entry: Source = { frequency: 0, start: -1, stops: [] };
     sources.push(entry);
-    return {
+    const node = {
       ...connection,
       frequency: param((value) => (entry.frequency = value)),
+      playbackRate: { value: 1 },
       start(at: number) {
         entry.start = at;
       },
@@ -48,6 +60,8 @@ class AudioContextStub {
       },
       addEventListener() {},
     };
+    nodes.push(node);
+    return node;
   }
   createGain() {
     return { ...connection, gain: param() };
@@ -242,6 +256,58 @@ try {
     Reflect.deleteProperty(globalThis, 'SpeechSynthesisUtterance');
   }
   console.log('✓ 不打断后台音乐与有声书');
+
+  // 「吃」 and 「将军」 are recordings played at the landing, through Web Audio like everything else.
+  Object.defineProperty(globalThis, 'location', {
+    value: { origin: 'https://chuhan.test' },
+    configurable: true,
+  });
+  const fetched: string[] = [],
+    originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: URL) => {
+    fetched.push(url.pathname);
+    return { ok: true, arrayBuffer: async () => url.pathname };
+  }) as unknown as typeof fetch;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    const caller = new GameAudio();
+    caller.unlock();
+    await settle();
+    assert(fetched.includes('/sounds/calls/capture.mp3'), '解锁时预载「吃」');
+    assert(fetched.includes('/sounds/calls/check.mp3'), '解锁时预载「将军」');
+    const call = (url: string) =>
+      sources.filter((_, i) => nodes[i].buffer?.url === url);
+    sources.length = nodes.length = 0;
+    caller.play('capture', 0.3);
+    await settle();
+    const eat = call('/sounds/calls/capture.mp3');
+    assert.equal(eat.length, 1, '吃子喊一声「吃」');
+    near(eat[0].start, 10.3);
+    sources.length = nodes.length = 0;
+    caller.play('move', 0.3);
+    caller.play('check', 0.48);
+    await settle();
+    assert.equal(call('/sounds/calls/capture.mp3').length, 0);
+    const check = call('/sounds/calls/check.mp3');
+    assert.equal(check.length, 1, '将军喊一声「将军」');
+    near(check[0].start, 10.48);
+    // A capture that checks calls only 「将军」, as the system voice used to.
+    sources.length = nodes.length = 0;
+    caller.play('capture', 0.3);
+    caller.play('check', 0.48);
+    await settle();
+    const both = [
+      ...call('/sounds/calls/capture.mp3'),
+      ...call('/sounds/calls/check.mp3'),
+    ].filter((source) => source.start >= 0 && !source.stops.length);
+    assert.equal(both.length, 1);
+    near(both[0].start, 10.48);
+    caller.close();
+  } finally {
+    globalThis.fetch = originalFetch;
+    Reflect.deleteProperty(globalThis, 'location');
+  }
+  console.log('✓ 吃子、将军时在落地那一刻喊出录好的「吃」「将军」');
 } finally {
   globalThis.AudioContext = original;
 }

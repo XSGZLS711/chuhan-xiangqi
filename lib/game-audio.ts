@@ -107,6 +107,11 @@ function roomImpulse(c: BaseAudioContext) {
  * recording has loaded. Nothing plays before a tap unlocks audio.
  */
 export const MOVE_SAMPLE_URL = '/sounds/move.mp3';
+/** The called 「吃」 and 「将军」 (recorded, see public/sounds/SOURCE.md), timed to the landing. */
+export const CALL_URLS: Partial<Record<SoundKind, string>> = {
+  capture: '/sounds/calls/capture.mp3',
+  check: '/sounds/calls/check.mp3',
+};
 export class GameAudio {
   private context: AudioContext | null = null;
   private active = new Set<AudioScheduledSourceNode>();
@@ -116,6 +121,8 @@ export class GameAudio {
   private buzz = new Set<ReturnType<typeof setTimeout>>();
   private clips = new Map<string, Promise<AudioBuffer>>();
   private talking: AudioBufferSourceNode | null = null;
+  private calling: AudioBufferSourceNode | null = null;
+  private calls = 0;
   unlock(): void {
     // Our sounds play over the player's music or audiobook instead of pausing it
     // (Audio Session API, Safari 17+; elsewhere Web Audio already mixes).
@@ -141,10 +148,14 @@ export class GameAudio {
     this.active.clear();
     for (const timer of this.buzz) clearTimeout(timer);
     this.buzz.clear();
+    this.calls++;
+    this.calling = null;
   }
   private load(c: AudioContext) {
     if (this.loading || typeof location === 'undefined') return;
     this.loading = true;
+    for (const url of Object.values(CALL_URLS))
+      void this.buffer(c, url).catch(() => {});
     void fetch(new URL(MOVE_SAMPLE_URL, location.origin))
       .then((response) =>
         response.ok
@@ -167,11 +178,8 @@ export class GameAudio {
         this.loading = false;
       });
   }
-  /** Plays a short recording (a quick phrase), fetched once and kept; a new one cuts off the
-   * one before. Before a tap has unlocked audio nothing plays. */
-  clip(url: string, pan = 0): void {
-    const c = this.context;
-    if (!c || c.state !== 'running' || typeof location === 'undefined') return;
+  /** A short recording, fetched once and kept. */
+  private buffer(c: AudioContext, url: string): Promise<AudioBuffer> {
     let loaded = this.clips.get(url);
     if (!loaded) {
       loaded = fetch(new URL(url, location.origin))
@@ -184,7 +192,14 @@ export class GameAudio {
       this.clips.set(url, loaded);
       loaded.catch(() => this.clips.delete(url));
     }
-    void loaded
+    return loaded;
+  }
+  /** Plays a short recording (a quick phrase), fetched once and kept; a new one cuts off the
+   * one before. Before a tap has unlocked audio nothing plays. */
+  clip(url: string, pan = 0): void {
+    const c = this.context;
+    if (!c || c.state !== 'running' || typeof location === 'undefined') return;
+    void this.buffer(c, url)
       .then((buffer) => {
         if (this.context !== c || c.state !== 'running') return;
         try {
@@ -198,6 +213,36 @@ export class GameAudio {
         this.talking = source;
         this.track(source);
         source.start();
+      })
+      .catch(() => {});
+  }
+  /** Calls 「吃」 or 「将军」 as the piece lands, `delay` seconds from now; a later call (the check
+   * of a capture that checks) takes the place of one still waiting. A call whose recording is
+   * not in yet is left out rather than heard late. */
+  private call(c: AudioContext, kind: SoundKind, delay: number, pan: number) {
+    const url = CALL_URLS[kind];
+    if (!url || typeof location === 'undefined') return;
+    const at = c.currentTime + delay,
+      turn = ++this.calls;
+    try {
+      this.calling?.stop();
+    } catch {}
+    this.calling = null;
+    void this.buffer(c, url)
+      .then((buffer) => {
+        if (turn !== this.calls || this.context !== c || c.state !== 'running')
+          return;
+        if (c.currentTime > at + 0.1) return;
+        try {
+          this.calling?.stop();
+        } catch {}
+        const source = c.createBufferSource(),
+          out = this.voice(c, 'select', pan, at + buffer.duration);
+        source.buffer = buffer;
+        source.connect(out);
+        this.calling = source;
+        this.track(source);
+        source.start(Math.max(at, c.currentTime));
       })
       .catch(() => {});
   }
@@ -291,6 +336,7 @@ export class GameAudio {
     const c = this.context;
     if (!c || c.state !== 'running') return;
     this.haptic(kind, delay);
+    this.call(c, kind, delay, pan);
     const motion = pieceMotion(kind === 'capture', style);
     // Sounds of the flight start this long before the landing, when the move began.
     const flight = Math.min(delay, motion.landMs / 1000);
@@ -554,7 +600,7 @@ export class GameAudio {
         break;
       case 'capture':
         // 呼—啪: air rushes in, the piece is slammed down on the other, the table booms,
-        // and the taken piece is knocked off and clatters away.
+        // and the taken piece is knocked off and clatters away; 「吃」 is called (see `call`).
         if (style === 'leap') {
           // The cannon's flight: air rising to the top of the arc and falling onto the
           // target, then the blast of its landing.
@@ -586,7 +632,7 @@ export class GameAudio {
         tone(260, 0.1, 0.05, 0.1, 380);
         break;
       case 'check':
-        // 冬—仓!: the drum, then the big gong and cymbals as one.
+        // 冬—仓!: the drum, then the big gong and cymbals as one, and a called 「将军」.
         taiko(0, 1.5);
         cang(0.03, 1.6);
         tone(118, 0.5, 0.18, 0.03, 70, 0.22);

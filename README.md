@@ -20,7 +20,7 @@
 - 终局后点「复盘分析」打开与人机对局相同的完整复盘页（局势图、分析讲解、报告、练习），返回后回到原棋室，可继续再来一局。
 - 棋子使用自托管的 Ma Shan Zheng 字体子集，車字统一。字体来源：Google Fonts，授权见 public/fonts/OFL-MaShanZheng.txt。子集另含印章字与经典着法名称所用的字，补字取自同一字体的 npm 包 `@fontsource/ma-shan-zheng`。
 - 经典着法：棋盘认得当头炮、士角炮、过宫炮、仙人指路、飞相局、起马局、顺炮、列炮、屏风马九种布局，以及铁门栓、闷杀、重炮、马后炮、双车错、卧槽马、挂角马七种杀法。走出布局时，名称像毛笔字一样在河界上一笔写出、随即渗入木纹，不到一秒，不妨碍下一步；杀法的名称直接写进绝杀印章，图形同时画在棋盘上；棋谱里该步盖一枚小印。识别在 `lib/patterns.ts`；`lib/classics.ts` 为每一种留了一盘演示棋局，`tests/patterns.test.ts` 检查每个演示合法、最后一步才被认出。
-- 落子声取自 Freesound 上 JJTaynos 的 CC0 录音，出处与处理方式见 public/sounds/SOURCE.md；吃子、将军、绝杀在它之外用 Web Audio 合成。音效与手机上正在播放的音乐、有声书混在一起，不会让它们暂停。
+- 落子声取自 Freesound 上 JJTaynos 的 CC0 录音，出处与处理方式见 public/sounds/SOURCE.md；吃子、将军、绝杀在它之外用 Web Audio 合成，吃子和将军时还会喊一声录好的「吃」「将军」。音效与手机上正在播放的音乐、有声书混在一起，不会让它们暂停。
 - 走棋时棋子起落并按距离调整滑行时间，吃子时被吃棋子先被压住再碎裂消散，悔棋吃子会让棋子回到盘上；将军有刀光与棋盘微颤，绝杀有毛笔落字、涟漪、火星与印章。分开的落子、吃子与终局合成音效，可关闭。
 - 计时局最后 30 秒的时钟会变红闪动；棋谱自动滚动到当前着法，聊天自动滚动到最新消息；提示条数秒后自动消失。
 - 双方吃子栏按车、马、炮、象、士、兵归类计数，跟随悔棋、复盘、推演和重开更新。
@@ -107,6 +107,7 @@ npm run preview      # 本地预览构建结果
 - 残局闯关题库 `lib/endgames.json`：入门杀法的局面来自 [xiangqi-lan](https://github.com/QiXinia/xiangqi-lan)（MIT，© 2026 QiXinia）；古谱名局的局面（《适情雅趣》《梦入神机》《烂柯神机》等明清古谱，本身属公有领域）取自 [canju12](https://github.com/liudada1980/canju12) 整理的题库（GPL-3.0），书名对照参考了 [xiangqi-pwa-offline](https://github.com/dffge552/xiangqi-pwa-offline)（MIT）。解法和步数是我们用 Fairy-Stockfish 算出并逐题核对的。
 - 好友房的表情图 `public/emotes/`：微软 Fluent Emoji，MIT，见该目录的 `SOURCE.md` 与 `LICENSE-fluentui-emoji.txt`。
 - 快捷短语的语音 `public/sounds/phrases/`：我们用开源语音模型 Kokoro-82M（Apache-2.0）生成，随本项目许可，生成方法见该目录的 `SOURCE.md`。
+- 吃子、将军时喊的「吃」「将军」`public/sounds/calls/`：我们用开源语音模型 CosyVoice 2（Apache-2.0）生成，声线提示音来自 Kokoro-82M，随本项目许可，生成方法见 `public/sounds/SOURCE.md`。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。
