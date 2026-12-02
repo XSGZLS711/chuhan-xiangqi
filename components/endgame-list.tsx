@@ -1,7 +1,7 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Lock, Star, Swords, X } from 'lucide-react';
+import { ArrowLeft, Heart, Lock, Star, Swords, X } from 'lucide-react';
 import {
   ENDGAME_SETS,
   chapterOf,
@@ -11,8 +11,11 @@ import {
   levelId,
   loadEndgames,
   readLast,
+  readLiked,
+  readRecords,
   readStars,
   starTotals,
+  toggleLiked,
   type Endgame,
   type EndgameChapter,
   type EndgameSet,
@@ -22,14 +25,52 @@ import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
 import { GameTopBar } from './game-bars';
 
-/** Up to three stars, the earned ones filled. */
-export function StarRow({ n, size = 12 }: { n: number; size?: number }) {
+/** Up to three stars, the earned ones filled; those past `cap`, out of reach for now, dashed. */
+export function StarRow({
+  n,
+  size = 12,
+  cap = 3,
+}: {
+  n: number;
+  size?: number;
+  cap?: number;
+}) {
   return (
     <span className="star-row" aria-hidden="true">
       {[0, 1, 2].map((i) => (
-        <Star key={i} size={size} className={i < n ? 'on' : ''} />
+        <Star
+          key={i}
+          size={size}
+          className={i < n ? 'on' : i >= cap ? 'capped' : ''}
+        />
       ))}
     </span>
+  );
+}
+
+/** The heart a player gives a level they like: hollow, red once given. */
+export function LikeButton({
+  liked,
+  onClick,
+  className = '',
+  size = 19,
+}: {
+  liked: boolean;
+  onClick: () => void;
+  className?: string;
+  size?: number;
+}) {
+  const { t } = useLocale();
+  return (
+    <button
+      className={`like-button ${liked ? 'on' : ''} ${className}`}
+      aria-pressed={liked}
+      aria-label={t(liked ? 'endgames.unlike' : 'endgames.like')}
+      title={t(liked ? 'endgames.unlike' : 'endgames.like')}
+      onClick={onClick}
+    >
+      <Heart size={size} />
+    </button>
   );
 }
 
@@ -85,6 +126,19 @@ export default function EndgameList({
   const [stars] = useState<Map<string, Stars>>(() =>
     readStars(typeof localStorage === 'undefined' ? null : localStorage),
   );
+  const [records] = useState(() =>
+    readRecords(typeof localStorage === 'undefined' ? null : localStorage),
+  );
+  const [liked, setLiked] = useState<string[]>(() =>
+    readLiked(typeof localStorage === 'undefined' ? null : localStorage),
+  );
+  const like = (id: string) =>
+    setLiked(
+      toggleLiked(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        id,
+      ),
+    );
   const [last] = useState(() => {
     const id =
       focus ??
@@ -93,7 +147,7 @@ export default function EndgameList({
   });
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [picked, setPicked] = useState<EndgameSet | null>(null);
+  const [picked, setPicked] = useState<EndgameSet | 'liked' | null>(null);
   const here = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let active = true;
@@ -117,12 +171,26 @@ export default function EndgameList({
   const part = picked ?? start?.set ?? 'basic';
   const partChapters = chapters.filter((c) => c.set === part);
   const chapter =
-    partChapters.find((c) => c.id === chosen) ??
-    (start?.set === part
-      ? start
-      : endgames
-        ? chapterOf(chapters, currentLevel(endgames, stars, part)?.id ?? '')
-        : null);
+    part === 'liked'
+      ? null
+      : (partChapters.find((c) => c.id === chosen) ??
+        (start?.set === part
+          ? start
+          : endgames
+            ? chapterOf(chapters, currentLevel(endgames, stars, part)?.id ?? '')
+            : null));
+  /** A level's place: its part, its chapter in that part, its number in the chapter. */
+  const placeOf = (puzzle: Endgame) => {
+    const track = chapters.filter((c) => c.set === puzzle.set);
+    const at = track.findIndex((c) => c.puzzles.includes(puzzle));
+    return { chapter: at + 1, n: track[at].puzzles.indexOf(puzzle) + 1 };
+  };
+  const likedLevels = endgames
+    ? liked
+        .map((id) => endgames.find((p) => p.id === id))
+        .filter((p): p is Endgame => !!p)
+        .reverse()
+    : [];
   useEffect(() => {
     here.current?.scrollIntoView({ block: 'center' });
   }, [chapter?.id]);
@@ -183,7 +251,7 @@ export default function EndgameList({
           </span>
         </div>
         <p className="endgame-intro">{t('endgames.howto')}</p>
-        {chapter && endgames && (
+        {(chapter || part === 'liked') && endgames && (
           <>
             <div className="review-tabs endgame-parts" role="tablist">
               {ENDGAME_SETS.map((set) => {
@@ -206,100 +274,160 @@ export default function EndgameList({
                   </button>
                 );
               })}
-            </div>
-            <nav
-              className="endgame-chapters"
-              aria-label={t('endgames.chapters')}
-            >
-              {partChapters.map((c, i) => {
-                const passed = passedIn(c);
-                return (
-                  <button
-                    key={c.id}
-                    aria-pressed={c === chapter}
-                    className={passed === c.puzzles.length ? 'done' : ''}
-                    onClick={() => setChosen(c.id)}
-                  >
-                    <span>
-                      {t('endgames.chapter', { n: i + 1 })} · {chapterName(c)}
-                    </span>
-                    <small>
-                      {passed} / {c.puzzles.length}
-                    </small>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="endgame-chapter-head">
-              <span className="endgame-chapter-seal">
-                {partChapters.indexOf(chapter) + 1}
-              </span>
-              <div>
-                <h2>{chapterName(chapter)}</h2>
-                <p>
-                  {t('endgames.chapter.progress', {
-                    passed: passedIn(chapter),
-                    total: chapter.puzzles.length,
-                    stars: chapter.puzzles.reduce(
-                      (sum, p) => sum + (stars.get(p.id) ?? 0),
-                      0,
-                    ),
-                  })}
-                </p>
-              </div>
-            </div>
-            <div className="endgame-path" style={{ height }}>
-              <svg
-                viewBox={`0 0 100 ${height}`}
-                preserveAspectRatio="none"
-                aria-hidden="true"
+              <button
+                role="tab"
+                className="endgame-liked-tab"
+                aria-selected={part === 'liked'}
+                onClick={() => setPicked('liked')}
               >
-                <polyline points={path?.join(' ')} />
-              </svg>
-              {chapter.puzzles.map((puzzle, i) => {
-                const earned = stars.get(puzzle.id);
-                const open = isOpen(endgames, stars, puzzle.id);
-                const current = puzzle === now;
-                const label = `${t('endgames.level', { n: i + 1 })} · ${title(puzzle)}`;
-                return (
-                  <button
-                    key={puzzle.id}
-                    ref={
-                      focusHere
-                        ? puzzle.id === last
-                          ? here
-                          : undefined
-                        : current
-                          ? here
-                          : undefined
-                    }
-                    className={`endgame-node ${earned ? 'passed' : current ? 'current' : open ? '' : 'locked'} ${i === chapter.puzzles.length - 1 ? 'last' : ''}`}
-                    style={{ left: `${across(i)}%`, top: TOP + i * ROW }}
-                    disabled={!open}
-                    title={open ? label : t('endgames.locked')}
-                    aria-label={
-                      earned
-                        ? `${label} · ${tn('endgames.starsEarned', earned)}`
-                        : open
-                          ? label
-                          : `${t('endgames.level', { n: i + 1 })} · ${t('endgames.locked')}`
-                    }
-                    onClick={() => onPick(puzzle)}
-                  >
-                    <span className="endgame-disc">
-                      {open ? i + 1 : <Lock size={17} />}
-                    </span>
-                    {earned ? (
-                      <StarRow n={earned} />
-                    ) : (
-                      current && (
-                        <span className="endgame-node-name">{label}</span>
-                      )
-                    )}
-                  </button>
-                );
-              })}
+                <Heart size={14} />
+                {t('endgames.liked')}
+                <small>{likedLevels.length}</small>
+              </button>
             </div>
+            {part === 'liked' && (
+              <section className="endgame-liked">
+                {likedLevels.length === 0 ? (
+                  <p className="endgame-liked-empty">
+                    <Heart size={28} />
+                    {t('endgames.liked.empty')}
+                  </p>
+                ) : (
+                  likedLevels.map((puzzle) => {
+                    const place = placeOf(puzzle);
+                    const earned = stars.get(puzzle.id);
+                    const passes = records.get(puzzle.id)?.passes;
+                    return (
+                      <div key={puzzle.id} className="endgame-liked-row">
+                        <button onClick={() => onPick(puzzle)}>
+                          <span className="endgame-disc">{place.n}</span>
+                          <span className="endgame-liked-name">
+                            <strong>{title(puzzle)}</strong>
+                            <small>
+                              {t(`endgames.set.${puzzle.set}`)} ·{' '}
+                              {t('endgames.levelTitle', place)}
+                            </small>
+                          </span>
+                          <span className="endgame-liked-score">
+                            <StarRow n={earned ?? 0} size={13} />
+                            {passes ? (
+                              <small>{tn('endgames.passes', passes)}</small>
+                            ) : null}
+                          </span>
+                        </button>
+                        <LikeButton liked onClick={() => like(puzzle.id)} />
+                      </div>
+                    );
+                  })
+                )}
+              </section>
+            )}
+            {chapter && (
+              <>
+                <nav
+                  className="endgame-chapters"
+                  aria-label={t('endgames.chapters')}
+                >
+                  {partChapters.map((c, i) => {
+                    const passed = passedIn(c);
+                    return (
+                      <button
+                        key={c.id}
+                        aria-pressed={c === chapter}
+                        className={passed === c.puzzles.length ? 'done' : ''}
+                        onClick={() => setChosen(c.id)}
+                      >
+                        <span>
+                          {t('endgames.chapter', { n: i + 1 })} ·{' '}
+                          {chapterName(c)}
+                        </span>
+                        <small>
+                          {passed} / {c.puzzles.length}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div className="endgame-chapter-head">
+                  <span className="endgame-chapter-seal">
+                    {partChapters.indexOf(chapter) + 1}
+                  </span>
+                  <div>
+                    <h2>{chapterName(chapter)}</h2>
+                    <p>
+                      {t('endgames.chapter.progress', {
+                        passed: passedIn(chapter),
+                        total: chapter.puzzles.length,
+                        stars: chapter.puzzles.reduce(
+                          (sum, p) => sum + (stars.get(p.id) ?? 0),
+                          0,
+                        ),
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <div className="endgame-path" style={{ height }}>
+                  <svg
+                    viewBox={`0 0 100 ${height}`}
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <polyline points={path?.join(' ')} />
+                  </svg>
+                  {chapter.puzzles.map((puzzle, i) => {
+                    const earned = stars.get(puzzle.id);
+                    const open = isOpen(endgames, stars, puzzle.id);
+                    const current = puzzle === now;
+                    const label = `${t('endgames.level', { n: i + 1 })} · ${title(puzzle)}`;
+                    return (
+                      <button
+                        key={puzzle.id}
+                        ref={
+                          focusHere
+                            ? puzzle.id === last
+                              ? here
+                              : undefined
+                            : current
+                              ? here
+                              : undefined
+                        }
+                        className={`endgame-node ${earned ? 'passed' : current ? 'current' : open ? '' : 'locked'} ${i === chapter.puzzles.length - 1 ? 'last' : ''}`}
+                        style={{ left: `${across(i)}%`, top: TOP + i * ROW }}
+                        disabled={!open}
+                        title={open ? label : t('endgames.locked')}
+                        aria-label={
+                          earned
+                            ? `${label} · ${tn('endgames.starsEarned', earned)}`
+                            : open
+                              ? label
+                              : `${t('endgames.level', { n: i + 1 })} · ${t('endgames.locked')}`
+                        }
+                        onClick={() => onPick(puzzle)}
+                      >
+                        <span className="endgame-disc">
+                          {open ? i + 1 : <Lock size={17} />}
+                          {liked.includes(puzzle.id) && (
+                            <Heart className="endgame-node-heart" size={15} />
+                          )}
+                        </span>
+                        {earned ? (
+                          <span className="endgame-node-score">
+                            <StarRow n={earned} />
+                            {(records.get(puzzle.id)?.passes ?? 0) > 1 && (
+                              <small>×{records.get(puzzle.id)?.passes}</small>
+                            )}
+                          </span>
+                        ) : (
+                          current && (
+                            <span className="endgame-node-name">{label}</span>
+                          )
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
             <footer className="endgame-sources">
               {ENDGAME_SETS.map((set) => (
                 <p key={set}>

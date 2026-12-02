@@ -14,10 +14,18 @@ import {
   readSolved,
   readLast,
   readStars,
+  readCooling,
+  readLiked,
+  readRecords,
   saveSolved,
+  saveHelp,
   saveLast,
+  savePass,
   saveStars,
+  starCap,
   starsFor,
+  toggleLiked,
+  COOL_LEVELS,
   starTotals,
   type Endgame,
   type Stars,
@@ -230,7 +238,50 @@ assert.equal(readStars(null).size, 0);
 const retiredId = Object.keys(RETIRED)[0];
 saveStars(storage, retiredId, 3);
 assert(!readStars(storage).has(retiredId));
+// A level's record: the first pass's stars and the passes since; a level passed before
+// records were kept counts its best stars as its first and that pass as one.
+store.clear();
+assert.deepEqual(savePass(storage, 'a', 1), {
+  best: null,
+  record: { first: 1, passes: 1 },
+});
+assert.deepEqual(savePass(storage, 'a', 3), {
+  best: 1,
+  record: { first: 1, passes: 2 },
+});
+assert.equal(readStars(storage).get('a'), 3);
+saveStars(storage, 'early', 2);
+assert.deepEqual(savePass(storage, 'early', 3).record, {
+  first: 2,
+  passes: 2,
+});
+store.set('chuhan-endgames-record', '{"a":{"first":4,"passes":1},"b":7}');
+assert.equal(readRecords(storage).size, 0);
+// Help seen caps a level at that help's stars until COOL_LEVELS other levels are passed;
+// passing the level itself does not count, and the answer holds it lower than a hint.
+store.clear();
+saveHelp(storage, 'h', 2);
+assert.equal(starCap(readCooling(storage), 'h'), 2);
+saveHelp(storage, 'h', 1);
+saveHelp(storage, 'h', 2);
+assert.equal(starCap(readCooling(storage), 'h'), 1);
+savePass(storage, 'h', 1);
+assert.equal(readCooling(storage).get('h')?.left, COOL_LEVELS);
+for (let i = 1; i < COOL_LEVELS; i++) savePass(storage, `o${i}`, 3);
+assert.deepEqual(readCooling(storage).get('h'), { stars: 1, left: 1 });
+savePass(storage, 'o0', 3);
+assert.equal(starCap(readCooling(storage), 'h'), 3);
+assert.equal(readCooling(storage).size, 0);
+// Hearts: given, taken back, oldest first.
+assert.deepEqual(readLiked(storage), []);
+toggleLiked(storage, 'p');
+assert.deepEqual(toggleLiked(storage, 'q'), ['p', 'q']);
+assert.deepEqual(toggleLiked(storage, 'p'), ['q']);
+store.set('chuhan-endgames-liked', '{"p":1}');
+assert.deepEqual(readLiked(storage), []);
+assert.deepEqual(readLiked(null), []);
 // The level to go on with, for the lobby.
+store.clear();
 assert.equal(readLast(storage), null);
 saveLast(storage, 'b-1');
 assert.equal(readLast(storage), 'b-1');

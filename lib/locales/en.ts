@@ -814,6 +814,7 @@ const messages: Record<MessageKey, string> = {
   'endgames.chapter.progress': '{passed} of {total} passed · ★ {stars}',
   'endgames.level': 'Level {n}',
   'endgames.levelTitle': 'Chapter {chapter} · Level {n}',
+  'endgames.levelShort': '{chapter}-{n}',
   'endgames.locked': 'Pass the level before it first',
   'endgames.starsEarned.one': '{n} star',
   'endgames.starsEarned.other': '{n} stars',
@@ -831,11 +832,32 @@ const messages: Record<MessageKey, string> = {
   'endgames.stars.3': 'No hints: three stars',
   'endgames.stars.2': 'With a hint: two stars',
   'endgames.stars.1': 'With the answer: one star',
+  'endgames.stars.capped.1': 'answer seen recently, one star this time',
+  'endgames.stars.capped.2': 'hint seen recently, two stars this time',
   'endgames.again': 'Play again',
   'endgames.nextLevel': 'Next level',
   'endgames.map': 'Levels',
   'endgames.result.close': 'Look at the board',
   'endgames.close': 'Close',
+  'endgames.like': 'Like this level',
+  'endgames.unlike': 'Unlike',
+  'endgames.liked': 'Liked',
+  'endgames.liked.empty':
+    'Nothing here yet. Tap ♡ after a level and it is kept here.',
+  'endgames.passes.one': 'passed {n} time',
+  'endgames.passes.other': 'passed {n} times',
+  'endgames.cooling.hint.one':
+    'You saw a hint here: pass {n} other level first to earn three stars again.',
+  'endgames.cooling.hint.other':
+    'You saw a hint here: pass {n} other levels first to earn three stars again.',
+  'endgames.cooling.answer.one':
+    'You saw the answer here: pass {n} other level first to earn three stars again.',
+  'endgames.cooling.answer.other':
+    'You saw the answer here: pass {n} other levels first to earn three stars again.',
+  'endgames.cooling.again.one':
+    'Pass {n} other level, then come back for three stars.',
+  'endgames.cooling.again.other':
+    'Pass {n} other levels, then come back for three stars.',
   'endgames.set.basic': 'Basic mates',
   'endgames.set.basic.note':
     'Short puzzles on the common mating patterns, mate in one to four, from the open-source xiangqi-lan project.',
