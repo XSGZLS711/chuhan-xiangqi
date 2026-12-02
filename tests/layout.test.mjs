@@ -745,9 +745,12 @@ async function session(task, base, rooms, states) {
       await dialog('AI 认输确认', () =>
         press(page, 'lucide-flag', ['.game-top-menu']),
       );
-      await dialog('AI 开局设置（对局中）', () =>
-        press(page, 'lucide-settings-2', ['.game-top-menu', '.header-more']),
-      );
+      // A new game mid-game is in the phone's ⋯ menu; wide screens keep only 返回棋社 in the
+      // header and start the next game from the result screen.
+      if (DEVICES[widths[0]].phone)
+        await dialog('AI 开局设置（对局中）', () =>
+          press(page, 'lucide-settings-2', ['.game-top-menu']),
+        );
       // Wide screens export from the record's heading; phones from the record sheet's, which
       // the top bar's menu opens.
       await dialog('导出棋谱', async () => {
