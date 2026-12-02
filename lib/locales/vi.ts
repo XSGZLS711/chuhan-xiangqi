@@ -808,6 +808,7 @@ const messages: Record<MessageKey, string> = {
   'endgames.chapter.progress': 'Đã qua {passed}/{total} ải · ★ {stars}',
   'endgames.level': 'Ải {n}',
   'endgames.levelTitle': 'Chương {chapter} · Ải {n}',
+  'endgames.levelShort': '{chapter}-{n}',
   'endgames.locked': 'Hãy qua ải trước đó đã',
   'endgames.starsEarned.one': '{n} sao',
   'endgames.starsEarned.other': '{n} sao',
@@ -839,11 +840,6 @@ const messages: Record<MessageKey, string> = {
     'Chưa có gì. Qua màn rồi bấm ♡, ván bạn thích sẽ nằm ở đây.',
   'endgames.passes.one': 'qua {n} lần',
   'endgames.passes.other': 'qua {n} lần',
-  'endgames.record.first': 'Lần đầu',
-  'endgames.record.best': 'Tốt nhất',
-  'endgames.record.up': 'Lên sao',
-  'endgames.record.passes.one': 'lần qua thứ {n}',
-  'endgames.record.passes.other': 'lần qua thứ {n}',
   'endgames.cooling.hint.one':
     'Bạn đã xem gợi ý: qua {n} màn khác trước rồi mới lại được ba sao.',
   'endgames.cooling.hint.other':

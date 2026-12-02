@@ -814,6 +814,7 @@ const messages: Record<MessageKey, string> = {
   'endgames.chapter.progress': '{passed} of {total} passed · ★ {stars}',
   'endgames.level': 'Level {n}',
   'endgames.levelTitle': 'Chapter {chapter} · Level {n}',
+  'endgames.levelShort': '{chapter}-{n}',
   'endgames.locked': 'Pass the level before it first',
   'endgames.starsEarned.one': '{n} star',
   'endgames.starsEarned.other': '{n} stars',
@@ -845,11 +846,6 @@ const messages: Record<MessageKey, string> = {
     'Nothing here yet. Tap ♡ after a level and it is kept here.',
   'endgames.passes.one': 'passed {n} time',
   'endgames.passes.other': 'passed {n} times',
-  'endgames.record.first': 'First',
-  'endgames.record.best': 'Best',
-  'endgames.record.up': 'Up',
-  'endgames.record.passes.one': 'pass #{n}',
-  'endgames.record.passes.other': 'pass #{n}',
   'endgames.cooling.hint.one':
     'You saw a hint here: pass {n} other level first to earn three stars again.',
   'endgames.cooling.hint.other':

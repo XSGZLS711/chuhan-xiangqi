@@ -755,6 +755,7 @@ export const zhMessages = {
   'endgames.chapter.progress': '已过 {passed} / {total} 关 · ★ {stars}',
   'endgames.level': '第 {n} 关',
   'endgames.levelTitle': '第 {chapter} 章 · 第 {n} 关',
+  'endgames.levelShort': '{chapter}-{n}',
   'endgames.locked': '先过前一关',
   'endgames.starsEarned.one': '{n} 颗星',
   'endgames.starsEarned.other': '{n} 颗星',
@@ -784,11 +785,6 @@ export const zhMessages = {
   'endgames.liked.empty': '还没有收藏。过关后点 ♡，喜欢的关会收在这里。',
   'endgames.passes.one': '过关 {n} 次',
   'endgames.passes.other': '过关 {n} 次',
-  'endgames.record.first': '首通',
-  'endgames.record.best': '最好',
-  'endgames.record.up': '升星',
-  'endgames.record.passes.one': '第 {n} 次过关',
-  'endgames.record.passes.other': '第 {n} 次过关',
   'endgames.cooling.hint.one':
     '这关刚看过提示，再过 {n} 关回来，才能重新拿三星。',
   'endgames.cooling.hint.other':

@@ -134,7 +134,11 @@ import {
 } from '@/lib/record';
 import { NAME } from '@/lib/tokens';
 import PositionEditor from './position-editor';
-import EndgameList, { LikeButton, StarRow } from './endgame-list';
+import EndgameList, {
+  LikeButton,
+  StarRow,
+  usePuzzleTitle,
+} from './endgame-list';
 import PuzzleResult from './puzzle-result';
 import {
   endgameState,
@@ -507,6 +511,7 @@ export default function AiGame() {
         ? t(`pattern.${puzzle.pattern}` as MessageKey)
         : null
     : null;
+  const puzzleTitle = usePuzzleTitle();
   /** Where a level stands: its chapter in its part, its number in it. */
   const puzzleLevel = useMemo(() => {
     if (!puzzle || !library) return null;
@@ -1627,7 +1632,7 @@ export default function AiGame() {
             puzzle
               ? [
                   puzzleLevel
-                    ? t('endgames.levelTitle', puzzleLevel)
+                    ? t('endgames.levelShort', puzzleLevel)
                     : t('endgames.title'),
                   puzzleName,
                 ]
@@ -2153,9 +2158,9 @@ export default function AiGame() {
               ? t('endgames.levelTitle', puzzleLevel)
               : t('endgames.title')
           }
+          name={puzzleTitle(puzzle)}
           verdict={puzzleVerdict}
           best={passed?.best ?? null}
-          record={passed?.record ?? null}
           cooling={cooling}
           capped={starsFor(help) > puzzleStars}
           liked={puzzleLiked}
