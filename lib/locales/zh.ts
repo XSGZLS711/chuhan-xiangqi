@@ -745,8 +745,6 @@ export const zhMessages = {
   'lobby.endgames.progress': '已过 {passed} 关 · ★ {stars}',
   'lobby.endgames.begin': '开始',
   'lobby.endgames.go': '继续',
-  'endgames.howto':
-    '每关红先，在规定步数内将死对方，AI 全力防守。过一关开下一关，入门杀法和古谱名局各走一条路。',
   'endgames.totals': '已过 {passed} 关 · ★ {stars}',
   'endgames.chapters': '章节',
   'endgames.chapter': '第 {n} 章',

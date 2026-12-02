@@ -804,8 +804,6 @@ const messages: Record<MessageKey, string> = {
   'lobby.endgames.progress': 'Passed {passed} · ★ {stars}',
   'lobby.endgames.begin': 'Start',
   'lobby.endgames.go': 'Continue',
-  'endgames.howto':
-    'Red moves first in every level: mate within the moves given, against the AI’s best defence. Passing a level opens the next; the basic mates and the classic compositions are two separate trails.',
   'endgames.totals': 'Passed {passed} · ★ {stars}',
   'endgames.chapters': 'Chapters',
   'endgames.chapter': 'Chapter {n}',

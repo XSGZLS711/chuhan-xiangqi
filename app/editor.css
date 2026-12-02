@@ -236,12 +236,6 @@
 .star-row svg:not(.on) {
   color: var(--border);
 }
-.endgame-intro {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--muted-foreground);
-}
 /* The chapters scroll sideways on a phone; the chosen one is ringed. */
 /* The two parts, 入门杀法 and 古谱名局, as two pages (the review's tabs). */
 .endgame-parts {
@@ -330,6 +324,55 @@
   margin: 0;
   font-size: 12px;
   color: var(--muted-foreground);
+}
+/* The tabs, the chapters and the chapter's progress stay under the bar while the path
+   scrolls (its height is --endgame-bar, measured), on the page's ground, the path fading
+   under them; the level scrolled to is centred below them. A landscape phone has no room
+   to spare, so there they scroll away. */
+.endgame-pinned {
+  position: sticky;
+  top: var(--endgame-bar, 0px);
+  z-index: 4;
+  display: grid;
+  gap: 12px;
+  margin: -8px -16px 0;
+  padding: 8px 16px 10px;
+  background-color: var(--background);
+}
+.endgame-pinned::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 16px;
+  background: linear-gradient(var(--background), transparent);
+  pointer-events: none;
+}
+.endgame-node {
+  scroll-margin-top: var(--endgame-pinned, 0px);
+}
+@media (max-height: 460px) {
+  .endgame-pinned {
+    position: static;
+  }
+  .endgame-pinned::after {
+    content: none;
+  }
+  .endgame-node {
+    scroll-margin-top: 0;
+  }
+}
+@media (max-width: 660px) {
+  .endgame-pinned {
+    gap: 10px;
+  }
+  .endgame-chapter-head {
+    padding: 8px 12px;
+  }
+  .endgame-chapter-seal {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
 }
 /* The levels: a winding dotted path of pieces, the next one to play in vermilion. */
 .endgame-path {

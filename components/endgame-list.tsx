@@ -149,6 +149,8 @@ export default function EndgameList({
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<EndgameSet | 'liked' | null>(null);
   const here = useRef<HTMLButtonElement | null>(null);
+  const shell = useRef<HTMLElement | null>(null);
+  const pinned = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     let active = true;
     void loadEndgames().then((list) => {
@@ -191,6 +193,32 @@ export default function EndgameList({
         .filter((p): p is Endgame => !!p)
         .reverse()
     : [];
+  // The pinned rows sit under whichever bar is showing (the phone's or the site header), and
+  // the level scrolled to is centred in what they leave of the screen: both heights as
+  // variables on the page, kept as the rows wrap or the window turns.
+  const ready = !!endgames;
+  useEffect(() => {
+    const page = shell.current;
+    if (!page || typeof ResizeObserver === 'undefined') return;
+    const bars = Array.from(
+      page.querySelectorAll<HTMLElement>(
+        ':scope > .game-top-bar, :scope > .site-header',
+      ),
+    );
+    const measure = () => {
+      const bar = Math.max(0, ...bars.map((el) => el.offsetHeight));
+      page.style.setProperty('--endgame-bar', `${bar}px`);
+      page.style.setProperty(
+        '--endgame-pinned',
+        `${bar + (pinned.current?.offsetHeight ?? 0)}px`,
+      );
+    };
+    const watch = new ResizeObserver(measure);
+    for (const el of bars) watch.observe(el);
+    if (pinned.current) watch.observe(pinned.current);
+    measure();
+    return () => watch.disconnect();
+  }, [ready]);
   useEffect(() => {
     here.current?.scrollIntoView({ block: 'center' });
   }, [chapter?.id]);
@@ -208,7 +236,7 @@ export default function EndgameList({
   // The level to scroll to: the focused one in its chapter, else where the chapter goes on.
   const focusHere = chapter?.puzzles.some((p) => p.id === last);
   return (
-    <main className="app-shell editor-shell endgame-shell">
+    <main className="app-shell editor-shell endgame-shell" ref={shell}>
       <GameTopBar
         back={{ label: t('ai.back'), href: '../' }}
         title={t('endgames.title')}
@@ -250,40 +278,88 @@ export default function EndgameList({
             {totals.stars}
           </span>
         </div>
-        <p className="endgame-intro">{t('endgames.howto')}</p>
         {(chapter || part === 'liked') && endgames && (
           <>
-            <div className="review-tabs endgame-parts" role="tablist">
-              {ENDGAME_SETS.map((set) => {
-                const track = chapters.filter((c) => c.set === set);
-                return (
-                  <button
-                    key={set}
-                    role="tab"
-                    aria-selected={set === part}
-                    onClick={() => {
-                      setPicked(set);
-                      setChosen(null);
-                    }}
+            {/* The tabs, the chapters and the chapter's progress stay put while the path scrolls. */}
+            <div className="endgame-pinned" ref={pinned}>
+              <div className="review-tabs endgame-parts" role="tablist">
+                {ENDGAME_SETS.map((set) => {
+                  const track = chapters.filter((c) => c.set === set);
+                  return (
+                    <button
+                      key={set}
+                      role="tab"
+                      aria-selected={set === part}
+                      onClick={() => {
+                        setPicked(set);
+                        setChosen(null);
+                      }}
+                    >
+                      {t(`endgames.set.${set}`)}
+                      <small>
+                        {track.reduce((sum, c) => sum + passedIn(c), 0)} /{' '}
+                        {track.reduce((sum, c) => sum + c.puzzles.length, 0)}
+                      </small>
+                    </button>
+                  );
+                })}
+                <button
+                  role="tab"
+                  className="endgame-liked-tab"
+                  aria-selected={part === 'liked'}
+                  onClick={() => setPicked('liked')}
+                >
+                  <Heart size={14} />
+                  {t('endgames.liked')}
+                  <small>{likedLevels.length}</small>
+                </button>
+              </div>
+              {chapter && (
+                <>
+                  <nav
+                    className="endgame-chapters"
+                    aria-label={t('endgames.chapters')}
                   >
-                    {t(`endgames.set.${set}`)}
-                    <small>
-                      {track.reduce((sum, c) => sum + passedIn(c), 0)} /{' '}
-                      {track.reduce((sum, c) => sum + c.puzzles.length, 0)}
-                    </small>
-                  </button>
-                );
-              })}
-              <button
-                role="tab"
-                className="endgame-liked-tab"
-                aria-selected={part === 'liked'}
-                onClick={() => setPicked('liked')}
-              >
-                <Heart size={14} />
-                {t('endgames.liked')}
-                <small>{likedLevels.length}</small>
-              </button>
+                    {partChapters.map((c, i) => {
+                      const passed = passedIn(c);
+                      return (
+                        <button
+                          key={c.id}
+                          aria-pressed={c === chapter}
+                          className={passed === c.puzzles.length ? 'done' : ''}
+                          onClick={() => setChosen(c.id)}
+                        >
+                          <span>
+                            {t('endgames.chapter', { n: i + 1 })} ·{' '}
+                            {chapterName(c)}
+                          </span>
+                          <small>
+                            {passed} / {c.puzzles.length}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                  <div className="endgame-chapter-head">
+                    <span className="endgame-chapter-seal">
+                      {partChapters.indexOf(chapter) + 1}
+                    </span>
+                    <div>
+                      <h2>{chapterName(chapter)}</h2>
+                      <p>
+                        {t('endgames.chapter.progress', {
+                          passed: passedIn(chapter),
+                          total: chapter.puzzles.length,
+                          stars: chapter.puzzles.reduce(
+                            (sum, p) => sum + (stars.get(p.id) ?? 0),
+                            0,
+                          ),
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
             {part === 'liked' && (
               <section className="endgame-liked">
@@ -324,48 +400,6 @@ export default function EndgameList({
             )}
             {chapter && (
               <>
-                <nav
-                  className="endgame-chapters"
-                  aria-label={t('endgames.chapters')}
-                >
-                  {partChapters.map((c, i) => {
-                    const passed = passedIn(c);
-                    return (
-                      <button
-                        key={c.id}
-                        aria-pressed={c === chapter}
-                        className={passed === c.puzzles.length ? 'done' : ''}
-                        onClick={() => setChosen(c.id)}
-                      >
-                        <span>
-                          {t('endgames.chapter', { n: i + 1 })} ·{' '}
-                          {chapterName(c)}
-                        </span>
-                        <small>
-                          {passed} / {c.puzzles.length}
-                        </small>
-                      </button>
-                    );
-                  })}
-                </nav>
-                <div className="endgame-chapter-head">
-                  <span className="endgame-chapter-seal">
-                    {partChapters.indexOf(chapter) + 1}
-                  </span>
-                  <div>
-                    <h2>{chapterName(chapter)}</h2>
-                    <p>
-                      {t('endgames.chapter.progress', {
-                        passed: passedIn(chapter),
-                        total: chapter.puzzles.length,
-                        stars: chapter.puzzles.reduce(
-                          (sum, p) => sum + (stars.get(p.id) ?? 0),
-                          0,
-                        ),
-                      })}
-                    </p>
-                  </div>
-                </div>
                 <div className="endgame-path" style={{ height }}>
                   <svg
                     viewBox={`0 0 100 ${height}`}
