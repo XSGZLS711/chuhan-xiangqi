@@ -134,26 +134,28 @@ export default function GameLobby({
           </span>
           <ArrowRight size={21} />
         </a>
-        <a
+        {/* The card opens the map; only 继续 goes straight into the level. */}
+        <div
           className="lobby-mode lobby-mode-ai lobby-endgames"
-          href={goOn}
           onPointerMove={light}
         >
           <span className="lobby-mode-icon">
             <Swords size={22} />
           </span>
           <span className="lobby-mode-copy">
-            <strong>{t('lobby.endgames')}</strong>
+            <a className="lobby-endgames-map" href="./ai/?endgames">
+              <strong>{t('lobby.endgames')}</strong>
+            </a>
             <span>
               {levels.passed
                 ? t('lobby.endgames.progress', levels)
                 : t('lobby.endgames.start')}
             </span>
           </span>
-          <span className="lobby-endgames-go">
+          <a className="lobby-endgames-go" href={goOn}>
             {t(levels.passed ? 'lobby.endgames.go' : 'lobby.endgames.begin')}
-          </span>
-        </a>
+          </a>
+        </div>
         <div className="lobby-extras">
           <button className="lobby-explore" onClick={onExplore}>
             <GitBranch size={16} /> {t('lobby.explore')}
