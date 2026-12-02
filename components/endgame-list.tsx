@@ -15,6 +15,7 @@ import {
   starTotals,
   type Endgame,
   type EndgameChapter,
+  type EndgameSet,
   type Stars,
 } from '@/lib/endgames';
 import { useLocale } from '@/lib/use-locale';
@@ -92,6 +93,7 @@ export default function EndgameList({
   });
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<EndgameSet | null>(null);
   const here = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let active = true;
@@ -110,7 +112,17 @@ export default function EndgameList({
     ? ((last ? chapterOf(chapters, last) : null) ??
       chapterOf(chapters, currentLevel(endgames, stars)?.id ?? ''))
     : null;
-  const chapter = chapters.find((c) => c.id === chosen) ?? start;
+  // The two parts are two pages, each with its own chapters from 1: the part of the level
+  // the map opens at, until the other is picked.
+  const part = picked ?? start?.set ?? 'basic';
+  const partChapters = chapters.filter((c) => c.set === part);
+  const chapter =
+    partChapters.find((c) => c.id === chosen) ??
+    (start?.set === part
+      ? start
+      : endgames
+        ? chapterOf(chapters, currentLevel(endgames, stars, part)?.id ?? '')
+        : null);
   useEffect(() => {
     here.current?.scrollIntoView({ block: 'center' });
   }, [chapter?.id]);
@@ -173,11 +185,33 @@ export default function EndgameList({
         <p className="endgame-intro">{t('endgames.howto')}</p>
         {chapter && endgames && (
           <>
+            <div className="review-tabs endgame-parts" role="tablist">
+              {ENDGAME_SETS.map((set) => {
+                const track = chapters.filter((c) => c.set === set);
+                return (
+                  <button
+                    key={set}
+                    role="tab"
+                    aria-selected={set === part}
+                    onClick={() => {
+                      setPicked(set);
+                      setChosen(null);
+                    }}
+                  >
+                    {t(`endgames.set.${set}`)}
+                    <small>
+                      {track.reduce((sum, c) => sum + passedIn(c), 0)} /{' '}
+                      {track.reduce((sum, c) => sum + c.puzzles.length, 0)}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
             <nav
               className="endgame-chapters"
               aria-label={t('endgames.chapters')}
             >
-              {chapters.map((c, i) => {
+              {partChapters.map((c, i) => {
                 const passed = passedIn(c);
                 return (
                   <button
@@ -198,7 +232,7 @@ export default function EndgameList({
             </nav>
             <div className="endgame-chapter-head">
               <span className="endgame-chapter-seal">
-                {chapters.indexOf(chapter) + 1}
+                {partChapters.indexOf(chapter) + 1}
               </span>
               <div>
                 <h2>{chapterName(chapter)}</h2>

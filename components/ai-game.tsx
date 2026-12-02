@@ -469,10 +469,13 @@ export default function AiGame() {
         ? t(`pattern.${puzzle.pattern}` as MessageKey)
         : null
     : null;
-  /** Where a level stands: its chapter, its number in it. */
+  /** Where a level stands: its chapter in its part, its number in it. */
   const puzzleLevel = useMemo(() => {
     if (!puzzle || !library) return null;
-    const chapters = endgameChapters(library);
+    // Each part counts its chapters from 1, as the map does.
+    const chapters = endgameChapters(library).filter(
+      (c) => c.set === puzzle.set,
+    );
     const at = chapters.findIndex((c) => c.puzzles.includes(puzzle));
     return at < 0
       ? null
