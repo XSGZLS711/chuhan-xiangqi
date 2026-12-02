@@ -1,22 +1,26 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Star, Swords, X } from 'lucide-react';
+import { ArrowLeft, Lock, Star, Swords, X } from 'lucide-react';
 import {
   ENDGAME_SETS,
   chapterOf,
   currentLevel,
   endgameChapters,
   isOpen,
+  levelId,
   loadEndgames,
+  readLast,
   readStars,
   starTotals,
   type Endgame,
   type EndgameChapter,
+  type EndgameSet,
   type Stars,
 } from '@/lib/endgames';
 import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
+import { GameTopBar } from './game-bars';
 
 /** Up to three stars, the earned ones filled. */
 export function StarRow({ n, size = 12 }: { n: number; size?: number }) {
@@ -29,7 +33,7 @@ export function StarRow({ n, size = 12 }: { n: number; size?: number }) {
   );
 }
 
-/** A chapter's name: the basic set's by its length of mate, the classic set's likewise. */
+/** A chapter's name, under its part's tab: its length of mate (the classic set's first, mates up to it). */
 export function useChapterName() {
   const { t } = useLocale();
   return (chapter: EndgameChapter) =>
@@ -62,8 +66,10 @@ const across = (i: number) => 50 + Math.sin(i * 0.95) * 27;
 
 /** 残局闯关: the chapters along the top, the chosen one's levels as a winding path. Levels
  * open one at a time on each track (the basic set, the classic set); passed ones show their
- * stars. The chapter of the level being played, or else of where the basic track goes on,
- * opens first, scrolled to that level. */
+ * stars. The chapter of the level being played, else of the last one opened (`readLast`),
+ * else of where the basic track goes on, opens first, scrolled to that level. The way back
+ * to the lobby stays at the top; `onClose`, when there is a game behind the map, returns to
+ * it. */
 export default function EndgameList({
   focus,
   onPick,
@@ -71,7 +77,7 @@ export default function EndgameList({
 }: {
   focus?: string | null;
   onPick: (puzzle: Endgame) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const { t, tn } = useLocale();
   const chapterName = useChapterName();
@@ -79,8 +85,15 @@ export default function EndgameList({
   const [stars] = useState<Map<string, Stars>>(() =>
     readStars(typeof localStorage === 'undefined' ? null : localStorage),
   );
+  const [last] = useState(() => {
+    const id =
+      focus ??
+      readLast(typeof localStorage === 'undefined' ? null : localStorage);
+    return id && levelId(id);
+  });
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<EndgameSet | null>(null);
   const here = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let active = true;
@@ -96,10 +109,20 @@ export default function EndgameList({
     [endgames],
   );
   const start = endgames
-    ? ((focus ? chapterOf(chapters, focus) : null) ??
+    ? ((last ? chapterOf(chapters, last) : null) ??
       chapterOf(chapters, currentLevel(endgames, stars)?.id ?? ''))
     : null;
-  const chapter = chapters.find((c) => c.id === chosen) ?? start;
+  // The two parts are two pages, each with its own chapters from 1: the part of the level
+  // the map opens at, until the other is picked.
+  const part = picked ?? start?.set ?? 'basic';
+  const partChapters = chapters.filter((c) => c.set === part);
+  const chapter =
+    partChapters.find((c) => c.id === chosen) ??
+    (start?.set === part
+      ? start
+      : endgames
+        ? chapterOf(chapters, currentLevel(endgames, stars, part)?.id ?? '')
+        : null);
   useEffect(() => {
     here.current?.scrollIntoView({ block: 'center' });
   }, [chapter?.id]);
@@ -114,22 +137,35 @@ export default function EndgameList({
       : undefined;
   const path = chapter?.puzzles.map((_, i) => `${across(i)},${TOP + i * ROW}`);
   const height = chapter ? TOP + chapter.puzzles.length * ROW : 0;
+  // The level to scroll to: the focused one in its chapter, else where the chapter goes on.
+  const focusHere = chapter?.puzzles.some((p) => p.id === last);
   return (
-    <main className="app-shell editor-shell">
+    <main className="app-shell editor-shell endgame-shell">
+      <GameTopBar
+        back={{ label: t('ai.back'), href: '../' }}
+        title={t('endgames.title')}
+        sub={t('endgames.totals', totals)}
+      />
       <header className="site-header">
         <a className="brand" href="../">
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
         <div className="header-tools">
-          <button
-            className="text-button"
-            aria-label={t('endgames.close')}
-            onClick={onClose}
-          >
-            <X size={17} />
-            <span className="tool-label">{t('endgames.close')}</span>
-          </button>
+          <a className="text-button" href="../" aria-label={t('ai.back')}>
+            <ArrowLeft size={17} />
+            <span className="tool-label">{t('ai.back')}</span>
+          </a>
+          {onClose && (
+            <button
+              className="text-button"
+              aria-label={t('endgames.close')}
+              onClick={onClose}
+            >
+              <X size={17} />
+              <span className="tool-label">{t('endgames.close')}</span>
+            </button>
+          )}
         </div>
       </header>
       <section className="endgame-list">
@@ -149,11 +185,33 @@ export default function EndgameList({
         <p className="endgame-intro">{t('endgames.howto')}</p>
         {chapter && endgames && (
           <>
+            <div className="review-tabs endgame-parts" role="tablist">
+              {ENDGAME_SETS.map((set) => {
+                const track = chapters.filter((c) => c.set === set);
+                return (
+                  <button
+                    key={set}
+                    role="tab"
+                    aria-selected={set === part}
+                    onClick={() => {
+                      setPicked(set);
+                      setChosen(null);
+                    }}
+                  >
+                    {t(`endgames.set.${set}`)}
+                    <small>
+                      {track.reduce((sum, c) => sum + passedIn(c), 0)} /{' '}
+                      {track.reduce((sum, c) => sum + c.puzzles.length, 0)}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
             <nav
               className="endgame-chapters"
               aria-label={t('endgames.chapters')}
             >
-              {chapters.map((c, i) => {
+              {partChapters.map((c, i) => {
                 const passed = passedIn(c);
                 return (
                   <button
@@ -174,7 +232,7 @@ export default function EndgameList({
             </nav>
             <div className="endgame-chapter-head">
               <span className="endgame-chapter-seal">
-                {chapters.indexOf(chapter) + 1}
+                {partChapters.indexOf(chapter) + 1}
               </span>
               <div>
                 <h2>{chapterName(chapter)}</h2>
@@ -207,9 +265,13 @@ export default function EndgameList({
                   <button
                     key={puzzle.id}
                     ref={
-                      puzzle.id === focus || (!focus && current)
-                        ? here
-                        : undefined
+                      focusHere
+                        ? puzzle.id === last
+                          ? here
+                          : undefined
+                        : current
+                          ? here
+                          : undefined
                     }
                     className={`endgame-node ${earned ? 'passed' : current ? 'current' : open ? '' : 'locked'} ${i === chapter.puzzles.length - 1 ? 'last' : ''}`}
                     style={{ left: `${across(i)}%`, top: TOP + i * ROW }}

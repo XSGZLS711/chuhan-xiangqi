@@ -193,6 +193,14 @@
   text-decoration: none;
 }
 /* 残局练习 (components/endgame-list.tsx) and the puzzle's banner on the AI page. */
+/* The way back stays in reach while the path scrolls: the site header on wide screens, the
+   phone's top bar (components/game-bars.tsx) where a game would have it. */
+.endgame-shell > :is(.site-header, .game-top-bar) {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--background);
+}
 .endgame-list {
   display: grid;
   gap: 14px;
@@ -235,6 +243,30 @@
   color: var(--muted-foreground);
 }
 /* The chapters scroll sideways on a phone; the chosen one is ringed. */
+/* The two parts, 入门杀法 and 古谱名局, as two pages (the review's tabs). */
+.endgame-parts {
+  grid-template-columns: repeat(2, 1fr);
+}
+/* A longer name puts its count under it, whole. */
+.endgame-parts button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  justify-content: center;
+  column-gap: 6px;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 6px;
+  line-height: 1.3;
+}
+.endgame-parts small {
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
 .endgame-chapters {
   display: flex;
   gap: 6px;
