@@ -110,8 +110,6 @@ export const MOVE_SAMPLE_URL = '/sounds/move.mp3';
 export class GameAudio {
   private context: AudioContext | null = null;
   private active = new Set<AudioScheduledSourceNode>();
-  private speech: ReturnType<typeof setTimeout> | null = null;
-  private spoken = false;
   private knock: { buffer: AudioBuffer; offset: number } | null = null;
   private loading = false;
   private bus: { dry: AudioNode; wet: AudioNode | null } | null = null;
@@ -119,18 +117,19 @@ export class GameAudio {
   private clips = new Map<string, Promise<AudioBuffer>>();
   private talking: AudioBufferSourceNode | null = null;
   unlock(): void {
+    // Our sounds play over the player's music or audiobook instead of pausing it
+    // (Audio Session API, Safari 17+; elsewhere Web Audio already mixes).
+    const session =
+      typeof navigator === 'undefined'
+        ? undefined
+        : (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'ambient') session.type = 'ambient';
     try {
       this.context ??= new AudioContext();
       void this.context.resume().catch(() => {});
       this.load(this.context);
     } catch {
       /* Browsers without Web Audio keep the game silent. */
-    }
-    // iOS only lets speech start from a tap, so speak nothing once while we have one.
-    if (typeof speechSynthesis !== 'undefined' && !this.spoken) {
-      this.spoken = true;
-      speechSynthesis.getVoices();
-      speechSynthesis.speak(new SpeechSynthesisUtterance(''));
     }
   }
   silence(): void {
@@ -142,9 +141,6 @@ export class GameAudio {
     this.active.clear();
     for (const timer of this.buzz) clearTimeout(timer);
     this.buzz.clear();
-    if (this.speech) clearTimeout(this.speech);
-    this.speech = null;
-    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }
   private load(c: AudioContext) {
     if (this.loading || typeof location === 'undefined') return;
@@ -170,26 +166,6 @@ export class GameAudio {
       .catch(() => {
         this.loading = false;
       });
-  }
-  /** Calls a word in the device's own Chinese voice; devices without one stay with the woodblock. */
-  private say(text: string, delay: number) {
-    if (typeof speechSynthesis === 'undefined') return;
-    const voices = speechSynthesis.getVoices(),
-      voice =
-        voices.find((v) => /^zh[-_]CN/i.test(v.lang)) ??
-        voices.find((v) => /^zh/i.test(v.lang));
-    if (!voice) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    utterance.rate = 1.1;
-    utterance.pitch = 0.8;
-    if (this.speech) clearTimeout(this.speech);
-    this.speech = setTimeout(() => {
-      this.speech = null;
-      speechSynthesis.cancel();
-      speechSynthesis.speak(utterance);
-    }, delay * 1000);
   }
   /** Plays a short recording (a quick phrase), fetched once and kept; a new one cuts off the
    * one before. Before a tap has unlocked audio nothing plays. */
@@ -578,8 +554,7 @@ export class GameAudio {
         break;
       case 'capture':
         // 呼—啪: air rushes in, the piece is slammed down on the other, the table booms,
-        // and the taken piece is knocked off and clatters away; 「吃」.
-        this.say('吃', delay);
+        // and the taken piece is knocked off and clatters away.
         if (style === 'leap') {
           // The cannon's flight: air rising to the top of the arc and falling onto the
           // target, then the blast of its landing.
@@ -611,8 +586,7 @@ export class GameAudio {
         tone(260, 0.1, 0.05, 0.1, 380);
         break;
       case 'check':
-        // 冬—仓!: the drum, then the big gong and cymbals as one, and a called 「将军」.
-        this.say('将军', delay);
+        // 冬—仓!: the drum, then the big gong and cymbals as one.
         taiko(0, 1.5);
         cang(0.03, 1.6);
         tone(118, 0.5, 0.18, 0.03, 70, 0.22);

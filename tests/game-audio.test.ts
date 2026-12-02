@@ -211,6 +211,37 @@ try {
   console.log(
     '✓ 音效落地调度、双击间隔、减少动态效果、静音取消、声像、混响和震动',
   );
+
+  // The player's music or audiobook keeps playing: the page's audio session mixes, and
+  // nothing goes through the system voice, which iOS lets pause other apps.
+  const session = { type: 'auto' },
+    spoken: unknown[] = [];
+  const speech = {
+    getVoices: () => [{ lang: 'zh-CN' }],
+    speak: (utterance: unknown) => spoken.push(utterance),
+    cancel() {},
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { audioSession: session },
+    configurable: true,
+  });
+  Object.assign(globalThis, {
+    speechSynthesis: speech,
+    SpeechSynthesisUtterance: class {},
+  });
+  try {
+    const mixing = new GameAudio();
+    mixing.unlock();
+    assert.equal(session.type, 'ambient', '音效与后台音乐混音，不打断它');
+    for (const kind of ['capture', 'check', 'mate'] as const) mixing.play(kind);
+    mixing.silence();
+    mixing.close();
+    assert.equal(spoken.length, 0, '不用系统语音，免得暂停后台音频');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'speechSynthesis');
+    Reflect.deleteProperty(globalThis, 'SpeechSynthesisUtterance');
+  }
+  console.log('✓ 不打断后台音乐与有声书');
 } finally {
   globalThis.AudioContext = original;
 }
