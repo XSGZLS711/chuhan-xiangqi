@@ -136,7 +136,6 @@ import { NAME } from '@/lib/tokens';
 import PositionEditor from './position-editor';
 import EndgameList, { LikeButton, StarRow } from './endgame-list';
 import PuzzleResult from './puzzle-result';
-import { historyMoveText } from '@/lib/notation';
 import {
   endgameState,
   endgameChapters,
@@ -148,7 +147,6 @@ import {
   saveHelp,
   saveLast,
   savePass,
-  starCap,
   starsFor,
   toggleLiked,
   type Cooling,
@@ -479,12 +477,15 @@ export default function AiGame() {
   useEffect(() => {
     if (!puzzle || puzzleState !== 'solved') return;
     const storage = typeof localStorage === 'undefined' ? null : localStorage;
-    setPassed(savePass(storage, puzzle.id, puzzleStars));
-    setCooling(readCooling(storage).get(puzzle.id) ?? null);
-    // The lobby's 继续 goes on to the next level once this one is passed.
-    void loadEndgames().then((list) =>
-      saveLast(storage, nextLevel(list, puzzle.id)?.id ?? puzzle.id),
-    );
+    const pass = savePass(storage, puzzle.id, puzzleStars);
+    const cool = readCooling(storage).get(puzzle.id) ?? null;
+    // The lobby's 继续 goes on to the next level once this one is passed; the level's end,
+    // which opens a second later, shows the pass.
+    void loadEndgames().then((list) => {
+      saveLast(storage, nextLevel(list, puzzle.id)?.id ?? puzzle.id);
+      setPassed(pass);
+      setCooling(cool);
+    });
   }, [puzzle, puzzleState, puzzleStars]);
   // The level's end opens once its stamp has landed on the board; it belongs to that try.
   const puzzleDecided = puzzleState === 'solved' || puzzleState === 'failed';
@@ -2152,7 +2153,6 @@ export default function AiGame() {
               ? t('endgames.levelTitle', puzzleLevel)
               : t('endgames.title')
           }
-          moves={room.history.map((move) => historyMoveText(move, notation))}
           verdict={puzzleVerdict}
           best={passed?.best ?? null}
           record={passed?.record ?? null}

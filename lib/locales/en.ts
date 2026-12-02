@@ -843,7 +843,7 @@ const messages: Record<MessageKey, string> = {
   'endgames.liked': 'Liked',
   'endgames.liked.empty':
     'Nothing here yet. Tap ♡ after a level and it is kept here.',
-  'endgames.passes.one': 'passed once',
+  'endgames.passes.one': 'passed {n} time',
   'endgames.passes.other': 'passed {n} times',
   'endgames.record.first': 'First',
   'endgames.record.best': 'Best',

@@ -10,7 +10,7 @@ import { LikeButton, StarRow } from './endgame-list';
 import type { Cooling, LevelRecord, Stars } from '@/lib/endgames';
 import { useLocale } from '@/lib/use-locale';
 
-/** The end of a 残局闯关 level: passed, with its stars and the line played, or not. ✕ leaves
+/** The end of a 残局闯关 level: passed, its stars popping in one by one, or not. ✕ leaves
  * the board to look at; the banner above it still says how it went. */
 export default function PuzzleResult({
   open,
@@ -18,7 +18,6 @@ export default function PuzzleResult({
   solved,
   stars,
   level,
-  moves,
   verdict,
   best,
   record,
@@ -35,7 +34,6 @@ export default function PuzzleResult({
   solved: boolean;
   stars: Stars;
   level: string;
-  moves: readonly string[];
   /** Why a failed try failed, already in words. */
   verdict: string;
   /** The level's best stars before this pass, null the first time. */
@@ -105,15 +103,6 @@ export default function PuzzleResult({
           <p className="puzzle-result-cooling">
             {tn('endgames.cooling.again', cooling.left)}
           </p>
-        )}
-        {solved && moves.length > 0 && (
-          <ol className="puzzle-result-line">
-            {moves.map((move, i) => (
-              <li key={i} className={i % 2 ? 'black' : 'red'}>
-                {move}
-              </li>
-            ))}
-          </ol>
         )}
         <div className="puzzle-result-buttons">
           <button className="secondary-button" onClick={onAgain}>
