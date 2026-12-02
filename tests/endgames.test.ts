@@ -11,8 +11,10 @@ import {
   loadEndgames,
   nextLevel,
   readSolved,
+  readLast,
   readStars,
   saveSolved,
+  saveLast,
   saveStars,
   starsFor,
   starTotals,
@@ -87,7 +89,12 @@ assert.equal(findEndgame(ENDGAMES, 'm2-gone'), null);
 const two = { mate: 2 };
 assert.equal(endgameState(two, 1, null), 'playing');
 assert.equal(endgameState(two, 2, { winner: 'red' }), 'solved');
+// Out of moves: the defence answers first, then the level is failed.
+assert.equal(endgameState(two, 2, null, 'black'), 'reply');
+assert.equal(endgameState(two, 2, null, 'red'), 'failed');
 assert.equal(endgameState(two, 2, null), 'failed');
+assert.equal(endgameState(two, 2, { winner: 'black' }, 'red'), 'failed');
+assert.equal(endgameState(two, 1, null, 'black'), 'playing');
 assert.equal(endgameState(two, 3, { winner: 'red' }), 'failed');
 assert.equal(endgameState(two, 1, { winner: 'draw' }), 'failed');
 const store = new Map<string, string>();
@@ -181,6 +188,11 @@ assert.deepEqual(starTotals(readStars(storage)), { passed: 3, stars: 8 });
 store.set('chuhan-endgames-stars', '[1]');
 assert.deepEqual([...readStars(storage).keys()], ['old', 'x', 'y']);
 assert.equal(readStars(null).size, 0);
+// The level to go on with, for the lobby.
+assert.equal(readLast(storage), null);
+saveLast(storage, 'b-1');
+assert.equal(readLast(storage), 'b-1');
+assert.equal(readLast(null), null);
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
 // mean the puzzle allows more moves than it needs.

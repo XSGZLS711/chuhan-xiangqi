@@ -53,12 +53,16 @@ export function loadEndgames(): Promise<readonly Endgame[]> {
 export const findEndgame = (list: readonly Endgame[], id: string | null) =>
   list.find((puzzle) => puzzle.id === id) ?? null;
 
-/** Where a puzzle stands: `played` moves of the solver so far, and the game's result. */
-export type EndgameState = 'playing' | 'solved' | 'failed';
+/** Where a puzzle stands: `played` moves of the solver so far, the game's result, and the
+ * side to move. Once the solver's moves run out without a win, the defence has the last word
+ * (`reply`): its answer, often the mate the solver had to keep it from, before the level is
+ * failed. */
+export type EndgameState = 'playing' | 'reply' | 'solved' | 'failed';
 export function endgameState(
   puzzle: Pick<Endgame, 'mate'>,
   played: number,
   result: { winner: Side | 'draw' } | null,
+  turn: Side = ENDGAME_SIDE,
 ): EndgameState {
   if (result)
     return result.winner === ENDGAME_SIDE
@@ -66,7 +70,8 @@ export function endgameState(
         ? 'solved'
         : 'failed'
       : 'failed';
-  return played >= puzzle.mate ? 'failed' : 'playing';
+  if (played < puzzle.mate) return 'playing';
+  return turn === ENDGAME_SIDE ? 'failed' : 'reply';
 }
 
 // Solved puzzles are remembered on this device only, a convenience: losing them loses nothing.
@@ -93,6 +98,24 @@ export function saveSolved(
     storage?.setItem(SOLVED_KEY, JSON.stringify([...solved]));
   } catch {
     /* Storage may be full or blocked; the puzzle still counts on screen. */
+  }
+}
+
+// The level to go on with, for the lobby's 继续: the last one opened, or the one after it
+// once it is passed. On this device only, like the stars.
+export const LAST_KEY = 'chuhan-endgames-last';
+export function readLast(storage: Pick<Storage, 'getItem'> | null) {
+  try {
+    return storage?.getItem(LAST_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+export function saveLast(storage: Pick<Storage, 'setItem'> | null, id: string) {
+  try {
+    storage?.setItem(LAST_KEY, id);
+  } catch {
+    /* The lobby then opens the map, as before. */
   }
 }
 

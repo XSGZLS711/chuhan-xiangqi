@@ -1,7 +1,7 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Star, Swords, X } from 'lucide-react';
+import { ArrowLeft, Lock, Star, Swords, X } from 'lucide-react';
 import {
   ENDGAME_SETS,
   chapterOf,
@@ -9,6 +9,7 @@ import {
   endgameChapters,
   isOpen,
   loadEndgames,
+  readLast,
   readStars,
   starTotals,
   type Endgame,
@@ -17,6 +18,7 @@ import {
 } from '@/lib/endgames';
 import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
+import { GameTopBar } from './game-bars';
 
 /** Up to three stars, the earned ones filled. */
 export function StarRow({ n, size = 12 }: { n: number; size?: number }) {
@@ -62,8 +64,10 @@ const across = (i: number) => 50 + Math.sin(i * 0.95) * 27;
 
 /** 残局闯关: the chapters along the top, the chosen one's levels as a winding path. Levels
  * open one at a time on each track (the basic set, the classic set); passed ones show their
- * stars. The chapter of the level being played, or else of where the basic track goes on,
- * opens first, scrolled to that level. */
+ * stars. The chapter of the level being played, else of the last one opened (`readLast`),
+ * else of where the basic track goes on, opens first, scrolled to that level. The way back
+ * to the lobby stays at the top; `onClose`, when there is a game behind the map, returns to
+ * it. */
 export default function EndgameList({
   focus,
   onPick,
@@ -71,13 +75,18 @@ export default function EndgameList({
 }: {
   focus?: string | null;
   onPick: (puzzle: Endgame) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const { t, tn } = useLocale();
   const chapterName = useChapterName();
   const title = usePuzzleTitle();
   const [stars] = useState<Map<string, Stars>>(() =>
     readStars(typeof localStorage === 'undefined' ? null : localStorage),
+  );
+  const [last] = useState(
+    () =>
+      focus ??
+      readLast(typeof localStorage === 'undefined' ? null : localStorage),
   );
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -96,7 +105,7 @@ export default function EndgameList({
     [endgames],
   );
   const start = endgames
-    ? ((focus ? chapterOf(chapters, focus) : null) ??
+    ? ((last ? chapterOf(chapters, last) : null) ??
       chapterOf(chapters, currentLevel(endgames, stars)?.id ?? ''))
     : null;
   const chapter = chapters.find((c) => c.id === chosen) ?? start;
@@ -114,22 +123,35 @@ export default function EndgameList({
       : undefined;
   const path = chapter?.puzzles.map((_, i) => `${across(i)},${TOP + i * ROW}`);
   const height = chapter ? TOP + chapter.puzzles.length * ROW : 0;
+  // The level to scroll to: the focused one in its chapter, else where the chapter goes on.
+  const focusHere = chapter?.puzzles.some((p) => p.id === last);
   return (
-    <main className="app-shell editor-shell">
+    <main className="app-shell editor-shell endgame-shell">
+      <GameTopBar
+        back={{ label: t('ai.back'), href: '../' }}
+        title={t('endgames.title')}
+        sub={t('endgames.totals', totals)}
+      />
       <header className="site-header">
         <a className="brand" href="../">
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
         <div className="header-tools">
-          <button
-            className="text-button"
-            aria-label={t('endgames.close')}
-            onClick={onClose}
-          >
-            <X size={17} />
-            <span className="tool-label">{t('endgames.close')}</span>
-          </button>
+          <a className="text-button" href="../" aria-label={t('ai.back')}>
+            <ArrowLeft size={17} />
+            <span className="tool-label">{t('ai.back')}</span>
+          </a>
+          {onClose && (
+            <button
+              className="text-button"
+              aria-label={t('endgames.close')}
+              onClick={onClose}
+            >
+              <X size={17} />
+              <span className="tool-label">{t('endgames.close')}</span>
+            </button>
+          )}
         </div>
       </header>
       <section className="endgame-list">
@@ -207,9 +229,13 @@ export default function EndgameList({
                   <button
                     key={puzzle.id}
                     ref={
-                      puzzle.id === focus || (!focus && current)
-                        ? here
-                        : undefined
+                      focusHere
+                        ? puzzle.id === last
+                          ? here
+                          : undefined
+                        : current
+                          ? here
+                          : undefined
                     }
                     className={`endgame-node ${earned ? 'passed' : current ? 'current' : open ? '' : 'locked'} ${i === chapter.puzzles.length - 1 ? 'last' : ''}`}
                     style={{ left: `${across(i)}%`, top: TOP + i * ROW }}

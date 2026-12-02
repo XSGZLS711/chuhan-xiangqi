@@ -193,6 +193,14 @@
   text-decoration: none;
 }
 /* 残局练习 (components/endgame-list.tsx) and the puzzle's banner on the AI page. */
+/* The way back stays in reach while the path scrolls: the site header on wide screens, the
+   phone's top bar (components/game-bars.tsx) where a game would have it. */
+.endgame-shell > :is(.site-header, .game-top-bar) {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--background);
+}
 .endgame-list {
   display: grid;
   gap: 14px;
