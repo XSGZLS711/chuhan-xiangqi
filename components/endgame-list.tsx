@@ -8,6 +8,7 @@ import {
   currentLevel,
   endgameChapters,
   isOpen,
+  levelId,
   loadEndgames,
   readLast,
   readStars,
@@ -83,11 +84,12 @@ export default function EndgameList({
   const [stars] = useState<Map<string, Stars>>(() =>
     readStars(typeof localStorage === 'undefined' ? null : localStorage),
   );
-  const [last] = useState(
-    () =>
+  const [last] = useState(() => {
+    const id =
       focus ??
-      readLast(typeof localStorage === 'undefined' ? null : localStorage),
-  );
+      readLast(typeof localStorage === 'undefined' ? null : localStorage);
+    return id && levelId(id);
+  });
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const here = useRef<HTMLButtonElement | null>(null);

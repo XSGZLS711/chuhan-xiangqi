@@ -1,3 +1,4 @@
+import { RETIRED } from './endgames-retired';
 import type { PatternId } from './patterns';
 import type { Side } from './xiangqi';
 
@@ -50,8 +51,12 @@ export function loadEndgames(): Promise<readonly Endgame[]> {
   );
   return library;
 }
+/** The level an id stands for now: itself, or for a retired one the level in its place. */
+export const levelId = (id: string) => RETIRED[id] ?? id;
 export const findEndgame = (list: readonly Endgame[], id: string | null) =>
-  list.find((puzzle) => puzzle.id === id) ?? null;
+  id === null
+    ? null
+    : (list.find((puzzle) => puzzle.id === levelId(id)) ?? null);
 
 /** Where a puzzle stands: `played` moves of the solver so far, the game's result, and the
  * side to move. Once the solver's moves run out without a win, the defence has the last word
@@ -207,6 +212,8 @@ export function readStars(
   } catch {
     /* Unreadable: the solved list alone. */
   }
+  // A retired level is no longer there to count.
+  for (const id of stars.keys()) if (id in RETIRED) stars.delete(id);
   return stars;
 }
 export function saveStars(
