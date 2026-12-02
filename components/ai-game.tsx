@@ -8,20 +8,16 @@ import {
   ChevronRight,
   Flag,
   GitBranch,
+  LogOut,
   Download,
-  Ellipsis,
   Eye,
   Handshake,
-  LayoutGrid,
   Lightbulb,
   RotateCcw,
   ScrollText,
   Settings2,
   Sparkles,
-  Swords,
   Undo2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import ChessBoard, { type BoardArrow } from './chess-board';
@@ -40,12 +36,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from './ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu';
+import { DropdownMenuItem } from './ui/dropdown-menu';
 import {
   AI_LEVELS,
   boardFen,
@@ -91,7 +82,6 @@ import {
   archiveLabel,
   type ArchivedGame,
 } from '@/lib/archive';
-import AccountMenu from '@/components/account-menu';
 import { useAccount } from '@/lib/use-account';
 import EffectSettings from '@/components/effect-settings';
 import { useEffectSettings } from '@/lib/use-effect-settings';
@@ -514,9 +504,6 @@ export default function AiGame() {
       if (value) unlockSound();
       else audioRef.current?.silence();
     }
-  }
-  function toggleSound() {
-    changeSetting('sound', !sound);
   }
 
   useEffect(() => {
@@ -1520,51 +1507,21 @@ export default function AiGame() {
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
+        {/* One way out on wide screens, as Lucian asked: the next game comes from the result
+            screen, sound from the board's 对局设置, the rest from the lobby. A level leaves
+            for its map, as the phone's back does. */}
         <div className="header-tools">
-          {/* What the page offers beyond this game, in one menu so the column's header
-              stays short: the next game, 摆棋, 残局闯关. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="text-button icon-tool header-more"
-              aria-label={t('play.actions')}
-              title={t('play.actions')}
-            >
-              <Ellipsis size={17} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              side="bottom"
-              align="end"
-              sideOffset={6}
-              className="game-menu-popover"
-            >
-              <DropdownMenuItem onClick={() => setSetup(true)}>
-                <Settings2 />
-                <span>{t('ai.newGame')}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setEditing(true)}>
-                <LayoutGrid />
-                <span>{t('ai.edit')}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setListing(true)}>
-                <Swords />
-                <span>{t('ai.endgames')}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {/* Sound has one switch, here, as in a friend room. */}
-          {started && (
-            <button
-              className="text-button icon-tool"
-              aria-label={t(
-                sound ? 'room.sound.off.label' : 'room.sound.on.label',
-              )}
-              title={t(sound ? 'room.sound.off' : 'room.sound.on')}
-              onClick={toggleSound}
-            >
-              {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          {puzzle ? (
+            <button className="text-button leave-tool" onClick={puzzleMap}>
+              <LogOut size={17} />
+              <span>{t('endgames.back')}</span>
             </button>
+          ) : (
+            <a className="text-button leave-tool" href="../">
+              <LogOut size={17} />
+              <span>{t('ai.back')}</span>
+            </a>
           )}
-          <AccountMenu account={account} />
         </div>
       </header>
       {started && (
