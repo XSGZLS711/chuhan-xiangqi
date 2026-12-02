@@ -8,20 +8,26 @@ import {
   endgameState,
   findEndgame,
   isOpen,
+  levelId,
   loadEndgames,
   nextLevel,
   readSolved,
+  readLast,
   readStars,
   saveSolved,
+  saveLast,
   saveStars,
   starsFor,
   starTotals,
+  type Endgame,
   type Stars,
 } from '../lib/endgames';
 import { matePattern } from '../lib/patterns';
 import { boardFen, parseFen } from '../lib/position';
 import { REASON } from '../lib/tokens';
+import { RETIRED } from '../lib/endgames-retired';
 import {
+  inCheck,
   legalMove,
   moveBoard,
   opposite,
@@ -87,7 +93,12 @@ assert.equal(findEndgame(ENDGAMES, 'm2-gone'), null);
 const two = { mate: 2 };
 assert.equal(endgameState(two, 1, null), 'playing');
 assert.equal(endgameState(two, 2, { winner: 'red' }), 'solved');
+// Out of moves: the defence answers first, then the level is failed.
+assert.equal(endgameState(two, 2, null, 'black'), 'reply');
+assert.equal(endgameState(two, 2, null, 'red'), 'failed');
 assert.equal(endgameState(two, 2, null), 'failed');
+assert.equal(endgameState(two, 2, { winner: 'black' }, 'red'), 'failed');
+assert.equal(endgameState(two, 1, null, 'black'), 'playing');
 assert.equal(endgameState(two, 3, { winner: 'red' }), 'failed');
 assert.equal(endgameState(two, 1, { winner: 'draw' }), 'failed');
 const store = new Map<string, string>();
@@ -133,6 +144,40 @@ assert.deepEqual(
   ],
 );
 assert.equal(chapterOf(chapters, ENDGAMES[0].id)?.id, 'basic-1');
+
+// The mates in 2 keep one level for each way of winning: red's moves as piece, direction,
+// capture and check, either way round, and the classic mate they end in.
+const way = (puzzle: Endgame, mirror: boolean) => {
+  let { board } = parseFen(puzzle.fen);
+  const moves: string[] = [];
+  for (const token of puzzle.solution) {
+    const { from, to } = engineMove(token)!;
+    const piece = board[from]!;
+    const dx = Math.sign((to % 9) - (from % 9)) * (mirror ? -1 : 1);
+    const dy = Math.sign(Math.floor(to / 9) - Math.floor(from / 9));
+    const taken = board[to]?.kind ?? '-';
+    board = moveBoard(board, from, to);
+    if (piece.side === 'red')
+      moves.push(
+        `${piece.kind}${dx},${dy}${taken}${inCheck(board, 'black') ? '+' : ''}`,
+      );
+  }
+  return `${moves.join(' ')}#${puzzle.pattern ?? ''}`;
+};
+const ways = new Map<string, string>();
+for (const puzzle of chapters.find((c) => c.id === 'basic-2')!.puzzles) {
+  const [a, b] = [way(puzzle, false), way(puzzle, true)];
+  const key = a < b ? a : b;
+  assert(!ways.has(key), `${puzzle.id} plays as ${ways.get(key)}`);
+  ways.set(key, puzzle.id);
+}
+// A retired level is gone from the library, and the level in its place is in its chapter.
+for (const [id, instead] of Object.entries(RETIRED)) {
+  assert.equal(findEndgame(ENDGAMES, id)?.id, instead, id);
+  assert.equal(levelId(id), instead);
+  assert(!ENDGAMES.some((p) => p.id === id), id);
+  assert.equal(chapterOf(chapters, instead)?.id, 'basic-2', id);
+}
 assert.equal(chapterOf(chapters, 'gone'), null);
 assert.equal(starsFor({ hint: false, answer: false }), 3);
 assert.equal(starsFor({ hint: true, answer: false }), 2);
@@ -181,6 +226,15 @@ assert.deepEqual(starTotals(readStars(storage)), { passed: 3, stars: 8 });
 store.set('chuhan-endgames-stars', '[1]');
 assert.deepEqual([...readStars(storage).keys()], ['old', 'x', 'y']);
 assert.equal(readStars(null).size, 0);
+// A retired level's stars no longer count.
+const retiredId = Object.keys(RETIRED)[0];
+saveStars(storage, retiredId, 3);
+assert(!readStars(storage).has(retiredId));
+// The level to go on with, for the lobby.
+assert.equal(readLast(storage), null);
+saveLast(storage, 'b-1');
+assert.equal(readLast(storage), 'b-1');
+assert.equal(readLast(null), null);
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
 // mean the puzzle allows more moves than it needs.

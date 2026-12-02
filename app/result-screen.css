@@ -308,6 +308,115 @@ html:not(:lang(zh)) .result-tally p {
     opacity: 0;
   }
 }
+
+/* A wide screen in landscape (a desktop, a tablet on its side) lays the card out like the
+   table it covers: the final position on the left, as large as the card is tall, and the
+   players, the result, the record and the next steps in a column beside it. */
+@media (min-width: 900px) and (min-height: 540px) and (orientation: landscape) {
+  .result-sheet {
+    /* As tall as the screen allows, within its width too: the column beside the board
+       keeps its 360px. */
+    --sheet-h: min(
+      680px,
+      calc(100dvh - 48px),
+      calc((100vw - 480px) / 0.9 + 48px)
+    );
+    --board-w: calc((var(--sheet-h) - 48px) * 0.9);
+    width: calc(var(--board-w) + 360px + 72px);
+    height: var(--sheet-h);
+    padding: 24px;
+    gap: 0 24px;
+    display: grid;
+    grid-template-columns: var(--board-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'board .'
+      'board players'
+      'board how'
+      'board tally'
+      'board actions'
+      'board .';
+    border-radius: 24px;
+  }
+  .result-close {
+    top: 16px;
+    right: 16px;
+    left: auto;
+  }
+  .result-board {
+    grid-area: board;
+  }
+  /* The seal heads the column and the two players face each other under it, each with
+     half the width for a name. */
+  .result-players {
+    grid-area: players;
+    margin: 0;
+    padding: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+  .result-badge {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+  .result-player {
+    grid-row: 2;
+  }
+  .result-badge {
+    min-width: 76px;
+    height: 76px;
+    border-radius: 38px;
+    font-size: calc(38px / max(1, var(--seal-length, 1) * 0.62));
+  }
+  html:not(:lang(zh)) .result-badge {
+    padding: 0 18px;
+    font-size: 18px;
+  }
+  .result-player .avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
+  .result-player-name strong {
+    font-size: 17px;
+  }
+  .result-player-name small {
+    font-size: 13px;
+  }
+  .result-how {
+    grid-area: how;
+    margin-top: 18px;
+    font-size: 14px;
+  }
+  .result-tally {
+    grid-area: tally;
+    margin-top: 18px;
+    padding: 14px 0 12px;
+    border-block: 1px solid #f6ead626;
+  }
+  .result-tally p {
+    gap: 24px;
+    font-size: 18px;
+  }
+  .result-tally b {
+    font-size: 24px;
+  }
+  .result-tally small {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .result-actions {
+    grid-area: actions;
+    margin-top: 36px;
+    padding: 0;
+    gap: 10px;
+  }
+  .result-actions button {
+    min-height: 46px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .result-screen *,
   .result-screen::before,

@@ -746,7 +746,7 @@ async function session(task, base, rooms, states) {
         press(page, 'lucide-flag', ['.game-top-menu']),
       );
       await dialog('AI 开局设置（对局中）', () =>
-        press(page, 'lucide-settings-2', ['.game-top-menu']),
+        press(page, 'lucide-settings-2', ['.game-top-menu', '.header-more']),
       );
       // Wide screens export from the record's heading; phones from the record sheet's, which
       // the top bar's menu opens.
@@ -799,8 +799,9 @@ async function session(task, base, rooms, states) {
         await page.locator('.puzzle-result').waitFor();
         await check('残局过关');
       });
-      // Not a layout check, done once: a level whose moves ran out is over, so the AI
-      // must not answer the last move (its reply used to reopen 没解开).
+      // Not a layout check, done once: when a level's moves run out the AI answers the last
+      // move once (the mate red had to stop, when it has one) and then stops, or a further
+      // reply would reopen 没解开.
       if (locale === 'zh' && widths[0] === GROUPS[0][0])
         await step('残局没解开', async () => {
           await page.goto('/ai/?endgame=b-285a41');
@@ -812,8 +813,14 @@ async function session(task, base, rooms, states) {
           await points.nth(85).dispatchEvent('click');
           await points.nth(76).dispatchEvent('click');
           await page.locator('.puzzle-result').waitFor();
+          const lastTo = () =>
+            points.evaluateAll((els) =>
+              els.findIndex((el) => el.matches('.last-to')),
+            );
+          const answer = await lastTo();
+          if (answer === 76) throw new Error('步数用完后 AI 没有应最后一步');
           await page.waitForTimeout(4000);
-          if (!(await points.nth(76).evaluate((el) => el.matches('.last-to'))))
+          if ((await lastTo()) !== answer)
             throw new Error('没解开之后 AI 又走了一步');
           await page.locator('.puzzle-result').waitFor({ timeout: 1000 });
         });

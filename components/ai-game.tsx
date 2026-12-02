@@ -9,6 +9,7 @@ import {
   Flag,
   GitBranch,
   Download,
+  Ellipsis,
   Eye,
   Handshake,
   LayoutGrid,
@@ -39,7 +40,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from './ui/dialog';
-import { DropdownMenuItem } from './ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import {
   AI_LEVELS,
   boardFen,
@@ -67,7 +73,7 @@ import {
   type EngineInfo,
 } from '@/lib/ai-game';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
-import { playerName, reasonText, sideName } from '@/lib/i18n';
+import { playerName, reasonText, sideName, type MessageKey } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import { BrowserEngine, aiBase, prepareAiPage } from '@/lib/ai-engine';
 import { reportClientError } from '@/lib/telemetry';
@@ -95,6 +101,7 @@ import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
   effectDuration,
+  endingKey,
   updateFeedback,
   type BoardEffect,
   type FeedbackRoom,
@@ -136,6 +143,7 @@ import {
   findEndgame,
   loadEndgames,
   nextLevel,
+  saveLast,
   saveStars,
   starsFor,
   type Endgame,
@@ -216,6 +224,13 @@ export default function AiGame() {
   const [exporting, setExporting] = useState(false);
   // 残局练习: the list (`?endgames`) and the puzzle being played (`?endgame=<id>`).
   const [listing, setListing] = useState(() => search().has('endgames'));
+  // Opened as the map, from the lobby: until a level starts there is nothing to close it to.
+  const [mapFirst] = useState(listing);
+  // Opened at a level (the lobby's 继续): nothing shows until the library has it, rather
+  // than the AI page for a moment.
+  const [levelPending, setLevelPending] = useState(() =>
+    search().has('endgame'),
+  );
   const [puzzle, setPuzzle] = useState<Endgame | null>(null);
   /** The library, once a puzzle has loaded it: for the level's place and the next one. */
   const [library, setLibrary] = useState<readonly Endgame[] | null>(null);
@@ -382,16 +397,18 @@ export default function AiGame() {
         puzzle,
         room.history.filter((m) => m.side === 'red').length,
         room.result,
+        room.turn,
       )
     : null;
-  // A level is decided once red's moves run out, before any result: the AI then stops,
-  // or its reply would reopen the level's end.
+  // Once red's moves run out the AI has one last move (`reply`), the mate red had to keep it
+  // from when there is one; the level is decided after it, and the AI then stops, or a
+  // further move would reopen the level's end.
   const aiTurn =
     started &&
     live &&
     !room.result &&
     room.turn !== match.human &&
-    (!puzzleState || puzzleState === 'playing');
+    (!puzzleState || puzzleState === 'playing' || puzzleState === 'reply');
   const ai = opposite(match.human);
   // A draw offer waits on the other side: ours on the AI's answer, the AI's on ours.
   const drawOffer =
@@ -431,16 +448,18 @@ export default function AiGame() {
       : t('endgames.over', { n: puzzle.mate })
     : '';
   useEffect(() => {
-    if (puzzle && puzzleState === 'solved')
-      saveStars(
-        typeof localStorage === 'undefined' ? null : localStorage,
-        puzzle.id,
-        puzzleStars,
-      );
+    if (!puzzle || puzzleState !== 'solved') return;
+    const storage = typeof localStorage === 'undefined' ? null : localStorage;
+    saveStars(storage, puzzle.id, puzzleStars);
+    // The lobby's 继续 goes on to the next level once this one is passed.
+    void loadEndgames().then((list) =>
+      saveLast(storage, nextLevel(list, puzzle.id)?.id ?? puzzle.id),
+    );
   }, [puzzle, puzzleState, puzzleStars]);
   // The level's end opens once its stamp has landed on the board; it belongs to that try.
+  const puzzleDecided = puzzleState === 'solved' || puzzleState === 'failed';
   const puzzleEnd =
-    puzzle && puzzleState && puzzleState !== 'playing'
+    puzzle && puzzleDecided
       ? `${puzzle.id}:${room.round}:${room.history.length}:${puzzleState}`
       : null;
   useEffect(() => {
@@ -448,19 +467,29 @@ export default function AiGame() {
     const timer = setTimeout(() => setPuzzleResult(puzzleEnd), 1100);
     return () => clearTimeout(timer);
   }, [puzzleEnd]);
-  /** Where a level stands: its chapter, its number in it. */
+  /** A level's name over the board: Chinese reads the source's title, the other languages the
+   * mate it ends in, when it is a named one. */
+  const puzzleName = puzzle
+    ? locale === 'zh'
+      ? puzzle.name
+      : puzzle.pattern
+        ? t(`pattern.${puzzle.pattern}` as MessageKey)
+        : null
+    : null;
+  /** Where a level stands: its chapter in its part, its number in it. */
   const puzzleLevel = useMemo(() => {
     if (!puzzle || !library) return null;
-    const chapters = endgameChapters(library);
+    // Each part counts its chapters from 1, as the map does.
+    const chapters = endgameChapters(library).filter(
+      (c) => c.set === puzzle.set,
+    );
     const at = chapters.findIndex((c) => c.puzzles.includes(puzzle));
     return at < 0
       ? null
       : { chapter: at + 1, n: chapters[at].puzzles.indexOf(puzzle) + 1 };
   }, [puzzle, library]);
   const resultScreen = useResultScreen(
-    started && live && room.result && !puzzle
-      ? `${sessionId}:${room.round}:${room.history.length}:${room.result.reason}`
-      : null,
+    started && live && !puzzle ? endingKey(sessionId, room) : null,
     ended,
     room.result,
   );
@@ -799,6 +828,10 @@ export default function AiGame() {
   function startPuzzle(next: Endgame) {
     if (next.id !== puzzle?.id) setHelp({ hint: false, answer: false });
     setPuzzleResult(null);
+    saveLast(
+      typeof localStorage === 'undefined' ? null : localStorage,
+      next.id,
+    );
     void loadEndgames().then(setLibrary);
     setPuzzle(next);
     setMatch(createAiMatch('red', 'grandmaster', 1, parseFen(next.fen)));
@@ -832,12 +865,16 @@ export default function AiGame() {
     const id = search().get('endgame');
     if (id === null) return;
     let active = true;
-    void loadEndgames().then((list) => {
-      if (!active) return;
-      const found = findEndgame(list, id);
-      if (found) startPuzzle(found);
-      else setListing(true);
-    });
+    void loadEndgames()
+      .then((list) => {
+        if (!active) return;
+        const found = findEndgame(list, id);
+        if (found) startPuzzle(found);
+        else setListing(true);
+      })
+      .finally(() => {
+        if (active) setLevelPending(false);
+      });
     return () => {
       active = false;
     };
@@ -1383,15 +1420,20 @@ export default function AiGame() {
           },
         ];
 
+  if (levelPending) return <main className="app-shell" />;
   if (listing)
     return (
       <EndgameList
         focus={puzzle?.id}
         onPick={startPuzzle}
-        onClose={() => {
-          setListing(false);
-          if (!started) setSetup(true);
-        }}
+        onClose={
+          started || !mapFirst
+            ? () => {
+                setListing(false);
+                if (!started) setSetup(true);
+              }
+            : undefined
+        }
       />
     );
   if (editing)
@@ -1479,32 +1521,36 @@ export default function AiGame() {
           <span>{t('brand.name')}</span>
         </a>
         <div className="header-tools">
-          <button
-            className="text-button"
-            aria-label={t('ai.edit.label')}
-            title={t('ai.edit.label')}
-            onClick={() => setEditing(true)}
-          >
-            <LayoutGrid size={17} />
-            <span className="tool-label">{t('ai.edit')}</span>
-          </button>
-          <button
-            className="text-button"
-            aria-label={t('ai.endgames')}
-            title={t('ai.endgames')}
-            onClick={() => setListing(true)}
-          >
-            <Swords size={17} />
-            <span className="tool-label">{t('ai.endgames')}</span>
-          </button>
-          <button
-            className="text-button"
-            aria-label={t('ai.newGame.label')}
-            onClick={() => setSetup(true)}
-          >
-            <Settings2 size={17} />
-            <span className="tool-label">{t('ai.newGame')}</span>
-          </button>
+          {/* What the page offers beyond this game, in one menu so the column's header
+              stays short: the next game, 摆棋, 残局闯关. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="text-button icon-tool header-more"
+              aria-label={t('play.actions')}
+              title={t('play.actions')}
+            >
+              <Ellipsis size={17} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              className="game-menu-popover"
+            >
+              <DropdownMenuItem onClick={() => setSetup(true)}>
+                <Settings2 />
+                <span>{t('ai.newGame')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setEditing(true)}>
+                <LayoutGrid />
+                <span>{t('ai.edit')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setListing(true)}>
+                <Swords />
+                <span>{t('ai.endgames')}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {/* Sound has one switch, here, as in a friend room. */}
           {started && (
             <button
@@ -1530,9 +1576,14 @@ export default function AiGame() {
           }
           title={
             puzzle
-              ? puzzleLevel
-                ? t('endgames.levelTitle', puzzleLevel)
-                : t('endgames.title')
+              ? [
+                  puzzleLevel
+                    ? t('endgames.levelTitle', puzzleLevel)
+                    : t('endgames.title'),
+                  puzzleName,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
               : t(
                   imported
                     ? room.history.length
@@ -1632,7 +1683,7 @@ export default function AiGame() {
           >
             <StarRow n={puzzleStars} size={15} />
           </span>
-          {puzzleState !== 'playing' && (
+          {puzzleDecided && (
             <output className="puzzle-verdict">
               {puzzleState === 'solved' ? t('endgames.won') : puzzleVerdict}
             </output>
@@ -2019,7 +2070,7 @@ export default function AiGame() {
           }}
         />
       )}
-      {puzzle && puzzleState && puzzleState !== 'playing' && (
+      {puzzle && puzzleDecided && (
         <PuzzleResult
           open={!!puzzleEnd && puzzleResult === puzzleEnd}
           onOpenChange={(open) => setPuzzleResult(open ? puzzleEnd : null)}

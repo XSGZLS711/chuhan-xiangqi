@@ -12,11 +12,24 @@ import {
   type Result,
   type Side,
 } from './xiangqi';
-import type { PublicRoom } from './game';
+import type { PublicRoom, Room } from './game';
 import { movePattern, type PatternId } from './patterns';
 
 /** Shared with the board and the patterns: kept here so existing imports keep working. */
 export { checkLines } from './patterns';
+
+/** Names one ending of a game in `id`, for the result screen (null while it is in play).
+ * Every move and take-back moves `turnAt`, so a game taken back and ended again, the same
+ * way and at the same length (a second agreed draw after 再蒸一下), is a new ending. */
+export function endingKey(
+  id: string,
+  room: Pick<Room, 'round' | 'history' | 'turnAt' | 'result'>,
+): string | null {
+  const { round, history, turnAt, result } = room;
+  return result
+    ? `${id}:${round}:${history.length}:${turnAt}:${result.reason}`
+    : null;
+}
 
 const pieces = (board: Board) =>
   board.filter((piece): piece is Piece => !!piece);

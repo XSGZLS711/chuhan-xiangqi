@@ -3715,6 +3715,8 @@ html {
     margin: 0;
   }
   .in-room .site-header,
+  .endgame-shell > .site-header,
+  .endgame-shell .endgame-heading,
   .in-room .room-column,
   .in-room .desktop-game-actions,
   .in-room .mobile-game-actions,
@@ -3870,7 +3872,7 @@ html {
   }
   /* Every game on a phone: the same top bar and the same row of four labelled buttons
      (components/game-bars.tsx). */
-  .in-room .game-top-bar {
+  :is(.in-room, .endgame-shell) .game-top-bar {
     display: flex;
     align-items: center;
     gap: 2px;
@@ -3878,8 +3880,8 @@ html {
     min-height: 48px;
     border-bottom: 1px solid var(--border);
   }
-  .in-room .game-top-bar > :is(a, button),
-  .in-room .game-top-bar .game-top-menu {
+  :is(.in-room, .endgame-shell) .game-top-bar > :is(a, button),
+  :is(.in-room, .endgame-shell) .game-top-bar .game-top-menu {
     display: grid;
     place-items: center;
     flex: none;

@@ -42,6 +42,7 @@ import {
   updateFeedback,
   branchFeedback,
   effectDuration,
+  endingKey,
   LOW_CLOCK_MS,
   type BoardEffect,
   type SoundKind,
@@ -934,9 +935,7 @@ export default function Home() {
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
   const resultScreen = useResultScreen(
-    room?.result
-      ? `${room.id}:${room.round}:${room.history.length}:${room.result.reason}`
-      : null,
+    room ? endingKey(room.id, room) : null,
     ended,
     room?.result ?? null,
   );
