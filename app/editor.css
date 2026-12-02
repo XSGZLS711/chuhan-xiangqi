@@ -569,3 +569,186 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A star out of reach for now (help seen on the level, `saveHelp`): dashed. */
+.star-row svg.capped {
+  stroke-dasharray: 2.5 2.5;
+  opacity: 0.8;
+}
+/* The heart a player gives a level: hollow, then filled red with a small beat. */
+.like-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.like-button.on {
+  color: var(--heart);
+}
+.like-button.on svg {
+  fill: currentColor;
+  animation: like-beat 0.35s var(--ease-spring);
+}
+@keyframes like-beat {
+  40% {
+    scale: 1.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .like-button.on svg {
+    animation: none;
+  }
+}
+.puzzle-banner-like {
+  margin-inline-start: auto;
+}
+.puzzle-result-like {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.puzzle-result-record {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.puzzle-result-record.improved {
+  color: var(--emphasis);
+  font-weight: 600;
+}
+.puzzle-result-record .star-row {
+  gap: 1px;
+}
+.puzzle-result-record .star-row svg {
+  animation: none;
+}
+.puzzle-result-cooling,
+.puzzle-help-note.cooling {
+  margin: -6px 0 0;
+  font-size: 12px;
+  color: var(--star);
+}
+.puzzle-help-note.cooling {
+  margin: -4px 0 8px;
+}
+/* On the map: a liked level wears a small heart, a level passed more than once its count. */
+.endgame-disc {
+  position: relative;
+}
+.endgame-node-heart {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  color: var(--heart);
+  fill: currentColor;
+  stroke: var(--background);
+  stroke-width: 2.5;
+  paint-order: stroke;
+}
+.endgame-node-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.endgame-node-score small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+/* 收藏, the third tab: as wide as its word. */
+.endgame-parts:has(.endgame-liked-tab) {
+  grid-template-columns: 1fr 1fr auto;
+}
+.endgame-liked-tab svg {
+  align-self: center;
+  color: var(--heart);
+}
+.endgame-liked-tab[aria-selected='true'] svg {
+  color: inherit;
+  fill: currentColor;
+}
+.endgame-liked {
+  display: grid;
+  gap: 8px;
+}
+.endgame-liked-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+.endgame-liked-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  color: inherit;
+}
+.endgame-liked-row .endgame-disc {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  font-size: 15px;
+  box-shadow:
+    0 2px 0 #a8763f,
+    0 3px 6px #3e281533;
+}
+.endgame-liked-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.35;
+}
+.endgame-liked-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.endgame-liked-name small,
+.endgame-liked-score small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.endgame-liked-score {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.endgame-liked-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 24px 0;
+  padding: 0 24px;
+  font-size: 14px;
+  line-height: 1.7;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.endgame-liked-empty svg {
+  color: var(--heart);
+}

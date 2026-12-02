@@ -134,7 +134,7 @@ import {
 } from '@/lib/record';
 import { NAME } from '@/lib/tokens';
 import PositionEditor from './position-editor';
-import EndgameList, { StarRow } from './endgame-list';
+import EndgameList, { LikeButton, StarRow } from './endgame-list';
 import PuzzleResult from './puzzle-result';
 import { historyMoveText } from '@/lib/notation';
 import {
@@ -143,10 +143,18 @@ import {
   findEndgame,
   loadEndgames,
   nextLevel,
+  readCooling,
+  readLiked,
+  saveHelp,
   saveLast,
-  saveStars,
+  savePass,
+  starCap,
   starsFor,
+  toggleLiked,
+  type Cooling,
   type Endgame,
+  type LevelRecord,
+  type Stars,
 } from '@/lib/endgames';
 import RecordExport from './record-export';
 import { gamePhases, SCORE_CAP, type ReviewPoint } from '@/lib/review';
@@ -236,6 +244,17 @@ export default function AiGame() {
   const [library, setLibrary] = useState<readonly Endgame[] | null>(null);
   /** What this puzzle has been helped with, which sets its stars; a retry keeps it. */
   const [help, setHelp] = useState({ hint: false, answer: false });
+  /** Help seen on this level before, until other levels are passed (`saveHelp`). */
+  const [cooling, setCooling] = useState<Cooling | null>(null);
+  /** The pass just made: the best stars before it and the level's record after it. */
+  const [passed, setPassed] = useState<{
+    best: Stars | null;
+    record: LevelRecord;
+  } | null>(null);
+  /** The levels marked with a heart. */
+  const [liked, setLiked] = useState<string[]>(() =>
+    readLiked(typeof localStorage === 'undefined' ? null : localStorage),
+  );
   /** The try whose end is showing (`puzzleEnd`), or null. */
   const [puzzleResult, setPuzzleResult] = useState<string | null>(null);
   const [human, setHuman] = useState<Side>(
@@ -440,7 +459,17 @@ export default function AiGame() {
     !fixed &&
     (room.history.some((m) => m.side === match.human) || !!room.result);
   const ended = live && !!room.result;
-  const puzzleStars = starsFor(help);
+  const puzzleStars = Math.min(starsFor(help), cooling?.stars ?? 3) as Stars;
+  const puzzleLiked = !!puzzle && liked.includes(puzzle.id);
+  function likePuzzle() {
+    if (puzzle)
+      setLiked(
+        toggleLiked(
+          typeof localStorage === 'undefined' ? null : localStorage,
+          puzzle.id,
+        ),
+      );
+  }
   const redMoves = room.history.filter((m) => m.side === 'red').length;
   const puzzleVerdict = puzzle
     ? room.result
@@ -450,7 +479,8 @@ export default function AiGame() {
   useEffect(() => {
     if (!puzzle || puzzleState !== 'solved') return;
     const storage = typeof localStorage === 'undefined' ? null : localStorage;
-    saveStars(storage, puzzle.id, puzzleStars);
+    setPassed(savePass(storage, puzzle.id, puzzleStars));
+    setCooling(readCooling(storage).get(puzzle.id) ?? null);
     // The lobby's 继续 goes on to the next level once this one is passed.
     void loadEndgames().then((list) =>
       saveLast(storage, nextLevel(list, puzzle.id)?.id ?? puzzle.id),
@@ -828,6 +858,12 @@ export default function AiGame() {
   function startPuzzle(next: Endgame) {
     if (next.id !== puzzle?.id) setHelp({ hint: false, answer: false });
     setPuzzleResult(null);
+    setPassed(null);
+    setCooling(
+      readCooling(
+        typeof localStorage === 'undefined' ? null : localStorage,
+      ).get(next.id) ?? null,
+    );
     saveLast(
       typeof localStorage === 'undefined' ? null : localStorage,
       next.id,
@@ -1034,6 +1070,12 @@ export default function AiGame() {
   async function puzzleHint() {
     if (!puzzleTurn) return;
     setHelp((h) => ({ ...h, hint: true }));
+    if (puzzle && !help.hint)
+      saveHelp(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        puzzle.id,
+        2,
+      );
     const move = await puzzleMove();
     if (move && legalMove(board, move.from, move.to, turn)) {
       playSound('select', 0, soundPan(move.from, match.human === 'black'));
@@ -1045,6 +1087,12 @@ export default function AiGame() {
   async function puzzleAnswer() {
     if (!puzzleTurn) return;
     setHelp({ hint: true, answer: true });
+    if (puzzle && !help.answer)
+      saveHelp(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        puzzle.id,
+        1,
+      );
     const move = await puzzleMove();
     if (move && legalMove(board, move.from, move.to, turn)) {
       setMatch((current) =>
@@ -1610,7 +1658,7 @@ export default function AiGame() {
                   ))}
                 </span>
                 <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
-                  <StarRow n={puzzleStars} size={13} />
+                  <StarRow n={puzzleStars} size={13} cap={cooling?.stars} />
                 </span>
               </>
             ) : imported ? (
@@ -1620,6 +1668,15 @@ export default function AiGame() {
                 t('ai.setup.toMove', { side: sideName(locale, turn) })
               )
             ) : undefined
+          }
+          tools={
+            puzzle && (
+              <LikeButton
+                liked={puzzleLiked}
+                onClick={likePuzzle}
+                className="game-top-like"
+              />
+            )
           }
           menu={
             puzzle ? (
@@ -1681,8 +1738,13 @@ export default function AiGame() {
             className="puzzle-banner-stars"
             aria-label={tn('endgames.starsEarned', puzzleStars)}
           >
-            <StarRow n={puzzleStars} size={15} />
+            <StarRow n={puzzleStars} size={15} cap={cooling?.stars} />
           </span>
+          <LikeButton
+            liked={puzzleLiked}
+            onClick={likePuzzle}
+            className="puzzle-banner-like"
+          />
           {puzzleDecided && (
             <output className="puzzle-verdict">
               {puzzleState === 'solved' ? t('endgames.won') : puzzleVerdict}
@@ -1928,7 +1990,16 @@ export default function AiGame() {
             </div>
           )}
           {puzzle && (
-            <p className="puzzle-help-note">{t('endgames.helpNote')}</p>
+            <p className={`puzzle-help-note ${cooling ? 'cooling' : ''}`}>
+              {cooling
+                ? tn(
+                    cooling.stars === 1
+                      ? 'endgames.cooling.answer'
+                      : 'endgames.cooling.hint',
+                    cooling.left,
+                  )
+                : t('endgames.helpNote')}
+            </p>
           )}
         </section>
         <aside
@@ -2083,6 +2154,12 @@ export default function AiGame() {
           }
           moves={room.history.map((move) => historyMoveText(move, notation))}
           verdict={puzzleVerdict}
+          best={passed?.best ?? null}
+          record={passed?.record ?? null}
+          cooling={cooling}
+          capped={starsFor(help) > puzzleStars}
+          liked={puzzleLiked}
+          onLike={likePuzzle}
           onAgain={() => startPuzzle(puzzle)}
           onNext={(() => {
             const next = library && nextLevel(library, puzzle.id);

@@ -237,3 +237,126 @@ export function starTotals(stars: ReadonlyMap<string, Stars>) {
   for (const n of stars.values()) total += n;
   return { passed: stars.size, stars: total };
 }
+
+// What this device remembers of each passed level beside its best stars: the stars of the
+// first pass and how many times it was passed. A level passed before this was kept has no
+// record; it shows its best stars alone.
+export type LevelRecord = { first: Stars; passes: number };
+export const RECORD_KEY = 'chuhan-endgames-record';
+// Help seen on a level is remembered until COOL_LEVELS other levels are passed: until then a
+// pass there earns no more than that help allows (2 after 提示, 1 after 答案), so the answer
+// cannot be replayed from memory straight away for three stars.
+export type Cooling = { stars: 1 | 2; left: number };
+export const COOLING_KEY = 'chuhan-endgames-help';
+export const COOL_LEVELS = 3;
+
+function readObject(storage: Pick<Storage, 'getItem'> | null, key: string) {
+  try {
+    const value: unknown = JSON.parse(storage?.getItem(key) ?? '{}');
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+function writeObject(
+  storage: Pick<Storage, 'setItem'> | null,
+  key: string,
+  value: unknown,
+) {
+  try {
+    storage?.setItem(key, JSON.stringify(value));
+  } catch {
+    /* Full or blocked: the screen still shows it until the page closes. */
+  }
+}
+const isStars = (n: unknown): n is Stars => n === 1 || n === 2 || n === 3;
+
+export function readRecords(
+  storage: Pick<Storage, 'getItem'> | null,
+): Map<string, LevelRecord> {
+  const records = new Map<string, LevelRecord>();
+  for (const [id, r] of Object.entries(readObject(storage, RECORD_KEY))) {
+    const { first, passes } = (r ?? {}) as Partial<LevelRecord>;
+    if (isStars(first) && typeof passes === 'number' && passes > 0)
+      records.set(id, { first, passes });
+  }
+  return records;
+}
+export function readCooling(
+  storage: Pick<Storage, 'getItem'> | null,
+): Map<string, Cooling> {
+  const cooling = new Map<string, Cooling>();
+  for (const [id, c] of Object.entries(readObject(storage, COOLING_KEY))) {
+    const { stars, left } = (c ?? {}) as Partial<Cooling>;
+    if ((stars === 1 || stars === 2) && typeof left === 'number' && left > 0)
+      cooling.set(id, { stars, left });
+  }
+  return cooling;
+}
+/** The most a pass of `id` can earn now. */
+export const starCap = (cooling: ReadonlyMap<string, Cooling>, id: string) =>
+  (cooling.get(id)?.stars ?? 3) as Stars;
+/** 提示 (2) or 答案 (1) used on `id`: its cap holds until COOL_LEVELS other levels are passed. */
+export function saveHelp(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  id: string,
+  stars: 1 | 2,
+) {
+  const cooling = readCooling(storage);
+  cooling.set(id, {
+    stars: Math.min(cooling.get(id)?.stars ?? 3, stars) as 1 | 2,
+    left: COOL_LEVELS,
+  });
+  writeObject(storage, COOLING_KEY, Object.fromEntries(cooling));
+}
+/** A pass of `id` with `stars`: its best stars, its record, and one level nearer for every
+ * other level cooling down. Returns the record as it was before, and as it is now. */
+export function savePass(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  id: string,
+  stars: Stars,
+) {
+  const best = readStars(storage).get(id) ?? null;
+  const records = readRecords(storage);
+  const before = records.get(id) ?? null;
+  const after: LevelRecord = {
+    first: before?.first ?? best ?? stars,
+    passes: (before?.passes ?? (best ? 1 : 0)) + 1,
+  };
+  records.set(id, after);
+  writeObject(storage, RECORD_KEY, Object.fromEntries(records));
+  const cooling = readCooling(storage);
+  for (const [other, c] of cooling)
+    if (other !== id)
+      if (c.left > 1) cooling.set(other, { ...c, left: c.left - 1 });
+      else cooling.delete(other);
+  writeObject(storage, COOLING_KEY, Object.fromEntries(cooling));
+  saveStars(storage, id, stars);
+  return { best, record: after };
+}
+
+// The levels marked with a heart, oldest first; this device only, like the stars.
+export const LIKED_KEY = 'chuhan-endgames-liked';
+export function readLiked(storage: Pick<Storage, 'getItem'> | null): string[] {
+  try {
+    const value: unknown = JSON.parse(storage?.getItem(LIKED_KEY) ?? '[]');
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+export function toggleLiked(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  id: string,
+): string[] {
+  const liked = readLiked(storage);
+  const next = liked.includes(id)
+    ? liked.filter((x) => x !== id)
+    : [...liked, id];
+  writeObject(storage, LIKED_KEY, next);
+  return next;
+}

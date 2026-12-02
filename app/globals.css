@@ -54,6 +54,7 @@
   --success-surface: #e5e9e1;
   --success-border: #cbd4c4;
   --star: #b9832f;
+  --heart: #d6404a;
   --ring: #a94035;
   --board-start: #dfb879;
   --board-center: #efd19a;
@@ -94,6 +95,7 @@
     --success-surface: #2f3c2f;
     --success-border: #53624a;
     --star: #e0b062;
+    --heart: #ef6b6f;
     --ring: #d59170;
     --board-start: #9c7c50;
     --board-center: #b79a69;

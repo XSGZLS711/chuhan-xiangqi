@@ -825,11 +825,36 @@ const messages: Record<MessageKey, string> = {
   'endgames.stars.3': 'Không dùng gợi ý: ba sao',
   'endgames.stars.2': 'Có dùng gợi ý: hai sao',
   'endgames.stars.1': 'Đã xem đáp án: một sao',
+  'endgames.stars.capped.1': 'vừa xem đáp án, lần này một sao',
+  'endgames.stars.capped.2': 'vừa xem gợi ý, lần này hai sao',
   'endgames.again': 'Chơi lại',
   'endgames.nextLevel': 'Ải tiếp theo',
   'endgames.map': 'Các ải',
   'endgames.result.close': 'Xem bàn cờ',
   'endgames.close': 'Đóng',
+  'endgames.like': 'Thích ván này',
+  'endgames.unlike': 'Bỏ thích',
+  'endgames.liked': 'Đã thích',
+  'endgames.liked.empty':
+    'Chưa có gì. Qua màn rồi bấm ♡, ván bạn thích sẽ nằm ở đây.',
+  'endgames.passes.one': 'qua {n} lần',
+  'endgames.passes.other': 'qua {n} lần',
+  'endgames.record.first': 'Lần đầu',
+  'endgames.record.best': 'Tốt nhất',
+  'endgames.record.up': 'Lên sao',
+  'endgames.record.passes.one': 'lần qua thứ {n}',
+  'endgames.record.passes.other': 'lần qua thứ {n}',
+  'endgames.cooling.hint.one':
+    'Bạn đã xem gợi ý: qua {n} màn khác trước rồi mới lại được ba sao.',
+  'endgames.cooling.hint.other':
+    'Bạn đã xem gợi ý: qua {n} màn khác trước rồi mới lại được ba sao.',
+  'endgames.cooling.answer.one':
+    'Bạn đã xem đáp án: qua {n} màn khác trước rồi mới lại được ba sao.',
+  'endgames.cooling.answer.other':
+    'Bạn đã xem đáp án: qua {n} màn khác trước rồi mới lại được ba sao.',
+  'endgames.cooling.again.one': 'Qua {n} màn khác rồi quay lại để lấy ba sao.',
+  'endgames.cooling.again.other':
+    'Qua {n} màn khác rồi quay lại để lấy ba sao.',
   'endgames.set.basic': 'Đòn sát cơ bản',
   'endgames.set.basic.note':
     'Bài ngắn về các đòn chiếu hết thường gặp, hết cờ sau một đến bốn nước, lấy từ dự án mã nguồn mở xiangqi-lan.',
