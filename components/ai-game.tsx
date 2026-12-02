@@ -9,6 +9,7 @@ import {
   Flag,
   GitBranch,
   Download,
+  Ellipsis,
   Eye,
   Handshake,
   LayoutGrid,
@@ -39,7 +40,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from './ui/dialog';
-import { DropdownMenuItem } from './ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import {
   AI_LEVELS,
   boardFen,
@@ -95,6 +101,7 @@ import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
   effectDuration,
+  endingKey,
   updateFeedback,
   type BoardEffect,
   type FeedbackRoom,
@@ -458,9 +465,7 @@ export default function AiGame() {
       : { chapter: at + 1, n: chapters[at].puzzles.indexOf(puzzle) + 1 };
   }, [puzzle, library]);
   const resultScreen = useResultScreen(
-    started && live && room.result && !puzzle
-      ? `${sessionId}:${room.round}:${room.history.length}:${room.result.reason}`
-      : null,
+    started && live && !puzzle ? endingKey(sessionId, room) : null,
     ended,
     room.result,
   );
@@ -1479,32 +1484,36 @@ export default function AiGame() {
           <span>{t('brand.name')}</span>
         </a>
         <div className="header-tools">
-          <button
-            className="text-button"
-            aria-label={t('ai.edit.label')}
-            title={t('ai.edit.label')}
-            onClick={() => setEditing(true)}
-          >
-            <LayoutGrid size={17} />
-            <span className="tool-label">{t('ai.edit')}</span>
-          </button>
-          <button
-            className="text-button"
-            aria-label={t('ai.endgames')}
-            title={t('ai.endgames')}
-            onClick={() => setListing(true)}
-          >
-            <Swords size={17} />
-            <span className="tool-label">{t('ai.endgames')}</span>
-          </button>
-          <button
-            className="text-button"
-            aria-label={t('ai.newGame.label')}
-            onClick={() => setSetup(true)}
-          >
-            <Settings2 size={17} />
-            <span className="tool-label">{t('ai.newGame')}</span>
-          </button>
+          {/* What the page offers beyond this game, in one menu so the column's header
+              stays short: the next game, 摆棋, 残局闯关. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="text-button icon-tool header-more"
+              aria-label={t('play.actions')}
+              title={t('play.actions')}
+            >
+              <Ellipsis size={17} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              className="game-menu-popover"
+            >
+              <DropdownMenuItem onClick={() => setSetup(true)}>
+                <Settings2 />
+                <span>{t('ai.newGame')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setEditing(true)}>
+                <LayoutGrid />
+                <span>{t('ai.edit')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setListing(true)}>
+                <Swords />
+                <span>{t('ai.endgames')}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {/* Sound has one switch, here, as in a friend room. */}
           {started && (
             <button

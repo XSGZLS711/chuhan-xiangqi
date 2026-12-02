@@ -32,7 +32,8 @@ const reducedMotion = () =>
  * already over when the page loads, or one returned to from the review, does not open it
  * again. A game ended by a move waits for that move to land; a resignation, a timeout or an
  * agreed draw follows at once. The end's stamp and sound wait for the screen (`endSounds`).
- * `game` names the finished game (null while it is in play); `ended` is false while the
+ * `game` names the finished game (null while it is in play), and differs for an ending taken
+ * back and reached again; `ended` is false while the
  * position is being reviewed or explored, which hides the screen. */
 export function useResultScreen(
   game: string | null,

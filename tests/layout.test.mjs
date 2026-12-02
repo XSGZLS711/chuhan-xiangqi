@@ -746,7 +746,7 @@ async function session(task, base, rooms, states) {
         press(page, 'lucide-flag', ['.game-top-menu']),
       );
       await dialog('AI 开局设置（对局中）', () =>
-        press(page, 'lucide-settings-2', ['.game-top-menu']),
+        press(page, 'lucide-settings-2', ['.game-top-menu', '.header-more']),
       );
       // Wide screens export from the record's heading; phones from the record sheet's, which
       // the top bar's menu opens.
