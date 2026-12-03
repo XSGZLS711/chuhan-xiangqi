@@ -13,6 +13,8 @@ import {
   signOut,
 } from '../worker/accounts';
 import { deleteGame, listGames, saveGame } from '../worker/archive-api';
+import type { EndgameProgress } from '../lib/endgame-progress';
+import { syncEndgames } from '../worker/endgame-api';
 import { hashToken } from '../worker/identity';
 
 // A throwaway local D1 with every migration applied, as production has.
@@ -84,6 +86,22 @@ const games = (
     headers: { cookie: `chuhan_session=${token}`, ...headers },
     ...(body ? { body } : {}),
   });
+const endgames = (token: string, body: unknown, headers = {}) =>
+  syncEndgames(
+    new Request('https://chess.example/api/endgames', {
+      method: 'POST',
+      headers: { cookie: `chuhan_session=${token}`, ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+    db,
+  );
+const progress = (levels: Record<string, unknown>, extra = {}) => ({
+  levels,
+  liked: {},
+  cooling: {},
+  last: null,
+  ...extra,
+});
 const upload = (token: string, game: unknown) =>
   saveGame(games(token, { method: 'POST', body: JSON.stringify(game) }), db);
 async function listAll(token: string) {
@@ -265,6 +283,11 @@ await test('删除账号后登录方式、对局和所有会话一并删除，�
   );
   const me = await player(request(first), db);
   assert.equal((await upload(first, finished('friend:gone:1'))).status, 204);
+  const level = { s: 3, f: 3, t: 1, p: { abcdefgh: 1 } };
+  assert.equal(
+    (await endgames(first, progress({ 'b-000001': level }))).status,
+    200,
+  );
   await deleteAccount(db, me.id);
   assert.equal((await player(request(first), db)).signedIn, false);
   assert.equal(
@@ -272,7 +295,13 @@ await test('删除账号后登录方式、对局和所有会话一并删除，�
     false,
     '其他设备也一并退出',
   );
-  for (const table of ['users', 'identities', 'sessions', 'archived_games']) {
+  for (const table of [
+    'users',
+    'identities',
+    'sessions',
+    'archived_games',
+    'endgame_progress',
+  ]) {
     const row = await db
       .prepare(
         `SELECT COUNT(*) AS n FROM ${table} WHERE ${table === 'users' ? 'id' : 'user_id'} = ?`,
@@ -415,6 +444,61 @@ await test('删除单局只删自己的', async () => {
   assert.equal((await remove(gamesB, '')).status, 400);
   assert.equal((await remove(gamesB)).status, 204);
   assert.equal(await exists(gamesA), 404, '两台设备都看不到了');
+});
+await test('残局进度只给登录的玩家，两台设备的进度合并，重复发送不重复计数', async () => {
+  const level = (s: number, f: number, t: number, p: object) => ({
+    s,
+    f,
+    t,
+    p,
+  });
+  assert.equal(
+    (await endgames('5'.repeat(64), progress({}))).status,
+    401,
+    '没登录',
+  );
+  assert.equal(
+    (
+      await endgames(gamesA, progress({}), {
+        origin: 'https://evil.example',
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await endgames(gamesA, 'not json')).status, 400);
+  assert.equal((await endgames(gamesA, 'x'.repeat(600 * 1024))).status, 413);
+  const phone = progress(
+    { 'b-000001': level(2, 2, 100, { phone001: 2 }) },
+    { liked: { 'b-000001': { on: true, t: 10 } } },
+  );
+  const desk = progress(
+    {
+      'b-000001': level(3, 1, 50, { desk0001: 1 }),
+      'b-000002': level(1, 1, 60, { desk0001: 1 }),
+    },
+    { liked: { 'b-000001': { on: false, t: 20 } } },
+  );
+  assert.equal((await endgames(gamesA, phone)).status, 200);
+  // The same account on another device: what it gets back holds both.
+  const merged = (await (
+    await endgames(gamesB, desk)
+  ).json()) as EndgameProgress;
+  assert.deepEqual(merged.levels['b-000001'], {
+    s: 3,
+    f: 1,
+    t: 50,
+    p: { phone001: 2, desk0001: 1 },
+  });
+  assert.deepEqual(merged.liked['b-000001'], { on: false, t: 20 });
+  const again = (await (
+    await endgames(gamesA, phone)
+  ).json()) as EndgameProgress;
+  assert.deepEqual(again, merged, '再发一次不变');
+  // Another account sees none of it.
+  const other = (await (
+    await endgames(gamesOther, progress({}))
+  ).json()) as EndgameProgress;
+  assert.deepEqual(other.levels, {});
 });
 await test('账号表不可用时照常按匿名下棋', async () => {
   const broken = {

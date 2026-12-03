@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { engineMove } from '../lib/ai-game';
 import {
+  emptyProgress,
+  mergeProgress,
+  parseProgress,
+  progressKey,
+  type EndgameProgress,
+} from '../lib/endgame-progress';
+import {
   ENDGAME_SETS,
   chapterOf,
   currentLevel,
@@ -27,6 +34,8 @@ import {
   toggleLiked,
   COOL_LEVELS,
   starTotals,
+  applyProgress,
+  localProgress,
   type Endgame,
   type Stars,
 } from '../lib/endgames';
@@ -286,6 +295,119 @@ assert.equal(readLast(storage), null);
 saveLast(storage, 'b-1');
 assert.equal(readLast(storage), 'b-1');
 assert.equal(readLast(null), null);
+
+// Synced with the account: two devices and the account's copy, merged the way the server does.
+{
+  const device = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (k: string) => values.get(k) ?? null,
+      setItem: (k: string, v: string) => void values.set(k, v),
+    };
+  };
+  let account: EndgameProgress = emptyProgress();
+  // What `lib/endgame-sync.ts` does: send, merge on the server, write the answer back.
+  const sync = (storage: ReturnType<typeof device>) => {
+    const sent = parseProgress(
+      JSON.parse(JSON.stringify(localProgress(storage))),
+    );
+    assert(sent);
+    account = mergeProgress(account, sent);
+    applyProgress(
+      storage,
+      mergeProgress(account, localProgress(storage)),
+      account,
+    );
+  };
+  const ids = ['b-000001', 'b-000002', 'b-000003', 'b-000004', 'c-000001'];
+  const [one, two, three, four, five] = ids;
+  const phone = device();
+  const desk = device();
+  // The phone played before signing in, before the times were kept: a solved-only level, a
+  // pass with its record, a heart and help seen.
+  saveSolved(phone, one);
+  savePass(phone, two, 2, 1000);
+  savePass(phone, two, 3, 2000);
+  toggleLiked(phone, five, 1500);
+  saveHelp(phone, four, 1, 2500);
+  saveLast(phone, three, 2600);
+  // The desk too, on its own.
+  savePass(desk, two, 1, 500);
+  savePass(desk, three, 3, 3000);
+  sync(phone);
+  sync(desk);
+  sync(phone);
+  for (const storage of [phone, desk]) {
+    assert.deepEqual(Object.fromEntries(readStars(storage)), {
+      [one]: 3,
+      [two]: 3,
+      [three]: 3,
+    });
+    const records = readRecords(storage);
+    // The desk's first pass of `two` came earlier; passes add up over both devices.
+    assert.deepEqual(records.get(two), { first: 1, passes: 3 });
+    assert.deepEqual(records.get(three), { first: 3, passes: 1 });
+    assert.deepEqual(readLiked(storage), [five]);
+    assert.deepEqual(readCooling(storage).get(four), { stars: 1, left: 3 });
+    assert.equal(readLast(storage), three);
+  }
+  // Syncing again sends nothing new and counts no pass twice.
+  const settled = progressKey(account);
+  sync(desk);
+  sync(phone);
+  sync(desk);
+  assert.equal(progressKey(account), settled);
+  // A heart taken back on one device goes on the other; a pass on the desk counts once, and
+  // cools the help seen on the phone.
+  toggleLiked(desk, five, 5000);
+  savePass(desk, two, 3, 5100);
+  sync(desk);
+  sync(phone);
+  assert.deepEqual(readLiked(phone), []);
+  assert.equal(readRecords(phone).get(two)?.passes, 4);
+  assert.deepEqual(readCooling(phone).get(four), { stars: 1, left: 2 });
+  // The phone's browser data cleared: signing in again brings it all back, and its new passes
+  // add to the old ones rather than replacing them.
+  const cleared = device();
+  sync(cleared);
+  assert.equal(
+    progressKey(account),
+    progressKey(mergeProgress(account, localProgress(cleared))),
+  );
+  assert.equal(readStars(cleared).size, 3);
+  savePass(cleared, two, 3, 6000);
+  sync(cleared);
+  sync(desk);
+  assert.equal(readRecords(desk).get(two)?.passes, 5);
+  // Any order of merging gives one result.
+  const a = localProgress(phone);
+  const b = localProgress(desk);
+  assert.equal(
+    progressKey(mergeProgress(a, b)),
+    progressKey(mergeProgress(b, a)),
+  );
+  assert.equal(progressKey(mergeProgress(a, a)), progressKey(a));
+  // What the server keeps is checked: odd ids, devices and values are left out.
+  assert.equal(parseProgress('x'), null);
+  assert.deepEqual(
+    parseProgress({
+      levels: {
+        [one]: { s: 3, f: 2, t: 1, p: { abcdefgh12: 2, 'bad device': 1 } },
+        'not-an-id': { s: 3, f: 3, t: 0, p: {} },
+        [two]: { s: 4, f: 1, t: 0, p: {} },
+      },
+      liked: { [one]: { on: 'yes', t: 1 } },
+      cooling: { [two]: { s: 3, l: 1, t: 1 } },
+      last: { id: '../x', t: 1 },
+    }),
+    {
+      levels: { [one]: { s: 3, f: 2, t: 1, p: { abcdefgh12: 2 } } },
+      liked: {},
+      cooling: {},
+      last: null,
+    },
+  );
+}
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
 // mean the puzzle allows more moves than it needs.

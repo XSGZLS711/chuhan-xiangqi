@@ -21,6 +21,7 @@ import {
   type EndgameSet,
   type Stars,
 } from '@/lib/endgames';
+import { endgamesChanged, onEndgamesSynced } from '@/lib/endgame-sync';
 import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
 import { GameTopBar } from './game-bars';
@@ -123,22 +124,34 @@ export default function EndgameList({
   const { t, tn } = useLocale();
   const chapterName = useChapterName();
   const title = usePuzzleTitle();
-  const [stars] = useState<Map<string, Stars>>(() =>
+  const [stars, setStars] = useState<Map<string, Stars>>(() =>
     readStars(typeof localStorage === 'undefined' ? null : localStorage),
   );
-  const [records] = useState(() =>
+  const [records, setRecords] = useState(() =>
     readRecords(typeof localStorage === 'undefined' ? null : localStorage),
   );
   const [liked, setLiked] = useState<string[]>(() =>
     readLiked(typeof localStorage === 'undefined' ? null : localStorage),
   );
-  const like = (id: string) =>
+  // Read again whenever the account's progress has come in.
+  useEffect(
+    () =>
+      onEndgamesSynced(() => {
+        setStars(readStars(localStorage));
+        setRecords(readRecords(localStorage));
+        setLiked(readLiked(localStorage));
+      }),
+    [],
+  );
+  const like = (id: string) => {
     setLiked(
       toggleLiked(
         typeof localStorage === 'undefined' ? null : localStorage,
         id,
       ),
     );
+    endgamesChanged();
+  };
   const [last] = useState(() => {
     const id =
       focus ??
