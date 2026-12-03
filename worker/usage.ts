@@ -12,7 +12,6 @@ export const usage = {
   alarms: 0,
   /** Rows a Durable Object wrote, `setAlarm` counted as one. */
   durableRowsWritten: 0,
-  d1RowsWritten: 0,
 };
 
 export const isLocal = (req: Request) =>

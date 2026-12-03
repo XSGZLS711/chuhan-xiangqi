@@ -6,7 +6,7 @@ import {
   serializeArchive,
 } from '../lib/archive';
 import { player } from './accounts';
-import { sameOrigin } from './identity';
+import { hashToken, sameOrigin } from './identity';
 
 // 最近对局 kept on the account, so another device signed in to it sees the same list.
 const PAGE = 50;
@@ -32,7 +32,17 @@ function position(cursor: string): [number, string] | null {
     : null;
 }
 
-/** Newest first, a page at a time; `?id=` reads one game instead. */
+// Which account a list belongs to, for the page's copy of it: the same account always gives the
+// same value, and the value says nothing of the account's id.
+const ownerTag = async (user: string) =>
+  (await hashToken('archive:' + user)).slice(0, 16);
+type Row = { id: string; played_at: number; data: string; created_at: number };
+// The newest `created_at` among the rows: the page asks for games since then next time.
+const cursorOf = (rows: Row[]) =>
+  rows.length ? Math.max(...rows.map((row) => row.created_at)) : null;
+
+/** Newest first, a page at a time; `?id=` reads one game instead, and `?since=` only the games
+ * the account received at or after that `cursor` (at most 200, as the account keeps). */
 export async function listGames(req: Request, db: D1Database) {
   const user = await owner(req, db);
   if (user instanceof Response) return user;
@@ -47,6 +57,29 @@ export async function listGames(req: Request, db: D1Database) {
       ? Response.json({ game: JSON.parse(row.data) }, { headers: noStore })
       : fail('game-not-found', 404);
   }
+  const since = params.get('since');
+  if (since !== null) {
+    const from = Number(since);
+    if (!since || !Number.isSafeInteger(from)) return fail('bad-page', 400);
+    // Games received in the same millisecond as the last one seen come again; the page keeps
+    // each game once by its id.
+    const { results } = await db
+      .prepare(
+        `SELECT id, played_at, data, created_at FROM archived_games
+         WHERE user_id = ? AND created_at >= ? ORDER BY created_at LIMIT ?`,
+      )
+      .bind(user, from, ARCHIVE_LIMIT)
+      .all<Row>();
+    return Response.json(
+      {
+        games: results.map((row) => JSON.parse(row.data) as unknown),
+        next: null,
+        cursor: cursorOf(results) ?? from,
+        owner: await ownerTag(user),
+      },
+      { headers: noStore },
+    );
+  }
   const before = params.get('before');
   const after = before === null ? null : position(before);
   if (before !== null && !after) return fail('bad-page', 400);
@@ -54,18 +87,20 @@ export async function listGames(req: Request, db: D1Database) {
   const [at, last] = after ?? [Number.MAX_SAFE_INTEGER, ''];
   const { results } = await db
     .prepare(
-      `SELECT id, played_at, data FROM archived_games
+      `SELECT id, played_at, data, created_at FROM archived_games
        WHERE user_id = ? AND (played_at, id) < (?, ?)
        ORDER BY played_at DESC, id DESC LIMIT ?`,
     )
     .bind(user, at, last, PAGE + 1)
-    .all<{ id: string; played_at: number; data: string }>();
+    .all<Row>();
   const page = results.slice(0, PAGE);
   const end = page.at(-1);
   return Response.json(
     {
       games: page.map((row) => JSON.parse(row.data) as unknown),
       next: results.length > PAGE && end ? `${end.played_at}:${end.id}` : null,
+      cursor: cursorOf(page),
+      owner: await ownerTag(user),
     },
     { headers: noStore },
   );

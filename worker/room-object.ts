@@ -18,8 +18,8 @@ import { opposite, type Side } from '../lib/xiangqi';
 import { HOLD_MS, ONLINE_MS } from './room-poll';
 import { usage } from './usage';
 
-/** Rooms made since the move to Durable Objects have a longer id; the 20-character ones are
- * rows in D1, read by `game-api.ts` as before. */
+/** Rooms made since the move to Durable Objects have a longer id; the 20-character ones were
+ * rows in D1, dropped in December 2026, and now answer that the room is not found. */
 export const LIVE_ROOM = /^[a-f0-9]{24}$/;
 /** Set by the Worker on what it forwards; a page cannot reach a room object directly. */
 export const PLAYER_HEADER = 'X-Chuhan-Player';

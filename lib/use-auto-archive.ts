@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { archiveGame, type ArchiveMode, type ArchiveSource } from './archive';
 import { gameArchive } from './archive-storage';
-import { uploadGame } from './client-api';
+import { uploadToAccount } from './archive-sync';
 import { seated } from './game';
 import type { Side } from './xiangqi';
 
@@ -36,8 +36,8 @@ export function useAutoArchive(
         queued.current.delete(key);
         setError(true);
       });
-    // Signed in, the account keeps a copy too. The lobby resends any that failed.
-    if (signedIn) void uploadGame(game).catch(() => {});
+    // Signed in, the account keeps a copy too, sent once. The lobby resends any that failed.
+    if (signedIn) void uploadToAccount(game).catch(() => {});
   }, [room, id, mode, viewerSide, signedIn]);
   // True when this game could not be saved here; the page shows `archive.saveFailed`.
   return !!room?.result && !!id && error;

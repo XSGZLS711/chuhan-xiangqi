@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { MessageKey } from './i18n';
 import { useLocale } from './use-locale';
+import { forgetAccountGames } from './archive-sync';
 import {
   deleteAccount,
   fetchAccount,
@@ -45,6 +46,7 @@ export function useAccount() {
     setBusy(true);
     try {
       await request();
+      forgetAccountGames();
       location.reload();
     } catch {
       setBusy(false);

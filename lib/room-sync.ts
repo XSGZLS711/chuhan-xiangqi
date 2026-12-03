@@ -5,7 +5,7 @@ import type { Side } from './xiangqi';
 import { unpack, type Wire } from './room-wire';
 
 /** Rooms made since the move to Durable Objects have 24-character ids and a socket; the
- * older 20-character ones are rows in D1 and are only polled. */
+ * server answers an older 20-character one (once a row in D1) that it is not found. */
 export const isLiveRoom = (id: string) => /^[a-f0-9]{24}$/.test(id);
 
 /** How the page reaches the server. Tests outside a browser pass their own, with a cookie. */
@@ -102,8 +102,8 @@ export function createRoom(
   });
 }
 
-/** Keeps the page's room current: a socket to the room's Durable Object, held polls when
- * the socket cannot get through (some offices and proxies) and for D1 rooms. */
+/** Keeps the page's room current: a socket to the room's Durable Object, and held polls when
+ * the socket cannot get through (some offices and proxies). */
 export function startRoomSync(
   roomId: string,
   handlers: RoomSyncHandlers,
