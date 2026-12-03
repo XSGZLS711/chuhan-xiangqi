@@ -13,6 +13,7 @@ import {
   signOut,
 } from '../worker/accounts';
 import { deleteGame, listGames, saveGame } from '../worker/archive-api';
+import type { EndgameProgress } from '../lib/endgame-progress';
 import { syncEndgames } from '../worker/endgame-api';
 import { hashToken } from '../worker/identity';
 
@@ -479,7 +480,9 @@ await test('残局进度只给登录的玩家，两台设备的进度合并，�
   );
   assert.equal((await endgames(gamesA, phone)).status, 200);
   // The same account on another device: what it gets back holds both.
-  const merged = await (await endgames(gamesB, desk)).json();
+  const merged = (await (
+    await endgames(gamesB, desk)
+  ).json()) as EndgameProgress;
   assert.deepEqual(merged.levels['b-000001'], {
     s: 3,
     f: 1,
@@ -487,10 +490,14 @@ await test('残局进度只给登录的玩家，两台设备的进度合并，�
     p: { phone001: 2, desk0001: 1 },
   });
   assert.deepEqual(merged.liked['b-000001'], { on: false, t: 20 });
-  const again = await (await endgames(gamesA, phone)).json();
+  const again = (await (
+    await endgames(gamesA, phone)
+  ).json()) as EndgameProgress;
   assert.deepEqual(again, merged, '再发一次不变');
   // Another account sees none of it.
-  const other = await (await endgames(gamesOther, progress({}))).json();
+  const other = (await (
+    await endgames(gamesOther, progress({}))
+  ).json()) as EndgameProgress;
   assert.deepEqual(other.levels, {});
 });
 await test('账号表不可用时照常按匿名下棋', async () => {
