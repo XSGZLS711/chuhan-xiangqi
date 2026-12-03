@@ -1,3 +1,11 @@
+import {
+  emptyProgress,
+  newDevice,
+  parseProgress,
+  passCount,
+  type EndgameProgress,
+  type LikedProgress,
+} from './endgame-progress';
 import { RETIRED } from './endgames-retired';
 import type { PatternId } from './patterns';
 import type { Side } from './xiangqi';
@@ -79,7 +87,8 @@ export function endgameState(
   return turn === ENDGAME_SIDE ? 'failed' : 'reply';
 }
 
-// Solved puzzles are remembered on this device only, a convenience: losing them loses nothing.
+// Solved puzzles are remembered on this device, and on the account when signed in
+// (`localProgress`).
 export const SOLVED_KEY = 'chuhan-endgames-solved';
 export function readSolved(
   storage: Pick<Storage, 'getItem'> | null,
@@ -107,7 +116,7 @@ export function saveSolved(
 }
 
 // The level to go on with, for the lobby's 继续: the last one opened, or the one after it
-// once it is passed. On this device only, like the stars.
+// once it is passed. Kept like the stars.
 export const LAST_KEY = 'chuhan-endgames-last';
 export function readLast(storage: Pick<Storage, 'getItem'> | null) {
   try {
@@ -116,12 +125,17 @@ export function readLast(storage: Pick<Storage, 'getItem'> | null) {
     return null;
   }
 }
-export function saveLast(storage: Pick<Storage, 'setItem'> | null, id: string) {
+export function saveLast(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  id: string,
+  now = Date.now(),
+) {
   try {
     storage?.setItem(LAST_KEY, id);
   } catch {
     /* The lobby then opens the map, as before. */
   }
+  touch(storage, (meta) => (meta.last = now));
 }
 
 /** 残局闯关: the library as chapters on two tracks, each played in order. The basic set has a
@@ -196,7 +210,7 @@ export function nextLevel(
   return at >= 0 && next && next.set === list[at].set ? next : null;
 }
 
-// The best stars of each passed level, on this device only like the solved list. A level in
+// The best stars of each passed level, kept like the solved list. A level in
 // the solved list without stars was solved before stars were given: it counts as three.
 export const STARS_KEY = 'chuhan-endgames-stars';
 export function readStars(
@@ -303,6 +317,7 @@ export function saveHelp(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
   id: string,
   stars: 1 | 2,
+  now = Date.now(),
 ) {
   const cooling = readCooling(storage);
   cooling.set(id, {
@@ -310,6 +325,7 @@ export function saveHelp(
     left: COOL_LEVELS,
   });
   writeObject(storage, COOLING_KEY, Object.fromEntries(cooling));
+  touch(storage, (meta) => (meta.cooling[id] = now));
 }
 /** A pass of `id` with `stars`: its best stars, its record, and one level nearer for every
  * other level cooling down. Returns the record as it was before, and as it is now. */
@@ -317,6 +333,7 @@ export function savePass(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
   id: string,
   stars: Stars,
+  now = Date.now(),
 ) {
   const best = readStars(storage).get(id) ?? null;
   const records = readRecords(storage);
@@ -328,16 +345,23 @@ export function savePass(
   records.set(id, after);
   writeObject(storage, RECORD_KEY, Object.fromEntries(records));
   const cooling = readCooling(storage);
+  const cooled: string[] = [];
   for (const [other, c] of cooling)
-    if (other !== id)
+    if (other !== id) {
       if (c.left > 1) cooling.set(other, { ...c, left: c.left - 1 });
       else cooling.delete(other);
+      cooled.push(other);
+    }
   writeObject(storage, COOLING_KEY, Object.fromEntries(cooling));
   saveStars(storage, id, stars);
+  touch(storage, (meta) => {
+    if (!before && !best) meta.first[id] = now;
+    for (const other of cooled) meta.cooling[other] = now;
+  });
   return { best, record: after };
 }
 
-// The levels marked with a heart, oldest first; this device only, like the stars.
+// The levels marked with a heart, oldest first; kept like the stars.
 export const LIKED_KEY = 'chuhan-endgames-liked';
 export function readLiked(storage: Pick<Storage, 'getItem'> | null): string[] {
   try {
@@ -352,11 +376,164 @@ export function readLiked(storage: Pick<Storage, 'getItem'> | null): string[] {
 export function toggleLiked(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
   id: string,
+  now = Date.now(),
 ): string[] {
   const liked = readLiked(storage);
-  const next = liked.includes(id)
-    ? liked.filter((x) => x !== id)
-    : [...liked, id];
+  const on = !liked.includes(id);
+  const next = on ? [...liked, id] : liked.filter((x) => x !== id);
   writeObject(storage, LIKED_KEY, next);
+  touch(storage, (meta) => (meta.liked[id] = { on, t: now }));
   return next;
+}
+
+// What syncing with the account needs beside the keys above (`lib/endgame-progress.ts`): this
+// device's name, when each change was made, and the account's copy as last received, whose other
+// devices' passes are not this device's to send.
+export const SYNC_KEY = 'chuhan-endgames-sync';
+type SyncMeta = {
+  device: string;
+  first: Record<string, number>;
+  liked: Record<string, LikedProgress>;
+  cooling: Record<string, number>;
+  last: number;
+  account: EndgameProgress | null;
+};
+const times = (value: unknown) =>
+  Object.fromEntries(
+    Object.entries(value && typeof value === 'object' ? value : {}).filter(
+      ([, t]) => typeof t === 'number' && Number.isSafeInteger(t) && t >= 0,
+    ),
+  ) as Record<string, number>;
+function readMeta(storage: Pick<Storage, 'getItem'> | null): SyncMeta {
+  const raw = readObject(storage, SYNC_KEY);
+  const liked: Record<string, LikedProgress> = {};
+  for (const [id, l] of Object.entries(
+    raw.liked && typeof raw.liked === 'object' ? raw.liked : {},
+  )) {
+    const { on, t } = (l ?? {}) as Partial<LikedProgress>;
+    if (typeof on === 'boolean' && typeof t === 'number') liked[id] = { on, t };
+  }
+  return {
+    device:
+      typeof raw.device === 'string' && /^[0-9a-z]{8,16}$/.test(raw.device)
+        ? raw.device
+        : '',
+    first: times(raw.first),
+    liked,
+    cooling: times(raw.cooling),
+    last: typeof raw.last === 'number' ? raw.last : 0,
+    account: raw.account ? parseProgress(raw.account) : null,
+  };
+}
+function writeMeta(storage: Pick<Storage, 'setItem'> | null, meta: SyncMeta) {
+  writeObject(storage, SYNC_KEY, meta);
+}
+function touch(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  change: (meta: SyncMeta) => void,
+) {
+  if (!storage) return;
+  const meta = readMeta(storage);
+  change(meta);
+  writeMeta(storage, meta);
+}
+/** This device's name for the account's pass counts, made the first time it is asked for. */
+function deviceOf(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  meta: SyncMeta,
+) {
+  if (!meta.device) {
+    meta.device = newDevice();
+    writeMeta(storage, meta);
+  }
+  return meta.device;
+}
+
+/** This device's progress as a document to merge with the account's. Its passes are this
+ * device's own: those it has counted beyond what the account's other devices made. */
+export function localProgress(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+): EndgameProgress {
+  const meta = readMeta(storage);
+  const device = deviceOf(storage, meta);
+  const records = readRecords(storage);
+  const progress = emptyProgress();
+  for (const [id, s] of readStars(storage)) {
+    const record = records.get(id);
+    let others = 0;
+    for (const [d, n] of Object.entries(meta.account?.levels[id]?.p ?? {}))
+      if (d !== device) others += n;
+    const own = (record?.passes ?? 1) - others;
+    progress.levels[id] = {
+      s,
+      f: record?.first ?? s,
+      t: meta.first[id] ?? 0,
+      p: own > 0 ? { [device]: own } : {},
+    };
+  }
+  // A heart given before the times were kept counts as older than any change since, in order.
+  readLiked(storage).forEach((id, i) => {
+    const known = meta.liked[id];
+    progress.liked[id] = known?.on ? known : { on: true, t: i + 1 };
+  });
+  for (const [id, l] of Object.entries(meta.liked))
+    if (!l.on && !progress.liked[id]) progress.liked[id] = l;
+  const cooling = readCooling(storage);
+  for (const [id, c] of cooling)
+    progress.cooling[id] = { s: c.stars, l: c.left, t: meta.cooling[id] ?? 0 };
+  for (const [id, t] of Object.entries(meta.cooling))
+    if (!cooling.has(id)) progress.cooling[id] = { s: 1, l: 0, t };
+  const last = readLast(storage);
+  if (last) progress.last = { id: last, t: meta.last };
+  return progress;
+}
+
+/** Writes a merged document back to this device's keys; `account` is the account's copy as just
+ * received. A cool-down over for a month is forgotten. */
+export function applyProgress(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  progress: EndgameProgress,
+  account: EndgameProgress,
+  now = Date.now(),
+) {
+  if (!storage) return;
+  const meta = readMeta(storage);
+  deviceOf(storage, meta);
+  const stars: Record<string, Stars> = {};
+  const records: Record<string, LevelRecord> = {};
+  meta.first = {};
+  for (const [id, level] of Object.entries(progress.levels)) {
+    stars[id] = level.s;
+    records[id] = { first: level.f, passes: Math.max(1, passCount(level)) };
+    if (level.t) meta.first[id] = level.t;
+  }
+  writeObject(storage, STARS_KEY, stars);
+  writeObject(storage, RECORD_KEY, records);
+  const solved = readSolved(storage);
+  for (const id of Object.keys(stars)) solved.add(id);
+  writeObject(storage, SOLVED_KEY, [...solved]);
+  meta.liked = progress.liked;
+  writeObject(
+    storage,
+    LIKED_KEY,
+    Object.entries(progress.liked)
+      .filter(([, l]) => l.on)
+      .sort(([, a], [, b]) => a.t - b.t)
+      .map(([id]) => id),
+  );
+  const cooling: Record<string, Cooling> = {};
+  meta.cooling = {};
+  for (const [id, c] of Object.entries(progress.cooling)) {
+    if (c.l > 0) cooling[id] = { stars: c.s, left: c.l };
+    if (c.l > 0 || now - c.t < 30 * 86400000) meta.cooling[id] = c.t;
+  }
+  writeObject(storage, COOLING_KEY, cooling);
+  if (progress.last) {
+    try {
+      storage.setItem(LAST_KEY, progress.last.id);
+    } catch {}
+    meta.last = progress.last.t;
+  }
+  meta.account = account;
+  writeMeta(storage, meta);
 }

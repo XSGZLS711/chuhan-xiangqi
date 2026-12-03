@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { errorBody } from '../lib/errors';
 import { deleteGame, listGames, saveGame } from './archive-api';
+import { syncEndgames } from './endgame-api';
 import { googleCallback, logout, me, removeAccount, startGoogle } from './auth';
 import { clientError } from './client-error';
 import { database } from './db';
@@ -26,6 +27,7 @@ app.post('/api/auth/logout', (c) => logout(c.req.raw));
 app.get('/api/games', (c) => listGames(c.req.raw, database()));
 app.post('/api/games', (c) => saveGame(c.req.raw, database()));
 app.delete('/api/games', (c) => deleteGame(c.req.raw, database()));
+app.post('/api/endgames', (c) => syncEndgames(c.req.raw, database()));
 app.post('/api/client-error', (c) => clientError(c.req.raw));
 app.post('/api/visit', (c) => visit(c.req.raw));
 app.all('/api/*', (c) => c.json(errorBody('no-such-endpoint'), 404));

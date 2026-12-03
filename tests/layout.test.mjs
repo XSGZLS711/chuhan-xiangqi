@@ -95,6 +95,7 @@ async function d1(statements) {
 // Leftovers from an interrupted run go too: every test account's id starts the same way.
 const forgetAccounts = [
   "DELETE FROM archived_games WHERE user_id LIKE 'layout-check-%'",
+  "DELETE FROM endgame_progress WHERE user_id LIKE 'layout-check-%'",
   "DELETE FROM sessions WHERE user_id LIKE 'layout-check-%'",
   "DELETE FROM identities WHERE user_id LIKE 'layout-check-%'",
   "DELETE FROM users WHERE id LIKE 'layout-check-%'",

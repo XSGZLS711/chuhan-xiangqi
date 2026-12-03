@@ -83,6 +83,11 @@ import {
   type ArchivedGame,
 } from '@/lib/archive';
 import { useAccount } from '@/lib/use-account';
+import {
+  endgamesChanged,
+  useEndgameSync,
+  onEndgamesSynced,
+} from '@/lib/endgame-sync';
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import type { MoveStyle } from '@/lib/motion';
@@ -189,6 +194,7 @@ export default function AiGame() {
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
+  useEndgameSync(!!account.user);
   const sound = settings.sound;
   const [sessionId] = useState(() => crypto.randomUUID());
   const [archiveId, setArchiveId] = useState(() =>
@@ -453,14 +459,25 @@ export default function AiGame() {
   const puzzleStars = Math.min(starsFor(help), cooling?.stars ?? 3) as Stars;
   const puzzleLiked = !!puzzle && liked.includes(puzzle.id);
   function likePuzzle() {
-    if (puzzle)
-      setLiked(
-        toggleLiked(
-          typeof localStorage === 'undefined' ? null : localStorage,
-          puzzle.id,
-        ),
-      );
+    if (!puzzle) return;
+    setLiked(
+      toggleLiked(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        puzzle.id,
+      ),
+    );
+    endgamesChanged();
   }
+  // The account's progress, once in, may hold hearts and help given on another device.
+  useEffect(
+    () =>
+      onEndgamesSynced(() => {
+        setLiked(readLiked(localStorage));
+        if (puzzle)
+          setCooling(readCooling(localStorage).get(puzzle.id) ?? null);
+      }),
+    [puzzle],
+  );
   const redMoves = room.history.filter((m) => m.side === 'red').length;
   const puzzleVerdict = puzzle
     ? room.result
@@ -476,6 +493,7 @@ export default function AiGame() {
     // which opens a second later, shows the pass.
     void loadEndgames().then((list) => {
       saveLast(storage, nextLevel(list, puzzle.id)?.id ?? puzzle.id);
+      endgamesChanged();
       setPassed(pass);
       setCooling(cool);
     });
@@ -852,6 +870,7 @@ export default function AiGame() {
       typeof localStorage === 'undefined' ? null : localStorage,
       next.id,
     );
+    endgamesChanged();
     void loadEndgames().then(setLibrary);
     setPuzzle(next);
     setMatch(createAiMatch('red', 'grandmaster', 1, parseFen(next.fen)));
@@ -1054,12 +1073,14 @@ export default function AiGame() {
   async function puzzleHint() {
     if (!puzzleTurn) return;
     setHelp((h) => ({ ...h, hint: true }));
-    if (puzzle && !help.hint)
+    if (puzzle && !help.hint) {
       saveHelp(
         typeof localStorage === 'undefined' ? null : localStorage,
         puzzle.id,
         2,
       );
+      endgamesChanged();
+    }
     const move = await puzzleMove();
     if (move && legalMove(board, move.from, move.to, turn)) {
       playSound('select', 0, soundPan(move.from, match.human === 'black'));
@@ -1071,12 +1092,14 @@ export default function AiGame() {
   async function puzzleAnswer() {
     if (!puzzleTurn) return;
     setHelp({ hint: true, answer: true });
-    if (puzzle && !help.answer)
+    if (puzzle && !help.answer) {
       saveHelp(
         typeof localStorage === 'undefined' ? null : localStorage,
         puzzle.id,
         1,
       );
+      endgamesChanged();
+    }
     const move = await puzzleMove();
     if (move && legalMove(board, move.from, move.to, turn)) {
       setMatch((current) =>
