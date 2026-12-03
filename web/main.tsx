@@ -3,6 +3,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { installInkTouch } from '../lib/ink-touch';
 import Home from '../app/page';
+import { holdPortrait } from '../lib/orientation';
 import { startServiceWorker } from '../lib/service-worker';
 import { startTelemetry } from '../lib/telemetry';
 import { LocaleProvider } from '../lib/use-locale';
@@ -14,6 +15,7 @@ import '../app/result-screen.css';
 
 startTelemetry('home');
 startServiceWorker();
+holdPortrait();
 
 installInkTouch();
 createRoot(document.getElementById('root')!).render(

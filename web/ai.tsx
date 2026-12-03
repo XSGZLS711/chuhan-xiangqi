@@ -3,6 +3,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { installInkTouch } from '../lib/ink-touch';
 import AiGame from '../components/ai-game';
+import { holdPortrait } from '../lib/orientation';
 import { startServiceWorker } from '../lib/service-worker';
 import { startTelemetry } from '../lib/telemetry';
 import { LocaleProvider } from '../lib/use-locale';
@@ -17,6 +18,7 @@ import '../app/editor.css';
 
 startTelemetry('ai');
 startServiceWorker();
+holdPortrait();
 
 installInkTouch();
 createRoot(document.getElementById('root')!).render(
