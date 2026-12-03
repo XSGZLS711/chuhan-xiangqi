@@ -266,6 +266,8 @@ export const zhMessages = {
   'play.draw': '提和',
   'play.resign': '认输',
   'play.actions': '对局操作',
+  'play.fullscreen': '全屏',
+  'play.fullscreenExit': '退出全屏',
   'play.hint': '提示',
   'play.rematchShort': '重开',
   'play.rematchInvite': '邀请重新开局',

@@ -280,6 +280,8 @@ const messages: Record<MessageKey, string> = {
   'play.draw': 'Offer draw',
   'play.resign': 'Resign',
   'play.actions': 'Game menu',
+  'play.fullscreen': 'Full screen',
+  'play.fullscreenExit': 'Exit full screen',
   'play.hint': 'Hint',
   'play.rematchShort': 'Rematch',
   'play.rematchInvite': 'Invite to a rematch',

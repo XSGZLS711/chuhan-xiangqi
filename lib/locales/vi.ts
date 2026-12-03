@@ -276,6 +276,8 @@ const messages: Record<MessageKey, string> = {
   'play.draw': 'Cầu hòa',
   'play.resign': 'Xin thua',
   'play.actions': 'Thao tác ván cờ',
+  'play.fullscreen': 'Toàn màn hình',
+  'play.fullscreenExit': 'Thoát toàn màn hình',
   'play.hint': 'Gợi ý',
   'play.rematchShort': 'Đấu lại',
   'play.rematchInvite': 'Mời đấu lại',

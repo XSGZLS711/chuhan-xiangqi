@@ -22,3 +22,31 @@ export function holdPortrait() {
   // Rejected where the browser will not hold it: nothing to do then.
   orientation.lock('portrait').catch(() => {});
 }
+
+// A browser tab may hold the screen only in full screen, so the phone's ⋯ menu offers that
+// where the browser can do both (Chrome and Edge on Android; the iPhone has neither).
+
+type Lockable = ScreenOrientation & { lock?: (o: string) => Promise<void> };
+
+/** Whether this phone's browser can go full screen and hold it upright there. */
+export function canFullscreenPortrait() {
+  return (
+    typeof document !== 'undefined' &&
+    !!document.fullscreenEnabled &&
+    !!(screen.orientation as Lockable | undefined)?.lock &&
+    Math.min(screen.width, screen.height) < PHONE_SHORT_SIDE &&
+    !matchMedia('(display-mode: standalone)').matches
+  );
+}
+
+/** Into full screen, upright; or back out of it. Back (the gesture) leaves it too. */
+export function toggleFullscreenPortrait() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+    return;
+  }
+  document.documentElement
+    .requestFullscreen({ navigationUI: 'hide' })
+    .then(() => (screen.orientation as Lockable).lock?.('portrait'))
+    .catch(() => {});
+}

@@ -1,11 +1,16 @@
 'use client';
-import type { ReactNode } from 'react';
-import { ArrowLeft, Ellipsis } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowLeft, Ellipsis, Maximize, Minimize } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
+import {
+  canFullscreenPortrait,
+  toggleFullscreenPortrait,
+} from '@/lib/orientation';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 
 /** The phone's top bar, the same in every game: back, the game in two lines, the page's
@@ -25,6 +30,7 @@ export function GameTopBar({
   menu?: ReactNode;
 }) {
   const { t } = useLocale();
+  const fullscreen = useFullscreen();
   return (
     <div className="game-top-bar">
       {back.href ? (
@@ -60,11 +66,33 @@ export function GameTopBar({
             className="game-menu-popover"
           >
             {menu}
+            {fullscreen.can && (
+              <DropdownMenuItem onClick={toggleFullscreenPortrait}>
+                {fullscreen.on ? <Minimize /> : <Maximize />}
+                <span>
+                  {t(fullscreen.on ? 'play.fullscreenExit' : 'play.fullscreen')}
+                </span>
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
     </div>
   );
+}
+
+/** Full screen, upright, where a phone's browser can do it (the menu's last item). */
+function useFullscreen() {
+  const [can] = useState(canFullscreenPortrait);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!can) return;
+    const update = () => setOn(!!document.fullscreenElement);
+    update();
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, [can]);
+  return { can, on };
 }
 
 export type GameAction = {
