@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getPlatformProxy } from 'wrangler';
 import { archiveGame, type ArchivedGame } from '../lib/archive';
-import { applyAction, newRoom, type Room } from '../lib/game';
+import { applyAction, newRoom } from '../lib/game';
 import {
   account,
   deleteAccount,
+  deleteExpiredSessions,
   player,
   signIn,
   signOut,
@@ -49,21 +50,6 @@ const google = (subject: string, name = '棋友') => ({
   email: subject + '@example.com',
   name,
 });
-async function addRoom(
-  id: string,
-  red: string,
-  black: string | null,
-  updatedAt = now,
-) {
-  const room = newRoom(id, { id: red, name: '红' }, 0, updatedAt);
-  if (black) room.players.black = { id: black, name: '黑' };
-  await db
-    .prepare(
-      'INSERT INTO rooms (id, state, version, updated_at) VALUES (?, ?, 0, ?)',
-    )
-    .bind(id, JSON.stringify(room), updatedAt)
-    .run();
-}
 /** A finished game (red resigns at once), dated `minutes` after now. */
 function finished(id: string, minutes = 0): ArchivedGame {
   const room = newRoom(id, { id: 'red', name: '红' }, 0, now);
@@ -127,19 +113,6 @@ async function storedGames(userId: string) {
     .first<{ n: number }>();
   return row?.n ?? 0;
 }
-async function readRoom(id: string) {
-  const row = await db
-    .prepare('SELECT state, version FROM rooms WHERE id = ?')
-    .bind(id)
-    .first<{ state: string; version: number }>();
-  const room = JSON.parse(row!.state) as Room;
-  return {
-    red: room.players.red?.id,
-    black: room.players.black?.id,
-    version: row!.version,
-  };
-}
-
 const tokenA = 'a'.repeat(64),
   tokenB = 'b'.repeat(64),
   other = 'c'.repeat(64);
@@ -159,15 +132,14 @@ await test('没有会话时按匿名身份处理，新访客拿到新 Cookie', a
   });
   assert.equal(await account(db, anonA), null);
 });
-await test('首次登录建号并开会话，匿名时的座位转到账号名下', async () => {
-  await addRoom('r1', anonA, other);
-  await addRoom('r2', other, anonA);
-  await addRoom('old', anonA, other, now - 40 * DAY);
+await test('首次登录建号并开会话，匿名时的座位交给房间搬', async () => {
+  const moved: [string, string, number][] = [];
   sessionA = await signIn(
     db,
     google('g-1', '小楚'),
     await player(request(tokenA), db),
     now,
+    async (from, to, since) => void moved.push([from, to, since]),
   );
   assert.match(sessionA, /^[a-f0-9]{64}$/);
   assert.notEqual(sessionA, tokenA, '登录后换一个新令牌');
@@ -178,28 +150,11 @@ await test('首次登录建号并开会话，匿名时的座位转到账号名�
     name: '小楚',
     email: 'g-1@example.com',
   });
-  assert.deepEqual(await readRoom('r1'), {
-    red: userA,
-    black: other,
-    version: 1,
-  });
-  assert.deepEqual(await readRoom('r2'), {
-    red: other,
-    black: userA,
-    version: 1,
-  });
-  assert.deepEqual(
-    await readRoom('old'),
-    { red: anonA, black: other, version: 0 },
-    '早已结束的旧房间不动',
-  );
+  assert.deepEqual(moved, [[anonA, userA, now - 30 * DAY]], '近 30 天的座位');
   const stale = await player(request(tokenA), db);
   assert(!stale.signedIn && stale.id === anonA, '旧令牌不会变成账号');
 });
 await test('另一台设备用同一个 Google 账号登录，是同一个账号', async () => {
-  const anonB = await hashToken(tokenB);
-  // The account already sits red here; the anonymous black seat must not merge into it.
-  await addRoom('self', userA, anonB);
   const token = await signIn(
     db,
     google('g-1', '小楚 (Chu)'),
@@ -213,11 +168,6 @@ await test('另一台设备用同一个 Google 账号登录，是同一个账号
     await player(request(sessionA), db).then((p) => p.signedIn),
     '第一台设备仍然登录',
   );
-  assert.deepEqual(
-    await readRoom('self'),
-    { red: userA, black: anonB, version: 0 },
-    '不把两个座位并成一人',
-  );
   assert.equal(
     (await account(db, first.device))?.name,
     '小楚 (Chu)',
@@ -226,15 +176,14 @@ await test('另一台设备用同一个 Google 账号登录，是同一个账号
 });
 await test('已登录时换另一个 Google 账号：旧会话作废，座位不跟过去', async () => {
   const before = await player(request(sessionA), db);
-  const token = await signIn(db, google('g-2'), before, now);
+  let moved = false;
+  const token = await signIn(db, google('g-2'), before, now, async () => {
+    moved = true;
+  });
   const switched = await player(request(token), db);
   assert(switched.signedIn && switched.id !== userA);
   assert.equal((await player(request(sessionA), db)).signedIn, false);
-  assert.deepEqual(await readRoom('r1'), {
-    red: userA,
-    black: other,
-    version: 1,
-  });
+  assert(!moved, '一个账号的座位不搬给另一个账号');
 });
 await test('过期会话按匿名处理，登录时顺手清掉', async () => {
   const token = await signIn(
@@ -256,6 +205,36 @@ await test('过期会话按匿名处理，登录时顺手清掉', async () => {
     .bind(await hashToken(token))
     .first<{ n: number }>();
   assert.equal(left?.n, 0);
+});
+await test('每天的清理删掉所有过期会话，没过期的不动', async () => {
+  const stale = await signIn(
+    db,
+    google('g-8'),
+    await player(request('8'.repeat(64)), db),
+    now - 181 * DAY,
+  );
+  const live = await signIn(
+    db,
+    google('g-9'),
+    await player(request('9'.repeat(64)), db),
+    now,
+  );
+  const sessions = async () =>
+    (
+      await db
+        .prepare('SELECT COUNT(*) AS n FROM sessions')
+        .first<{ n: number }>()
+    )?.n ?? 0;
+  const before = await sessions();
+  assert((await deleteExpiredSessions(db, now)) >= 1);
+  assert.equal(await deleteExpiredSessions(db, now), 0, '再跑一次没有可删的');
+  assert((await sessions()) < before);
+  const left = await db
+    .prepare('SELECT COUNT(*) AS n FROM sessions WHERE id = ?')
+    .bind(await hashToken(stale))
+    .first<{ n: number }>();
+  assert.equal(left?.n, 0);
+  assert((await player(request(live), db)).signedIn, '有效会话照常登录');
 });
 await test('退出登录删除会话', async () => {
   const token = await signIn(
@@ -444,6 +423,58 @@ await test('删除单局只删自己的', async () => {
   assert.equal((await remove(gamesB, '')).status, 400);
   assert.equal((await remove(gamesB)).status, 204);
   assert.equal(await exists(gamesA), 404, '两台设备都看不到了');
+});
+await test('按游标只取账号新收到的对局，换设备也认得是同一账号', async () => {
+  const read = async (token: string, query: string) => {
+    const response = await listGames(games(token, { query }), db);
+    return {
+      status: response.status,
+      body: (response.status === 200 ? await response.json() : null) as {
+        games: ArchivedGame[];
+        cursor: number | null;
+        owner: string;
+      } | null,
+    };
+  };
+  const whole = await read(gamesB, '');
+  const cursor = whole.body!.cursor!;
+  assert(
+    Number.isSafeInteger(cursor) && /^[a-f0-9]{16}$/.test(whole.body!.owner),
+  );
+  assert.equal(
+    (await read(gamesA, '')).body!.owner,
+    whole.body!.owner,
+    '同一账号两台设备同一个标记',
+  );
+  assert.notEqual((await read(gamesOther, '')).body!.owner, whole.body!.owner);
+  const fresh = finished('ai:since:1', 5000);
+  assert.equal(
+    (
+      await saveGame(
+        games(gamesA, { method: 'POST', body: JSON.stringify(fresh) }),
+        db,
+        cursor + 10,
+      )
+    ).status,
+    204,
+  );
+  const since = await read(gamesB, '?since=' + (cursor + 1));
+  assert.deepEqual(
+    since.body!.games.map((game) => game.id),
+    ['ai:since:1'],
+    '只有新收到的那一盘',
+  );
+  assert.equal(since.body!.cursor, cursor + 10);
+  const none = await read(gamesB, '?since=' + (cursor + 11));
+  assert.deepEqual(none.body!.games, []);
+  assert.equal(none.body!.cursor, cursor + 11, '没有新对局时游标原样返回');
+  assert.equal((await read(gamesB, '?since=nonsense')).status, 400);
+  assert.equal((await read(gamesB, '?since=')).status, 400);
+  assert.deepEqual(
+    (await read(gamesOther, '?since=0')).body!.games.map((game) => game.id),
+    [],
+    '别的账号拿不到',
+  );
 });
 await test('残局进度只给登录的玩家，两台设备的进度合并，重复发送不重复计数', async () => {
   const level = (s: number, f: number, t: number, p: object) => ({

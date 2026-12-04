@@ -36,6 +36,9 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GameRoom", "PlayerSeats"] }
   ],
+  // Once a day, expired sessions are removed (`scheduled` in worker/index.ts). The free plan
+  // allows five cron triggers per account; this and staging's use two.
+  "triggers": { "crons": ["37 19 * * *"] },
   "env": {
     "staging": {
       "name": "chuhan-xiangqi-staging",
@@ -63,7 +66,8 @@
       },
       "migrations": [
         { "tag": "v1", "new_sqlite_classes": ["GameRoom", "PlayerSeats"] }
-      ]
+      ],
+      "triggers": { "crons": ["37 19 * * *"] }
     }
   }
 }

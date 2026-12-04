@@ -1,11 +1,34 @@
 import {
   ARCHIVE_LIMIT,
+  newestGames,
   parseArchive,
   syncArchives,
   type ArchivedGame,
 } from './archive';
 import { getArchivedGame } from './archive-storage';
-import { fetchAccountGame, fetchAccountGames, uploadGame } from './client-api';
+import {
+  fetchAccountGame,
+  fetchAccountGames,
+  uploadGame,
+  type AccountGamesPage,
+} from './client-api';
+
+// This browser's copy of the account's games, so that opening the lobby asks only for the
+// games the account received since the last look, not all 200 again. It also tells which
+// games the account already has, so none is sent twice.
+export const ACCOUNT_GAMES = 'chuhan-account-games';
+// Once a week the whole list is read again, in case the account dropped some.
+export const ACCOUNT_REFRESH_MS = 7 * 86400000;
+
+export type AccountGames = {
+  /** The account the copy belongs to (`AccountGamesPage.owner`). */
+  owner: string;
+  /** When the account received the newest game here: the next look asks from then on. */
+  cursor: number;
+  /** When the whole list was last read. */
+  read: number;
+  games: ArchivedGame[];
+};
 
 const valid = (values: unknown[]) =>
   values.flatMap((value) => {
@@ -13,28 +36,126 @@ const valid = (values: unknown[]) =>
     return game ? [game] : [];
   });
 
+const storage = () => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+
+/** The stored copy, or null when there is none or it cannot be read. */
+export function readAccountGames(
+  store: Pick<Storage, 'getItem'> | null = storage(),
+): AccountGames | null {
+  try {
+    const value = JSON.parse(
+      store?.getItem(ACCOUNT_GAMES) ?? 'null',
+    ) as Partial<AccountGames> | null;
+    if (
+      !value ||
+      typeof value.owner !== 'string' ||
+      !Number.isSafeInteger(value.cursor) ||
+      !Number.isSafeInteger(value.read) ||
+      !Array.isArray(value.games)
+    )
+      return null;
+    return {
+      owner: value.owner,
+      cursor: value.cursor!,
+      read: value.read!,
+      games: newestGames(valid(value.games)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeAccountGames(copy: AccountGames) {
+  try {
+    storage()?.setItem(ACCOUNT_GAMES, JSON.stringify(copy));
+  } catch {}
+}
+
+/** Signing out or deleting the account leaves no copy of its games behind. */
+export function forgetAccountGames() {
+  try {
+    storage()?.removeItem(ACCOUNT_GAMES);
+  } catch {}
+}
+
+/** The copy after a look at the account: `pages` are the whole list, or (with `copy`) the
+ * games received since `copy.cursor`. A page from another account starts the copy afresh. */
+export function nextAccountGames(
+  copy: AccountGames | null,
+  pages: AccountGamesPage[],
+  now: number,
+): AccountGames {
+  const owner = pages[0]?.owner ?? copy?.owner ?? '';
+  const kept = copy?.owner === owner ? copy : null;
+  const cursors = pages.flatMap((page) =>
+    page.cursor === null ? [] : [page.cursor],
+  );
+  return {
+    owner,
+    cursor: Math.max(kept?.cursor ?? 0, ...cursors),
+    read: kept ? kept.read : now,
+    games: newestGames([
+      ...pages.flatMap((page) => valid(page.games)),
+      ...(kept?.games ?? []),
+    ]),
+  };
+}
+
 /** Every game the account keeps, newest first; the server holds 200 at most. */
-async function accountGames(): Promise<ArchivedGame[]> {
-  const games: ArchivedGame[] = [];
+async function wholeList(): Promise<AccountGamesPage[]> {
+  const pages: AccountGamesPage[] = [];
+  let count = 0;
   let before: string | null = null;
   do {
-    const page = await fetchAccountGames(before ?? undefined);
-    games.push(...valid(page.games));
+    const page = await fetchAccountGames({ before: before ?? undefined });
+    pages.push(page);
+    count += page.games.length;
     before = page.games.length ? page.next : null;
-  } while (before && games.length < ARCHIVE_LIMIT);
-  return games;
+  } while (before && count < ARCHIVE_LIMIT);
+  return pages;
 }
 
 /** Signed in, 最近对局 shows this browser's games with the account's. Local games the
  * account lacks go up in the background, one at a time; any that fail go next visit. */
 export async function syncAccountArchive(
   local: ArchivedGame[],
+  now = Date.now(),
 ): Promise<ArchivedGame[]> {
-  const { games, upload } = syncArchives(local, await accountGames());
+  const copy = readAccountGames();
+  let next: AccountGames;
+  if (copy && now - copy.read < ACCOUNT_REFRESH_MS) {
+    const page = await fetchAccountGames({ since: copy.cursor });
+    next =
+      page.owner === copy.owner
+        ? nextAccountGames(copy, [page], now)
+        : nextAccountGames(null, await wholeList(), now);
+  } else next = nextAccountGames(null, await wholeList(), now);
+  writeAccountGames(next);
+  const { games, upload } = syncArchives(local, next.games);
   void (async () => {
-    for (const game of upload) await uploadGame(game);
+    for (const game of upload) await uploadToAccount(game);
   })().catch(() => {});
   return games;
+}
+
+/** Sends a finished game to the account, unless the copy here shows the account has it. */
+export async function uploadToAccount(game: ArchivedGame): Promise<void> {
+  const copy = readAccountGames();
+  if (copy?.games.some((entry) => entry.id === game.id)) return;
+  await uploadGame(game);
+  // Read again: the lobby may have rewritten the copy while this was on its way.
+  const latest = readAccountGames();
+  if (latest && latest.owner === copy?.owner)
+    writeAccountGames({
+      ...latest,
+      games: newestGames([game, ...latest.games]),
+    });
 }
 
 /** A game from 最近对局: this browser's copy, otherwise the account's. */
@@ -42,6 +163,8 @@ export async function findArchivedGame(id: string): Promise<ArchivedGame> {
   try {
     return await getArchivedGame(id);
   } catch (error) {
+    const cached = readAccountGames()?.games.find((game) => game.id === id);
+    if (cached) return cached;
     const game = parseArchive(await fetchAccountGame(id).catch(() => null));
     if (game?.id === id) return game;
     throw error;

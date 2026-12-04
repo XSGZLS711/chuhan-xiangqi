@@ -64,7 +64,7 @@ npm run preview      # 本地预览构建结果
 - `npm run test:mobile`：再战邀请、终局悔棋、静默点击、聊天气泡与旧棋谱兼容。
 - `npm run test:ui`：吃子分组、走棋过渡、音效去重与终局提示判断。
 - `npm run test:ai`：坐标/FEN、红黑悔棋、评分视角、串行取消及真实 WASM 六步合法走棋与分析。
-- `npm run test:identity`：同源与 Cookie 身份规则、`/ai` 隔离响应头、Worker 只在 `/api/*` 运行的部署配置检查；Google 登录的 PKCE、回跳地址与令牌校验；在临时本地 D1 上验证建号、会话、座位转移、换号、过期、退出与删除账号。
+- `npm run test:identity`：同源与 Cookie 身份规则、`/ai` 隔离响应头、Worker 只在 `/api/*` 运行的部署配置检查；Google 登录的 PKCE、回跳地址与令牌校验；在临时本地 D1 上验证建号、会话、座位转移、换号、过期（含每天的过期会话清理）、退出与删除账号，以及最近对局按游标增量同步。
 - `npm run test:online -- http://localhost:5173`：通过两个独立身份及观战者验证 API 对局流程。
 - `npm run test:offline`：构建后在 Chromium 里检查应用清单与图标；打开一次 `/ai/` 后断网重载，验证页面仍跨源隔离、引擎能启动并搜索、大厅能打开、好友房间提示打不开，任何 `/api/` 响应都不进缓存；最后验证 Service Worker 的关闭开关。
 - `npm run typecheck`：类型检查。

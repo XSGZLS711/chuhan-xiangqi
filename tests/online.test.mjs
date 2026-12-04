@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-// node tests/online.test.mjs <base-url> [--game [--poll|--d1] [--minutes=30] [--every=12]] [--legacy=<D1 room id>]
+// node tests/online.test.mjs <base-url> [--game [--poll] [--minutes=30] [--every=12]]
 const args=process.argv.slice(2),option=(name)=>args.find(a=>a===`--${name}`||a.startsWith(`--${name}=`))?.split('=')[1]??(args.includes(`--${name}`)?'':undefined);
 const base=args.find(a=>!a.startsWith('--'))||'http://localhost:3000',wsBase=base.replace(/^http/,'ws');
-// Short clocks, D1 rooms on demand and the usage count are only on a local server.
+// Short clocks and the usage count are only on a local server.
 const local=['localhost','127.0.0.1','[::1]'].includes(new URL(base).hostname);
 let passed=0,skipped=0;
 const ok=(name,condition)=>{assert.ok(condition,name);passed++;console.log('✓ '+name);};
@@ -61,7 +61,7 @@ const away=await fetch(base+'/api/auth/google?return='+encodeURIComponent('//unr
 viewed=await red.request('GET',id);ok('账号接口不影响原有座位',viewed.data.you==='black');
 ok('新棋室放在 Durable Object（24 位房间号），以上旧标签页的走法照常可用',/^[a-f0-9]{24}$/.test(id));
 const firstRoom=id;
-// ── Rooms in a Durable Object: sockets, versions, alarms, the polling fallback, D1 rooms ──
+// ── Rooms in a Durable Object: sockets, versions, alarms, the polling fallback ──
 const until=async(test,ms=5000)=>{const end=Date.now()+ms;while(!test()){if(Date.now()>end)throw new Error('等待超时');await sleep(10);}};
 /** A raw socket to a room, its messages kept in arrival order. */
 function socket(who,room,{v,origin=base}={}){
@@ -122,7 +122,7 @@ const spectator=socket(w1,live);await spectator.opened;m=await spectator.next((x
 request=act(spectator,'move',version,{from:7,to:24});const refused=await spectator.next(ackOf(request));
 ok('观战者也能连上，但经 WebSocket 落子被拒绝',m.room.you===null&&refused.status===403);spectator.close();
 const foreign=socket(r1,live,{origin:'https://unrelated.example'}),bare=socket(r1,live,{origin:''}),wrongId=socket(r1,'0'.repeat(20));
-ok('跨站页面、没有 Origin 的请求都打不开 WebSocket，D1 房间号也不开',!(await foreign.opened)&&!(await bare.opened)&&!(await wrongId.opened));
+ok('跨站页面、没有 Origin 的请求都打不开 WebSocket，旧的 D1 房间号也不开',!(await foreign.opened)&&!(await bare.opened)&&!(await wrongId.opened));
 const holding=r1.request('GET',live+'&since='+version);await sleep(300);
 let sent=performance.now();request=act(rejoined,'move',version,{from:7,to:24});
 const polled=await holding,pollMs=performance.now()-sent;
@@ -178,10 +178,6 @@ if(local){
  m=await timeout(watchByo);const byoLate=m.room.serverNow-(step.data.turnAt+2000);
  ok(`读秒：每步重新计 2 秒，超时由 alarm 判负（晚 ${byoLate} ms）`,m.room.result.reason==='超时'&&m.room.result.winner==='black'&&byoLate>=0&&byoLate<1000);
  watchByo.close();
- made=await r10.request('POST',{action:'create',name:'红方',clockMinutes:0.05,clockIncrement:5,clockMoveLimit:10,store:'d1'});const oldInc=made.data.id;
- step=await ready(oldInc,await b10.request('POST',{action:'join',room:oldInc,version:0,name:'黑方'}),r10,b10);
- step=await r10.request('POST',{action:'move',room:oldInc,version:step.data.version,from:70,to:67});
- ok('（本地）D1 棋室也带步时和加时',/^[a-f0-9]{20}$/.test(oldInc)&&made.data.clockIncrement===5&&made.data.clockMoveLimit===10&&step.data.clocks.red>5000);
 }else skip('alarm 按步时、读秒、加时判超时','线上只有 10 分钟以上的时钟');
 
 // The page's own sync code, bundled for Node, with a transport that carries the cookie.
@@ -226,21 +222,10 @@ await sleep(1600);sent=performance.now();await red4.sync.send('move',{from:70,to
 await black4.sync.send('move',{from:19,to:22});await until(()=>red4.room.history.length===2);
 ok(`轮询这一方 ${Math.round(pollSeen)} ms 看到对方落子，自己经 HTTP 落子对方也收到`,pollSeen<1000&&red4.room.turn==='red');
 
-if(local){
- const [r5,b5]=await players(client(),client());
- made=await r5.request('POST',{action:'create',name:'红方',clockMinutes:0,store:'d1'});const old=made.data.id;
- const oldSocket=socket(r5,old);
- ok('（本地）仍能建 D1 棋室（20 位房间号），它不开 WebSocket',/^[a-f0-9]{20}$/.test(old)&&!(await oldSocket.opened));
- const red5=page(old,transport(r5)),black5=page(old,transport(b5));syncs.push(red5,black5);
- await until(()=>black5.room);await black5.sync.send('join',{name:'黑方'});await until(()=>red5.room?.players.black);await readyPages(red5,black5);
- await red5.sync.send('move',{from:70,to:67});await until(()=>black5.room.history.length===1);
- await black5.sync.send('move',{from:19,to:22});await until(()=>red5.room.history.length===2);
- await red5.sync.send('resign');await until(()=>black5.room.result);
- ok('旧的 D1 棋室照常下完：入座、走棋、认输都经轮询同步',red5.sync.mode==='poll'&&black5.room.result.winner==='black'&&black5.room.version===6);
-}else if(option('legacy')){
- viewed=await r1.request('GET',option('legacy'));
- ok('上线前留下的 D1 棋室仍能打开',viewed.status===200&&/^[a-f0-9]{20}$/.test(viewed.data.id)&&Array.isArray(viewed.data.history));
-}else skip('旧的 D1 棋室','线上不能新建 D1 棋室；用 --legacy=<上线前的房间号> 检查');
+// Rooms from before the move to Durable Objects (20-character ids, in D1) are gone.
+viewed=await r1.request('GET','0'.repeat(20));
+const oldMove=await r1.request('POST',{action:'move',room:'0'.repeat(20),version:0,from:70,to:67});
+ok('旧的 D1 房间号说房间不存在，不再读 D1',viewed.status===404&&viewed.data.code==='room-not-found'&&oldMove.status===404&&oldMove.data.code==='room-not-found');
 // ── The maker of a room may sit on black; the friend then takes red and moves first ──
 const [r6,b6]=await players(client(),client());
 ok('选边不是红也不是黑时拒绝建房',(await b6.request('POST',{action:'create',name:'黑方',clockMinutes:0,side:'green'})).status===400);
@@ -280,27 +265,20 @@ if(local){
  m=await watchBlack.next((x)=>x.t==='room'&&x.room.result,8000);
  ok('执黑开房、好友执红不走：红方超时，执黑的房主获胜',joinedRed.data.you==='red'&&m.room.result.reason==='超时'&&m.room.result.winner==='black'&&m.room.you==='black');
  watchBlack.close();
- const [r9,b9]=await players(client(),client());
- made=await b9.request('POST',{action:'create',name:'执黑的房主',clockMinutes:0,side:'black',store:'d1'});const oldBlack=made.data.id;
- const host9=page(oldBlack,transport(b9)),guest9=page(oldBlack,transport(r9));syncs.push(host9,guest9);
- await until(()=>guest9.room);await guest9.sync.send('join',{name:'执红的好友'});await until(()=>host9.room?.players.red);await readyPages(host9,guest9);
- await guest9.sync.send('move',{from:70,to:67});await until(()=>host9.room.history.length===1);
- await host9.sync.send('offer-rematch');await until(()=>guest9.room.offer);await guest9.sync.send('respond',{accept:true});await until(()=>host9.room.round===2);
- ok('（本地）D1 棋室也能执黑开房：好友执红先走，再来一局换边',/^[a-f0-9]{20}$/.test(oldBlack)&&made.data.you==='black'&&host9.room.you==='red'&&guest9.room.you==='black');
-}else skip('执黑开房的超时、D1 棋室','只在本地有短时钟和 D1 新房间');
+}else skip('执黑开房的超时','只在本地有短时钟');
 for(const p of syncs)p.sync.stop();
 
 // One timed game, for the free-plan numbers in the PR: two players, a move every 12 s.
 if(option('game')!==undefined){
  const minutes=Number(option('minutes')||30),every=Number(option('every')||12)*1000;
- const kind=option('d1')!==undefined?'d1':option('poll')!==undefined?'poll':'socket';
+ const kind=option('poll')!==undefined?'poll':'socket';
  const usageNow=async()=>(await r1.request('GET','x&usage')).data;
  const [rg,bg]=await players(client(),client());
  const blockedPath={socketPath:()=>'/api/game/ws?room=blocked'};
  const tr=transport(rg,kind==='poll'?blockedPath:{}),tb=transport(bg,kind==='poll'?blockedPath:{});
  const start=local?await usageNow():null;
  await lib.openSession(tr);await lib.openSession(tb);
- const id=kind==='d1'?(await (await tr.fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',name:'红方',clockMinutes:20,store:'d1'})})).json()).id:(await lib.createRoom('红方',20,'red',tr)).id;
+ const id=(await lib.createRoom('红方',20,'red',tr)).id;
  const redG=page(id,tr),blackG=page(id,tb);
  await until(()=>blackG.room);await blackG.sync.send('join',{name:'黑方'});await until(()=>redG.room?.players.black);await readyPages(redG,blackG);
  const pick=(room)=>{
@@ -326,8 +304,8 @@ if(option('game')!==undefined){
  if(start){
   const done=await usageNow(),d=Object.fromEntries(Object.keys(done).map((k)=>[k,done[k]-start[k]]));d.worker--;
   const billed=d.durable+Math.ceil(d.socketMessages/20);
-  const games=Math.floor(Math.min(1e5/Math.max(1,d.worker),1e5/Math.max(1,billed),1e5/Math.max(1,d.durableRowsWritten),1e5/Math.max(1,d.d1RowsWritten)));
-  console.log(`服务端计数：Worker 请求 ${d.worker}；DO 调用 ${d.durable}（其中 alarm ${d.alarms}），入站消息 ${d.socketMessages} 条（折 ${Math.ceil(d.socketMessages/20)} 次），关闭 ${d.socketCloses} 次；DO 计费请求约 ${billed}；DO 写入 ${d.durableRowsWritten} 行；D1 写入 ${d.d1RowsWritten} 行`);
+  const games=Math.floor(Math.min(1e5/Math.max(1,d.worker),1e5/Math.max(1,billed),1e5/Math.max(1,d.durableRowsWritten)));
+  console.log(`服务端计数：Worker 请求 ${d.worker}；DO 调用 ${d.durable}（其中 alarm ${d.alarms}），入站消息 ${d.socketMessages} 条（折 ${Math.ceil(d.socketMessages/20)} 次），关闭 ${d.socketCloses} 次；DO 计费请求约 ${billed}；DO 写入 ${d.durableRowsWritten} 行`);
   console.log(`按请求和写入算，免费额度每天约够 ${games} 局（DO 时长另算）`);
   ok('计时对局的 Worker 请求数与页面发出的一致',d.worker===worker);
  }

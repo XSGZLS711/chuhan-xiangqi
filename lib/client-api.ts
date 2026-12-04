@@ -73,11 +73,24 @@ export const signInPath = (back: string) =>
   '/api/auth/google?return=' + encodeURIComponent(back);
 
 /** A signed-in player's finished games, kept on the account. Entries are unchecked
- * JSON until `parseArchive` reads them. */
+ * JSON until `parseArchive` reads them. `cursor` is when the account received the newest of
+ * them (null for none), and `owner` names the account without giving its id. */
+export type AccountGamesPage = {
+  games: unknown[];
+  next: string | null;
+  cursor: number | null;
+  owner: string;
+};
+/** A page of the list, newest first; or, with `since`, the games received since a cursor. */
 export async function fetchAccountGames(
-  before?: string,
-): Promise<{ games: unknown[]; next: string | null }> {
-  const query = before ? '?before=' + encodeURIComponent(before) : '';
+  page: { before?: string; since?: number } = {},
+): Promise<AccountGamesPage> {
+  const query =
+    page.since !== undefined
+      ? '?since=' + page.since
+      : page.before
+        ? '?before=' + encodeURIComponent(page.before)
+        : '';
   const response = await fetch('/api/games' + query, {
     credentials: 'same-origin',
   });

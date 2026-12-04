@@ -1,18 +1,10 @@
 import { randomHex, validateRequestOrigin } from './identity';
 import { player } from './accounts';
 import { database } from './db';
-import { HOLD_MS, present, touchPresence, waitForChange } from './room-poll';
 import { LIVE_ROOM, PLAYER_HEADER, liveRoom } from './room-object';
 import { isLocal, usage } from './usage';
 import { errorBody } from '../lib/errors';
 import {
-  Room,
-  PublicRoom,
-  newFriendRoom,
-  playerSide,
-  clockDeadline,
-  expireClock,
-  applyAction,
   GameError,
   cleanName,
   TIME_OPTIONS,
@@ -28,46 +20,13 @@ function reply(data: unknown, cookie = '', status = 200) {
     headers: { ...headers, ...(cookie ? { 'Set-Cookie': cookie } : {}) },
   });
 }
-function validRoom(id: string) {
-  if (!/^[a-f0-9]{20}$/.test(id)) throw new GameError('bad-room-link', 404);
-}
-async function readRoom(id: string) {
-  validRoom(id);
-  const db = database().withSession('first-primary');
-  const row = await db
-    .prepare('SELECT state, version FROM rooms WHERE id = ?')
-    .bind(id)
-    .first<{ state: string; version: number }>();
-  if (!row) throw new GameError('room-not-found', 404);
-  return { db, room: JSON.parse(row.state) as Room, version: row.version };
-}
-async function publicState(
-  room: Room,
-  version: number,
-  id: string,
-): Promise<PublicRoom> {
-  const db = database(),
-    side = playerSide(room, id),
-    now = Date.now();
-  if (side)
-    usage.d1RowsWritten += await touchPresence(db, room.id + ':' + id, now);
-  // Either seat may still be open: the one who made the room can sit on either side.
-  const seats = [room.players.red, room.players.black];
-  const online = await present(
-    db,
-    seats.flatMap((seat) => (seat ? [room.id + ':' + seat.id] : [])),
-    now,
+/** Rooms made before the move to Durable Objects (20-character ids, kept in D1) are gone;
+ * their old links say the room is not found rather than that the link is wrong. */
+function missingRoom(id: string): never {
+  throw new GameError(
+    /^[a-f0-9]{20}$/.test(id) ? 'room-not-found' : 'bad-room-link',
+    404,
   );
-  const [red, black] = seats.map(
-    (seat) => seat && { name: seat.name, online: online.shift() ?? false },
-  );
-  return {
-    ...room,
-    players: { red, black },
-    you: side,
-    version,
-    serverNow: now,
-  };
 }
 async function handleGet(req: Request) {
   let cookie = '';
@@ -87,35 +46,7 @@ async function handleGet(req: Request) {
       );
       return reply(out.body, cookie, out.status);
     }
-    const { db, ...current } = await readRoom(id);
-    let { room, version } = current;
-    // The page already has this version: wait here for the next change rather than
-    // answering now and being asked again a moment later.
-    if (params.get('since') === String(version)) {
-      await waitForChange(
-        db,
-        id,
-        version,
-        Math.min(Date.now() + HOLD_MS, clockDeadline(room)),
-      );
-      ({ room, version } = await readRoom(id));
-    }
-    if (expireClock(room, Date.now())) {
-      const saved = await db
-        .prepare(
-          'UPDATE rooms SET state=?, version=version+1, updated_at=? WHERE id=? AND version=?',
-        )
-        .bind(JSON.stringify(room), Date.now(), id, version)
-        .run();
-      usage.d1RowsWritten += saved.meta.rows_written ?? 0;
-      if (saved.meta.changes) version++;
-      else {
-        const fresh = await readRoom(id);
-        room = fresh.room;
-        version = fresh.version;
-      }
-    }
-    return reply(await publicState(room, version, identityValue.id), cookie);
+    missingRoom(id);
   } catch (error) {
     return failure(error, cookie);
   }
@@ -159,7 +90,6 @@ async function handlePost(req: Request) {
       throw new GameError('bad-request');
     const me = await player(req, database());
     cookie = me.cookie;
-    const now = Date.now();
     if (a.action === 'create') {
       const clock = timeControl(a, isLocal(req));
       // The one who makes the room picks a side; pages from before the choice send none.
@@ -167,51 +97,16 @@ async function handlePost(req: Request) {
       if (side !== 'red' && side !== 'black')
         throw new GameError('bad-request');
       const seat = { id: me.id, name: cleanName(a.name) };
-      // New rooms live in a Durable Object. A local test can still make a D1 room.
-      if (!(a.store === 'd1' && isLocal(req))) {
-        const id = randomHex(12);
-        const out = await liveRoom(id).create(id, seat, clock, side);
-        return reply(out.body, cookie, out.status);
-      }
-      const id = randomHex(10);
-      const room = newFriendRoom(id, seat, clock, now, side);
-      const saved = await database()
-        .prepare(
-          'INSERT INTO rooms (id,state,version,updated_at) VALUES (?,?,0,?)',
-        )
-        .bind(id, JSON.stringify(room), now)
-        .run();
-      usage.d1RowsWritten += saved.meta.rows_written ?? 0;
-      return reply(await publicState(room, 0, me.id), cookie);
+      const id = randomHex(12);
+      const out = await liveRoom(id).create(id, seat, clock, side);
+      return reply(out.body, cookie, out.status);
     }
     const id = typeof a.room === 'string' ? a.room : '';
     if (LIVE_ROOM.test(id)) {
       const out = await liveRoom(id).act(me.id, a, a.wire === true);
       return reply(out.body, cookie, out.status);
     }
-    const { db, room, version } = await readRoom(id);
-    if (a.version !== version) throw new GameError('room-changed', 409);
-    if (expireClock(room, now)) {
-      const saved = await db
-        .prepare(
-          'UPDATE rooms SET state=?,version=version+1,updated_at=? WHERE id=? AND version=?',
-        )
-        .bind(JSON.stringify(room), now, id, version)
-        .run();
-      usage.d1RowsWritten += saved.meta.rows_written ?? 0;
-      if (!saved.meta.changes) throw new GameError('room-changed-retry', 409);
-      return reply(await publicState(room, version + 1, me.id), cookie);
-    }
-    applyAction(room, me.id, a, now);
-    const saved = await db
-      .prepare(
-        'UPDATE rooms SET state=?,version=version+1,updated_at=? WHERE id=? AND version=?',
-      )
-      .bind(JSON.stringify(room), now, id, version)
-      .run();
-    usage.d1RowsWritten += saved.meta.rows_written ?? 0;
-    if (!saved.meta.changes) throw new GameError('opponent-acted', 409);
-    return reply(await publicState(room, version + 1, me.id), cookie);
+    missingRoom(id);
   } catch (error) {
     return failure(error, cookie);
   }

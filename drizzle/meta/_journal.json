@@ -29,6 +29,13 @@
       "when": 1796284912299,
       "tag": "0003_endgame_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796341608584,
+      "tag": "0004_retire_d1_rooms",
+      "breakpoints": true
     }
   ]
 }

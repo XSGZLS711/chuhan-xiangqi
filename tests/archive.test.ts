@@ -16,6 +16,11 @@ import {
   type ArchiveMode,
 } from '../lib/archive';
 import {
+  nextAccountGames,
+  readAccountGames,
+  ACCOUNT_GAMES,
+} from '../lib/archive-sync';
+import {
   createArchiveStore,
   localArchiveBackend,
   type ArchiveBackend,
@@ -432,6 +437,61 @@ const huge = {
 };
 assert.deepEqual(syncArchives([huge], []).upload, [], '太大的不上传');
 assert.deepEqual(ids(syncArchives([huge], []).games), ['huge'], '本机照常显示');
+// The account's games kept here: a whole read, then only what came since its cursor.
+{
+  const page = (
+    games: ArchivedGame[],
+    cursor: number | null,
+    owner = 'a1',
+  ) => ({
+    games: games as unknown[],
+    next: null,
+    cursor,
+    owner,
+  });
+  const first = nextAccountGames(
+    null,
+    [page([server[0]], 100), page([server[1]], 120)],
+    now,
+  );
+  assert.deepEqual(
+    { owner: first.owner, cursor: first.cursor, read: first.read },
+    { owner: 'a1', cursor: 120, read: now },
+    '整份读完：游标取最新收到的那盘',
+  );
+  assert.deepEqual(ids(first.games), ['both', 'server-only']);
+  const added = { ...game, id: 'from-phone', date: minutes(6) };
+  // The last game seen comes again (same millisecond): kept once.
+  const later = nextAccountGames(
+    first,
+    [page([added, server[1]], 150)],
+    now + 1000,
+  );
+  assert.deepEqual(ids(later.games), ['from-phone', 'both', 'server-only']);
+  assert.equal(later.cursor, 150);
+  assert.equal(later.read, now, '增量不算整份重读');
+  assert.equal(
+    nextAccountGames(later, [page([], null)], now + 2000).cursor,
+    150,
+    '没有新对局时游标不动',
+  );
+  const other = nextAccountGames(later, [page([added], 90, 'b2')], now + 3000);
+  assert.deepEqual(
+    { owner: other.owner, cursor: other.cursor, games: ids(other.games) },
+    { owner: 'b2', cursor: 90, games: ['from-phone'] },
+    '换了账号就不沿用旧账号的对局',
+  );
+  const kept = new Map<string, string>([
+    [ACCOUNT_GAMES, JSON.stringify(later)],
+  ]);
+  const store = { getItem: (key: string) => kept.get(key) ?? null };
+  assert.deepEqual(readAccountGames(store), later);
+  kept.set(ACCOUNT_GAMES, '{bad json');
+  assert.equal(readAccountGames(store), null, '读不出来就当没有');
+  kept.set(ACCOUNT_GAMES, JSON.stringify({ ...later, cursor: 'x' }));
+  assert.equal(readAccountGames(store), null);
+  assert.equal(readAccountGames(null), null);
+}
 const values = new Map<string, string>();
 const storage = {
   getItem: (key: string) => values.get(key) ?? null,
