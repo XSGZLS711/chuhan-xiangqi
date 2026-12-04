@@ -157,6 +157,14 @@ import { gamePhases, SCORE_CAP, type ReviewPoint } from '@/lib/review';
 
 type Branch = { boards: Board[]; turns: Side[]; base: string; moves: string[] };
 const search = () => new URLSearchParams(location.search);
+
+/** crypto.randomUUID exists only in a secure context; a page served over http has none. */
+const newSessionId = () =>
+  typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+        n.toString(16).padStart(2, '0'),
+      ).join('');
 /** A short stable name for an imported game, so its analysis is cached under one id. */
 function recordId(query: string) {
   let hash = 2166136261;
@@ -196,7 +204,7 @@ export default function AiGame() {
   const account = useAccount();
   useEndgameSync(!!account.user);
   const sound = settings.sound;
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId] = useState(newSessionId);
   const [archiveId, setArchiveId] = useState(() =>
     new URLSearchParams(location.search).get('game'),
   );
