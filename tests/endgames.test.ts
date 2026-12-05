@@ -76,6 +76,15 @@ for (const set of ENDGAME_SETS)
     ENDGAMES.some((puzzle) => puzzle.set === set),
     set,
   );
+// Every level shows its name on the map, so no two in a part share one (2026-12-05: the basic
+// set's numbers renumbered in order, the classic set's repeated titles numbered).
+for (const set of ENDGAME_SETS) {
+  const names = ENDGAMES.filter((puzzle) => puzzle.set === set).map(
+    (p) => p.name,
+  );
+  const repeated = names.filter((name, i) => names.indexOf(name) !== i);
+  assert.deepEqual(repeated, [], `${set}: names used twice`);
+}
 
 for (const puzzle of ENDGAMES) {
   const start = parseFen(puzzle.fen);
