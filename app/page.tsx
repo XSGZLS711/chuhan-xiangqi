@@ -142,6 +142,9 @@ const note = (key: MessageKey, flags: Partial<Notice> = {}): Notice => ({
 const STICKY = ['unavailable', 'join-failed', 'connection-lost'];
 /** How long both 已准备 stamps stay once the second is pressed, before the pieces are dealt. */
 const READY_FLASH_MS = 1200;
+/** Without a connection the page asks again on its own: after 3 s, then less and less often. */
+const RETRY_MS = 3000;
+const RETRY_MAX_MS = 60000;
 /** The board before the first game: no pieces, as the room waits for 准备. */
 const bareBoard: Board = Array(90).fill(null);
 const CONNECTION = ['unavailable', 'connection-lost'];
@@ -394,6 +397,45 @@ export default function Home() {
       setMessage(note('msg.stillOffline', { sticky: true, connection: true }));
     }
   }
+  // Until the page reaches the server it keeps asking on its own, and at once when the phone
+  // says it is back online or the app comes to the front: a phone that has just left WiFi
+  // fails the first request before mobile data is up. A room's own sync retries by itself
+  // (`lib/room-sync.ts`), so this only runs where there is none.
+  useEffect(() => {
+    if (connection !== 'offline' || (roomId && ready)) return;
+    let wait = RETRY_MS,
+      timer: ReturnType<typeof setTimeout> | undefined,
+      trying = false,
+      stopped = false;
+    const attempt = async () => {
+      clearTimeout(timer);
+      if (stopped || trying || document.hidden) return;
+      trying = true;
+      try {
+        await openSession();
+        if (stopped) return;
+        setReady(true);
+        setConnection('online');
+        setMessage((m) => (m?.connection ? null : m));
+      } catch {
+        if (stopped) return;
+        wait = Math.min(wait * 2, RETRY_MAX_MS);
+        timer = setTimeout(attempt, wait);
+      } finally {
+        trying = false;
+      }
+    };
+    const wake = () => void attempt();
+    timer = setTimeout(attempt, wait);
+    window.addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [connection, roomId, ready]);
   async function action(
     kind: string,
     extra: Record<string, unknown> = {},
