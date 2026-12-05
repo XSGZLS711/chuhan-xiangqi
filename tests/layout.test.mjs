@@ -827,6 +827,14 @@ async function session(task, base, rooms, states) {
           if ((await lastTo()) !== answer)
             throw new Error('没解开之后 AI 又走了一步');
           await page.locator('.puzzle-result').waitFor({ timeout: 1000 });
+          // The end can be put away to look at the board, which then takes no move.
+          await tap(page.locator('.puzzle-result .ai-setup-close'));
+          await page.locator('.puzzle-result').waitFor({ state: 'detached' });
+          await points.nth(76).dispatchEvent('click');
+          await points.nth(85).dispatchEvent('click');
+          await page.waitForTimeout(1500);
+          if ((await lastTo()) !== answer)
+            throw new Error('没解开之后关掉弹窗还能走棋');
         });
     }
     await step('复盘页', async () => {

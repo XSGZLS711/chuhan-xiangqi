@@ -455,10 +455,16 @@ export default function AiGame() {
     !room.offer &&
     !declined &&
     engineState === 'ready';
+  // A decided level stays on the board to look at, but takes no move: red's moves are spent
+  // and a further one would start the AI again.
   const canMove =
     started &&
     !setup &&
-    (!!branch || (live && !room.result && room.turn === match.human));
+    (!!branch ||
+      (live &&
+        !room.result &&
+        room.turn === match.human &&
+        (!puzzleState || puzzleState === 'playing')));
   const targets = selected === null ? [] : legalTargets(board, selected);
   const canUndo =
     !fixed &&
