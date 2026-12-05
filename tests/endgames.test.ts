@@ -84,6 +84,11 @@ for (const set of ENDGAME_SETS) {
   );
   const repeated = names.filter((name, i) => names.indexOf(name) !== i);
   assert.deepEqual(repeated, [], `${set}: names used twice`);
+  // One way of telling namesakes apart, ·一 ·二 (no -10, （二） or ②, as the sources had).
+  const odd = names.filter(
+    (name) => !/^\p{Script=Han}+(·[一二三四五六七八九十]+)?$/u.test(name),
+  );
+  assert.deepEqual(odd, [], `${set}: names written another way`);
 }
 
 for (const puzzle of ENDGAMES) {
