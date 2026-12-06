@@ -363,14 +363,6 @@
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
-.chart-caption {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 2px 0;
-  font-size: 14px;
-}
-
 /* Played move against the engine's choice, each with its own line to step through. */
 .review-compare {
   display: grid;
@@ -394,7 +386,8 @@
 }
 .compare-who {
   /* Black's chip is near-black; the hairline keeps it visible on dark cards. */
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 22%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 22%, transparent);
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 12px;
@@ -744,4 +737,28 @@
   .review-nav {
     padding-bottom: 16px;
   }
+}
+
+/* 深度分析, under the chart once the quick analysis is done. */
+.review-deepen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  color: var(--primary);
+  background: transparent;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  font-weight: 600;
+}
+.review-deepen svg {
+  width: 18px;
+  height: 18px;
+}
+.review-deepen:disabled {
+  opacity: 0.5;
 }

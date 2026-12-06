@@ -1,4 +1,8 @@
-import { GAME_ANALYSIS_PROFILES } from './analyse-game';
+import {
+  analysisMode,
+  GAME_ANALYSIS_PROFILES,
+  type AnalysisMode,
+} from './analyse-game';
 import type { ArchivedGame } from './archive';
 import {
   completeMoveAnalysis,
@@ -15,8 +19,10 @@ export type CachedAnalysis = {
   updatedAt: number;
   analysis: GameAnalysis;
 };
+/** The quick and the deep analysis of a game are kept apart, so that the deep one, started
+ * and left half done, does not cost the quick one. */
 export interface AnalysisCacheBackend {
-  read(gameId: string): Promise<unknown>;
+  read(gameId: string, mode: AnalysisMode): Promise<unknown>;
   write(entry: CachedAnalysis): Promise<void>;
 }
 // A game from the opening keeps the fingerprint it had before set-up positions existed.
@@ -35,6 +41,7 @@ const completed = (analysis: GameAnalysis) =>
 export function restoreAnalysisCache(
   raw: unknown,
   game: ArchivedGame,
+  mode?: AnalysisMode,
 ): GameAnalysis | null {
   try {
     const entry = raw as CachedAnalysis;
@@ -43,6 +50,7 @@ export function restoreAnalysisCache(
       entry.version !== 1 ||
       entry.gameId !== game.id ||
       !PROFILES.includes(entry.profile) ||
+      (mode && analysisMode(entry.profile) !== mode) ||
       entry.fingerprint !== fingerprint(game) ||
       !Number.isFinite(entry.updatedAt)
     )
@@ -99,8 +107,15 @@ export function restoreAnalysisCache(
 }
 export function createAnalysisCache(backend: AnalysisCacheBackend) {
   return {
-    async load(game: ArchivedGame): Promise<GameAnalysis | null> {
-      return restoreAnalysisCache(await backend.read(game.id), game);
+    async load(
+      game: ArchivedGame,
+      mode: AnalysisMode = 'deep',
+    ): Promise<GameAnalysis | null> {
+      return restoreAnalysisCache(
+        await backend.read(game.id, mode),
+        game,
+        mode,
+      );
     },
     async save(game: ArchivedGame, analysis: GameAnalysis): Promise<void> {
       if (!analysis.profile)
@@ -120,12 +135,17 @@ export function createAnalysisCache(backend: AnalysisCacheBackend) {
   };
 }
 
+// The deep analyses stay in the store every analysis went to before the quick one existed.
+const STORES: Record<AnalysisMode, string> = {
+  deep: 'analyses',
+  quick: 'quick-analyses',
+};
 function indexedAnalysisBackend(): AnalysisCacheBackend {
   let connection: Promise<IDBDatabase> | null = null;
   function open(): Promise<IDBDatabase> {
     if (connection) return connection;
     connection = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('chuhan-analysis', 1);
+      const request = indexedDB.open('chuhan-analysis', 2);
       let abandoned = false;
       const fail = (error: unknown) => {
         abandoned = true;
@@ -133,8 +153,11 @@ function indexedAnalysisBackend(): AnalysisCacheBackend {
         reject(error);
       };
       const timer = setTimeout(() => fail(new Error('分析缓存打开超时')), 2000);
-      request.onupgradeneeded = () =>
-        request.result.createObjectStore('analyses', { keyPath: 'gameId' });
+      request.onupgradeneeded = () => {
+        for (const store of Object.values(STORES))
+          if (!request.result.objectStoreNames.contains(store))
+            request.result.createObjectStore(store, { keyPath: 'gameId' });
+      };
       request.onerror = () => fail(request.error);
       request.onblocked = () => fail(new Error('分析缓存被其他页面占用'));
       request.onsuccess = () => {
@@ -157,11 +180,11 @@ function indexedAnalysisBackend(): AnalysisCacheBackend {
     return connection;
   }
   return {
-    async read(gameId) {
+    async read(gameId, mode) {
       const db = await open();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction('analyses', 'readonly');
-        const request = tx.objectStore('analyses').get(gameId);
+        const tx = db.transaction(STORES[mode], 'readonly');
+        const request = tx.objectStore(STORES[mode]).get(gameId);
         tx.oncomplete = () => resolve(request.result);
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
@@ -170,8 +193,9 @@ function indexedAnalysisBackend(): AnalysisCacheBackend {
     async write(entry) {
       const db = await open();
       return new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('analyses', 'readwrite'),
-          store = tx.objectStore('analyses');
+        const name = STORES[analysisMode(entry.profile)];
+        const tx = db.transaction(name, 'readwrite'),
+          store = tx.objectStore(name);
         const current = store.get(entry.gameId);
         current.onsuccess = () => {
           const old = current.result as CachedAnalysis | undefined;

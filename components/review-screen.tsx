@@ -9,6 +9,7 @@ import {
   Eye,
   GitBranch,
   Lightbulb,
+  Microscope,
   Pause,
   Play,
   RotateCcw,
@@ -818,29 +819,38 @@ export default function ReviewScreen({
         <EvalBar score={score} flipped={boardFlipped} />
       </div>
       <div className="review-body">
-        {(analysis.busy || analysis.status === 'error' || done < total) && (
+        {analysis.status === 'error' ? (
           <div className="review-progress" aria-live="polite">
-            {analysis.status === 'error' ? (
-              <>
-                <span>
-                  {analysis.error
-                    ? errorText(locale, analysis.error)
-                    : t('review.interrupted')}
-                </span>
-                <button onClick={analysis.start}>{t('review.retry')}</button>
-              </>
-            ) : (
-              <>
-                <span>
-                  {!analysis.enabled
-                    ? t('review.preparing')
-                    : t('review.analyzing', { done, total })}
-                </span>
-                <progress max={Math.max(1, total)} value={done} />
-              </>
-            )}
+            <span>
+              {analysis.error
+                ? errorText(locale, analysis.error)
+                : t('review.interrupted')}
+            </span>
+            <button onClick={analysis.start}>{t('review.retry')}</button>
           </div>
-        )}
+        ) : analysis.busy && analysis.mode === 'deep' ? (
+          <div className="review-progress" aria-live="polite">
+            <span>
+              {t('review.deepening', { done: analysis.deepDone, total })}
+            </span>
+            <progress max={Math.max(1, total)} value={analysis.deepDone} />
+            <button
+              onClick={analysis.cancel}
+              disabled={analysis.status === 'cancelling'}
+            >
+              {t('analysis.cancel')}
+            </button>
+          </div>
+        ) : analysis.busy || done < total ? (
+          <div className="review-progress" aria-live="polite">
+            <span>
+              {!analysis.enabled
+                ? t('review.preparing')
+                : t('review.analyzing', { done, total })}
+            </span>
+            <progress max={Math.max(1, total)} value={done} />
+          </div>
+        ) : null}
         <div
           className="review-tabs"
           role="tablist"
@@ -866,20 +876,20 @@ export default function ReviewScreen({
           {tab === 'chart' && (
             <>
               <EvalChart series={series} ply={ply} phases={phases} onPly={go} />
-              <p className="chart-caption">
-                {ply
-                  ? `${moveNumber(ply, history[ply - 1].side)} ${historyMoveText(history[ply - 1], notation)} · ${scoreText(scoreAt(data, ply), locale)}`
-                  : t('review.start', {
-                      score: scoreText(scoreAt(data, 0), locale),
-                    })}
-                {compared?.result?.rating && (
-                  <span
-                    className={`move-rating rating-${compared.result.rating}`}
+              {/* The quick analysis is done: the deep one, slower, waits to be asked for. */}
+              {!analysis.busy &&
+                analysis.status !== 'error' &&
+                done === total &&
+                total > 0 &&
+                !analysis.deepComplete && (
+                  <button
+                    className="review-deepen"
+                    onClick={analysis.deepen}
+                    disabled={!analysis.enabled}
                   >
-                    {ratingLabel(locale, compared.result.rating)}
-                  </span>
+                    <Microscope /> {t('review.deep')}
+                  </button>
                 )}
-              </p>
             </>
           )}
           {tab === 'analysis' && analysisTab()}
