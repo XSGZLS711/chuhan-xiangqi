@@ -38,18 +38,19 @@ const done = completeMoveAnalysis(
   evaluation(700, ['a7a6']),
   evaluation(-1000, ['a4a5']),
 );
-let stored: CachedAnalysis | undefined;
+let stored: CachedAnalysis | undefined, quickStored: CachedAnalysis | undefined;
 let reads = 0,
   writes = 0;
 const cache = createAnalysisCache({
-  async read(id) {
+  async read(id, mode) {
     reads++;
     assert.equal(id, game.id);
-    return stored;
+    return mode === 'deep' ? stored : quickStored;
   },
   async write(entry) {
     writes++;
-    stored = structuredClone(entry);
+    if (entry.profile.includes('quick')) quickStored = structuredClone(entry);
+    else stored = structuredClone(entry);
   },
 });
 assert.equal(await cache.load(game), null);
@@ -153,6 +154,17 @@ const unavailable = createAnalysisCache({
 await assert.rejects(unavailable.load(game), /blocked/);
 await assert.rejects(unavailable.save(game, done), /quota/);
 await assert.rejects(cache.save({ ...game, moves: [] }, done), /不匹配/);
+// The quick analysis is kept apart from the deep one; neither stands in for the other.
+const quick = { ...done, profile: GAME_ANALYSIS_PROFILES.quickNnue };
+await cache.save(game, quick);
+assert.deepEqual(await cache.load(game, 'quick'), quick);
+assert.deepEqual(
+  await cache.load(game, 'deep'),
+  failed,
+  '快速分析不覆盖深度分析',
+);
+assert.equal(restoreAnalysisCache(quickStored, game, 'deep'), null);
+assert.equal(restoreAnalysisCache(stored, game, 'quick'), null);
 console.log(
   '✓ 分析缓存：对局/引擎/参数失效、评分重建、部分结果、坏数据与存储失败',
 );

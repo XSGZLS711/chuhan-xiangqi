@@ -149,6 +149,12 @@
   color: var(--foreground);
   background: transparent;
 }
+.review-progress .review-deepen {
+  margin-left: auto;
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
 .review-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -363,14 +369,6 @@
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
-.chart-caption {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 2px 0;
-  font-size: 14px;
-}
-
 /* Played move against the engine's choice, each with its own line to step through. */
 .review-compare {
   display: grid;
@@ -394,7 +392,8 @@
 }
 .compare-who {
   /* Black's chip is near-black; the hairline keeps it visible on dark cards. */
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 22%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 22%, transparent);
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 12px;

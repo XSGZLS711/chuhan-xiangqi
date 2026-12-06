@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrowserEngine } from './ai-engine';
 import { errorInfo, type ErrorInfo } from './errors';
-import { analyseGame } from './analyse-game';
+import { analyseGame, type AnalysisMode } from './analyse-game';
 import { analysisCache } from './analysis-cache';
 import type { ArchivedGame } from './archive';
 import type { Room } from './game';
@@ -17,7 +17,11 @@ type Status =
   | 'error';
 type State = {
   gameId: string | null;
-  analysis: GameAnalysis | null;
+  /** The quick analysis the review opens with, and the deep one, run on request. */
+  quick: GameAnalysis | null;
+  deep: GameAnalysis | null;
+  /** The analysis running, or the last one run. */
+  mode: AnalysisMode;
   status: Status;
   /** What went wrong, as a code to show in the viewer's language. */
   error: ErrorInfo | null;
@@ -25,13 +29,29 @@ type State = {
 };
 const initial: State = {
   gameId: null,
-  analysis: null,
+  quick: null,
+  deep: null,
+  mode: 'quick',
   status: 'loading',
   error: null,
   cacheMessage: null,
 };
-const complete = (analysis: GameAnalysis) =>
-  analysis.moves.every((entry) => entry.status === 'complete');
+const complete = (analysis: GameAnalysis | null) =>
+  !!analysis && analysis.moves.every((entry) => entry.status === 'complete');
+const completed = (analysis: GameAnalysis | null) =>
+  analysis?.moves.filter((entry) => entry.status === 'complete').length ?? 0;
+/** What the review shows: the deep analysis where it has reached, the quick one elsewhere. */
+function shown(state: State): GameAnalysis | null {
+  const { quick, deep } = state;
+  if (complete(deep) || !quick) return deep ?? quick;
+  if (!completed(deep)) return quick;
+  return {
+    ...quick,
+    moves: quick.moves.map((entry, i) =>
+      deep?.moves[i]?.status === 'complete' ? deep.moves[i] : entry,
+    ),
+  };
+}
 
 export function useGameAnalysis(
   game: ArchivedGame | null,
@@ -56,30 +76,25 @@ export function useGameAnalysis(
     running.current = null;
     if (!game) return;
     let active = true;
-    void analysisCache()
-      .load(game)
-      .then((saved) => {
-        if (!active || token !== generation.current) return;
-        const analysis = saved ?? createGameAnalysis(game.id, game.moves);
-        setState({
-          gameId: game.id,
-          analysis,
-          status: complete(analysis) ? 'complete' : 'idle',
-          error: null,
-          cacheMessage: null,
-        });
-      })
-      .catch(() => {
-        if (!active || token !== generation.current) return;
-        const analysis = createGameAnalysis(game.id, game.moves);
-        setState({
-          gameId: game.id,
-          analysis,
-          status: complete(analysis) ? 'complete' : 'idle',
-          error: null,
-          cacheMessage: 'read-failed',
-        });
+    const cache = analysisCache();
+    const read = (mode: AnalysisMode) =>
+      cache.load(game, mode).then(
+        (saved) => ({ saved, failed: false }),
+        () => ({ saved: null, failed: true }),
+      );
+    void Promise.all([read('quick'), read('deep')]).then(([quick, deep]) => {
+      if (!active || token !== generation.current) return;
+      const fresh = quick.saved ?? createGameAnalysis(game.id, game.moves);
+      setState({
+        gameId: game.id,
+        quick: fresh,
+        deep: deep.saved,
+        mode: complete(deep.saved) ? 'deep' : 'quick',
+        status: complete(fresh) || complete(deep.saved) ? 'complete' : 'idle',
+        error: null,
+        cacheMessage: quick.failed || deep.failed ? 'read-failed' : null,
       });
+    });
     return () => {
       active = false;
       invalidate();
@@ -97,14 +112,17 @@ export function useGameAnalysis(
       state.status === 'running' ? { ...state, status: 'cancelling' } : state,
     );
   }
-  function start() {
+  /** Runs the quick analysis, or the deep one once asked; a run left off resumes. */
+  function run(mode: AnalysisMode) {
+    const from = current[mode];
     if (
       !game ||
       !engine ||
       !enabled ||
-      !current.analysis ||
+      !current.quick ||
       running.current ||
-      current.status === 'complete'
+      complete(current.deep) ||
+      (mode === 'quick' && complete(current.quick))
     )
       return;
     const controller = new AbortController(),
@@ -112,15 +130,16 @@ export function useGameAnalysis(
     running.current = controller;
     const belongs = () =>
       generation.current === token && running.current === controller;
-    setState((state) => ({ ...state, status: 'running', error: null }));
+    setState((state) => ({ ...state, mode, status: 'running', error: null }));
     void analyseGame(room, {
       gameId: game.id,
       engine,
+      mode,
       signal: controller.signal,
-      initial: current.analysis,
+      ...(from ? { initial: from } : {}),
       async onProgress(analysis) {
         if (!belongs()) return;
-        setState((state) => ({ ...state, analysis }));
+        setState((state) => ({ ...state, [mode]: analysis }));
         try {
           await analysisCache().save(game, analysis);
           if (belongs())
@@ -136,7 +155,11 @@ export function useGameAnalysis(
     })
       .then((analysis) => {
         if (belongs())
-          setState((state) => ({ ...state, analysis, status: 'complete' }));
+          setState((state) => ({
+            ...state,
+            [mode]: analysis,
+            status: 'complete',
+          }));
       })
       .catch((error: unknown) => {
         if (!belongs()) return;
@@ -144,7 +167,7 @@ export function useGameAnalysis(
           setState((state) => ({
             ...state,
             status:
-              state.analysis && complete(state.analysis)
+              complete(state.quick) || complete(state.deep)
                 ? 'complete'
                 : 'cancelled',
           }));
@@ -159,11 +182,27 @@ export function useGameAnalysis(
         if (running.current === controller) running.current = null;
       });
   }
+  const busy = current.status === 'running' || current.status === 'cancelling';
   return {
-    ...current,
-    start,
+    gameId: current.gameId,
+    analysis: shown(current),
+    status: current.status,
+    error: current.error,
+    cacheMessage: current.cacheMessage,
+    /** The analysis running, or the last one run: an error offers to try that one again. */
+    mode: current.mode,
+    /** How far the deep analysis has got, and whether it has finished. */
+    deepDone: completed(current.deep),
+    deepComplete: complete(current.deep),
+    start: () =>
+      run(
+        current.status === 'error' || current.status === 'cancelled'
+          ? current.mode
+          : 'quick',
+      ),
+    deepen: () => run('deep'),
     cancel,
     enabled,
-    busy: current.status === 'running' || current.status === 'cancelling',
+    busy,
   };
 }

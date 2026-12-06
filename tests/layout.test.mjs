@@ -888,10 +888,9 @@ async function session(task, base, rooms, states) {
     await step('复盘页', async () => {
       await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
       await page.locator('.review-screen').waitFor();
+      // The quick analysis is done once the row offers the deep one.
       if (signedIn)
-        await page
-          .locator('.review-progress')
-          .waitFor({ state: 'detached', timeout: 30000 });
+        await page.locator('.review-deepen').waitFor({ timeout: 30000 });
       await check(signedIn ? '复盘页（分析完成）' : '复盘页（分析中）');
     });
   }
@@ -934,10 +933,9 @@ async function remember(base, cookie, rooms, review) {
   if (review) {
     await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
     await page.locator('.review-screen').waitFor();
-    // The whole-game analysis searches each position for 1 to 3 s, longer on a slow runner.
-    await page
-      .locator('.review-progress')
-      .waitFor({ state: 'detached', timeout: 180000 });
+    // The quick analysis searches each position for a quarter to 0.8 s, longer on a slow
+    // runner; then the row offers the deep one.
+    await page.locator('.review-deepen').waitFor({ timeout: 180000 });
   }
   const state = await context.storageState({ indexedDB: true });
   await context.close();

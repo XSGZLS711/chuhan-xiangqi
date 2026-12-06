@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {
   analyseGame,
   analysisEvaluation,
+  analysisMode,
   GAME_ANALYSIS_PROFILES,
+  GAME_ANALYSIS_QUICK,
 } from '../lib/analyse-game';
 import {
   createAiMatch,
@@ -98,6 +100,57 @@ if (first.status === 'complete') {
   );
 }
 assert.equal(partial?.moves[1].status, 'pending', '进度快照不能被后续任务修改');
+// The quick analysis: shorter searches, and a move the engine named among its lines takes
+// that line's score instead of a search of its own.
+calls.length = 0;
+const named = {
+  async search(options: SearchOptions) {
+    calls.push(options);
+    const index = options.position.split(' moves ')[1]?.split(' ').length ?? 0;
+    const token = options.searchMoves?.[0] ?? ['h3e3', 'a7a6', 'c4c5'][index];
+    options.onInfo?.({ depth: 8, cp: 50, pv: [token] });
+    // The first position names the move played (a4a5) as its second line.
+    if (index === 0 && !options.searchMoves)
+      options.onLine?.({ depth: 8, cp: 20, pv: ['a4a5'], multipv: 2 });
+    return token;
+  },
+};
+const quick = await analyseGame(room, {
+  gameId: 'test',
+  engine: named,
+  mode: 'quick',
+  signal: new AbortController().signal,
+  onProgress() {},
+});
+assert.equal(quick.profile, GAME_ANALYSIS_PROFILES.quickClassical);
+assert.equal(analysisMode(quick.profile!), 'quick');
+assert.equal(analysisMode(GAME_ANALYSIS_PROFILES.nnue), 'deep');
+assert.deepEqual(
+  calls.map((call) => call.searchMoves),
+  [undefined, undefined, undefined],
+  '快速分析：着法是最佳或在多线里，就不再单独搜',
+);
+assert(calls.every((call) => call.time === GAME_ANALYSIS_QUICK.time));
+assert(GAME_ANALYSIS_QUICK.cap < GAME_ANALYSIS_QUICK.time * 10);
+if (quick.moves[0].status === 'complete')
+  assert.deepEqual(quick.moves[0].analysis.played?.score, {
+    kind: 'cp',
+    value: 20,
+  });
+// The quick analysis searches a move first rated 差 or 错 no deeper: the deep one does.
+calls.length = 0;
+await analyseGame(room, {
+  gameId: 'test',
+  engine,
+  mode: 'quick',
+  signal: new AbortController().signal,
+  onProgress() {},
+});
+assert.deepEqual(
+  calls.map((call) => call.time),
+  [100, 100, 100, 100],
+  '快速分析的问题着不加深重算',
+);
 // Losing most of the game in one move is plain at any depth: no second pass.
 calls.length = 0;
 const plain = await analyseGame(room, {
