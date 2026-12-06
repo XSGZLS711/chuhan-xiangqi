@@ -571,7 +571,6 @@ const messages: Record<MessageKey, string> = {
   'review.tabs': 'Các phần xem lại',
   'review.preparing': 'Đang chuẩn bị máy cờ…',
   'review.analyzing': 'Máy đang phân tích {done} / {total}',
-  'review.quick': 'Phân tích nhanh',
   'review.deep': 'Phân tích sâu',
   'review.deepening': 'Đang phân tích sâu {done} / {total}',
   'review.interrupted': 'Phân tích bị gián đoạn',

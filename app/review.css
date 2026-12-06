@@ -149,12 +149,6 @@
   color: var(--foreground);
   background: transparent;
 }
-.review-progress .review-deepen {
-  margin-left: auto;
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 600;
-}
 .review-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -743,4 +737,28 @@
   .review-nav {
     padding-bottom: 16px;
   }
+}
+
+/* 深度分析, under the chart once the quick analysis is done. */
+.review-deepen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  color: var(--primary);
+  background: transparent;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  font-weight: 600;
+}
+.review-deepen svg {
+  width: 18px;
+  height: 18px;
+}
+.review-deepen:disabled {
+  opacity: 0.5;
 }

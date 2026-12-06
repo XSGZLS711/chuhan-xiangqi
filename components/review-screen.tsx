@@ -9,6 +9,7 @@ import {
   Eye,
   GitBranch,
   Lightbulb,
+  Microscope,
   Pause,
   Play,
   RotateCcw,
@@ -849,22 +850,7 @@ export default function ReviewScreen({
             </span>
             <progress max={Math.max(1, total)} value={done} />
           </div>
-        ) : (
-          // The quick analysis is done: the deep one, slower, waits to be asked for.
-          !analysis.deepComplete &&
-          total > 0 && (
-            <div className="review-progress">
-              <span>{t('review.quick')}</span>
-              <button
-                className="review-deepen"
-                onClick={analysis.deepen}
-                disabled={!analysis.enabled}
-              >
-                {t('review.deep')}
-              </button>
-            </div>
-          )
-        )}
+        ) : null}
         <div
           className="review-tabs"
           role="tablist"
@@ -888,7 +874,23 @@ export default function ReviewScreen({
         </div>
         <section className="review-panel" role="tabpanel">
           {tab === 'chart' && (
-            <EvalChart series={series} ply={ply} phases={phases} onPly={go} />
+            <>
+              <EvalChart series={series} ply={ply} phases={phases} onPly={go} />
+              {/* The quick analysis is done: the deep one, slower, waits to be asked for. */}
+              {!analysis.busy &&
+                analysis.status !== 'error' &&
+                done === total &&
+                total > 0 &&
+                !analysis.deepComplete && (
+                  <button
+                    className="review-deepen"
+                    onClick={analysis.deepen}
+                    disabled={!analysis.enabled}
+                  >
+                    <Microscope /> {t('review.deep')}
+                  </button>
+                )}
+            </>
           )}
           {tab === 'analysis' && analysisTab()}
           {tab === 'report' && reportTab()}

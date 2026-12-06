@@ -575,7 +575,6 @@ const messages: Record<MessageKey, string> = {
   'review.tabs': 'Review sections',
   'review.preparing': 'Getting the engine ready…',
   'review.analyzing': 'Engine analyzing {done} / {total}',
-  'review.quick': 'Quick analysis',
   'review.deep': 'Deep analysis',
   'review.deepening': 'Deep analysis {done} / {total}',
   'review.interrupted': 'The analysis was interrupted',

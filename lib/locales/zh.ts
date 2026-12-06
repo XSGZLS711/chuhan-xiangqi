@@ -553,7 +553,6 @@ export const zhMessages = {
   'review.tabs': '复盘内容',
   'review.preparing': '正在准备引擎…',
   'review.analyzing': '引擎分析中 {done} / {total}',
-  'review.quick': '快速分析',
   'review.deep': '深度分析',
   'review.deepening': '深度分析中 {done} / {total}',
   'review.interrupted': '分析中断',
