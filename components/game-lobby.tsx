@@ -6,8 +6,6 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
-import RecentGames from './recent-games';
-import SiteLinks from './site-links';
 import { useLocale } from '@/lib/use-locale';
 import { readLast, readStars, starTotals } from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
@@ -152,7 +150,8 @@ export default function GameLobby({
           </span>
           <ArrowRight size={21} />
         </a>
-        {/* The card opens the map; only 继续 goes straight into the level. */}
+        {/* The card opens the map; only 继续 goes straight into the level. Its name alone, no
+            line under it (Lucian's choice). */}
         <div
           className="lobby-mode lobby-mode-ai lobby-endgames"
           onPointerMove={light}
@@ -164,11 +163,6 @@ export default function GameLobby({
             <a className="lobby-endgames-map" href="./ai/?endgames">
               <strong>{t('lobby.endgames')}</strong>
             </a>
-            <span>
-              {levels.passed
-                ? t('lobby.endgames.progress', levels)
-                : t('lobby.endgames.start')}
-            </span>
           </span>
           <a className="lobby-endgames-go" href={goOn}>
             {t(levels.passed ? 'lobby.endgames.go' : 'lobby.endgames.begin')}
@@ -183,8 +177,6 @@ export default function GameLobby({
           </a>
         </div>
       </div>
-      <RecentGames signedIn={signedIn} />
-      <SiteLinks />
     </section>
   );
 }
