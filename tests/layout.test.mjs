@@ -24,13 +24,16 @@ const OUT = 'work/layout';
 // A real device at each width. Phones and the tablet are emulated as touch screens with a
 // mobile viewport, so a page pushed wider than the screen behaves as on a phone: Chrome
 // zooms out, and fixed dialogs centre in the wider page.
+// `visible` is what a phone's browser leaves of the screen under its own bars (Chrome on a
+// 360×640 Android, Safari on an iPhone SE and a 14, Chrome on a 412×915): the lobby must fit
+// it without scrolling.
 const DEVICES = {
   320: { height: 568, phone: true },
-  360: { height: 780, phone: true },
-  375: { height: 667, phone: true },
-  390: { height: 844, phone: true },
-  412: { height: 915, phone: true },
-  430: { height: 932, phone: true },
+  360: { height: 780, phone: true, visible: 560 },
+  375: { height: 667, phone: true, visible: 553 },
+  390: { height: 844, phone: true, visible: 664 },
+  412: { height: 915, phone: true, visible: 780 },
+  430: { height: 932, phone: true, visible: 800 },
   768: { height: 1024, phone: true },
   1024: { height: 768, phone: false },
   1280: { height: 800, phone: false },
@@ -634,14 +637,53 @@ async function session(task, base, rooms, states) {
       await page.locator('.game-lobby').waitFor();
       await page
         .locator(
-          signedIn ? '.account-menu' : 'header button:has(svg.lucide-log-in)',
+          signedIn ? '.account-initial' : '.account-button',
         )
         .first()
         .waitFor();
       await check('大厅');
     });
+    // On a phone it fits one screen, also with the browser's bars, and at the full height.
+    await step('大厅一屏', async () => {
+      for (const width of widths) {
+        const { height, visible } = DEVICES[width];
+        if (width > 660) continue;
+        for (const h of visible ? [height, visible] : [height]) {
+          await page.setViewportSize({ width, height: h });
+          await finish(page);
+          checks++;
+          const over = await page.evaluate(
+            () => document.scrollingElement.scrollHeight - innerHeight,
+          );
+          if (over > 0)
+            results.push({
+              locale,
+              width,
+              who,
+              view: '大厅一屏',
+              kind: '大厅要上下滚动',
+              element: '.game-lobby',
+              detail: `${width}×${h} 多出 ${over} px`,
+              screenshot: await shot(`大厅一屏-${h}`, width),
+            });
+        }
+      }
+      await page.setViewportSize({
+        width: widths[0],
+        height: DEVICES[widths[0]].height,
+      });
+    });
+    // 我的: the header's figure (or initial) opens it in the lobby's place, sign-in there
+    // before it is done; back returns to the lobby.
+    await step('我的', async () => {
+      await tap(page.locator('.account-button'));
+      await page.locator('.profile-page').waitFor();
+      if (!signedIn) await page.locator('.profile-sign-in').waitFor();
+      await check('我的');
+      await page.goBack();
+      await page.locator('.game-lobby').waitFor();
+    });
     if (signedIn) {
-      await menu('账号菜单', '.account-menu', '.account-panel');
       await menu('语言菜单', '.locale-menu', '.locale-panel');
       await dialog('对局规则', () => tap(page.locator('header .rules-button')));
       await dialog('建房', () => tap(page.locator('.lobby-mode-friend')));

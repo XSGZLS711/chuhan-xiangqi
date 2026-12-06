@@ -5,8 +5,8 @@ export const PRIVACY_PAGE = '/privacy';
 // Cloudflare Email Routing forwards this address to the owner.
 export const FEEDBACK_ADDRESS = 'feedback@chuhanxiangqi.com';
 
-/** The privacy page and the feedback address at the foot of the lobby, where everyone sees
- * them: the account menu only opens for people who are signed in. */
+/** The privacy page and the feedback address at the foot of 我的, which everyone can open,
+ * signed in or not. */
 export default function SiteLinks() {
   const { t } = useLocale();
   return (

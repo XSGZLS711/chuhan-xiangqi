@@ -300,10 +300,6 @@
 .lobby-endgames .lobby-mode-copy strong {
   font-size: 16px;
 }
-.lobby-endgames .lobby-mode-copy > span {
-  color: var(--muted-foreground);
-  opacity: 1;
-}
 /* The card is the map's link, stretched over it; 继续 sits above that. */
 .lobby-endgames-map {
   color: inherit;
@@ -373,14 +369,16 @@
     transform: rotate(-14deg) scale(0.9);
   }
 }
+/* On a phone the lobby fits one screen, the browser's own bars taken off (`tests/layout.test.mjs`
+   checks it): the cards stay compact, and the art takes what the screen's height leaves. */
 @media (max-width: 660px) {
   .app-shell.is-lobby {
     padding: env(safe-area-inset-top) 20px
       max(12px, env(safe-area-inset-bottom));
   }
   .is-lobby .site-header {
-    flex-basis: 62px;
-    height: 62px;
+    flex-basis: 54px;
+    height: 54px;
     gap: 10px;
   }
   .is-lobby .brand {
@@ -409,14 +407,14 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 26px;
+    gap: 10px;
     max-width: 410px;
-    padding: 24px 0 4px;
+    padding: 4px 0 0;
   }
   .lobby-art {
     width: 230px;
     height: 174px;
-    margin-bottom: 22px;
+    margin-bottom: 12px;
   }
   .lobby-grid {
     border-radius: 18px;
@@ -447,71 +445,116 @@
     left: 70px;
   }
   .lobby-intro h1 {
-    font-size: 26px;
+    font-size: 23px;
+    line-height: 1.4;
   }
   .lobby-intro > p:last-child {
     margin-top: 6px;
     font-size: 13px;
   }
+  /* 好友对弈 and 人机对弈 side by side, 残局闯关 and the rest across under them. */
   .lobby-choices {
-    gap: 12px;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .lobby-choices > :nth-child(n + 3) {
+    grid-column: 1 / -1;
   }
   .lobby-mode {
-    min-height: 88px;
-    padding: 17px;
+    min-height: 56px;
+    padding: 10px 14px;
     gap: 12px;
-    border-radius: 15px;
+    border-radius: 14px;
+  }
+  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    min-height: 100px;
+    padding: 14px;
+  }
+  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) > svg {
+    position: absolute;
+    top: 24px;
+    right: 14px;
+  }
+  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames)
+    .lobby-mode-copy {
+    flex: none;
+  }
+  .lobby-mode-icon,
+  .lobby-endgames .lobby-mode-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
   }
   .lobby-mode-copy strong {
-    font-size: 18px;
+    font-size: 17px;
   }
   .lobby-mode-copy {
     gap: 5px;
   }
-}
-@media (max-width: 660px) and (max-height: 700px) {
-  .game-lobby {
-    gap: 14px;
-    padding-top: 14px;
-  }
-  .lobby-art {
-    height: 125px;
-    width: 195px;
-    margin-bottom: 16px;
-  }
-  .lobby-river {
-    inset-block-start: 58px;
-  }
-  .lobby-piece {
-    width: 60px;
-    height: 60px;
-    font-size: 37px;
-  }
-  .lobby-piece-back {
-    left: 12px;
-    top: 2px;
-  }
-  .lobby-piece-black {
-    top: 0;
-    right: 12px;
-  }
-  .lobby-piece-red {
-    top: 64px;
-    left: 62px;
-  }
-  .lobby-intro h1 {
-    font-size: 24px;
-  }
-  .lobby-mode {
-    min-height: 78px;
-    padding: 13px;
-  }
-  .lobby-mode-icon {
-    width: 36px;
-    height: 36px;
-  }
   :is(.lobby-explore, .lobby-setup) {
     min-height: 32px;
+  }
+}
+/* A tall phone has room to spare: the cards loosen up again. */
+@media (max-width: 660px) and (min-height: 680px) {
+  .game-lobby {
+    gap: 18px;
+  }
+  .lobby-art {
+    margin-bottom: 18px;
+  }
+  .lobby-choices {
+    gap: 12px;
+  }
+  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) {
+    min-height: 120px;
+    padding: 17px;
+  }
+  .lobby-endgames {
+    min-height: 66px;
+  }
+}
+/* A taller one gives the art and the cards more presence. */
+@media (max-width: 660px) and (min-height: 760px) {
+  .lobby-art {
+    zoom: 1.2;
+  }
+  .lobby-intro h1 {
+    font-size: 26px;
+  }
+  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) {
+    min-height: 132px;
+  }
+}
+/* A shorter one shrinks the art, the whole of it at once, down to none on the shortest. The
+   narrowest take a step more, as English and Vietnamese labels need two lines there. */
+@media (max-width: 660px) and (max-height: 553px) {
+  .lobby-art {
+    zoom: 0.85;
+  }
+}
+@media (max-width: 660px) and (max-height: 525px) {
+  .lobby-art {
+    zoom: 0.7;
+  }
+}
+@media (max-width: 660px) and (max-height: 497px) {
+  .lobby-art {
+    zoom: 0.55;
+  }
+}
+@media (max-width: 340px) and (max-height: 640px) {
+  .lobby-art {
+    zoom: 0.7;
+  }
+}
+@media (max-width: 660px) and (max-height: 469px),
+  (max-width: 340px) and (max-height: 560px) {
+  .lobby-art {
+    display: none;
   }
 }
 
@@ -562,83 +605,10 @@
   }
 }
 
-.recent-games {
-  grid-column: 1 / -1;
-  width: 100%;
-  border-top: 1px solid var(--border);
-  padding-top: 18px;
-}
-.recent-games summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 15px;
-  font-weight: 600;
-}
-.recent-games summary span {
-  margin-left: auto;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.recent-games p {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  margin: 12px 0;
-}
-.recent-games ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  max-height: 360px;
-  overflow-y: auto;
-}
-.recent-games li + li {
-  border-top: 1px solid var(--border);
-}
-.recent-games a {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  text-decoration: none;
-  color: var(--foreground);
-}
-.recent-games a > span:first-child {
-  display: grid;
-  gap: 5px;
-  flex: 1;
-  min-width: 0;
-}
-.recent-games strong {
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.recent-games small {
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
 .archive-result {
   font-size: 14px;
   font-weight: 600;
   color: var(--emphasis);
-}
-/* Privacy and feedback at the foot of the lobby (components/site-links.tsx). */
-.site-links {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  margin: 0;
-  font-size: 12px;
-}
-.site-links a {
-  padding: 6px 2px;
-  color: var(--muted-foreground);
-  text-decoration: none;
-}
-.site-links a:hover {
-  color: var(--primary);
 }
 
 /* ---- The lobby, alive. Same composition; light, depth and ink on top. ---- */

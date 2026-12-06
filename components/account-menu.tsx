@@ -1,12 +1,13 @@
-import { LogIn, LogOut } from 'lucide-react';
-import { FEEDBACK_ADDRESS, PRIVACY_PAGE } from '@/components/site-links';
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: `?me` is the lobby page itself. */
+import type { MouseEvent } from 'react';
+import { UserRound } from 'lucide-react';
 import { localeMeta, playerName } from '@/lib/i18n';
 import type { useAccount } from '@/lib/use-account';
 import { useLocale } from '@/lib/use-locale';
 
 // The first character as people see it, even for an emoji or a combined glyph; a browser
 // without Intl.Segmenter (Chrome before 87) takes the first code point.
-const initial = (name: string, language: string, fallback: string) =>
+export const initial = (name: string, language: string, fallback: string) =>
   (typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter(language, { granularity: 'grapheme' })
         .segment(name)
@@ -14,57 +15,42 @@ const initial = (name: string, language: string, fallback: string) =>
         .next().value?.segment
     : Array.from(name)[0]) ?? fallback;
 
-/** Google sign-in in the page header. Nothing shows until sign-in is configured. */
+/** 我的 in the page header, for everyone: the account's initial once signed in, a figure
+ * before. It opens the 我的 page (`components/profile-page.tsx`), where sign-in is. */
 export default function AccountMenu({
   account,
+  onOpen,
 }: {
   account: ReturnType<typeof useAccount>;
+  /** Opens the page in place; without it the link loads it. */
+  onOpen?: () => void;
 }) {
   const { locale, t } = useLocale();
   const { user } = account;
-  if (user) {
-    const name = playerName(locale, user.name);
-    return (
-      <details className="account-menu">
-        <summary aria-label={t('account.label', { name })} title={name}>
-          <span aria-hidden="true">
-            {initial(name, localeMeta(locale).intl, t('account.initial'))}
-          </span>
-        </summary>
-        <div className="account-panel">
-          <strong>{name}</strong>
-          {user.email && <small>{user.email}</small>}
-          <button
-            className="secondary-button"
-            disabled={account.busy}
-            onClick={() => void account.signOut()}
-          >
-            <LogOut size={15} />
-            {account.busy ? t('account.wait') : t('account.signOut')}
-          </button>
-          <div className="account-links">
-            <a href={PRIVACY_PAGE}>{t('account.privacy')}</a>
-            <a href={`mailto:${FEEDBACK_ADDRESS}`} title={FEEDBACK_ADDRESS}>
-              {t('account.feedback')}
-            </a>
-            <button disabled={account.busy} onClick={account.deleteAccount}>
-              {t('account.delete')}
-            </button>
-          </div>
-        </div>
-      </details>
-    );
-  }
-  if (!account.google) return null;
+  const name = user && playerName(locale, user.name);
+  const open = (event: MouseEvent) => {
+    if (!onOpen) return;
+    event.preventDefault();
+    onOpen();
+  };
   return (
-    <button
-      className="text-button"
-      aria-label={t('account.signIn.label')}
-      title={t('account.signIn.label')}
-      onClick={account.signIn}
+    <a
+      href="./?me"
+      className={`text-button account-button ${user ? 'signed-in' : ''}`}
+      aria-label={name ? t('account.label', { name }) : t('profile.title')}
+      title={name || t('profile.title')}
+      onClick={open}
     >
-      <LogIn size={17} />{' '}
-      <span className="tool-label">{t('account.signIn')}</span>
-    </button>
+      {name ? (
+        <span className="account-initial" aria-hidden="true">
+          {initial(name, localeMeta(locale).intl, t('account.initial'))}
+        </span>
+      ) : (
+        <>
+          <UserRound size={18} />{' '}
+          <span className="tool-label">{t('profile.title')}</span>
+        </>
+      )}
+    </a>
   );
 }

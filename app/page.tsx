@@ -1,5 +1,6 @@
 'use client';
 import './lobby.css';
+import './profile.css';
 import { useEffect, useRef, useState } from 'react';
 import { apiError, invitationUrl, type ApiError } from '@/lib/client-api';
 import {
@@ -26,6 +27,7 @@ import GameSheet from '@/components/game-sheet';
 import MobileDock from '@/components/mobile-dock';
 import { GameTopBar } from '@/components/game-bars';
 import GameLobby from '@/components/game-lobby';
+import ProfilePage from '@/components/profile-page';
 import { canPlayLive, rematchControl, recentChat } from '@/lib/mobile-game';
 import { useGameViewport } from '@/lib/use-game-viewport';
 import { useAutoArchive } from '@/lib/use-auto-archive';
@@ -546,6 +548,27 @@ export default function Home() {
   function toggleSound() {
     changeSetting('sound', !sound);
   }
+  // 我的 (`?me`) stands in the lobby's place; the browser's back button leaves it too.
+  const [profile, setProfile] = useState(false);
+  useEffect(() => {
+    const follow = () =>
+      setProfile(new URLSearchParams(location.search).has('me'));
+    follow();
+    addEventListener('popstate', follow);
+    return () => removeEventListener('popstate', follow);
+  }, []);
+  function openProfile() {
+    history.pushState({ profile: true }, '', '?me');
+    setProfile(true);
+    scrollTo(0, 0);
+  }
+  function closeProfile() {
+    if (history.state?.profile) history.back();
+    else {
+      history.replaceState(null, '', location.pathname);
+      setProfile(false);
+    }
+  }
   function startAnalysis() {
     setSheet(null);
     setBoardEffect(null);
@@ -944,7 +967,7 @@ export default function Home() {
   const ownSeat = player(flipped ? 'black' : 'red');
   return (
     <main
-      className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
+      className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && profile ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
       style={viewportStyle}
       onPointerDown={unlockSound}
       onKeyDownCapture={unlockSound}
@@ -1006,7 +1029,10 @@ export default function Home() {
             <span className="tool-label">{t('room.rules')}</span>
           </button>
           {lobby && <LanguageSwitch />}
-          <AccountMenu account={account} />
+          <AccountMenu
+            account={account}
+            onOpen={lobby ? openProfile : undefined}
+          />
         </div>
       </header>
       {room && (
@@ -1125,7 +1151,9 @@ export default function Home() {
           </button>
         </div>
       )}
-      {lobby ? (
+      {lobby && profile ? (
+        <ProfilePage account={account} name={name} onBack={closeProfile} />
+      ) : lobby ? (
         <GameLobby
           signedIn={!!account.user}
           friendDisabled={busy}
