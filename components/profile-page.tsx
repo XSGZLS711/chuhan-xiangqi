@@ -1,7 +1,14 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- 残局闯关 is on the isolated AI document. */
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, LogIn, LogOut, Star } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronRight,
+  LogIn,
+  LogOut,
+  Star,
+} from 'lucide-react';
 import RecentGames, { useRecentGames } from './recent-games';
 import SiteLinks from './site-links';
 import { initial } from './account-menu';
@@ -30,11 +37,14 @@ export default function ProfilePage({
   account,
   name: localName,
   onBack,
+  onRules,
 }: {
   account: ReturnType<typeof useAccount>;
   /** The name this browser plays under, until the account's takes over. */
   name: string;
   onBack: () => void;
+  /** 对局规则, which the lobby's corner leaves to this page. */
+  onRules: () => void;
 }) {
   const { locale, t } = useLocale();
   const { user } = account;
@@ -93,6 +103,10 @@ export default function ProfilePage({
           <ChevronRight size={15} aria-hidden="true" />
         </a>
       </div>
+      <button className="profile-row" onClick={onRules}>
+        <BookOpen size={18} /> {t('room.rules')}
+        <ChevronRight size={17} aria-hidden="true" />
+      </button>
       <RecentGames signedIn={!!user} recent={recent} />
       <div className="profile-foot">
         <SiteLinks />

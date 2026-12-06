@@ -1003,31 +1003,37 @@ export default function Home() {
               </button>
             </>
           )}
-          <button
-            title={t(
-              connection === 'online'
-                ? 'room.connected'
-                : 'room.reconnect.hint',
-            )}
-            aria-label={t('room.reconnect.label')}
-            className={`text-button connection-${connection}`}
-            onClick={reconnect}
-          >
-            {connection === 'online' ? (
-              <Wifi size={16} />
-            ) : (
-              <WifiOff size={16} />
-            )}
-          </button>
-          <button
-            className="text-button rules-button"
-            aria-label={t('room.rules')}
-            title={t('room.rules')}
-            onClick={() => setModal('rules')}
-          >
-            <BookOpen size={17} />{' '}
-            <span className="tool-label">{t('room.rules')}</span>
-          </button>
+          {/* The lobby's corner keeps 语言 and 我的 (Lucian's choice): the connection shows
+              there only once it is lost, and 对局规则 is on 我的. */}
+          {(!lobby || connection === 'offline') && (
+            <button
+              title={t(
+                connection === 'online'
+                  ? 'room.connected'
+                  : 'room.reconnect.hint',
+              )}
+              aria-label={t('room.reconnect.label')}
+              className={`text-button connection-${connection}`}
+              onClick={reconnect}
+            >
+              {connection === 'online' ? (
+                <Wifi size={16} />
+              ) : (
+                <WifiOff size={16} />
+              )}
+            </button>
+          )}
+          {!lobby && (
+            <button
+              className="text-button rules-button"
+              aria-label={t('room.rules')}
+              title={t('room.rules')}
+              onClick={() => setModal('rules')}
+            >
+              <BookOpen size={17} />{' '}
+              <span className="tool-label">{t('room.rules')}</span>
+            </button>
+          )}
           {lobby && <LanguageSwitch />}
           <AccountMenu
             account={account}
@@ -1152,7 +1158,12 @@ export default function Home() {
         </div>
       )}
       {lobby && profile ? (
-        <ProfilePage account={account} name={name} onBack={closeProfile} />
+        <ProfilePage
+          account={account}
+          name={name}
+          onBack={closeProfile}
+          onRules={() => setModal('rules')}
+        />
       ) : lobby ? (
         <GameLobby
           signedIn={!!account.user}

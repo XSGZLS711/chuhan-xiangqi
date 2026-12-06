@@ -636,9 +636,7 @@ async function session(task, base, rooms, states) {
       await page.goto('/');
       await page.locator('.game-lobby').waitFor();
       await page
-        .locator(
-          signedIn ? '.account-initial' : '.account-button',
-        )
+        .locator(signedIn ? '.account-initial' : '.account-button')
         .first()
         .waitFor();
       await check('大厅');
@@ -685,7 +683,15 @@ async function session(task, base, rooms, states) {
     });
     if (signedIn) {
       await menu('语言菜单', '.locale-menu', '.locale-panel');
-      await dialog('对局规则', () => tap(page.locator('header .rules-button')));
+      // 对局规则 is on 我的, the lobby's corner keeping only 语言 and 我的.
+      await dialog('对局规则', async () => {
+        await tap(page.locator('.account-button'));
+        await tap(page.locator('.profile-row'));
+      });
+      await step('回到大厅', async () => {
+        await page.goBack();
+        await page.locator('.game-lobby').waitFor();
+      });
       await dialog('建房', () => tap(page.locator('.lobby-mode-friend')));
       // A timed game, the 每步加时 tab: every timing row enabled.
       await dialog('建房（计时规则）', async () => {

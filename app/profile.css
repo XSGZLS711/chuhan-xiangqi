@@ -28,6 +28,7 @@
 }
 .profile-card,
 .profile-stats,
+.profile-row,
 .recent-games {
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -129,6 +130,26 @@
 .profile-stats a:hover strong {
   color: var(--primary);
 }
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 16px;
+  color: var(--foreground);
+  font-size: 15px;
+  text-align: left;
+}
+.profile-row > svg:first-child {
+  color: var(--emphasis);
+}
+.profile-row > svg:last-child {
+  margin-left: auto;
+  color: var(--muted-foreground);
+}
+.profile-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+}
 /* 最近对局: the list scrolls with the page here. */
 .recent-games {
   padding: 4px 16px 6px;
@@ -225,12 +246,6 @@
 /* On a phone the page's own bar takes the header's place. */
 @media (max-width: 660px) {
   .is-profile .site-header {
-    display: none;
-  }
-}
-/* On a narrow phone the figure says 我的 on its own, so the brand keeps its whole name. */
-@media (max-width: 400px) {
-  .account-button .tool-label {
     display: none;
   }
 }
