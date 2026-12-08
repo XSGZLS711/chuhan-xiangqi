@@ -100,7 +100,9 @@ const roomUi = () => import('./room-ui');
  * drawing nothing until then: the lobby draws without waiting for it. */
 function fromRoomUi<K extends keyof RoomUi>(name: K): RoomUi[K] {
   const Part = lazy(() =>
-    roomUi().then((ui) => ({ default: ui[name] as ComponentType<any> })),
+    roomUi().then((ui) => ({
+      default: ui[name] as unknown as ComponentType<object>,
+    })),
   );
   return ((props: object) => (
     <Suspense fallback={null}>
