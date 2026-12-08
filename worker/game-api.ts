@@ -98,9 +98,10 @@ async function handlePost(req: Request) {
       const side = a.side ?? 'red';
       if (side !== 'red' && side !== 'black')
         throw new GameError('bad-request');
-      // How its moves are taken back; pages from before the choice send none, and get the
-      // dialog's default.
-      const undo = a.undoRule ?? 'ask';
+      // How its moves are taken back. Pages from before the choice send none: their rooms
+      // take back as those pages know how, at once (Lucian's choice), since they would show
+      // a request to take back as a rematch invitation.
+      const undo = a.undoRule ?? 'free';
       if (!UNDO_RULES.includes(undo as UndoRule))
         throw new GameError('bad-request');
       const seat = { id: me.id, name: cleanName(a.name) };

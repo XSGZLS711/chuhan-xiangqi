@@ -116,7 +116,7 @@ export class GameRoom extends DurableObject {
     seat: Player,
     clock: number | TimeControl,
     side: Side = 'red',
-    undo: UndoRule = 'ask',
+    undo: UndoRule = 'free',
   ): Promise<Outcome> {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
