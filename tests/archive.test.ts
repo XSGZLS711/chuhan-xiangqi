@@ -548,7 +548,7 @@ await store.save(game);
 await store.clear();
 assert.deepEqual(await store.list(), [], 'IndexedDB 打不开时也清掉备用存储');
 await fallback.save(game);
-const stuck: ArchiveBackend = { ...fallback, clear: failed.clear };
+const stuck: ArchiveBackend = { ...fallback, clear: () => failed.clear() };
 await assert.rejects(() => createArchiveStore(failed, stuck).clear());
 await fallback.clear();
 values.set('chuhan-archive', 'bad data');
@@ -615,7 +615,7 @@ assert.deepEqual(await fallback.list(), []);
   const sent: string[] = [];
   Object.assign(globalThis, {
     fetch: async (_url: string, init: RequestInit) => {
-      const id = (JSON.parse(String(init.body)) as ArchivedGame).id;
+      const id = (JSON.parse(init.body as string) as ArchivedGame).id;
       sent.push(id);
       return new Response(null, { status: id === 'broken' ? 400 : 204 });
     },

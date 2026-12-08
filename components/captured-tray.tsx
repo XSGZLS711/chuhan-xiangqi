@@ -17,8 +17,10 @@ export default function CapturedTray({
   const groups = capturedBy(board, side, start);
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   return (
+    // One picture to a screen reader, read as its label: the chips inside are only drawn.
     <div
       className="captured-tray"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an <img> cannot hold them
       role="img"
       aria-label={tn('tray.label', total, { side: sideName(locale, side) })}
     >

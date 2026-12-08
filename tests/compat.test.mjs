@@ -129,7 +129,7 @@ try {
     await sleep(800);
     const text = (await page.locator('body').innerText()).trim().length;
     check(
-      `老浏览器：${name}，页面没出错也没变白`,
+      `老浏览器：${String(name)}，页面没出错也没变白`,
       !errors.length && text > 50,
       errors.join('；') || `页面只剩 ${text} 个字`,
     );
