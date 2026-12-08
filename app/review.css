@@ -61,6 +61,13 @@
   width: 18px;
   height: 18px;
 }
+.review-header .review-players {
+  display: flex;
+  white-space: pre;
+}
+.review-header .review-players > span:last-child {
+  flex: none;
+}
 .review-header .review-ply {
   padding: 4px 10px;
   border: 1px solid var(--border);

@@ -1355,7 +1355,9 @@ export default function AiGame() {
             side={side}
             start={startPosition(room).board}
           />
-          {!me && !fixed && seatStatus && (
+          {/* Kept while empty: in the Latin languages it is a line of its own under the name,
+              which then stays put as the AI starts and stops thinking. */}
+          {!me && !fixed && (
             <span className="bar-status" aria-hidden="true">
               {seatStatus}
             </span>

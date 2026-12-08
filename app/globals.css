@@ -3878,7 +3878,7 @@ html {
     display: flex;
     align-items: center;
     gap: 2px;
-    flex: 0 0 48px;
+    flex: 0 0 auto;
     min-height: 48px;
     border-bottom: 1px solid var(--border);
   }
@@ -3913,15 +3913,16 @@ html {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* What does not fit goes onto a second line (a level's goal, its dots and stars on a
+     narrow phone), the bar growing with it, rather than off its end. */
   .game-top-title > span {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 0 6px;
     min-width: 0;
     color: var(--muted-foreground);
     font-size: 12px;
-    overflow: hidden;
-    white-space: nowrap;
   }
   .in-room .game-action-bar {
     display: grid;
