@@ -33,8 +33,10 @@ result=await send(black,'move',{from:27,to:36});ok('服务器阻止越回合落�
 result=await send(red,'move',{from:54,to:45});ok('红方合法落子已存储',result.status===200&&state.history.length===1&&state.board[45]?.kind==='p');
 viewed=await black.request('GET',id);ok('对手看到同一棋盘',viewed.data.board[45]?.side==='red'&&viewed.data.turn==='black');
 result=await send(black,'move',{from:27,to:36});ok('黑方合法落子',result.status===200&&state.history.length===2);
-result=await send(red,'undo');ok('红方无需同意撤回黑方一步',result.status===200&&state.history.length===1&&state.turn==='black');
-result=await send(black,'undo');ok('黑方无需同意撤回红方一步',result.status===200&&state.history.length===0&&state.turn==='red');
+ok('好友房默认悔棋需对方同意',state.undoRule==='ask');
+result=await send(red,'undo');ok('需同意：红方悔棋只是请求，棋盘不动',result.status===200&&state.offer?.kind==='undo'&&state.offer.side==='red'&&state.history.length===2);
+result=await send(black,'respond',{accept:true});ok('黑方同意后撤回红方那步和黑方应着，轮回红方',result.status===200&&state.history.length===0&&state.turn==='red'&&state.offer===null);
+result=await send(black,'undo');ok('需同意：不能撤回对方的棋',result.status===400&&result.data.code==='nothing-to-undo');
 viewed=await watcher.request('GET',id);ok('第三人只能观战',viewed.data.you===null&&viewed.data.players.black!==null);
 result=await send(watcher,'move',{from:54,to:45});ok('服务器拒绝观战者落子',result.status===403);
 result=await send(watcher,'undo');ok('服务器拒绝观战者悔棋',result.status===403);
@@ -47,11 +49,20 @@ viewed=await red.request('GET',id);ok('聊天对手同步',viewed.data.chat.at(-
 result=await send(red,'offer-draw');ok('提和进入待回应状态',result.status===200&&state.offer.kind==='draw');
 result=await send(black,'respond',{accept:false});ok('对方可拒绝提和',result.status===200&&state.offer===null&&state.result===null);
 await send(black,'offer-draw');result=await send(red,'respond',{accept:true});ok('双方同意才结束为和棋',result.status===200&&state.result.winner==='draw');
-result=await send(black,'undo');ok('终局后仍可悔棋恢复',result.status===200&&state.result===null&&state.history.length===0);
+await send(red,'undo');result=await send(black,'respond',{accept:true});ok('终局后请求悔棋，对方同意即恢复',result.status===200&&state.result===null&&state.history.length===0);
 result=await send(red,'resign');ok('认输判对手获胜',result.status===200&&state.result.winner==='black');
 await send(red,'offer-rematch');result=await send(black,'respond',{accept:true});ok('再来一局交换先后手',result.status===200&&state.you==='red'&&state.round===2&&state.history.length===0);
 viewed=await red.request('GET',id);ok('原红方收到换边状态',viewed.data.you==='black');
 result=await send(red,'name',{name:'更名后的棋友'});ok('称呼修改同步',result.status===200&&state.players.black.name==='更名后的棋友');
+// The other two rules a room can be made with, and one it cannot.
+for(const [rule,check] of [['never',(r)=>r.status===400&&r.data.code==='undo-not-allowed'],['free',(r)=>r.status===200&&r.data.history.length===0]]){
+ const host=client(),guest=client();const made=(await host.request('POST',{action:'create',name:'红',clockMinutes:0,undoRule:rule})).data;
+ let v=(await guest.request('POST',{action:'join',room:made.id,version:made.version,name:'黑'})).data.version;
+ const act=async(who,action,extra={})=>{const r=await who.request('POST',{action,room:made.id,version:v,...extra});if(r.status===200)v=r.data.version;return r;};
+ await act(host,'ready');await act(guest,'ready');await act(host,'move',{from:54,to:45});
+ ok(rule==='never'?'不许悔棋的房间拒绝悔棋':'随便悔的房间可直接撤回对方的棋',made.undoRule===rule&&check(await act(guest,'undo')));
+}
+ok('悔棋规则只能是三种之一',(await red.request('POST',{action:'create',name:'红',clockMinutes:0,undoRule:'sometimes'})).status===400);
 const attack=await fetch(base+'/api/game',{method:'POST',headers:{'Content-Type':'application/json',cookie:red.cookie,origin:'https://unrelated.example'},body:JSON.stringify({action:'resign',room:id,version:state.version})});ok('跨站操作被拒绝',attack.status===403);
 const bad=await red.request('GET','invalid');ok('错误邀请链接给出明确错误',bad.status===404&&bad.data.error.includes('链接'));
 const account=await fetch(base+'/api/me',{headers:{cookie:red.cookie}});const status=await account.json();ok('匿名棋友没有账号，账号接口不缓存',account.status===200&&status.user===null&&typeof status.google==='boolean'&&account.headers.get('cache-control')?.includes('no-store'));

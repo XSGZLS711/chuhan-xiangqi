@@ -1633,7 +1633,8 @@ p {
 @media (max-height: 700px) {
   .chess-dialog.create-dialog {
     max-height: calc(100dvh - 24px);
-    padding: 20px 24px !important;
+    padding: 16px 22px !important;
+    gap: 8px !important;
   }
   .create-dialog [data-slot='dialog-title'] {
     font-size: 21px;
@@ -1647,6 +1648,13 @@ p {
   }
   .create-dialog .primary-button {
     padding-block: 9px;
+  }
+  .create-dialog .side-choice {
+    margin-top: 10px;
+  }
+  .create-dialog .timing-rows {
+    gap: 6px;
+    margin-bottom: 12px;
   }
 }
 .clock-select {

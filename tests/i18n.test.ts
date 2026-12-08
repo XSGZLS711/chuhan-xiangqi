@@ -19,7 +19,13 @@ import {
   ratingLabel,
   type AnalysisScore,
 } from '../lib/game-analysis';
-import { applyAction, GameError, newRoom, type Room } from '../lib/game';
+import {
+  applyAction,
+  GameError,
+  newFriendRoom,
+  newRoom,
+  type Room,
+} from '../lib/game';
 import {
   detectLocale,
   formatDateTime,
@@ -1075,6 +1081,36 @@ test('房间提示：只弹对方婉拒提和，其余都不弹', () => {
   assert.equal(announcedNote(null, view('red')), null);
   assert.equal(
     announcedNote({ ...view('red'), id: 'other' }, view('red')),
+    null,
+  );
+});
+test('需同意的房间：对方婉拒悔棋也弹出提示，三种语言都有', () => {
+  const room = newFriendRoom('ask', { id: 'red', name: '红' }, 0, 1000);
+  applyAction(room, 'b', { action: 'join', name: '黑' }, 1000);
+  applyAction(room, 'red', { action: 'ready' }, 1000);
+  applyAction(room, 'b', { action: 'ready' }, 1000);
+  applyAction(room, 'red', { action: 'move', from: 70, to: 67 }, 1000);
+  applyAction(room, 'red', { action: 'undo' }, 1000);
+  const before = { ...structuredClone(room), you: 'red' as const };
+  applyAction(room, 'b', { action: 'respond', accept: false }, 2000);
+  const told = announcedNote(before, { ...structuredClone(room), you: 'red' });
+  assert.deepEqual(told, {
+    key: 'declined',
+    side: 'black',
+    offer: 'undo',
+    at: 2000,
+  });
+  const as = (locale: 'zh' | 'en' | 'vi') =>
+    noteText(locale, room, locale === 'zh' ? 'chinese' : 'wxf');
+  assert.equal(as('zh'), '黑方婉拒了悔棋');
+  assert.equal(as('en'), 'Black declined the takeback');
+  assert.equal(as('vi'), 'Đen đã từ chối cho đi lại');
+  // Black, who said no, is not told; nor is red when red withdraws the request.
+  assert.equal(
+    announcedNote(
+      { ...before, you: 'black' },
+      { ...structuredClone(room), you: 'black' },
+    ),
     null,
   );
 });

@@ -28,7 +28,12 @@ import {
 import type { QuickSay } from '@/components/quick-chat';
 import GameLobby from '@/components/game-lobby';
 import ProfilePage from '@/components/profile-page';
-import { canPlayLive, rematchControl, recentChat } from '@/lib/mobile-game';
+import {
+  canPlayLive,
+  rematchControl,
+  recentChat,
+  steamControl,
+} from '@/lib/mobile-game';
 import { useGameViewport } from '@/lib/use-game-viewport';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { archiveGame } from '@/lib/archive';
@@ -60,12 +65,15 @@ import {
 } from '@/lib/xiangqi';
 import { NAME } from '@/lib/tokens';
 import {
+  canUndo,
   clockView,
   seated,
   started,
   TIME_OPTIONS,
+  UNDO_RULES,
   type PublicRoom,
   type TimeControl,
+  type UndoRule,
 } from '@/lib/game';
 import { chatText, emoteOf, newPhrase, phraseSound } from '@/lib/quick-chat';
 import {
@@ -229,6 +237,8 @@ export default function Home() {
     }),
     // The side the maker of a new room sits on, chosen in the create dialog.
     [createSide, setCreateSide] = useState<Side>('red'),
+    // How the new room takes back moves, chosen in the create dialog.
+    [createUndo, setCreateUndo] = useState<UndoRule>('ask'),
     [modal, setModal] = useState<'create' | 'rules' | 'invite' | 'name' | null>(
       null,
     ),
@@ -334,7 +344,8 @@ export default function Home() {
       const said = newPhrase(prev.chat, r.chat),
         voice = said && phraseSound(localeRef.current, said);
       if (voice && soundRef.current) audioRef.current?.clip(voice);
-      // A draw offer the other side turned down would otherwise just vanish.
+      // A draw offer or a request to take back that the other side turned down would
+      // otherwise just vanish.
       const told = announcedNote(prev, r);
       if (told)
         setMessage({
@@ -441,6 +452,8 @@ export default function Home() {
               String(extra.name),
               extra.clock as TimeControl,
               extra.side === 'black' ? 'black' : 'red',
+              undefined,
+              extra.undo as UndoRule,
             )
           : await sync!.send(kind, extra);
       update(data);
@@ -547,6 +560,14 @@ export default function Home() {
   }
   async function undoAndContinue() {
     if (await action('undo')) returnToLive();
+  }
+  /** 再蒸一下: as 悔棋, or agreeing when the other side has asked to take back. */
+  function steam() {
+    if (!room) return;
+    const control = steamControl(room, busy, locale);
+    if (control.disabled) return;
+    if (control.intent === 'accept') void action('respond', { accept: true });
+    else void undoAndContinue();
   }
   function rematch() {
     if (!room) return;
@@ -697,12 +718,14 @@ export default function Home() {
       ? t('time.minutes', { n: secs / 60 })
       : t('time.seconds', { n: secs });
   }
-  /** The room's time control in one line: game time, then each rule it adds. */
+  /** The room's terms in one line: game time, each rule it adds, then how moves are taken
+   * back (rooms made before that choice name none). */
   function timingText(r: PublicRoom) {
     return timingParts(r).join(' · ');
   }
   function timingParts(r: PublicRoom): string[] {
-    if (!r.clockMinutes) return [t('room.clock.unlimited')];
+    const undo = r.undoRule ? [t(`undo.part.${r.undoRule}`)] : [];
+    if (!r.clockMinutes) return [t('room.clock.unlimited'), ...undo];
     return [
       t('play.clock.limit', { n: r.clockMinutes }),
       r.clockMoveLimit &&
@@ -710,6 +733,7 @@ export default function Home() {
       r.clockByoyomi && t('clock.part.byoyomi', { time: span(r.clockByoyomi) }),
       r.clockIncrement &&
         t('clock.part.increment', { time: span(r.clockIncrement) }),
+      ...undo,
     ].filter((part): part is string => !!part);
   }
   function scorePanel() {
@@ -982,7 +1006,42 @@ export default function Home() {
       </div>
     );
   }
+  /** 悔棋, under the time control and laid out like its rows: how the room takes back moves. */
+  function undoRow() {
+    const items = UNDO_RULES.map((rule) => ({
+      value: rule,
+      label: t(`undo.${rule}`),
+    }));
+    return (
+      <div className="timing-row">
+        <label className="timing-label" id="timing-undo">
+          <strong>{t('dialog.undo')}</strong>
+          <span>{t('dialog.undo.hint')}</span>
+        </label>
+        <Select
+          value={createUndo}
+          onValueChange={(v) => setCreateUndo((v as UndoRule) || 'ask')}
+          items={items}
+        >
+          <SelectTrigger
+            className="clock-select timing-select"
+            aria-labelledby="timing-undo"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
+  const steamButton = room ? steamControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
   const resultScreen = useResultScreen(
     room ? endingKey(room.id, room) : null,
@@ -1122,7 +1181,9 @@ export default function Home() {
                 ? 'room.waitingReply'
                 : room.offer.kind === 'draw'
                   ? 'room.offer.draw'
-                  : 'room.offer.rematch',
+                  : room.offer.kind === 'undo'
+                    ? 'room.offer.undo'
+                    : 'room.offer.rematch',
             )}
           </span>
           {room.offer.side === room.you ? (
@@ -1319,7 +1380,7 @@ export default function Home() {
               </div>
             ) : (
               <GameActions
-                canUndo={canAct && (!!historyMoves.length || !!room?.result)}
+                canUndo={canAct && !!room?.you && canUndo(room, room.you)}
                 canDraw={canAct && !room?.result && !room?.offer}
                 canResign={canAct && !room?.result}
                 canRematch={canAct && !room?.offer}
@@ -1400,7 +1461,9 @@ export default function Home() {
                     : t(
                         room.offer.kind === 'draw'
                           ? 'room.offer.panel.draw'
-                          : 'room.offer.panel.rematch',
+                          : room.offer.kind === 'undo'
+                            ? 'room.offer.panel.undo'
+                            : 'room.offer.panel.rematch',
                         { side: sideName(locale, room.offer.side) },
                       )}
                 </h3>
@@ -1449,7 +1512,7 @@ export default function Home() {
             setChat={setChat}
             participant={participant}
             busy={busy}
-            canUndo={canAct && (!!historyMoves.length || !!room.result)}
+            canUndo={canAct && !!room.you && canUndo(room, room.you)}
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
             viewportStyle={viewportStyle}
@@ -1525,6 +1588,7 @@ export default function Home() {
                         : { increment: Number(timing.increment) }),
                   } satisfies TimeControl,
                   side: createSide,
+                  undo: createUndo,
                 });
               }}
             >
@@ -1568,6 +1632,7 @@ export default function Home() {
                 {timingRow('minutes')}
                 {timingRow('moveLimit')}
                 {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
+                {undoRow()}
               </div>
               <button className="primary-button" disabled={busy}>
                 {t(busy || !modal ? 'dialog.preparing' : 'dialog.create')}
@@ -1701,7 +1766,11 @@ export default function Home() {
           }
           effect={visibleEffect(boardEffect, settings)}
           onStamp={(kind, delay) => playSound(kind, delay)}
-          steam={{ disabled: !canAct, onClick: () => void undoAndContinue() }}
+          steam={{
+            label: steamButton?.label,
+            disabled: steamButton?.disabled,
+            onClick: steam,
+          }}
           rematch={{
             label: rematchButton?.label,
             disabled: rematchButton?.disabled,

@@ -8,7 +8,7 @@ export type Player={id:string;name:string};
 export type RoomNote=
  |{key:'table-ready'}|{key:'friend-joined'}|{key:'started'}|{key:'draw-agreed'}|{key:'swapped'}
  |{key:'undo-ended';side:Side}|{key:'rematch-invited';side:Side}|{key:'resigned';side:Side}
- |{key:'declined';side:Side;offer:'draw'|'rematch';at?:number}
+ |{key:'declined';side:Side;offer:'draw'|'rematch'|'undo';at?:number}
  |{key:'undone';side:Side;from:number;to:number;text:string}
  |{key:'move';from:number;to:number;text:string;check:boolean};
 /** How a timed room is played, in the units its maker chose: game time (局时) in minutes, and
@@ -18,19 +18,35 @@ export type RoomNote=
 export type TimeControl={minutes:number;increment?:number;moveLimit?:number;byoyomi?:number};
 /** What a room may be made with; the create dialog offers the same. */
 export const TIME_OPTIONS={minutes:[0,10,20,30],moveLimit:[0,60,120,180,300],byoyomi:[0,10,20,30,60],increment:[0,5,10,20,30]} as const;
+/** How a friend room takes back moves, chosen when it is made: under `ask` a side asks and
+ * the other agrees, and only that side's own last move goes (with the reply to it, if played);
+ * `never` allows none; under `free` either side takes back the latest move at once, whoever
+ * played it, even after the game ended. Rooms made before the choice, AI games and replayed
+ * archives have none, and read as `free`. */
+export type UndoRule='ask'|'never'|'free';
+export const UNDO_RULES:readonly UndoRule[]=['ask','never','free'];
+export const undoRule=(r:{undoRule?:UndoRule}):UndoRule=>r.undoRule??'free';
+/** How many moves `side`'s own last move is from the end: 1, 2 once the other side has
+ * answered it, 0 when it has made none. */
+export function ownUndo(r:{history:{side:Side}[]},side:Side):number{const h=r.history;return h[h.length-1]?.side===side?1:h[h.length-2]?.side===side?2:0;}
+/** Whether 悔棋 does anything for `side` now: takes back (`free`) or asks (`ask`). Under `ask`
+ * there must be a move of its own to take back, or a game that ended before any move. */
+export function canUndo(r:{history:{side:Side}[];result:Result|null;offer:{side:Side}|null;undoRule?:UndoRule},side:Side):boolean{const rule=undoRule(r);if(rule==='never')return false;if(rule==='free')return !!r.history.length||!!r.result;return !r.offer&&(ownUndo(r,side)>0||(!r.history.length&&!!r.result));}
 /** A seat is null until someone sits there; the one who made the room took the other.
  * `clockIncrement`, `clockMoveLimit` and `clockByoyomi` (seconds) are only there when the room
  * has them, so rooms made before them keep their shape and read as 0. `ready` is there until
  * the first game starts: who has pressed 准备. Once both have it goes, so a game under way
- * reads like a room made before the button. */
-export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};ready?:{red:boolean;black:boolean};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch';side:Side}|null;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
+ * reads like a room made before the button. `undoRule` is on friend rooms made since the
+ * choice (`UndoRule`). */
+export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};ready?:{red:boolean;black:boolean};history:Move[];result:Result|null;offer:{kind:'draw'|'rematch'|'undo';side:Side}|null;undoRule?:UndoRule;clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
 /** A room ready for its first move, from the opening or from `start`, a set-up position. */
 export function newRoom(id:string,player:Player,clock:number|TimeControl,now:number,side:Side='red',start?:{board:Board;turn:Side}):Room{const {minutes:clockMinutes,increment=0,moveLimit=0,byoyomi=0}=typeof clock==='number'?{minutes:clock}:clock;return {id,board:start?.board??initialBoard(),turn:start?.turn??'red',players:side==='red'?{red:player,black:null}:{red:null,black:player},history:[],result:null,offer:null,clockMinutes,...(clockMinutes&&increment>0?{clockIncrement:increment}:{}),...(clockMinutes&&moveLimit>0?{clockMoveLimit:moveLimit}:{}),...(clockMinutes&&byoyomi>0?{clockByoyomi:byoyomi}:{}),clocks:{red:clockMinutes*60000,black:clockMinutes*60000},turnAt:now,quiet:0,round:1,note:{key:'table-ready'},chat:[],createdAt:now};}
 /** A friend room: as `newRoom`, but its first game starts only once both players have pressed
- * 准备. AI games and replayed archives start as soon as both seats are taken. */
-export function newFriendRoom(...args:Parameters<typeof newRoom>):Room{return {...newRoom(...args),ready:{red:false,black:false}};}
+ * 准备, and it takes back moves by `undo`. AI games and replayed archives start as soon as both
+ * seats are taken. */
+export function newFriendRoom(id:string,player:Player,clock:number|TimeControl,now:number,side:Side='red',undo:UndoRule='ask'):Room{return {...newRoom(id,player,clock,now,side),undoRule:undo,ready:{red:false,black:false}};}
 /** Both seats are taken. */
 export function seated(r:{players:{red:unknown;black:unknown}}):boolean{return !!r.players.red&&!!r.players.black;}
 /** Both are seated and have pressed 准备 (rooms made before the button need only the seats):
@@ -64,15 +80,19 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  if(!seated(r))throw new GameError('waiting-for-friend');
  if(r.ready)throw new GameError('waiting-for-ready');
  if(type==='undo'){
-  if(!r.history.length){if(r.result){r.result=null;r.offer=null;r.turnAt=now;r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.note={key:'undo-ended',side};return;}throw new GameError('nothing-to-undo');}
-  const m=r.history.pop()!;r.board=m.before;r.turn=m.side;r.clocks=m.clocks;r.quiet=m.quietBefore;r.result=null;r.offer=null;r.turnAt=now;r.note={key:'undone',side,from:m.from,to:m.to,text:m.text};return;
+  const rule=undoRule(r);
+  if(rule==='never')throw new GameError('undo-not-allowed');
+  if(rule==='ask'){if(r.offer)throw new GameError('offer-pending');if(!canUndo(r,side))throw new GameError('nothing-to-undo');r.offer={kind:'undo',side};return;}
+  if(!r.history.length&&!r.result)throw new GameError('nothing-to-undo');
+  takeBack(r,side,r.history.length?1:0,now);return;
  }
- if(type==='offer-rematch'){r.offer={kind:'rematch',side};r.note={key:'rematch-invited',side};return;}
+ if(type==='offer-rematch'){if(r.offer&&r.offer.kind!=='rematch')throw new GameError('offer-pending');r.offer={kind:'rematch',side};r.note={key:'rematch-invited',side};return;}
  if(type==='cancel-offer'){if(!r.offer||r.offer.side!==side)throw new GameError('no-offer-to-cancel');r.offer=null;return;}
  if(type==='respond'){
   if(!r.offer||r.offer.side===side)throw new GameError('no-offer-to-answer');
   if(a.accept!==true){r.note={key:'declined',side,offer:r.offer.kind,at:now};r.offer=null;return;}
   if(r.offer.kind==='draw'){if(r.result)throw new GameError('game-over');r.result={winner:'draw',reason:REASON.agreed};r.note={key:'draw-agreed'};}
+  else if(r.offer.kind==='undo')takeBack(r,r.offer.side,ownUndo(r,r.offer.side),now);
   else{const red=r.players.red;r.players.red=r.players.black;r.players.black=red;r.board=initialBoard();r.history=[];r.result=null;r.turn='red';r.quiet=0;r.round++;r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.turnAt=now;r.note={key:'swapped'};}
   r.offer=null;return;
  }
@@ -89,6 +109,13 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
   r.board=next;r.turn=turn;r.turnAt=now;r.quiet=captured?0:r.quiet+1;r.result=outcome(next,turn,r.history,r.quiet);r.offer=null;r.note={key:'move',from,to,text,check:inCheck(next,turn)};return;
  }
  throw new GameError('unknown-action');
+}
+/** Takes back the last `plies` moves for `side`, who asked, and plays on from there; with none,
+ * reopens a game that ended before its first move, both clocks full. */
+function takeBack(r:Room,side:Side,plies:number,now:number):void{
+ r.result=null;r.offer=null;r.turnAt=now;
+ if(!plies){r.clocks={red:r.clockMinutes*60000,black:r.clockMinutes*60000};r.note={key:'undo-ended',side};return;}
+ const m=r.history.splice(-plies)[0];r.board=m.before;r.turn=m.side;r.clocks=m.clocks;r.quiet=m.quietBefore;r.note={key:'undone',side,from:m.from,to:m.to,text:m.text};
 }
 /** A seat's name as sent: text (or a number) without control characters, at most 16 long;
  * anything else, an object included (which once read "[object Object]"), is the default. */
