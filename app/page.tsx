@@ -1,7 +1,14 @@
 'use client';
 import './lobby.css';
 import './profile.css';
-import { useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+} from 'react';
 import { apiError, invitationUrl, type ApiError } from '@/lib/client-api';
 import {
   createRoom,
@@ -13,19 +20,12 @@ import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import { playerName, sideName, type MessageKey } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import LanguageSwitch from '@/components/language-switch';
-import ChessBoard from '@/components/chess-board';
-import ResultScreen, {
+import {
   endSounds,
   isEndEffect,
   useResultScreen,
-} from '@/components/result-screen';
-import CapturedTray from '@/components/captured-tray';
-import GameActions from '@/components/game-actions';
-import GameRecord from '@/components/game-record';
-import QuickChat, { EmoteImage, type QuickSay } from '@/components/quick-chat';
-import GameSheet from '@/components/game-sheet';
-import MobileDock from '@/components/mobile-dock';
-import { GameTopBar } from '@/components/game-bars';
+} from '@/components/result-state';
+import type { QuickSay } from '@/components/quick-chat';
 import GameLobby from '@/components/game-lobby';
 import ProfilePage from '@/components/profile-page';
 import { canPlayLive, rematchControl, recentChat } from '@/lib/mobile-game';
@@ -91,33 +91,54 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from '@/components/ui/alert-dialog';
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from '@/components/ui/select';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { startPosition } from '@/lib/position';
 import { recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
+type RoomUi = typeof import('./room-ui');
+const roomUi = () => import('./room-ui');
+/** One part of app/room-ui.ts, loaded on first use (every part comes in the one file), and
+ * drawing nothing until then: the lobby draws without waiting for it. */
+function fromRoomUi<K extends keyof RoomUi>(name: K): RoomUi[K] {
+  const Part = lazy(() =>
+    roomUi().then((ui) => ({ default: ui[name] as ComponentType<any> })),
+  );
+  return ((props: object) => (
+    <Suspense fallback={null}>
+      <Part {...props} />
+    </Suspense>
+  )) as unknown as RoomUi[K];
+}
+const ChessBoard = fromRoomUi('ChessBoard');
+const ResultScreen = fromRoomUi('ResultScreen');
+const CapturedTray = fromRoomUi('CapturedTray');
+const GameActions = fromRoomUi('GameActions');
+const GameRecord = fromRoomUi('GameRecord');
+const QuickChat = fromRoomUi('QuickChat');
+const EmoteImage = fromRoomUi('EmoteImage');
+const GameSheet = fromRoomUi('GameSheet');
+const MobileDock = fromRoomUi('MobileDock');
+const GameTopBar = fromRoomUi('GameTopBar');
+const Dialog = fromRoomUi('Dialog');
+const DialogContent = fromRoomUi('DialogContent');
+const DialogTitle = fromRoomUi('DialogTitle');
+const DialogDescription = fromRoomUi('DialogDescription');
+const DropdownMenuItem = fromRoomUi('DropdownMenuItem');
+const AlertDialog = fromRoomUi('AlertDialog');
+const AlertDialogContent = fromRoomUi('AlertDialogContent');
+const AlertDialogTitle = fromRoomUi('AlertDialogTitle');
+const AlertDialogDescription = fromRoomUi('AlertDialogDescription');
+const AlertDialogFooter = fromRoomUi('AlertDialogFooter');
+const AlertDialogCancel = fromRoomUi('AlertDialogCancel');
+const AlertDialogAction = fromRoomUi('AlertDialogAction');
+const Select = fromRoomUi('Select');
+const SelectTrigger = fromRoomUi('SelectTrigger');
+const SelectValue = fromRoomUi('SelectValue');
+const SelectContent = fromRoomUi('SelectContent');
+const SelectItem = fromRoomUi('SelectItem');
+const Tabs = fromRoomUi('Tabs');
+const TabsList = fromRoomUi('TabsList');
+const TabsTrigger = fromRoomUi('TabsTrigger');
+const TabsContent = fromRoomUi('TabsContent');
 type Analysis = {
   boards: Board[];
   turns: Side[];
@@ -1657,7 +1678,9 @@ export default function Home() {
           viewer={room.you ?? null}
           players={{
             red: { name: playerName(locale, room.players.red?.name ?? '') },
-            black: { name: playerName(locale, room.players.black?.name ?? '') },
+            black: {
+              name: playerName(locale, room.players.black?.name ?? ''),
+            },
           }}
           round={room.round}
           record={

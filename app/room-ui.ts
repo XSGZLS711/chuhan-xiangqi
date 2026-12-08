@@ -1,0 +1,36 @@
+// What the friend page draws only in a room, a dialog or the result screen. app/page.tsx loads
+// it after the lobby has drawn (`fromRoomUi`), so the lobby does not wait for the board, the
+// result screen and the dialog library.
+export { default as ChessBoard } from '@/components/chess-board';
+export { default as ResultScreen } from '@/components/result-screen';
+export { default as CapturedTray } from '@/components/captured-tray';
+export { default as GameActions } from '@/components/game-actions';
+export { default as GameRecord } from '@/components/game-record';
+export { default as QuickChat, EmoteImage } from '@/components/quick-chat';
+export { default as GameSheet } from '@/components/game-sheet';
+export { default as MobileDock } from '@/components/mobile-dock';
+export { GameTopBar } from '@/components/game-bars';
+export {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+export { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+export {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog';
+export {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
+export { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';

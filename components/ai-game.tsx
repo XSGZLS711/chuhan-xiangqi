@@ -71,11 +71,12 @@ import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
 import ReviewScreen from '@/components/review-screen';
-import ResultScreen, {
+import ResultScreen from '@/components/result-screen';
+import {
   endSounds,
   isEndEffect,
   useResultScreen,
-} from '@/components/result-screen';
+} from '@/components/result-state';
 import {
   replayArchive,
   archiveGame,
