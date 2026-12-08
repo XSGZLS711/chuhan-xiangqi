@@ -28,8 +28,11 @@
   }
 }
 
-/* Whose turn it is: a ring of gold light turns slowly around their seal. */
-.active-player .avatar::after {
+/* Whose turn it is: a ring of gold light turns slowly around their seal, and swells with it.
+   It hangs on the seal's frame, beside the seal rather than inside it: nested inside the
+   pulsing seal, both animations left the compositor and restyled the page 60 times a second
+   for as long as the turn lasted. */
+.active-player .player-avatar::after {
   content: '';
   position: absolute;
   inset: -6px;
@@ -51,12 +54,14 @@
     transparent 77%
   );
   mask: radial-gradient(circle, transparent 66%, #000 68% 74%, transparent 77%);
-  animation: aura-turn 3.2s linear infinite;
+  animation:
+    aura-turn 3.2s linear infinite,
+    turn-pulse 2.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ink-touch,
-  .active-player .avatar::after {
+  .active-player .player-avatar::after {
     display: none;
   }
 }
