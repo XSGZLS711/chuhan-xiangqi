@@ -434,6 +434,27 @@ html:not(:lang(zh)) .ai-side-move {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* 思考中 fits after the name; "Computer is thinking" does not, beside a level such as
+     Grandmaster and the 局势 button. In the Latin languages the AI's seat puts what it is
+     doing on a line of its own under the name, and the verdict wraps onto two lines. */
+  html:not(:lang(zh))
+    .ai-room.in-room
+    .player-seat
+    > .player-bar:has(> .bar-status) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'avatar name extra'
+      'avatar clock extra'
+      'tray tray tray';
+  }
+  html:not(:lang(zh)) .ai-room.in-room .bar-status {
+    min-height: 1.3em;
+  }
+  html:not(:lang(zh)) .ai-room.in-room .seat-eval {
+    max-width: 8.5em;
+    text-align: center;
+    white-space: normal;
+  }
   .ai-room.in-room .seat-bot,
   .ai-room.in-room .puzzle-banner {
     display: none;
@@ -731,6 +752,10 @@ html:not(:lang(zh)) .ai-side-move {
   }
   .game-top-title .puzzle-pips {
     gap: 4px;
+  }
+  /* A level's name in English (the mate it ends in) can outrun a narrow phone: it wraps. */
+  .ai-room .game-top-title > strong {
+    white-space: normal;
   }
   .game-top-title .puzzle-pips i {
     width: 8px;

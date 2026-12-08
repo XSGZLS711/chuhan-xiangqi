@@ -771,9 +771,17 @@ export default function ReviewScreen({
         </button>
         <div>
           <strong>{t('review.title')}</strong>
-          <span>
-            {playerName(locale, game.players.red)} ·{' '}
-            {playerName(locale, game.players.black)} · {label.result}
+          {/* Long names give way, so the result always shows. */}
+          <span className="review-players">
+            <span className="player-name">
+              {playerName(locale, game.players.red)}
+            </span>
+            {' · '}
+            <span className="player-name">
+              {playerName(locale, game.players.black)}
+            </span>
+            {' · '}
+            <span>{label.result}</span>
           </span>
         </div>
         <span className="review-ply">
