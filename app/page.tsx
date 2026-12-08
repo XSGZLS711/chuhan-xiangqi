@@ -512,6 +512,15 @@ export default function Home() {
     (!!room.ready || tick < readyUntil);
   const participant = !!room?.you,
     canAct = participant && !!room && started(room) && !busy;
+  // A draw offer or a request to take back from the other side asks in a small dialog in the
+  // middle of the screen (Lucian's ask); a rematch invitation stays on the bar and the result
+  // screen.
+  const asked =
+    participant && room?.offer && room.offer.side !== room.you
+      ? room.offer.kind === 'draw' || room.offer.kind === 'undo'
+        ? room.offer
+        : null
+      : null;
   function square(n: number) {
     if (!analysis) {
       if (review !== null) return;
@@ -1173,7 +1182,7 @@ export default function Home() {
           }
         />
       )}
-      {room?.offer && (
+      {room?.offer && !asked && (
         <output className="mobile-offer-bar">
           <span>
             {t(
@@ -1452,7 +1461,7 @@ export default function Home() {
                 </div>
               </section>
             )}
-            {room?.offer && (
+            {room?.offer && !asked && (
               <section className="panel offer-panel">
                 <Handshake size={24} />
                 <h3>
@@ -1736,6 +1745,37 @@ export default function Home() {
                   ? 'dialog.resign.confirm'
                   : 'dialog.rematch.confirm',
               )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={!!asked}
+        // Only 婉拒 or 同意 closes it; it goes once the offer has been answered or withdrawn.
+        onOpenChange={() => {}}
+      >
+        <AlertDialogContent className="chess-dialog offer-dialog">
+          <AlertDialogTitle>
+            {asked &&
+              t(
+                asked.kind === 'draw'
+                  ? 'room.offer.panel.draw'
+                  : 'room.offer.panel.undo',
+                { side: sideName(locale, asked.side) },
+              )}
+          </AlertDialogTitle>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={busy}
+              onClick={() => void action('respond', { accept: false })}
+            >
+              {t('room.offer.decline')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={() => void action('respond', { accept: true })}
+            >
+              {t('room.offer.accept')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
