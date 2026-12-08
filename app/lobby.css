@@ -84,7 +84,7 @@
     inset 0 0 0 6px currentColor,
     0 6px 0 #ab8146,
     0 14px 20px #39271820;
-  animation: piece-float 6s ease-in-out infinite;
+  animation: lobby-piece-float 6s ease-in-out infinite;
   font:
     57px/1 'Chuhan Pieces',
     'Kaiti SC',
@@ -116,7 +116,7 @@
 .lobby-piece {
   transform: rotate(var(--tilt, 0deg)) scale(var(--size, 1));
 }
-@keyframes piece-float {
+@keyframes lobby-piece-float {
   0%,
   100% {
     transform: translateY(0) rotate(var(--tilt, 0deg)) scale(var(--size, 1));
@@ -644,7 +644,7 @@
   animation:
     lobby-piece-drop 0.75s cubic-bezier(0.3, 1.45, 0.5, 1) var(--drop-at, 0.3s)
       backwards,
-    piece-float 6s ease-in-out var(--float-at, 0s) infinite;
+    lobby-piece-float 6s ease-in-out var(--float-at, 0s) infinite;
 }
 .lobby-piece-back {
   --depth: 0.6;
@@ -715,9 +715,9 @@
 }
 /* The seal is pressed on as the page opens. */
 .is-lobby .brand-seal {
-  animation: seal-press 0.8s cubic-bezier(0.3, 1.5, 0.45, 1) 0.1s backwards;
+  animation: lobby-seal-press 0.8s cubic-bezier(0.3, 1.5, 0.45, 1) 0.1s backwards;
 }
-@keyframes seal-press {
+@keyframes lobby-seal-press {
   from {
     opacity: 0;
     scale: 1.9;
