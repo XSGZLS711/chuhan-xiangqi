@@ -8,7 +8,6 @@ import 'core-js/actual/array/find-last-index';
 import 'core-js/actual/object/has-own';
 import 'core-js/actual/string/at';
 import 'core-js/actual/string/replace-all';
-import 'core-js/actual/structured-clone';
 
 // AbortSignal.timeout (Chrome 103, Safari 16), which core-js has no module for: every
 // request to the room API carries one.

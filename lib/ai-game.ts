@@ -129,6 +129,9 @@ export type AiMatch = {
   /** How many moves had been played when the AI last offered a draw. */
   drawOfferedAt?: number;
 };
+/** A copy of the room to change. A room is plain data (it goes over the wire as JSON), so JSON
+ * copies it whole; structuredClone would need core-js's 20 KB polyfill on older browsers. */
+const copyRoom = (room: Room): Room => JSON.parse(JSON.stringify(room));
 // Scores are centipawns from the AI's side; counts are single moves (two to a round).
 export const AI_DRAW = {
   /** The AI takes a draw at any time once it stands this much worse. */
@@ -172,7 +175,7 @@ export function createAiMatch(
 }
 
 export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
-  const room = structuredClone(match.room);
+  const room = copyRoom(match.room);
   applyAction(room, room.turn, { action: 'move', from, to }, Date.now());
   return { ...match, room, revision: match.revision + 1 };
 }
@@ -180,21 +183,21 @@ export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
 /** Undo to the human's previous decision, including a pending AI reply. */
 export function undoAiTurn(match: AiMatch): AiMatch {
   if (!match.room.history.length && !match.room.result) return match;
-  const room = structuredClone(match.room);
+  const room = copyRoom(match.room);
   do {
     applyAction(room, match.human, { action: 'undo' }, Date.now());
   } while (room.history.length && room.turn !== match.human);
   return { ...match, room, revision: match.revision + 1 };
 }
 export function resignAiMatch(match: AiMatch): AiMatch {
-  const room = structuredClone(match.room);
+  const room = copyRoom(match.room);
   applyAction(room, match.human, { action: 'resign' }, Date.now());
   return { ...match, room, revision: match.revision + 1 };
 }
 /** `side` offers a draw. The position is the same, so the revision (and its analysis) stays. */
 export function offerAiDraw(match: AiMatch, side: Side): AiMatch {
   if (match.room.result || match.room.offer) return match;
-  const room = structuredClone(match.room);
+  const room = copyRoom(match.room);
   applyAction(room, side, { action: 'offer-draw' }, Date.now());
   return side === match.human
     ? { ...match, room }
@@ -209,7 +212,7 @@ export function answerAiDraw(
 ): AiMatch {
   const { offer, result } = match.room;
   if (result || offer?.kind !== 'draw' || offer.side === side) return match;
-  const room = structuredClone(match.room);
+  const room = copyRoom(match.room);
   applyAction(room, side, { action: 'respond', accept }, Date.now());
   return { ...match, room, revision: match.revision + (accept ? 1 : 0) };
 }
