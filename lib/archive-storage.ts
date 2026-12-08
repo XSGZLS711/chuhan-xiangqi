@@ -9,6 +9,8 @@ import {
 export interface ArchiveBackend {
   list(): Promise<ArchivedGame[]>;
   save(game: ArchivedGame): Promise<void>;
+  /** Signing out: none of the account's games stay in this browser. */
+  clear(): Promise<void>;
 }
 const STORAGE_KEY = 'chuhan-archive';
 const entries = (raw: unknown): ArchivedGame[] =>
@@ -39,6 +41,10 @@ export function localArchiveBackend(
     async save(game) {
       if (!storage) throw new Error('本地存储不可用');
       storage.setItem(STORAGE_KEY, JSON.stringify(mergeGame(list(), game)));
+    },
+    async clear() {
+      if (!storage) throw new Error('本地存储不可用');
+      storage.setItem(STORAGE_KEY, '[]');
     },
   };
 }
@@ -115,6 +121,16 @@ function indexedArchiveBackend(): ArchiveBackend {
         tx.onabort = () => reject(tx.error);
       });
     },
+    async clear() {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('games', 'readwrite');
+        tx.objectStore('games').clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    },
   };
 }
 export function createArchiveStore(
@@ -140,6 +156,13 @@ export function createArchiveStore(
       } catch {
         await fallback.save(game);
       }
+    },
+    // Both, since a game may sit in either; a store that could not be cleared but still lists
+    // games fails the whole, while one that cannot even be read held none.
+    async clear() {
+      await Promise.allSettled([primary.clear(), fallback.clear()]);
+      if ((await this.list().catch(() => [])).length)
+        throw new AppError('local-storage-unreadable');
     },
   };
 }

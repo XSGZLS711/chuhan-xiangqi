@@ -90,4 +90,6 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  }
  throw new GameError('unknown-action');
 }
-export function cleanName(v:unknown):string{return String(v??NAME.player).replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,16)||NAME.player;}
+/** A seat's name as sent: text (or a number) without control characters, at most 16 long;
+ * anything else, an object included (which once read "[object Object]"), is the default. */
+export function cleanName(v:unknown):string{return (typeof v==='string'||typeof v==='number'?String(v):NAME.player).replace(/\p{Cc}/gu,'').trim().slice(0,16)||NAME.player;}

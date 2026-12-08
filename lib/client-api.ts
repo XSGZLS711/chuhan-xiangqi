@@ -112,5 +112,5 @@ export async function uploadGame(game: ArchivedGame): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(game),
   });
-  if (!response.ok) throw new Error('对局上传失败');
+  if (!response.ok) throw apiError(null, response.status, 'action-failed');
 }

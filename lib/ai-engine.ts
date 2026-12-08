@@ -78,7 +78,7 @@ export class BrowserEngine {
   constructor() {
     this.worker = new Worker(new URL('engine-host.js', aiBase()));
     this.net = new Promise((resolve) => (this.settleNet = resolve));
-    // Fetched alongside the engine; play starts without waiting for it.
+    // Fetched once the engine has started; play starts without waiting for it.
     this.worker.postMessage({ type: 'net', url: ENGINE_NET });
     this.ready = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(

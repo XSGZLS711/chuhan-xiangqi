@@ -1425,7 +1425,6 @@ const ALLOWED: Record<string, string[]> = {
     '退出登录失败',
     '删除账号失败',
     '账号对局读取失败',
-    '对局上传失败',
   ],
   'lib/game-analysis.ts': [
     '无效走棋方',

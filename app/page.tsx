@@ -204,13 +204,21 @@ export default function Home() {
   const account = useAccount();
   const sound = settings.sound;
   const [room, setRoom] = useState<PublicRoom | null>(null),
-    [roomId, setRoomId] = useState(''),
+    [roomId, setRoomId] = useState(
+      () => new URLSearchParams(location.search).get('room') || '',
+    ),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [connection, setConnection] = useState<'online' | 'offline' | 'loading'>(
       'loading',
     );
-  const [name, setName] = useState<string>(NAME.player),
+  const [name, setName] = useState<string>(() => {
+      try {
+        return localStorage.getItem('chuhan-name') || NAME.player;
+      } catch {
+        return NAME.player;
+      }
+    }),
     // The create dialog's time control: 经典计时 has byoyomi, 每步加时 an increment.
     [timingMode, setTimingMode] = useState<'classic' | 'increment'>('classic'),
     [timing, setTiming] = useState<Record<TimingRow, string>>({
@@ -232,7 +240,9 @@ export default function Home() {
   const [message, setMessage] = useState<Notice | null>(null),
     [selected, setSelected] = useState<number | null>(null),
     [flipped, setFlipped] = useState(false),
-    [tick, setTick] = useState(Date.now()),
+    [tick, setTick] = useState(() => Date.now()),
+    // The server's clock less this device's, from the last room received.
+    [clockOffset, setClockOffset] = useState(0),
     // When the game just started: until then both 已准备 stamps stay on the bare board.
     [readyUntil, setReadyUntil] = useState(0),
     [review, setReview] = useState<number | null>(null),
@@ -252,7 +262,6 @@ export default function Home() {
     nameRef = useRef(name),
     localeRef = useRef(locale),
     autoJoin = useRef(''),
-    clockOffset = useRef(0),
     soundRef = useRef(sound),
     audioRef = useRef<GameAudio | null>(null),
     viewModeRef = useRef<'live' | 'review' | 'analysis'>('live'),
@@ -313,7 +322,7 @@ export default function Home() {
     if (!alive.current) return;
     const prev = roomRef.current;
     if (prev?.id === r.id && prev.version > r.version) return;
-    clockOffset.current = r.serverNow - Date.now();
+    setClockOffset(r.serverNow - Date.now());
     if (prev?.id === r.id && prev.version !== r.version) {
       const feedback = updateFeedback(prev, r);
       feedbackSounds(
@@ -353,10 +362,6 @@ export default function Home() {
   }
   useEffect(() => {
     alive.current = true;
-    setRoomId(new URLSearchParams(location.search).get('room') || '');
-    try {
-      setName(localStorage.getItem('chuhan-name') || NAME.player);
-    } catch {}
     const initialize = async () => {
       try {
         await openSession();
@@ -779,9 +784,9 @@ export default function Home() {
   function player(s: Side) {
     const p = room?.players[s],
       me = room?.you === s,
-      bubble = recentChat(room, s, tick + clockOffset.current),
+      bubble = recentChat(room, s, tick + clockOffset),
       emote = bubble && emoteOf(bubble),
-      clock = room ? clockView(room, s, tick + clockOffset.current) : null,
+      clock = room ? clockView(room, s, tick + clockOffset) : null,
       lowTime =
         !!clock &&
         clock.left <= LOW_CLOCK_MS &&
@@ -1110,7 +1115,7 @@ export default function Home() {
         />
       )}
       {room?.offer && (
-        <div className="mobile-offer-bar" role="status">
+        <output className="mobile-offer-bar">
           <span>
             {t(
               room.offer.side === room.you
@@ -1145,7 +1150,7 @@ export default function Home() {
               </button>
             </>
           ) : null}
-        </div>
+        </output>
       )}
       {archiveFailed && (
         <p className="notice" role="alert">
@@ -1164,7 +1169,7 @@ export default function Home() {
         </output>
       )}
       {message && (
-        <div className="notice" role="status">
+        <output className="notice">
           <span>
             {'key' in message.text
               ? t(message.text.key)
@@ -1178,7 +1183,7 @@ export default function Home() {
           >
             <X size={15} />
           </button>
-        </div>
+        </output>
       )}
       {lobby && profile ? (
         <ProfilePage
@@ -1198,13 +1203,13 @@ export default function Home() {
         <div className="workspace">
           <section className="play-column">
             {roomId && !room && (
-              <div className="room-loading" role="status">
+              <output className="room-loading">
                 {t(
                   connection === 'offline'
                     ? 'room.loading.offline'
                     : 'room.loading',
                 )}
-              </div>
+              </output>
             )}
             {player(flipped ? 'red' : 'black')}
             <div className="board-stage">

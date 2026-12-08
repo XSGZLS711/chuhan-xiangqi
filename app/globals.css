@@ -1688,6 +1688,7 @@ p {
   color: var(--emphasis);
 }
 .room-loading {
+  display: block;
   background: var(--secondary);
   padding: 12px;
   border-radius: 8px;

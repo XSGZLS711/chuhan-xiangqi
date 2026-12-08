@@ -36,9 +36,9 @@ const LEVEL_ID = /^[a-z]-[0-9a-f]{6}$/;
 /** A device's random name (`newDevice`). */
 const DEVICE_ID = /^[0-9a-z]{8,16}$/;
 // Bounds on what one account may store: the library has under a thousand levels, and a person
-// signs in on a handful of devices.
+// signs in on a handful of devices (each clearing of a browser's data makes a new one).
 const MAX_LEVELS = 3000;
-const MAX_DEVICES = 32;
+const MAX_DEVICES = 64;
 export const PROGRESS_MAX_LENGTH = 512 * 1024;
 
 export function newDevice(): string {
@@ -52,6 +52,18 @@ const isStars = (n: unknown): n is ProgressStars =>
 const isTime = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 const isCount = (n: unknown): n is number => isTime(n) && n > 0 && n < 1e6;
+/** A level's passes by device, past MAX_DEVICES the devices with the most kept (by name at a
+ * tie). Reading and merging cut the same way, so a document read back is the one stored and a
+ * count never drops on the way; cut by order of arrival, it lost the latest devices' passes. */
+function capDevices(p: Record<string, number>): Record<string, number> {
+  const all = Object.entries(p);
+  if (all.length <= MAX_DEVICES) return p;
+  return Object.fromEntries(
+    all
+      .sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1))
+      .slice(0, MAX_DEVICES),
+  );
+}
 const entries = (value: unknown) =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? Object.entries(value as Record<string, unknown>).filter(([id]) =>
@@ -70,9 +82,9 @@ export function parseProgress(value: unknown): EndgameProgress | null {
     if (!isStars(s) || !isStars(f) || !isTime(t)) continue;
     const passes: Record<string, number> = {};
     if (p && typeof p === 'object')
-      for (const [device, n] of Object.entries(p).slice(0, MAX_DEVICES))
+      for (const [device, n] of Object.entries(p))
         if (DEVICE_ID.test(device) && isCount(n)) passes[device] = n;
-    progress.levels[id] = { s, f, t, p: passes };
+    progress.levels[id] = { s, f, t, p: capDevices(passes) };
   }
   for (const [id, liked] of entries(raw.liked).slice(0, MAX_LEVELS)) {
     const { on, t } = (liked ?? {}) as Partial<LikedProgress>;
@@ -94,7 +106,12 @@ function mergeLevel(a: LevelProgress, b: LevelProgress): LevelProgress {
   const p = { ...a.p };
   for (const [device, n] of Object.entries(b.p))
     p[device] = Math.max(p[device] ?? 0, n);
-  return { s: Math.max(a.s, b.s) as ProgressStars, f: first.f, t: first.t, p };
+  return {
+    s: Math.max(a.s, b.s) as ProgressStars,
+    f: first.f,
+    t: first.t,
+    p: capDevices(p),
+  };
 }
 // The later change wins; at the same instant `tie` decides, so either order gives one result.
 function later<T extends { t: number }>(

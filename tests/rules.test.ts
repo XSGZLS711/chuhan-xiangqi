@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {initialBoard,legalMove,legalTargets,moveBoard,pseudoLegal,inCheck,hasLegalMove,notation,opposite,outcome,moveThreat,type Move,type Board,type Side,type Kind} from '../lib/xiangqi';
-import {newRoom,newFriendRoom,applyAction,clockDeadline,clockView,expireClock,playerSide,started} from '../lib/game';
+import {newRoom,newFriendRoom,applyAction,cleanName,clockDeadline,clockView,expireClock,playerSide,started} from '../lib/game';
 let count=0;const test=(name:string,fn:()=>void)=>{fn();count++;console.log('✓ '+name);};
 function setup(pieces:[number,Side,Kind][]):Board{const b:Board=Array(90).fill(null);for(const [i,side,kind]of pieces)b[i]={side,kind,id:String(i)};return b;}
 const b=initialBoard();
@@ -137,4 +137,5 @@ test('吃掉最后一个进攻子的那一步即判和，悔棋后继续',()=>{
   applyAction(r,red,{action:'undo'},now);assert.equal(r.result,null);assert.equal(r.board[at(1,3)]?.kind,'p');
 });
 test('推演不修改正式棋盘',()=>{const r=fresh();const copy=moveBoard(r.board,54,45);assert.notDeepEqual(copy,r.board);assert.deepEqual(r.board,b);});
+test('称呼：去掉控制字符、最多 16 个字，不是文字时用默认称呼',()=>{assert.equal(cleanName(' 小\u0000明\u0085 '),'小明');assert.equal(cleanName(7),'7');assert.equal(cleanName({}),'棋友');assert.equal(cleanName(['a']),'棋友');assert.equal(cleanName(null),'棋友');assert.equal(cleanName('a'.repeat(20)),'a'.repeat(16));});
 console.log(`\n${count} checks passed`);

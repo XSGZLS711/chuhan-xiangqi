@@ -74,12 +74,15 @@ export function authorizationUrl(
 
 const LOCAL = 'https://local.invalid';
 /** A path on this site to return to; anything else falls back to the lobby, so the
- * sign-in cannot be used to send people to another site. */
+ * sign-in cannot be used to send people to another site. A path that resolves to start
+ * with `//` (`/.//x`) would be read as another host in a Location header, so it goes too. */
 export function returnPath(value: string | null | undefined): string {
   if (!value || value.length > 512 || !value.startsWith('/')) return '/';
   try {
     const url = new URL(value, LOCAL);
-    return url.origin === LOCAL ? url.pathname + url.search : '/';
+    return url.origin === LOCAL && !url.pathname.startsWith('//')
+      ? url.pathname + url.search
+      : '/';
   } catch {
     return '/';
   }

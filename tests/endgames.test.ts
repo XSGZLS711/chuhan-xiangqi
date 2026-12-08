@@ -3,6 +3,7 @@ import { engineMove } from '../lib/ai-game';
 import {
   emptyProgress,
   mergeProgress,
+  passCount,
   parseProgress,
   progressKey,
   type EndgameProgress,
@@ -13,6 +14,7 @@ import {
   currentLevel,
   endgameChapters,
   endgameState,
+  forgetEndgameProgress,
   findEndgame,
   isOpen,
   levelId,
@@ -420,6 +422,57 @@ assert.equal(readLast(null), null);
       cooling: {},
       last: null,
     },
+  );
+  // Passes from many devices (each clearing of browser data makes a new one), one request at
+  // a time as the server merges them: every one counts, and reading the account's copy back
+  // never loses any. Past the cap the devices with the most passes stay.
+  const server = (devices: number) => {
+    let stored = emptyProgress();
+    for (let i = 0; i < devices; i++) {
+      const sent = {
+        ...emptyProgress(),
+        levels: {
+          [one]: {
+            s: 3 as const,
+            f: 3 as const,
+            t: 1,
+            p: { [`device${String(i).padStart(4, '0')}`]: i < 3 ? 5 : 1 },
+          },
+        },
+      };
+      stored = mergeProgress(
+        parseProgress(JSON.parse(progressKey(stored)))!,
+        sent,
+      );
+    }
+    return stored;
+  };
+  const forty = server(40);
+  assert.equal(passCount(forty.levels[one]), 3 * 5 + 37);
+  const many = server(100);
+  const reread = parseProgress(JSON.parse(progressKey(many)))!;
+  assert.equal(progressKey(reread), progressKey(many));
+  assert.equal(passCount(many.levels[one]), 3 * 5 + 61);
+  // Signing out on a shared computer: the account's progress leaves the browser, so the next
+  // person to sign in there neither sees it nor gets it merged into their own account.
+  const values = new Map<string, string>();
+  const shared = {
+    getItem: (k: string) => values.get(k) ?? null,
+    setItem: (k: string, v: string) => void values.set(k, v),
+    removeItem: (k: string) => void values.delete(k),
+  };
+  sync(shared);
+  savePass(shared, five, 2, 7000);
+  saveHelp(shared, three, 2, 7100);
+  sync(shared);
+  assert(readStars(shared).size > 0);
+  forgetEndgameProgress(shared);
+  assert.equal(readStars(shared).size, 0);
+  assert.deepEqual(readLiked(shared), []);
+  assert.equal(readLast(shared), null);
+  assert.equal(
+    progressKey(mergeProgress(emptyProgress(), localProgress(shared))),
+    progressKey(emptyProgress()),
   );
 }
 

@@ -21,23 +21,25 @@ const storage = () => {
   }
 };
 
-async function syncOnce() {
+/** One exchange with the account; false when it did not go through. */
+async function syncOnce(): Promise<boolean> {
   const store = storage();
-  if (!store) return;
+  if (!store) return true;
   const response = await fetch('/api/endgames', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(localProgress(store)),
   });
-  if (!response.ok) return;
+  if (!response.ok) return false;
   const account = parseProgress(await response.json());
-  if (!account) return;
+  if (!account) return false;
   // What changed here while the request was out is merged in again, and sent next time.
   const merged = mergeProgress(account, localProgress(store));
   applyProgress(store, merged, account);
   if (progressKey(merged) !== progressKey(account)) again = true;
   window.dispatchEvent(new Event(ENDGAMES_SYNCED));
+  return true;
 }
 
 /** Sends this device's progress and takes the account's; one request at a time. */
@@ -57,6 +59,14 @@ export function syncEndgames(): Promise<void> {
     .catch(() => {})
     .finally(() => (running = null));
   return running;
+}
+
+/** Signing out: what this device has reaches the account before the progress leaves this
+ * browser (`forgetEndgameProgress`). Throws when it cannot, so signing out waits for a line. */
+export async function settleEndgames(): Promise<void> {
+  clearTimeout(timer);
+  await running;
+  if (!(await syncOnce())) throw new Error('endgame sync failed');
 }
 
 /** A level passed, a heart, help seen: sent a moment later, several changes in one request. */

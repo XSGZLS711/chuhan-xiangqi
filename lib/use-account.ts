@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { MessageKey } from './i18n';
 import { useLocale } from './use-locale';
-import { forgetAccountGames } from './archive-sync';
+import { forgetAccountGames, settleArchive } from './archive-sync';
+import { gameArchive } from './archive-storage';
+import { settleEndgames } from './endgame-sync';
+import { forgetEndgameProgress } from './endgames';
 import {
   deleteAccount,
   fetchAccount,
@@ -14,6 +17,14 @@ import {
 const failedSignIn = () =>
   typeof location !== 'undefined' &&
   new URLSearchParams(location.search).get('login') === 'failed';
+
+const storage = () => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+};
 
 export function useAccount() {
   const { t } = useLocale();
@@ -61,8 +72,17 @@ export function useAccount() {
     clearNotice: () => setNotice(null),
     signIn: () =>
       location.assign(signInPath(location.pathname + location.search)),
-    /** Reloads afterwards so rooms see this browser as anonymous again. */
-    signOut: () => leave(signOutAccount, 'account.notice.signout'),
+    /** Reloads afterwards so rooms see this browser as anonymous again. What the account
+     * keeps (最近对局, 残局 progress) is sent up and then leaves this browser, so the next
+     * person to sign in here neither sees it nor gets it in their own account. */
+    signOut: () =>
+      leave(async () => {
+        await settleEndgames();
+        await settleArchive();
+        await signOutAccount();
+        await gameArchive().clear();
+        forgetEndgameProgress(storage());
+      }, 'account.notice.signout'),
     deleteAccount: () => {
       if (confirm(t('account.confirmDelete')))
         void leave(deleteAccount, 'account.notice.delete');
