@@ -1,7 +1,8 @@
 // npm run test:layout  (builds, then: node tests/layout.test.mjs [--locale=vi,en] [--width=412,360] [--jobs=4])
 // Opens the production build in Chromium (`vite preview`) in every language at every width,
 // signed in and signed out, and fails when the header or a dialog leaves the screen, a dialog
-// sits off centre, the page or a dialog scrolls sideways, or a button cuts its own label.
+// sits off centre, the page or a dialog scrolls sideways, a button cuts its own label, or
+// other text is cut off (a player's name may end in an ellipsis: it is listed).
 // Everything found lands in work/layout/: report.md and a screenshot of each failure.
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -335,9 +336,10 @@ function inspect({ width, popup, centered }) {
   }
   /** A label cut short: a box in the button hides its overflow while the text runs past its
    * sides (an ellipsis, cut glyphs) or a whole line falls outside it; or a box around the
-   * button hides the part of the label that does not fit. */
-  function cut(button) {
-    for (const el of [button, ...button.querySelectorAll('*')]) {
+   * button hides the part of the label that does not fit. With `alone`, the boxes inside are
+   * left to their own check. */
+  function cut(button, alone = false) {
+    for (const el of [button, ...(alone ? [] : button.querySelectorAll('*'))]) {
       if (!el.textContent.trim() || !shown(el)) continue;
       const style = getComputedStyle(el);
       if (style.display === 'inline' || style.overflowX === 'visible') continue;
@@ -383,6 +385,7 @@ function inspect({ width, popup, centered }) {
   const BUTTONS =
     'button, summary, [role="button"], [role="tab"], [role="menuitem"], a[class*="button"], a.lobby-mode';
   const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+  const NAMES = '.player-name, .profile-name, .result-player-name > strong';
   function buttons(root) {
     const own = root.matches(BUTTONS) ? [root] : [];
     for (const button of [...own, ...root.querySelectorAll(BUTTONS)]) {
@@ -396,6 +399,46 @@ function inspect({ width, popup, centered }) {
           element: describe(button),
           detail: how,
         });
+    }
+    // Text outside buttons: a line that ends in an ellipsis or loses its end to a box that
+    // clips. A name the player typed may be cut (it can be any length), so names are listed.
+    const seenText = new Set();
+    // A line kept for screen readers only sits in a 1 px box that clips it.
+    const unseen = (el) => {
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        const box = a.getBoundingClientRect();
+        if (
+          box.width <= 1 &&
+          getComputedStyle(a).overflowX !== 'visible' &&
+          getComputedStyle(a).position === 'absolute'
+        )
+          return true;
+      }
+      return false;
+    };
+    for (const el of root.querySelectorAll('*')) {
+      if (el.closest(BUTTONS) || el.closest('.brand')) continue;
+      if (root === document.body && el.closest(POPUPS)) continue;
+      const own = [...el.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+      );
+      if (!own || !shown(el) || unseen(el)) continue;
+      // The outermost box that cuts it says it once. What runs past a one-line box with no
+      // text of its own (a level's dots and stars after its goal) is cut as well.
+      const style = getComputedStyle(el);
+      const how =
+        cut(el, true) ||
+        (['hidden', 'clip'].includes(style.overflowX) &&
+        el.scrollWidth > el.clientWidth + 1
+          ? `${describe(el)} 宽 ${px(el.clientWidth)}，里面的要 ${px(el.scrollWidth)}（overflow: ${style.overflowX}）`
+          : null);
+      if (!how || seenText.has(how)) continue;
+      seenText.add(how);
+      (el.closest(NAMES) ? allowed : problems).push({
+        kind: el.closest(NAMES) ? '名字省略号（名字可长可短）' : '文字被截断',
+        element: describe(el),
+        detail: how,
+      });
     }
     // The brand may end in an ellipsis by design (PR #17): it is listed, not failed.
     for (const brand of root.querySelectorAll('.brand')) {
@@ -575,6 +618,22 @@ async function session(task, base, rooms, states) {
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: () => Promise.reject(new Error('layout check')) },
     });
+    // With \`__holdEngine\` set, the engine's answers are kept from the page, so the AI stays
+    // thinking for as long as the check takes.
+    const Engine = window.Worker;
+    window.Worker = class extends Engine {
+      set onmessage(handler) {
+        super.onmessage = (event) => {
+          if (
+            window.__holdEngine &&
+            event.data?.type === 'line' &&
+            event.data.line?.startsWith('bestmove')
+          )
+            return;
+          handler(event);
+        };
+      }
+    };
   }, locale);
   const page = await context.newPage();
   const who = signedIn ? '已登录' : '未登录';
@@ -783,6 +842,23 @@ async function session(task, base, rooms, states) {
         await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
         await page.locator('.ai-room.in-room').waitFor();
         await check('AI 对局页');
+      });
+      // The AI's turn, held there: its seat (phones) or the status line says it is thinking.
+      await step('AI 思考中', async () => {
+        await page.goto('/ai/');
+        await page
+          .locator('.ai-setup .primary-button:not([disabled])')
+          .waitFor({ timeout: 30000 });
+        await tap(page.locator('.ai-setup .ai-choice-row button').nth(1));
+        await page.evaluate(() => (window.__holdEngine = true));
+        await page.locator('.ai-setup .primary-button').click();
+        await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
+        await page
+          .locator('.thinking-dots')
+          .first()
+          .waitFor({ state: 'attached' });
+        await check('AI 思考中');
+        await page.evaluate(() => (window.__holdEngine = false));
       });
       // Phones and the portrait tablet open the analysis from the 局势 button in the AI's seat.
       if (DEVICES[widths[0]].phone)
@@ -1084,7 +1160,7 @@ if (errors.length) {
   lines.push('');
 }
 if (allowedList.length) {
-  lines.push('## 允许的省略号（品牌名）', '');
+  lines.push('## 允许的省略号（品牌名、名字）', '');
   for (const [key, rows] of grouped(
     allowedList,
     (r) => `${r.view} · ${r.element}`,
