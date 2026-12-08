@@ -3,6 +3,7 @@ import { engineMove } from '../lib/ai-game';
 import {
   emptyProgress,
   mergeProgress,
+  passCount,
   parseProgress,
   progressKey,
   type EndgameProgress,
@@ -421,6 +422,36 @@ assert.equal(readLast(null), null);
       last: null,
     },
   );
+  // Passes from many devices (each clearing of browser data makes a new one), one request at
+  // a time as the server merges them: every one counts, and reading the account's copy back
+  // never loses any. Past the cap the devices with the most passes stay.
+  const server = (devices: number) => {
+    let stored = emptyProgress();
+    for (let i = 0; i < devices; i++) {
+      const sent = {
+        ...emptyProgress(),
+        levels: {
+          [one]: {
+            s: 3 as const,
+            f: 3 as const,
+            t: 1,
+            p: { [`device${String(i).padStart(4, '0')}`]: i < 3 ? 5 : 1 },
+          },
+        },
+      };
+      stored = mergeProgress(
+        parseProgress(JSON.parse(progressKey(stored)))!,
+        sent,
+      );
+    }
+    return stored;
+  };
+  const forty = server(40);
+  assert.equal(passCount(forty.levels[one]), 3 * 5 + 37);
+  const many = server(100);
+  const reread = parseProgress(JSON.parse(progressKey(many)))!;
+  assert.equal(progressKey(reread), progressKey(many));
+  assert.equal(passCount(many.levels[one]), 3 * 5 + 61);
 }
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
