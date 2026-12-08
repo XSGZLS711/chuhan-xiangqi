@@ -69,6 +69,12 @@ jobs:
         if: matrix.locale == 'en'
         timeout-minutes: 5
         run: npm run test:offline
+      # Old browsers (what Chrome 80 lacks) and a slow first visit to /ai/. Once, on the
+      # Vietnamese machine.
+      - name: npm run test:compat
+        if: matrix.locale == 'vi'
+        timeout-minutes: 5
+        run: npm run test:compat
       - name: npm run test:layout -- --locale=${{ matrix.locale }}
         id: layout
         timeout-minutes: 10
