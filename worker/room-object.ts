@@ -12,6 +12,7 @@ import {
   type PublicRoom,
   type Room,
   type TimeControl,
+  type UndoRule,
 } from '../lib/game';
 import { pack, unpack, type Wire } from '../lib/room-wire';
 import { opposite, type Side } from '../lib/xiangqi';
@@ -115,11 +116,12 @@ export class GameRoom extends DurableObject {
     seat: Player,
     clock: number | TimeControl,
     side: Side = 'red',
+    undo: UndoRule = 'ask',
   ): Promise<Outcome> {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
-    this.room = newFriendRoom(id, seat, clock, now, side);
+    this.room = newFriendRoom(id, seat, clock, now, side, undo);
     this.packed = pack(this.room);
     const sql = this.ctx.storage.sql;
     for (const cursor of [

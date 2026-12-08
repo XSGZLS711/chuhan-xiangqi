@@ -8,7 +8,9 @@ import {
   GameError,
   cleanName,
   TIME_OPTIONS,
+  UNDO_RULES,
   type TimeControl,
+  type UndoRule,
 } from '../lib/game';
 const headers = {
   'Cache-Control': 'no-store, private',
@@ -96,9 +98,20 @@ async function handlePost(req: Request) {
       const side = a.side ?? 'red';
       if (side !== 'red' && side !== 'black')
         throw new GameError('bad-request');
+      // How its moves are taken back; pages from before the choice send none, and get the
+      // dialog's default.
+      const undo = a.undoRule ?? 'ask';
+      if (!UNDO_RULES.includes(undo as UndoRule))
+        throw new GameError('bad-request');
       const seat = { id: me.id, name: cleanName(a.name) };
       const id = randomHex(12);
-      const out = await liveRoom(id).create(id, seat, clock, side);
+      const out = await liveRoom(id).create(
+        id,
+        seat,
+        clock,
+        side,
+        undo as UndoRule,
+      );
       return reply(out.body, cookie, out.status);
     }
     const id = typeof a.room === 'string' ? a.room : '';

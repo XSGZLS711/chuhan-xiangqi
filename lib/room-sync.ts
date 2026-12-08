@@ -1,6 +1,6 @@
 import { ApiError, apiError, gameFetch } from './client-api';
 import type { ErrorCode } from './errors';
-import type { PublicRoom, TimeControl } from './game';
+import type { PublicRoom, TimeControl, UndoRule } from './game';
 import type { Side } from './xiangqi';
 import { unpack, type Wire } from './room-wire';
 
@@ -82,12 +82,14 @@ async function post(transport: Transport, body: Record<string, unknown>) {
 }
 
 /** A new room with its maker on `side`; the friend who opens the link takes the other. A
- * number is game time alone, as pages before the other rules sent it. */
+ * number is game time alone, as pages before the other rules sent it. `undo` is how its moves
+ * are taken back. */
 export function createRoom(
   name: string,
   clock: number | TimeControl,
   side: Side = 'red',
   transport = browser,
+  undo: UndoRule = 'ask',
 ): Promise<PublicRoom> {
   const { minutes, moveLimit, byoyomi, increment } =
     typeof clock === 'number' ? { minutes: clock } : clock;
@@ -99,6 +101,7 @@ export function createRoom(
     ...(byoyomi ? { clockByoyomi: byoyomi } : {}),
     ...(increment ? { clockIncrement: increment } : {}),
     side,
+    undoRule: undo,
   });
 }
 

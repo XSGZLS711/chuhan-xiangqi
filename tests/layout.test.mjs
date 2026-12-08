@@ -186,9 +186,10 @@ function player(base, cookie = '') {
   };
 }
 
-/** Three timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
- * being played, one the friend has resigned after a few moves, and one where only the
- * account has pressed 准备, so the card over the board is still up. */
+/** Four timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
+ * being played, one the friend has resigned after a few moves, one where only the account
+ * has pressed 准备, so the card over the board is still up, and one where the friend has
+ * asked to take back a move. */
 async function makeRooms(me, friend) {
   async function room(both = true) {
     const made = await me.request('POST', '/api/game', {
@@ -227,7 +228,24 @@ async function makeRooms(me, friend) {
   await act(friend, 'move', { from: 19, to: 22 });
   await act(me, 'move', { from: 70, to: 52 });
   await act(friend, 'resign');
-  return { playing: playing.id, ended: ended.id, waiting: waiting.id };
+  let asked = await room();
+  for (const [who, action, extra] of [
+    [me, 'move', { from: 64, to: 67 }],
+    [friend, 'move', { from: 19, to: 22 }],
+    [friend, 'undo', {}],
+  ])
+    asked = await who.request('POST', '/api/game', {
+      action,
+      room: asked.id,
+      version: asked.version,
+      ...extra,
+    });
+  return {
+    playing: playing.id,
+    ended: ended.id,
+    waiting: waiting.id,
+    asked: asked.id,
+  };
 }
 
 // ── What is measured, inside the page ──
@@ -812,6 +830,12 @@ async function session(task, base, rooms, states) {
       await dialog('认输确认', () =>
         press(page, 'lucide-flag', ['.game-top-menu', '.actions-trigger']),
       );
+      // The friend has asked to take back a move: a small dialog in the middle asks.
+      await step('对方请求悔棋', async () => {
+        await page.goto(`/?room=${rooms.asked}`);
+        await page.locator('.offer-dialog').waitFor({ state: 'visible' });
+        await check('对方请求悔棋', DIALOG, true);
+      });
       await step('好友房终局', async () => {
         await page.goto(`/?room=${rooms.ended}`);
         await page.locator('.game-ended').waitFor({ state: 'attached' });
@@ -1093,6 +1117,7 @@ const VIEWS = [
   '改名',
   '邀请',
   '认输确认',
+  '对方请求悔棋',
   '好友房终局',
   'AI 页（开局设置下）',
   'AI 开局设置',
