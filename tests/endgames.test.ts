@@ -14,6 +14,7 @@ import {
   currentLevel,
   endgameChapters,
   endgameState,
+  forgetEndgameProgress,
   findEndgame,
   isOpen,
   levelId,
@@ -452,6 +453,27 @@ assert.equal(readLast(null), null);
   const reread = parseProgress(JSON.parse(progressKey(many)))!;
   assert.equal(progressKey(reread), progressKey(many));
   assert.equal(passCount(many.levels[one]), 3 * 5 + 61);
+  // Signing out on a shared computer: the account's progress leaves the browser, so the next
+  // person to sign in there neither sees it nor gets it merged into their own account.
+  const values = new Map<string, string>();
+  const shared = {
+    getItem: (k: string) => values.get(k) ?? null,
+    setItem: (k: string, v: string) => void values.set(k, v),
+    removeItem: (k: string) => void values.delete(k),
+  };
+  sync(shared);
+  savePass(shared, five, 2, 7000);
+  saveHelp(shared, three, 2, 7100);
+  sync(shared);
+  assert(readStars(shared).size > 0);
+  forgetEndgameProgress(shared);
+  assert.equal(readStars(shared).size, 0);
+  assert.deepEqual(readLiked(shared), []);
+  assert.equal(readLast(shared), null);
+  assert.equal(
+    progressKey(mergeProgress(emptyProgress(), localProgress(shared))),
+    progressKey(emptyProgress()),
+  );
 }
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would

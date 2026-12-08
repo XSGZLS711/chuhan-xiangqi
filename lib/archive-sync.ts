@@ -5,8 +5,9 @@ import {
   syncArchives,
   type ArchivedGame,
 } from './archive';
-import { getArchivedGame } from './archive-storage';
+import { gameArchive, getArchivedGame } from './archive-storage';
 import {
+  ApiError,
   fetchAccountGame,
   fetchAccountGames,
   uploadGame,
@@ -156,6 +157,19 @@ export async function uploadToAccount(game: ArchivedGame): Promise<void> {
       ...latest,
       games: newestGames([game, ...latest.games]),
     });
+}
+
+/** Signing out: the games here that the account lacks go up first, since 最近对局 then
+ * leaves this browser. A game the account turns down (it reads it as broken) is passed over;
+ * no answer at all throws, so signing out waits for a line. */
+export async function settleArchive(): Promise<void> {
+  for (const game of (await gameArchive().list()).reverse())
+    try {
+      await uploadToAccount(game);
+    } catch (error) {
+      if (!(error instanceof ApiError && [400, 413].includes(error.status)))
+        throw error;
+    }
 }
 
 /** A game from 最近对局: this browser's copy, otherwise the account's. */

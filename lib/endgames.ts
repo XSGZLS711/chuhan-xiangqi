@@ -537,3 +537,22 @@ export function applyProgress(
   meta.account = account;
   writeMeta(storage, meta);
 }
+
+/** Signing out: the progress, which the account keeps, leaves this browser, so whoever signs in
+ * here next neither sees it nor gets it merged into their own account. */
+export function forgetEndgameProgress(
+  storage: Pick<Storage, 'removeItem'> | null,
+) {
+  for (const key of [
+    STARS_KEY,
+    SOLVED_KEY,
+    RECORD_KEY,
+    COOLING_KEY,
+    LIKED_KEY,
+    LAST_KEY,
+    SYNC_KEY,
+  ])
+    try {
+      storage?.removeItem(key);
+    } catch {}
+}
