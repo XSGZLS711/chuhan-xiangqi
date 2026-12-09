@@ -146,14 +146,8 @@ function bolt(x1: number, y1: number, x2: number, y2: number) {
   points.push(`${x2} ${y2}`);
   return `M${points.join('L')}`;
 }
-/** A move drawn on the board: the engine's choice or the move actually played. `ghost` is the
- * piece it moves, drawn faintly on `from` when the board shows that point empty. */
-export type BoardArrow = {
-  from: number;
-  to: number;
-  tone: 'best' | 'played';
-  ghost?: Piece | null;
-};
+/** A move drawn on the board: the engine's choice or the move actually played. */
+export type BoardArrow = { from: number; to: number; tone: 'best' | 'played' };
 /** A small label pinned to a square, such as a move rating or a hint ring. */
 export type BoardMark = { at: number; text: string; tone: string };
 const css = (vars: Record<string, string | number>) => vars as CSSProperties;
@@ -824,21 +818,6 @@ export default function ChessBoard({
               ))}
             </div>
           )}
-        {arrows.map(
-          (arrow) =>
-            arrow.ghost && (
-              <div
-                key={`arrow-ghost:${arrow.from}`}
-                className="piece-position arrow-ghost"
-                style={position(arrow.from)}
-                aria-hidden="true"
-              >
-                <span className={`piece ${arrow.ghost.side}`}>
-                  <span>{label(arrow.ghost)}</span>
-                </span>
-              </div>
-            ),
-        )}
         {arrows.length > 0 && (
           <svg
             className="board-arrows"
@@ -856,19 +835,14 @@ export default function ChessBoard({
                 tipX = x2 - ux * 18,
                 tipY = y2 - uy * 18,
                 baseX = tipX - ux * 46,
-                baseY = tipY - uy * 46,
-                // From a ghost, start at its rim so the faint piece stays readable.
-                rim = arrow.ghost ? 40 : 0,
-                startX = x1 + ux * rim,
-                startY = y1 + uy * rim;
+                baseY = tipY - uy * 46;
               return (
                 <g
                   key={`${arrow.tone}:${arrow.from}:${arrow.to}`}
                   className={`board-arrow ${arrow.tone}`}
-                  data-from={arrow.from}
                 >
-                  <circle cx={startX} cy={startY} r={arrow.ghost ? 9 : 13} />
-                  <line x1={startX} y1={startY} x2={baseX} y2={baseY} />
+                  <circle cx={x1} cy={y1} r="13" />
+                  <line x1={x1} y1={y1} x2={baseX} y2={baseY} />
                   <path
                     d={`M${tipX} ${tipY}L${baseX - uy * 30} ${baseY + ux * 30}L${baseX + uy * 30} ${baseY - ux * 30}Z`}
                   />

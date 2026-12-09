@@ -28,7 +28,6 @@ import type { useGameAnalysis } from '@/lib/use-game-analysis';
 import { useLocale } from '@/lib/use-locale';
 import {
   gamePhases,
-  betterMoveArrow,
   moveComparison,
   moveNumber,
   phaseLabel,
@@ -107,6 +106,10 @@ export default function ReviewScreen({
   );
   const compared = useMemo(
     () => moveComparison(history, data, ply, notation),
+    [history, data, ply, notation],
+  );
+  const upcoming = useMemo(
+    () => moveComparison(history, data, ply + 1, notation)?.best[0] ?? null,
     [history, data, ply, notation],
   );
   // Commentary only for rated moves: a good move needs no excuse.
@@ -222,19 +225,23 @@ export default function ReviewScreen({
         to: next.to,
         tone: line.kind === 'best' ? 'best' : 'played',
       });
-  } else if (compared?.result) {
-    const best = compared.best[0],
-      move = compared.played;
-    if (compared.result.rating)
-      marks.push({
-        at: move.to,
-        text: ratingLabel(locale, compared.result.rating),
-        tone: `rating-${compared.result.rating}`,
-      });
-    if (best && (best.from !== move.from || best.to !== move.to))
-      arrows.push({ ...betterMoveArrow(board, move, best), tone: 'best' });
-    else if (best && !compared.result.rating)
-      marks.push({ at: move.to, text: '★', tone: 'best' });
+  } else {
+    if (compared?.result) {
+      const best = compared.best[0],
+        move = compared.played;
+      if (compared.result.rating)
+        marks.push({
+          at: move.to,
+          text: ratingLabel(locale, compared.result.rating),
+          tone: `rating-${compared.result.rating}`,
+        });
+      else if (best && best.from === move.from && best.to === move.to)
+        marks.push({ at: move.to, text: '★', tone: 'best' });
+    }
+    // The arrow is the engine's move in the position shown, the next one to play: the
+    // better move instead of the one just played belongs to the board before it.
+    if (upcoming)
+      arrows.push({ from: upcoming.from, to: upcoming.to, tone: 'best' });
   }
   const drillSide = drill?.played.side ?? null;
   const targets =
