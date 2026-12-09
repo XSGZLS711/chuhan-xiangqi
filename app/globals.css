@@ -1813,6 +1813,13 @@ p {
   stroke: var(--arrow);
   stroke-width: 6;
 }
+/* The piece the engine's arrow moves, where it stood before the move the board shows. */
+.arrow-ghost {
+  opacity: 0.5;
+}
+.arrow-ghost .piece {
+  box-shadow: none;
+}
 .board-mark {
   position: absolute;
   /* Above the last-move halo and the touch targets; clicks still pass through. */

@@ -7,6 +7,7 @@ import {
   type PositionEvaluation,
 } from '../lib/game-analysis';
 import {
+  betterMoveArrow,
   gamePhases,
   lineSteps,
   moveAccuracy,
@@ -195,6 +196,28 @@ test('变化：推荐线与实战线都从走前局面合法展开', () => {
   // An illegal token ends the line instead of inventing a position.
   assert.equal(lineSteps(initialBoard(), 'red', ['h3e3', 'e3e3']).length, 1);
   assert.equal(moveComparison(history, analysis, 9), null);
+});
+
+test('推荐箭头：走后局面里起点空了，画回走前那枚棋子', () => {
+  const { history, analysis, board: after } = analysed();
+  const compared = moveComparison(history, analysis, 3)!,
+    best = compared.best[0];
+  // 马二进三 moves a piece that is still there after 車一进一: no ghost.
+  assert.deepEqual(betterMoveArrow(after, compared.played, best), {
+    from: best.from,
+    to: best.to,
+    ghost: null,
+  });
+  // A better move for the chariot that moved starts where it stood, now empty.
+  const chariot = compared.played;
+  assert.equal(after[chariot.from], null);
+  const arrow = betterMoveArrow(after, chariot, {
+    from: chariot.from,
+    to: chariot.from - 1,
+  });
+  assert.equal(arrow.from, chariot.from);
+  assert.deepEqual(arrow.ghost, chariot.before[chariot.from]);
+  assert.equal(arrow.ghost?.kind, 'r');
 });
 
 console.log(`\n${checks} review checks passed`);
