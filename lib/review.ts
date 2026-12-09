@@ -22,6 +22,7 @@ import {
   opposite,
   type Board,
   type Move,
+  type Piece,
   type Side,
 } from './xiangqi';
 
@@ -279,6 +280,20 @@ export function moveComparison(
       ? lineSteps(played.before, played.side, result.before.pv, style)
       : [],
     actual: lineSteps(played.before, played.side, actualLine, style),
+  };
+}
+/** The engine's better move drawn on `shown`, the board after the rated move. The engine chose it
+ * in the position before, so when it moves the piece that moved, that piece no longer stands on
+ * its square: it comes back as a ghost there, or the arrow would start from an empty point. */
+export function betterMoveArrow(
+  shown: Board,
+  played: Move,
+  best: { from: number; to: number },
+): { from: number; to: number; ghost: Piece | null } {
+  return {
+    from: best.from,
+    to: best.to,
+    ghost: shown[best.from] ? null : played.before[best.from],
   };
 }
 /** How good the played move was judged, from the same search as the rating. */

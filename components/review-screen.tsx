@@ -28,6 +28,7 @@ import type { useGameAnalysis } from '@/lib/use-game-analysis';
 import { useLocale } from '@/lib/use-locale';
 import {
   gamePhases,
+  betterMoveArrow,
   moveComparison,
   moveNumber,
   phaseLabel,
@@ -231,7 +232,7 @@ export default function ReviewScreen({
         tone: `rating-${compared.result.rating}`,
       });
     if (best && (best.from !== move.from || best.to !== move.to))
-      arrows.push({ from: best.from, to: best.to, tone: 'best' });
+      arrows.push({ ...betterMoveArrow(board, move, best), tone: 'best' });
     else if (best && !compared.result.rating)
       marks.push({ at: move.to, text: '★', tone: 'best' });
   }
