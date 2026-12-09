@@ -425,7 +425,9 @@ assert.equal(readLast(null), null);
   );
   // Passes from many devices (each clearing of browser data makes a new one), one request at
   // a time as the server merges them: every one counts, and reading the account's copy back
-  // never loses any. Past the cap the devices with the most passes stay.
+  // never loses any, up to a thousand devices on one level (a private window that signs in is
+  // a new one each time: one a day on the same level for almost three years). Past that the
+  // devices with the most passes stay.
   const server = (devices: number) => {
     let stored = emptyProgress();
     for (let i = 0; i < devices; i++) {
@@ -449,10 +451,31 @@ assert.equal(readLast(null), null);
   };
   const forty = server(40);
   assert.equal(passCount(forty.levels[one]), 3 * 5 + 37);
-  const many = server(100);
+  const many = server(1000);
   const reread = parseProgress(JSON.parse(progressKey(many)))!;
   assert.equal(progressKey(reread), progressKey(many));
-  assert.equal(passCount(many.levels[one]), 3 * 5 + 61);
+  assert.equal(passCount(many.levels[one]), 3 * 5 + 997);
+  const past = server(1010);
+  assert.equal(passCount(past.levels[one]), 3 * 5 + 997);
+  assert.equal(past.levels[one].p.device0000, 5);
+  // The same through the devices themselves: seventy browsers pass one level, then two of them
+  // pass it again; each pass counts once, however often they all sync.
+  account = emptyProgress();
+  const browsers = Array.from({ length: 70 }, () => device());
+  for (const [i, browser] of browsers.entries()) {
+    savePass(browser, one, 3, 10000 + i);
+    sync(browser);
+  }
+  const passes = () => passCount(account.levels[one]);
+  assert.equal(passes(), 70);
+  for (const browser of browsers) sync(browser);
+  assert.equal(passes(), 70);
+  savePass(browsers[0], one, 3, 20000);
+  savePass(browsers[69], one, 3, 20001);
+  for (const browser of browsers) sync(browser);
+  assert.equal(passes(), 72);
+  sync(browsers[5]);
+  assert.equal(readRecords(browsers[5]).get(one)?.passes, 72);
   // Signing out on a shared computer: the account's progress leaves the browser, so the next
   // person to sign in there neither sees it nor gets it merged into their own account.
   const values = new Map<string, string>();

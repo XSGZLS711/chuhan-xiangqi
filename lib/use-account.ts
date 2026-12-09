@@ -6,6 +6,7 @@ import { gameArchive } from './archive-storage';
 import { settleEndgames } from './endgame-sync';
 import { forgetEndgameProgress } from './endgames';
 import {
+  ApiError,
   deleteAccount,
   fetchAccount,
   signInPath,
@@ -25,6 +26,23 @@ const storage = () => {
     return null;
   }
 };
+
+/** Signing out, before the reload: what the account keeps (最近对局, 残局 progress) is sent up
+ * and then leaves this browser, so the next person to sign in here neither sees it nor gets it
+ * in their own account. */
+export async function signOutHere(): Promise<void> {
+  try {
+    await settleEndgames();
+    await settleArchive();
+  } catch (error) {
+    // The session ended while the page was open (it ran out, or another tab signed out):
+    // nothing can reach the account any more, so this browser is cleared all the same.
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+  }
+  await signOutAccount();
+  await gameArchive().clear();
+  forgetEndgameProgress(storage());
+}
 
 export function useAccount() {
   const { t } = useLocale();
@@ -72,17 +90,8 @@ export function useAccount() {
     clearNotice: () => setNotice(null),
     signIn: () =>
       location.assign(signInPath(location.pathname + location.search)),
-    /** Reloads afterwards so rooms see this browser as anonymous again. What the account
-     * keeps (最近对局, 残局 progress) is sent up and then leaves this browser, so the next
-     * person to sign in here neither sees it nor gets it in their own account. */
-    signOut: () =>
-      leave(async () => {
-        await settleEndgames();
-        await settleArchive();
-        await signOutAccount();
-        await gameArchive().clear();
-        forgetEndgameProgress(storage());
-      }, 'account.notice.signout'),
+    /** Reloads afterwards so rooms see this browser as anonymous again (`signOutHere`). */
+    signOut: () => leave(signOutHere, 'account.notice.signout'),
     deleteAccount: () => {
       if (confirm(t('account.confirmDelete')))
         void leave(deleteAccount, 'account.notice.delete');
