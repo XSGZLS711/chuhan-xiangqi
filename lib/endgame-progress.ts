@@ -36,9 +36,13 @@ const LEVEL_ID = /^[a-z]-[0-9a-f]{6}$/;
 /** A device's random name (`newDevice`). */
 const DEVICE_ID = /^[0-9a-z]{8,16}$/;
 // Bounds on what one account may store: the library has under a thousand levels, and a person
-// signs in on a handful of devices (each clearing of a browser's data makes a new one).
+// signs in on a handful of devices, but each clearing of a browser's data makes a new one, and
+// so does each private window that signs in: one a day on the same level passes 64 in two
+// months, and from then on the level's count stood still. A thousand devices a level keeps
+// every pass for years at some 20 bytes a device; a counter that drops devices to stay small
+// would count a dropped device twice when it syncs again.
 const MAX_LEVELS = 3000;
-const MAX_DEVICES = 64;
+const MAX_DEVICES = 1000;
 export const PROGRESS_MAX_LENGTH = 512 * 1024;
 
 export function newDevice(): string {

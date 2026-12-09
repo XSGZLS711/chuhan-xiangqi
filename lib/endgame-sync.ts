@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { mergeProgress, parseProgress, progressKey } from './endgame-progress';
+import { apiError } from './client-api';
 import { applyProgress, localProgress } from './endgames';
 
 // Signed in, 残局闯关's progress goes to the account and comes back merged with what the
@@ -21,7 +22,8 @@ const storage = () => {
   }
 };
 
-/** One exchange with the account; false when it did not go through. */
+/** One exchange with the account; false when it did not go through. An answer turning it down
+ * throws, with its status. */
 async function syncOnce(): Promise<boolean> {
   const store = storage();
   if (!store) return true;
@@ -31,7 +33,7 @@ async function syncOnce(): Promise<boolean> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(localProgress(store)),
   });
-  if (!response.ok) return false;
+  if (!response.ok) throw apiError(null, response.status, 'action-failed');
   const account = parseProgress(await response.json());
   if (!account) return false;
   // What changed here while the request was out is merged in again, and sent next time.

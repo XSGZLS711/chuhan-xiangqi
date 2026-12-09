@@ -22,6 +22,7 @@ import {
   ACCOUNT_GAMES,
 } from '../lib/archive-sync';
 import { gameArchive } from '../lib/archive-storage';
+import { signOutHere } from '../lib/use-account';
 import {
   createArchiveStore,
   localArchiveBackend,
@@ -633,6 +634,39 @@ assert.deepEqual(await fallback.list(), []);
   );
   await gameArchive().clear();
   assert.deepEqual(await gameArchive().list(), []);
+  // The session ended while the page was open (it ran out, or another tab signed out): the
+  // account turns every upload down, and signing out still goes through and clears this
+  // browser instead of failing at every press.
+  await gameArchive().save({ ...game, id: 'late' });
+  kept.set('chuhan-endgames-stars', JSON.stringify({ 'b-285a41': 3 }));
+  kept.set('chuhan-endgames-last', 'b-285a41');
+  const asked: string[] = [];
+  Object.assign(globalThis, {
+    fetch: async (url: string) => {
+      asked.push(url);
+      return url === '/api/auth/logout'
+        ? new Response(null, { status: 204 })
+        : Response.json(
+            { error: '请先登录', code: 'sign-in-required' },
+            { status: 401 },
+          );
+    },
+  });
+  await signOutHere();
+  assert(asked.includes('/api/auth/logout'), '登录已失效也要请服务器清掉登录');
+  assert.deepEqual(await gameArchive().list(), []);
+  assert.equal(kept.get('chuhan-endgames-stars'), undefined);
+  assert.equal(kept.get('chuhan-endgames-last'), undefined);
+  // Offline it still waits for a line, as before.
+  await gameArchive().save({ ...game, id: 'offline' });
+  Object.assign(globalThis, {
+    fetch: async () => {
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  await assert.rejects(() => signOutHere());
+  assert.equal((await gameArchive().list()).length, 1);
+  await gameArchive().clear();
 }
 console.log(
   '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、200 局上限、账号同步合并与存储降级',
