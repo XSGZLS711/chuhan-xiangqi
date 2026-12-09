@@ -199,6 +199,7 @@ async function makeRooms(me, friend) {
       clockMoveLimit: 300,
       clockByoyomi: 60,
       side: 'red',
+      undoRule: 'ask',
     });
     let step = await friend.request('POST', '/api/game', {
       action: 'join',

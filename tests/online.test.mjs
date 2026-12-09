@@ -19,7 +19,7 @@ function client(cookie=''){
 }
 const red=client(),black=client(),watcher=client();
 const session=await red.request('GET');ok('初始化匿名身份',session.status===200&&red.cookie.length>40);ok('身份 Cookie 禁止脚本读取',session.headers.get('set-cookie')?.includes('HttpOnly'));
-let result=await red.request('POST',{action:'create',name:'联机测试红方',clockMinutes:0});assert.equal(result.status,200,JSON.stringify(result.data));let state=result.data;const id=state.id;
+let result=await red.request('POST',{action:'create',name:'联机测试红方',clockMinutes:0,undoRule:'ask'});assert.equal(result.status,200,JSON.stringify(result.data));let state=result.data;const id=state.id;
 ok('创建持久化好友棋室',state.you==='red'&&state.players.black===null);
 ok('未泄露座位身份凭证',!JSON.stringify(state).includes('secret')&&!('id'in state.players.red));
 let viewed=await black.request('GET',id);ok('邀请链接可从独立身份打开',viewed.status===200&&viewed.data.id===id&&viewed.data.you===null);
@@ -33,7 +33,7 @@ result=await send(black,'move',{from:27,to:36});ok('服务器阻止越回合落�
 result=await send(red,'move',{from:54,to:45});ok('红方合法落子已存储',result.status===200&&state.history.length===1&&state.board[45]?.kind==='p');
 viewed=await black.request('GET',id);ok('对手看到同一棋盘',viewed.data.board[45]?.side==='red'&&viewed.data.turn==='black');
 result=await send(black,'move',{from:27,to:36});ok('黑方合法落子',result.status===200&&state.history.length===2);
-ok('好友房默认悔棋需对方同意',state.undoRule==='ask');
+ok('建房时选了悔棋需对方同意',state.undoRule==='ask');
 result=await send(red,'undo');ok('需同意：红方悔棋只是请求，棋盘不动',result.status===200&&state.offer?.kind==='undo'&&state.offer.side==='red'&&state.history.length===2);
 result=await send(black,'respond',{accept:true});ok('黑方同意后撤回红方那步和黑方应着，轮回红方',result.status===200&&state.history.length===0&&state.turn==='red'&&state.offer===null);
 result=await send(black,'undo');ok('需同意：不能撤回对方的棋',result.status===400&&result.data.code==='nothing-to-undo');
@@ -62,6 +62,7 @@ for(const [rule,check] of [['never',(r)=>r.status===400&&r.data.code==='undo-not
  await act(host,'ready');await act(guest,'ready');await act(host,'move',{from:54,to:45});
  ok(rule==='never'?'不许悔棋的房间拒绝悔棋':'随便悔的房间可直接撤回对方的棋',made.undoRule===rule&&check(await act(guest,'undo')));
 }
+ok('旧页面建房不带悔棋规则：按随便悔，和旧页面的做法一样',(await red.request('POST',{action:'create',name:'红',clockMinutes:0})).data.undoRule==='free');
 ok('悔棋规则只能是三种之一',(await red.request('POST',{action:'create',name:'红',clockMinutes:0,undoRule:'sometimes'})).status===400);
 const attack=await fetch(base+'/api/game',{method:'POST',headers:{'Content-Type':'application/json',cookie:red.cookie,origin:'https://unrelated.example'},body:JSON.stringify({action:'resign',room:id,version:state.version})});ok('跨站操作被拒绝',attack.status===403);
 const bad=await red.request('GET','invalid');ok('错误邀请链接给出明确错误',bad.status===404&&bad.data.error.includes('链接'));
