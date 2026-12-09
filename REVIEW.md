@@ -1,0 +1,36 @@
+# Review rules for 楚汉棋社
+
+Read with AGENTS.md. Bugs that got past review are listed one per line in `docs/incidents.md`.
+
+## What failure looks like here
+
+- A rule ruling wrong: 长将/长捉/长杀, repetition, 60-move, no-attackers draw (`lib/xiangqi.ts` `outcome`).
+- A friend room losing or doubling a move, a clock that runs while it should stand (before 准备, after the end), a seat taken by the wrong person, a take-back the other side did not agree to.
+- A page that goes blank on an old phone browser (Chrome 80 / Safari 13.1 is the floor: `BROWSER_TARGETS`).
+- The AI that never starts (`engine-timeout`), on a slow line too, or a search that hangs.
+- An account seeing or changing another account's games or 残局 progress, on a shared computer too; a login that can be forced or redirected off-site.
+- Anything logged beyond what `public/privacy.html` lists (no IP, no request headers besides the User-Agent in error reports).
+- Offline: `/ai/` not loading cross-origin isolated, or an `/api/` answer served from a cache.
+
+## Always check
+
+- **Old browsers, bundled packages included** (twice so far: the ES2020 build in #62, `WeakRef` from Base UI in #81). A browser API newer than Chrome 80 / Safari 13.1 in our code or in a package needs `web/polyfills.ts`; when a package is added or upgraded, `npm run test:compat` must pass, and a global it newly uses goes into that test's removal list.
+- **Normalise first, then check; one cut for every path** (twice in #81: `returnPath` checked before resolving `/.//x`, and 残局 progress cut devices one way when read and another when merged). A value from outside is checked in the form it will be used in; a limit applied on read is applied the same way on merge and write, so a document read back is the one stored.
+- **What the account keeps leaves the browser at sign-out** (#81: 残局 progress and 最近对局 both stayed and merged into the next account). A new piece of synced state is sent up before sign-out and cleared after it (`useAccount().signOut`, `forgetEndgameProgress`, `gameArchive().clear()`), also when the session has already ended and the upload is refused.
+- **Older tabs read new values.** A new value in a field the room sends (`offer.kind`, `note.key`, `Result.reason`) is shown by a tab still on the old page, sometimes for days (an installed app keeps its page): check what that tab draws for it, and what a page that sends no new field gets by default.
+- Server re-validates every action (`applyAction`), keyed by the cookie's player id, never a body field.
+- Every D1 query scoped by `user_id` from the session; parameters bound, never interpolated.
+- Merges of synced progress stay commutative, idempotent and within `parseProgress`'s caps, and a cap is one ordinary use cannot reach (#85: every private window that signs in is a new device, so 64 devices a level stopped the pass count in two months).
+- AGENTS.md rules: pure `lib/xiangqi.ts`/`game.ts`/`presentation.ts`; no CJK literals outside dictionaries; `zh.ts` wording is the owner's.
+- `npx oxlint` stays at 0 errors (it found the `[object Object]` name in #81).
+
+## Skip
+
+- `package-lock.json`, `public/ai/engine/*` (vendored Fairy-Stockfish), `lib/endgames.json`, `public/sounds/`, `public/emotes/`, `dist/`, `work/`.
+
+## Output rules
+
+- Every finding cites file:line and a concrete failure (what the player sees, and the steps).
+- At most 3 nits.
+- Summary starts with a count; if nothing needs fixing, say so plainly.
+- Tag each finding Important / Nit / Pre-existing; mark anything not reproduced "unverified".
