@@ -85,10 +85,9 @@ const plain = renderToStaticMarkup(
 assert(!plain.includes('move-rating'), '普通好友棋谱不出现分析徽章');
 console.log('✓ 徽章呈现、走前跳转、合法中文推荐着与普通棋谱兼容');
 
-// The review's arrow is the engine's move in the position shown, so it starts from a piece
-// on that board. It used to be the better move instead of the one just played, which the
-// engine chose before it: when that was the same piece, its square was empty by then
-// (Lucian's report from a review).
+// The review shows the board after the rated move, so the engine's better move starts from
+// where the moved piece stood: that square must still show the piece, or the arrow starts
+// from nothing (Lucian's report from a review).
 const reviewed: ArchivedGame = {
   version: 1,
   id: 'review-arrow',
@@ -101,54 +100,52 @@ const reviewed: ArchivedGame = {
   result: { winner: 'red', reason: '红方认输' },
   finalFen: '',
 };
-const reviewAt = (ply: number) =>
-  renderToStaticMarkup(
-    <ReviewScreen
-      game={reviewed}
-      history={history}
-      finalBoard={match.room.board}
-      flipped={false}
-      ply={ply}
-      onPly={() => {}}
-      analysis={
-        {
-          analysis,
-          status: 'complete',
-          enabled: true,
-          busy: false,
-          mode: 'quick',
-          deepDone: 0,
-          deepComplete: false,
-          start() {},
-          deepen() {},
-          cancel() {},
-        } as unknown as ReturnType<typeof useGameAnalysis>
-      }
-      onExplore={() => {}}
-      onExit={() => {}}
-      exitTo="club"
-    />,
+const reviewMarkup = renderToStaticMarkup(
+  <ReviewScreen
+    game={reviewed}
+    history={history}
+    finalBoard={match.room.board}
+    flipped={false}
+    ply={3}
+    onPly={() => {}}
+    analysis={
+      {
+        analysis,
+        status: 'complete',
+        enabled: true,
+        busy: false,
+        mode: 'quick',
+        deepDone: 0,
+        deepComplete: false,
+        start() {},
+        deepen() {},
+        cancel() {},
+      } as unknown as ReturnType<typeof useGameAnalysis>
+    }
+    onExplore={() => {}}
+    onExit={() => {}}
+    exitTo="club"
+  />,
+);
+// Where the arrow starts: its square, or (on boards before data-from) its tail's centre.
+const arrowStart =
+  /class="board-arrow best"(?: data-from="(\d+)")?><circle cx="(\d+)" cy="(\d+)"/.exec(
+    reviewMarkup,
   );
-/** Where each best-move arrow starts and ends, from its tail and tip. */
-const bestArrows = (markup: string) =>
-  [
-    ...markup.matchAll(
-      /class="board-arrow best"><circle cx="(\d+)" cy="(\d+)"[^>]*><\/circle><line[^>]*><\/line><path d="M([\d.]+) ([\d.]+)L/g,
-    ),
-  ].map(([, cx, cy, tx, ty]) => {
-    const square = (x: number, y: number) =>
-      Math.round((y - 50) / 100) * 9 + Math.round((x - 50) / 100);
-    return {
-      from: square(Number(cx), Number(cy)),
-      to: square(Number(tx), Number(ty)),
-    };
-  });
-// After 車一平二, rated 错 (the engine wanted 車一进一): the board no longer has a
-// chariot on 89, so no arrow may start there.
-assert.equal(history[3].before[89], null);
-for (const arrow of bestArrows(reviewAt(3)))
-  assert(history[3].before[arrow.from], '箭头起点上要有棋子，不能从空格出发');
-// Before that move, the arrow shows it: 車一进一 from where the chariot stands.
-assert.deepEqual(bestArrows(reviewAt(2)), [{ from: 89, to: 80 }]);
-assert.equal(history[2].before[89]?.kind, 'r');
-console.log('✓ 复盘的箭头是当前局面下一步的推荐着，从棋子出发');
+assert(arrowStart, '第 3 步是错着，复盘画出更好的着法');
+const startSquare = arrowStart[1]
+  ? Number(arrowStart[1])
+  : ((Number(arrowStart[3]) - 50) / 100) * 9 +
+    (Number(arrowStart[2]) - 50) / 100;
+assert.equal(startSquare, 89, '更好的着法是車一进一');
+assert.equal(history[3].before[89], null, '走后局面里这一格已经空了');
+const at = (n: number) =>
+  `left:${(((n % 9) + 0.5) / 9) * 100}%;top:${((Math.floor(n / 9) + 0.5) / 10) * 100}%`;
+assert(
+  [...reviewMarkup.matchAll(/class="([^"]*)" style="([^"]*)"/g)].some(
+    ([, cls, style]) =>
+      /\bpiece-position\b/.test(cls) && style.startsWith(at(89)),
+  ),
+  '箭头起点上要有棋子（走前的位置），不能从空格出发',
+);
+console.log('✓ 复盘的推荐箭头从棋子出发，不从空格出发');
