@@ -20,7 +20,7 @@ Read with AGENTS.md. Bugs that got past review are listed one per line in `docs/
 - **Older tabs read new values.** A new value in a field the room sends (`offer.kind`, `note.key`, `Result.reason`) is shown by a tab still on the old page, sometimes for days (an installed app keeps its page): check what that tab draws for it, and what a page that sends no new field gets by default.
 - Server re-validates every action (`applyAction`), keyed by the cookie's player id, never a body field.
 - Every D1 query scoped by `user_id` from the session; parameters bound, never interpolated.
-- Merges of synced progress stay commutative, idempotent and within `parseProgress`'s caps.
+- Merges of synced progress stay commutative, idempotent and within `parseProgress`'s caps, and a cap is one ordinary use cannot reach (#85: every private window that signs in is a new device, so 64 devices a level stopped the pass count in two months).
 - AGENTS.md rules: pure `lib/xiangqi.ts`/`game.ts`/`presentation.ts`; no CJK literals outside dictionaries; `zh.ts` wording is the owner's.
 - `npx oxlint` stays at 0 errors (it found the `[object Object]` name in #81).
 
