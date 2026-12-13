@@ -1478,6 +1478,30 @@ p {
   line-height: 1.8;
   color: var(--muted-foreground);
 }
+/* A friend's or the AI's request (提和, 悔棋) asks one line: the board stays readable behind a
+   lighter blur, and on a phone the box is small, its two buttons side by side. */
+[data-slot='alert-dialog-overlay']:has(~ .offer-dialog) {
+  -webkit-backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(1.5px);
+}
+@media (max-width: 660px) {
+  .chess-dialog.offer-dialog {
+    max-width: 272px;
+    padding: 20px !important;
+    gap: 14px !important;
+  }
+  .chess-dialog.offer-dialog [data-slot='alert-dialog-title'] {
+    font-size: 20px;
+    padding-right: 0;
+    text-align: center;
+  }
+  .offer-dialog [data-slot='alert-dialog-footer'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0 -20px -20px;
+    padding: 14px 20px;
+  }
+}
 .dialog-x {
   position: absolute;
   right: 12px;
