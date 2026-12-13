@@ -36,6 +36,14 @@ import {
   DialogTitle,
   DialogDescription,
 } from './ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { DropdownMenuItem } from './ui/dropdown-menu';
 import {
   AI_LEVELS,
@@ -1746,19 +1754,6 @@ export default function AiGame() {
           )}
         </div>
       )}
-      {drawOffer === ai && (
-        <output className="mobile-offer-bar">
-          <span>
-            {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
-          </span>
-          <button onClick={() => answerDraw(false)}>
-            {t('room.offer.decline')}
-          </button>
-          <button className="accept-offer" onClick={() => answerDraw(true)}>
-            {t('room.offer.accept')}
-          </button>
-        </output>
-      )}
       {(fixed || (ratedSelection && !branch)) && (
         <div className="ai-review-details">
           {ratedSelection && !branch && (
@@ -1998,28 +1993,6 @@ export default function AiGame() {
         <aside
           className={`room-column ${analysisGame ? 'whole-analysis-column' : ''}`}
         >
-          {drawOffer === ai && (
-            <section className="panel offer-panel">
-              <Handshake size={24} />
-              <h3>
-                {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
-              </h3>
-              <div className="button-pair">
-                <button
-                  className="secondary-button"
-                  onClick={() => answerDraw(false)}
-                >
-                  {t('room.offer.decline')}
-                </button>
-                <button
-                  className="primary-button compact"
-                  onClick={() => answerDraw(true)}
-                >
-                  {t('room.offer.accept')}
-                </button>
-              </div>
-            </section>
-          )}
           {/* A level's help is 提示 and 答案, which cost stars; the analysis would not. */}
           {!puzzle && analysisPanel()}
           <section className="panel ai-record-panel">
@@ -2261,6 +2234,23 @@ export default function AiGame() {
         link={recordLink(location.origin, startPosition(room), room.history)}
         onDownload={download}
       />
+      {/* The AI's draw offer, as a friend's is asked: the board waits behind it until the
+          player declines or accepts. */}
+      <AlertDialog open={drawOffer === ai} onOpenChange={() => {}}>
+        <AlertDialogContent className="chess-dialog offer-dialog">
+          <AlertDialogTitle>
+            {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
+          </AlertDialogTitle>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => answerDraw(false)}>
+              {t('room.offer.decline')}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => answerDraw(true)}>
+              {t('room.offer.accept')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Dialog open={confirmResign} onOpenChange={setConfirmResign}>
         <DialogContent className="ai-setup">
           <DialogTitle>{t('dialog.resign.title')}</DialogTitle>
