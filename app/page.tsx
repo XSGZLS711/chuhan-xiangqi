@@ -2,8 +2,8 @@
 import './lobby.css';
 import './profile.css';
 import {
-  lazy,
   Suspense,
+  use,
   useEffect,
   useRef,
   useState,
@@ -103,15 +103,32 @@ import { startPosition } from '@/lib/position';
 import { recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
 type RoomUi = typeof import('./room-ui');
-const roomUi = () => import('./room-ui');
+/** The one import of app/room-ui.ts, marked fulfilled once it lands so that `use` reads it at
+ * once from then on. A failed one is forgotten, so the next part drawn tries again. */
+let roomUiLoad: Promise<RoomUi> | null = null;
+function roomUi() {
+  if (!roomUiLoad) {
+    const load = import('./room-ui');
+    load.then(
+      (ui) => Object.assign(load, { status: 'fulfilled', value: ui }),
+      () => {
+        if (roomUiLoad === load) roomUiLoad = null;
+      },
+    );
+    roomUiLoad = load;
+  }
+  return roomUiLoad;
+}
 /** One part of app/room-ui.ts, loaded on first use (every part comes in the one file), and
- * drawing nothing until then: the lobby draws without waiting for it. */
+ * drawing nothing until then: the lobby draws without waiting for it. Every part waits on the
+ * same import, so once it is in, a part drawn for the first time draws at once. With a `lazy` of
+ * its own, each part suspended again on its first draw, and React holds such a part back for
+ * 300 ms: the 建房 dialog's title and selects came in that long after the rest of it. */
 function fromRoomUi<K extends keyof RoomUi>(name: K): RoomUi[K] {
-  const Part = lazy(() =>
-    roomUi().then((ui) => ({
-      default: ui[name] as unknown as ComponentType<object>,
-    })),
-  );
+  const Part = (props: object) => {
+    const Ui = use(roomUi())[name] as unknown as ComponentType<object>;
+    return <Ui {...props} />;
+  };
   return ((props: object) => (
     <Suspense fallback={null}>
       <Part {...props} />
