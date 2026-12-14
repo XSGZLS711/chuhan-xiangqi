@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import { engineMove } from '../lib/ai-game';
 import {
+  emptyProgress,
+  mergeProgress,
+  passCount,
+  parseProgress,
+  progressKey,
+  type EndgameProgress,
+} from '../lib/endgame-progress';
+import {
   ENDGAME_SETS,
   chapterOf,
   currentLevel,
   endgameChapters,
   endgameState,
+  forgetEndgameProgress,
   findEndgame,
   isOpen,
   levelId,
@@ -27,6 +36,8 @@ import {
   toggleLiked,
   COOL_LEVELS,
   starTotals,
+  applyProgress,
+  localProgress,
   type Endgame,
   type Stars,
 } from '../lib/endgames';
@@ -67,6 +78,20 @@ for (const set of ENDGAME_SETS)
     ENDGAMES.some((puzzle) => puzzle.set === set),
     set,
   );
+// Every level shows its name on the map, so no two in a part share one (2026-12-05: the basic
+// set's numbers renumbered in order, the classic set's repeated titles numbered).
+for (const set of ENDGAME_SETS) {
+  const names = ENDGAMES.filter((puzzle) => puzzle.set === set).map(
+    (p) => p.name,
+  );
+  const repeated = names.filter((name, i) => names.indexOf(name) !== i);
+  assert.deepEqual(repeated, [], `${set}: names used twice`);
+  // One way of telling namesakes apart, ·一 ·二 (no -10, （二） or ②, as the sources had).
+  const odd = names.filter(
+    (name) => !/^\p{Script=Han}+(·[一二三四五六七八九十]+)?$/u.test(name),
+  );
+  assert.deepEqual(odd, [], `${set}: names written another way`);
+}
 
 for (const puzzle of ENDGAMES) {
   const start = parseFen(puzzle.fen);
@@ -286,6 +311,193 @@ assert.equal(readLast(storage), null);
 saveLast(storage, 'b-1');
 assert.equal(readLast(storage), 'b-1');
 assert.equal(readLast(null), null);
+
+// Synced with the account: two devices and the account's copy, merged the way the server does.
+{
+  const device = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (k: string) => values.get(k) ?? null,
+      setItem: (k: string, v: string) => void values.set(k, v),
+    };
+  };
+  let account: EndgameProgress = emptyProgress();
+  // What `lib/endgame-sync.ts` does: send, merge on the server, write the answer back.
+  const sync = (storage: ReturnType<typeof device>) => {
+    const sent = parseProgress(
+      JSON.parse(JSON.stringify(localProgress(storage))),
+    );
+    assert(sent);
+    account = mergeProgress(account, sent);
+    applyProgress(
+      storage,
+      mergeProgress(account, localProgress(storage)),
+      account,
+    );
+  };
+  const ids = ['b-000001', 'b-000002', 'b-000003', 'b-000004', 'c-000001'];
+  const [one, two, three, four, five] = ids;
+  const phone = device();
+  const desk = device();
+  // The phone played before signing in, before the times were kept: a solved-only level, a
+  // pass with its record, a heart and help seen.
+  saveSolved(phone, one);
+  savePass(phone, two, 2, 1000);
+  savePass(phone, two, 3, 2000);
+  toggleLiked(phone, five, 1500);
+  saveHelp(phone, four, 1, 2500);
+  saveLast(phone, three, 2600);
+  // The desk too, on its own.
+  savePass(desk, two, 1, 500);
+  savePass(desk, three, 3, 3000);
+  sync(phone);
+  sync(desk);
+  sync(phone);
+  for (const storage of [phone, desk]) {
+    assert.deepEqual(Object.fromEntries(readStars(storage)), {
+      [one]: 3,
+      [two]: 3,
+      [three]: 3,
+    });
+    const records = readRecords(storage);
+    // The desk's first pass of `two` came earlier; passes add up over both devices.
+    assert.deepEqual(records.get(two), { first: 1, passes: 3 });
+    assert.deepEqual(records.get(three), { first: 3, passes: 1 });
+    assert.deepEqual(readLiked(storage), [five]);
+    assert.deepEqual(readCooling(storage).get(four), { stars: 1, left: 3 });
+    assert.equal(readLast(storage), three);
+  }
+  // Syncing again sends nothing new and counts no pass twice.
+  const settled = progressKey(account);
+  sync(desk);
+  sync(phone);
+  sync(desk);
+  assert.equal(progressKey(account), settled);
+  // A heart taken back on one device goes on the other; a pass on the desk counts once, and
+  // cools the help seen on the phone.
+  toggleLiked(desk, five, 5000);
+  savePass(desk, two, 3, 5100);
+  sync(desk);
+  sync(phone);
+  assert.deepEqual(readLiked(phone), []);
+  assert.equal(readRecords(phone).get(two)?.passes, 4);
+  assert.deepEqual(readCooling(phone).get(four), { stars: 1, left: 2 });
+  // The phone's browser data cleared: signing in again brings it all back, and its new passes
+  // add to the old ones rather than replacing them.
+  const cleared = device();
+  sync(cleared);
+  assert.equal(
+    progressKey(account),
+    progressKey(mergeProgress(account, localProgress(cleared))),
+  );
+  assert.equal(readStars(cleared).size, 3);
+  savePass(cleared, two, 3, 6000);
+  sync(cleared);
+  sync(desk);
+  assert.equal(readRecords(desk).get(two)?.passes, 5);
+  // Any order of merging gives one result.
+  const a = localProgress(phone);
+  const b = localProgress(desk);
+  assert.equal(
+    progressKey(mergeProgress(a, b)),
+    progressKey(mergeProgress(b, a)),
+  );
+  assert.equal(progressKey(mergeProgress(a, a)), progressKey(a));
+  // What the server keeps is checked: odd ids, devices and values are left out.
+  assert.equal(parseProgress('x'), null);
+  assert.deepEqual(
+    parseProgress({
+      levels: {
+        [one]: { s: 3, f: 2, t: 1, p: { abcdefgh12: 2, 'bad device': 1 } },
+        'not-an-id': { s: 3, f: 3, t: 0, p: {} },
+        [two]: { s: 4, f: 1, t: 0, p: {} },
+      },
+      liked: { [one]: { on: 'yes', t: 1 } },
+      cooling: { [two]: { s: 3, l: 1, t: 1 } },
+      last: { id: '../x', t: 1 },
+    }),
+    {
+      levels: { [one]: { s: 3, f: 2, t: 1, p: { abcdefgh12: 2 } } },
+      liked: {},
+      cooling: {},
+      last: null,
+    },
+  );
+  // Passes from many devices (each clearing of browser data makes a new one), one request at
+  // a time as the server merges them: every one counts, and reading the account's copy back
+  // never loses any, up to a thousand devices on one level (a private window that signs in is
+  // a new one each time: one a day on the same level for almost three years). Past that the
+  // devices with the most passes stay.
+  const server = (devices: number) => {
+    let stored = emptyProgress();
+    for (let i = 0; i < devices; i++) {
+      const sent = {
+        ...emptyProgress(),
+        levels: {
+          [one]: {
+            s: 3 as const,
+            f: 3 as const,
+            t: 1,
+            p: { [`device${String(i).padStart(4, '0')}`]: i < 3 ? 5 : 1 },
+          },
+        },
+      };
+      stored = mergeProgress(
+        parseProgress(JSON.parse(progressKey(stored)))!,
+        sent,
+      );
+    }
+    return stored;
+  };
+  const forty = server(40);
+  assert.equal(passCount(forty.levels[one]), 3 * 5 + 37);
+  const many = server(1000);
+  const reread = parseProgress(JSON.parse(progressKey(many)))!;
+  assert.equal(progressKey(reread), progressKey(many));
+  assert.equal(passCount(many.levels[one]), 3 * 5 + 997);
+  const past = server(1010);
+  assert.equal(passCount(past.levels[one]), 3 * 5 + 997);
+  assert.equal(past.levels[one].p.device0000, 5);
+  // The same through the devices themselves: seventy browsers pass one level, then two of them
+  // pass it again; each pass counts once, however often they all sync.
+  account = emptyProgress();
+  const browsers = Array.from({ length: 70 }, () => device());
+  for (const [i, browser] of browsers.entries()) {
+    savePass(browser, one, 3, 10000 + i);
+    sync(browser);
+  }
+  const passes = () => passCount(account.levels[one]);
+  assert.equal(passes(), 70);
+  for (const browser of browsers) sync(browser);
+  assert.equal(passes(), 70);
+  savePass(browsers[0], one, 3, 20000);
+  savePass(browsers[69], one, 3, 20001);
+  for (const browser of browsers) sync(browser);
+  assert.equal(passes(), 72);
+  sync(browsers[5]);
+  assert.equal(readRecords(browsers[5]).get(one)?.passes, 72);
+  // Signing out on a shared computer: the account's progress leaves the browser, so the next
+  // person to sign in there neither sees it nor gets it merged into their own account.
+  const values = new Map<string, string>();
+  const shared = {
+    getItem: (k: string) => values.get(k) ?? null,
+    setItem: (k: string, v: string) => void values.set(k, v),
+    removeItem: (k: string) => void values.delete(k),
+  };
+  sync(shared);
+  savePass(shared, five, 2, 7000);
+  saveHelp(shared, three, 2, 7100);
+  sync(shared);
+  assert(readStars(shared).size > 0);
+  forgetEndgameProgress(shared);
+  assert.equal(readStars(shared).size, 0);
+  assert.deepEqual(readLiked(shared), []);
+  assert.equal(readLast(shared), null);
+  assert.equal(
+    progressKey(mergeProgress(emptyProgress(), localProgress(shared))),
+    progressKey(emptyProgress()),
+  );
+}
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would
 // mean the puzzle allows more moves than it needs.

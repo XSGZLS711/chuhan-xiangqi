@@ -4,10 +4,18 @@ import {
   canPlayLive,
   rematchControl,
   recentChat,
+  steamControl,
   CHAT_BUBBLE_MS,
   displayNotation,
 } from '../lib/mobile-game';
-import { newRoom, applyAction, type PublicRoom, type Room } from '../lib/game';
+import {
+  newRoom,
+  newFriendRoom,
+  applyAction,
+  type PublicRoom,
+  type Room,
+  type UndoRule,
+} from '../lib/game';
 import { initialBoard, label, notation } from '../lib/xiangqi';
 import { capturedBy } from '../lib/presentation';
 import { existsSync } from 'node:fs';
@@ -144,6 +152,59 @@ test('零步认输也可再蒸一下，不需要重开棋局', () => {
   assert.equal(r.round, 1);
   assert.equal(r.result, null);
   assert.equal(r.players.red?.id, 'red');
+});
+function ruled(undo: UndoRule) {
+  const r = newFriendRoom(
+    'steam',
+    { id: 'red', name: '红' },
+    0,
+    now,
+    'red',
+    undo,
+  );
+  applyAction(r, 'black', { action: 'join', name: '黑' }, now);
+  applyAction(r, 'red', { action: 'ready' }, now);
+  applyAction(r, 'black', { action: 'ready' }, now);
+  applyAction(r, 'red', { action: 'move', from: 64, to: 67 }, now);
+  applyAction(r, 'black', { action: 'resign' }, now);
+  return r;
+}
+test('结算页再蒸一下：需同意时是请求，等待中不能再按，对方看到同意悔棋', () => {
+  const r = ruled('ask');
+  const mine = steamControl(publicRoom(r, 'red'), false);
+  assert.deepEqual(mine, { label: undefined, intent: 'undo', disabled: false });
+  applyAction(r, 'red', { action: 'undo' }, now);
+  assert.notEqual(r.result, null);
+  assert.deepEqual(steamControl(publicRoom(r, 'red'), false), {
+    label: '等待同意',
+    intent: 'undo',
+    disabled: true,
+  });
+  assert.deepEqual(steamControl(publicRoom(r, 'black'), false), {
+    label: '同意悔棋',
+    intent: 'accept',
+    disabled: false,
+  });
+  assert.equal(
+    steamControl(publicRoom(r, 'black'), false, 'en').label,
+    'Allow takeback',
+  );
+  // While the request stands, 再来一局 waits for it to be answered.
+  assert.equal(rematchControl(publicRoom(r, 'black'), false).disabled, true);
+  assert.equal(steamControl(publicRoom(r, null), false).disabled, true);
+});
+test('结算页再蒸一下：不许悔棋时按不了；随便悔时和以前一样', () => {
+  assert.equal(
+    steamControl(publicRoom(ruled('never'), 'red'), false).disabled,
+    true,
+  );
+  assert.equal(
+    steamControl(publicRoom(ruled('never'), 'black'), false).disabled,
+    true,
+  );
+  const free = ruled('free');
+  assert.equal(steamControl(publicRoom(free, 'black'), false).disabled, false);
+  assert.equal(steamControl(publicRoom(free, 'black'), true).disabled, true);
 });
 test('新聊天气泡分别属于发送者头像', () => {
   const r = fresh();

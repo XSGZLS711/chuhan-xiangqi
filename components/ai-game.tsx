@@ -71,11 +71,12 @@ import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
 import ReviewScreen from '@/components/review-screen';
-import ResultScreen, {
+import ResultScreen from '@/components/result-screen';
+import {
   endSounds,
   isEndEffect,
   useResultScreen,
-} from '@/components/result-screen';
+} from '@/components/result-state';
 import {
   replayArchive,
   archiveGame,
@@ -83,6 +84,11 @@ import {
   type ArchivedGame,
 } from '@/lib/archive';
 import { useAccount } from '@/lib/use-account';
+import {
+  endgamesChanged,
+  useEndgameSync,
+  onEndgamesSynced,
+} from '@/lib/endgame-sync';
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import type { MoveStyle } from '@/lib/motion';
@@ -152,6 +158,14 @@ import { gamePhases, SCORE_CAP, type ReviewPoint } from '@/lib/review';
 
 type Branch = { boards: Board[]; turns: Side[]; base: string; moves: string[] };
 const search = () => new URLSearchParams(location.search);
+
+/** crypto.randomUUID exists only in a secure context; a page served over http has none. */
+const newSessionId = () =>
+  typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+        n.toString(16).padStart(2, '0'),
+      ).join('');
 /** A short stable name for an imported game, so its analysis is cached under one id. */
 function recordId(query: string) {
   let hash = 2166136261;
@@ -189,8 +203,9 @@ export default function AiGame() {
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
+  useEndgameSync(!!account.user);
   const sound = settings.sound;
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId] = useState(newSessionId);
   const [archiveId, setArchiveId] = useState(() =>
     new URLSearchParams(location.search).get('game'),
   );
@@ -441,10 +456,16 @@ export default function AiGame() {
     !room.offer &&
     !declined &&
     engineState === 'ready';
+  // A decided level stays on the board to look at, but takes no move: red's moves are spent
+  // and a further one would start the AI again.
   const canMove =
     started &&
     !setup &&
-    (!!branch || (live && !room.result && room.turn === match.human));
+    (!!branch ||
+      (live &&
+        !room.result &&
+        room.turn === match.human &&
+        (!puzzleState || puzzleState === 'playing')));
   const targets = selected === null ? [] : legalTargets(board, selected);
   const canUndo =
     !fixed &&
@@ -453,14 +474,25 @@ export default function AiGame() {
   const puzzleStars = Math.min(starsFor(help), cooling?.stars ?? 3) as Stars;
   const puzzleLiked = !!puzzle && liked.includes(puzzle.id);
   function likePuzzle() {
-    if (puzzle)
-      setLiked(
-        toggleLiked(
-          typeof localStorage === 'undefined' ? null : localStorage,
-          puzzle.id,
-        ),
-      );
+    if (!puzzle) return;
+    setLiked(
+      toggleLiked(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        puzzle.id,
+      ),
+    );
+    endgamesChanged();
   }
+  // The account's progress, once in, may hold hearts and help given on another device.
+  useEffect(
+    () =>
+      onEndgamesSynced(() => {
+        setLiked(readLiked(localStorage));
+        if (puzzle)
+          setCooling(readCooling(localStorage).get(puzzle.id) ?? null);
+      }),
+    [puzzle],
+  );
   const redMoves = room.history.filter((m) => m.side === 'red').length;
   const puzzleVerdict = puzzle
     ? room.result
@@ -476,6 +508,7 @@ export default function AiGame() {
     // which opens a second later, shows the pass.
     void loadEndgames().then((list) => {
       saveLast(storage, nextLevel(list, puzzle.id)?.id ?? puzzle.id);
+      endgamesChanged();
       setPassed(pass);
       setCooling(cool);
     });
@@ -852,6 +885,7 @@ export default function AiGame() {
       typeof localStorage === 'undefined' ? null : localStorage,
       next.id,
     );
+    endgamesChanged();
     void loadEndgames().then(setLibrary);
     setPuzzle(next);
     setMatch(createAiMatch('red', 'grandmaster', 1, parseFen(next.fen)));
@@ -1054,12 +1088,14 @@ export default function AiGame() {
   async function puzzleHint() {
     if (!puzzleTurn) return;
     setHelp((h) => ({ ...h, hint: true }));
-    if (puzzle && !help.hint)
+    if (puzzle && !help.hint) {
       saveHelp(
         typeof localStorage === 'undefined' ? null : localStorage,
         puzzle.id,
         2,
       );
+      endgamesChanged();
+    }
     const move = await puzzleMove();
     if (move && legalMove(board, move.from, move.to, turn)) {
       playSound('select', 0, soundPan(move.from, match.human === 'black'));
@@ -1071,12 +1107,14 @@ export default function AiGame() {
   async function puzzleAnswer() {
     if (!puzzleTurn) return;
     setHelp({ hint: true, answer: true });
-    if (puzzle && !help.answer)
+    if (puzzle && !help.answer) {
       saveHelp(
         typeof localStorage === 'undefined' ? null : localStorage,
         puzzle.id,
         1,
       );
+      endgamesChanged();
+    }
     const move = await puzzleMove();
     if (move && legalMove(board, move.from, move.to, turn)) {
       setMatch((current) =>
@@ -1317,7 +1355,9 @@ export default function AiGame() {
             side={side}
             start={startPosition(room).board}
           />
-          {!me && !fixed && seatStatus && (
+          {/* Kept while empty: in the Latin languages it is a line of its own under the name,
+              which then stays put as the AI starts and stops thinking. */}
+          {!me && !fixed && (
             <span className="bar-status" aria-hidden="true">
               {seatStatus}
             </span>

@@ -16,6 +16,14 @@ import {
   type ArchiveMode,
 } from '../lib/archive';
 import {
+  nextAccountGames,
+  readAccountGames,
+  settleArchive,
+  ACCOUNT_GAMES,
+} from '../lib/archive-sync';
+import { gameArchive } from '../lib/archive-storage';
+import { signOutHere } from '../lib/use-account';
+import {
   createArchiveStore,
   localArchiveBackend,
   type ArchiveBackend,
@@ -432,6 +440,61 @@ const huge = {
 };
 assert.deepEqual(syncArchives([huge], []).upload, [], '太大的不上传');
 assert.deepEqual(ids(syncArchives([huge], []).games), ['huge'], '本机照常显示');
+// The account's games kept here: a whole read, then only what came since its cursor.
+{
+  const page = (
+    games: ArchivedGame[],
+    cursor: number | null,
+    owner = 'a1',
+  ) => ({
+    games: games as unknown[],
+    next: null,
+    cursor,
+    owner,
+  });
+  const first = nextAccountGames(
+    null,
+    [page([server[0]], 100), page([server[1]], 120)],
+    now,
+  );
+  assert.deepEqual(
+    { owner: first.owner, cursor: first.cursor, read: first.read },
+    { owner: 'a1', cursor: 120, read: now },
+    '整份读完：游标取最新收到的那盘',
+  );
+  assert.deepEqual(ids(first.games), ['both', 'server-only']);
+  const added = { ...game, id: 'from-phone', date: minutes(6) };
+  // The last game seen comes again (same millisecond): kept once.
+  const later = nextAccountGames(
+    first,
+    [page([added, server[1]], 150)],
+    now + 1000,
+  );
+  assert.deepEqual(ids(later.games), ['from-phone', 'both', 'server-only']);
+  assert.equal(later.cursor, 150);
+  assert.equal(later.read, now, '增量不算整份重读');
+  assert.equal(
+    nextAccountGames(later, [page([], null)], now + 2000).cursor,
+    150,
+    '没有新对局时游标不动',
+  );
+  const other = nextAccountGames(later, [page([added], 90, 'b2')], now + 3000);
+  assert.deepEqual(
+    { owner: other.owner, cursor: other.cursor, games: ids(other.games) },
+    { owner: 'b2', cursor: 90, games: ['from-phone'] },
+    '换了账号就不沿用旧账号的对局',
+  );
+  const kept = new Map<string, string>([
+    [ACCOUNT_GAMES, JSON.stringify(later)],
+  ]);
+  const store = { getItem: (key: string) => kept.get(key) ?? null };
+  assert.deepEqual(readAccountGames(store), later);
+  kept.set(ACCOUNT_GAMES, '{bad json');
+  assert.equal(readAccountGames(store), null, '读不出来就当没有');
+  kept.set(ACCOUNT_GAMES, JSON.stringify({ ...later, cursor: 'x' }));
+  assert.equal(readAccountGames(store), null);
+  assert.equal(readAccountGames(null), null);
+}
 const values = new Map<string, string>();
 const storage = {
   getItem: (key: string) => values.get(key) ?? null,
@@ -445,6 +508,9 @@ const failed: ArchiveBackend = {
     throw new Error('IDB blocked');
   },
   async save() {
+    throw new Error('IDB blocked');
+  },
+  async clear() {
     throw new Error('IDB blocked');
   },
 };
@@ -464,6 +530,9 @@ const primary: ArchiveBackend = {
   async save(entry) {
     inMemory.splice(0, inMemory.length, ...mergeGame(inMemory, entry));
   },
+  async clear() {
+    inMemory.splice(0);
+  },
 };
 assert.equal(
   (await createArchiveStore(primary, fallback).list())[0].id,
@@ -473,6 +542,16 @@ await createArchiveStore(primary, failed).save(game);
 assert.equal(inMemory.length, 2);
 await assert.rejects(() => createArchiveStore(failed, failed).save(game));
 await assert.rejects(() => createArchiveStore(failed, failed).list());
+// Signing out clears both stores; one that cannot be cleared but still lists games fails it.
+await createArchiveStore(primary, fallback).clear();
+assert.deepEqual(await createArchiveStore(primary, fallback).list(), []);
+await store.save(game);
+await store.clear();
+assert.deepEqual(await store.list(), [], 'IndexedDB 打不开时也清掉备用存储');
+await fallback.save(game);
+const stuck: ArchiveBackend = { ...fallback, clear: () => failed.clear() };
+await assert.rejects(() => createArchiveStore(failed, stuck).clear());
+await fallback.clear();
 values.set('chuhan-archive', 'bad data');
 assert.deepEqual(await fallback.list(), []);
 // The record under a finished game: earlier games against the same opponent, from the
@@ -520,6 +599,74 @@ assert.deepEqual(await fallback.list(), []);
     }),
     { won: 0, drawn: 1, lost: 0 },
   );
+}
+// Signing out: this browser's games go up to the account before 最近对局 leaves it. One the
+// account turns down as broken is passed over; no answer at all stops the sign-out.
+{
+  const kept = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    },
+  });
+  await gameArchive().save({ ...game, id: 'broken' });
+  await gameArchive().save({ ...game, id: 'fine' });
+  const sent: string[] = [];
+  Object.assign(globalThis, {
+    fetch: async (_url: string, init: RequestInit) => {
+      const id = (JSON.parse(init.body as string) as ArchivedGame).id;
+      sent.push(id);
+      return new Response(null, { status: id === 'broken' ? 400 : 204 });
+    },
+  });
+  await settleArchive();
+  assert.deepEqual(sent.sort(), ['broken', 'fine']);
+  Object.assign(globalThis, {
+    fetch: async () => {
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  await assert.rejects(
+    () => settleArchive(),
+    '断网时不能退出，免得对局还没上传就被清掉',
+  );
+  await gameArchive().clear();
+  assert.deepEqual(await gameArchive().list(), []);
+  // The session ended while the page was open (it ran out, or another tab signed out): the
+  // account turns every upload down, and signing out still goes through and clears this
+  // browser instead of failing at every press.
+  await gameArchive().save({ ...game, id: 'late' });
+  kept.set('chuhan-endgames-stars', JSON.stringify({ 'b-285a41': 3 }));
+  kept.set('chuhan-endgames-last', 'b-285a41');
+  const asked: string[] = [];
+  Object.assign(globalThis, {
+    fetch: async (url: string) => {
+      asked.push(url);
+      return url === '/api/auth/logout'
+        ? new Response(null, { status: 204 })
+        : Response.json(
+            { error: '请先登录', code: 'sign-in-required' },
+            { status: 401 },
+          );
+    },
+  });
+  await signOutHere();
+  assert(asked.includes('/api/auth/logout'), '登录已失效也要请服务器清掉登录');
+  assert.deepEqual(await gameArchive().list(), []);
+  assert.equal(kept.get('chuhan-endgames-stars'), undefined);
+  assert.equal(kept.get('chuhan-endgames-last'), undefined);
+  // Offline it still waits for a line, as before.
+  await gameArchive().save({ ...game, id: 'offline' });
+  Object.assign(globalThis, {
+    fetch: async () => {
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  await assert.rejects(() => signOutHere());
+  assert.equal((await gameArchive().list()).length, 1);
+  await gameArchive().clear();
 }
 console.log(
   '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、200 局上限、账号同步合并与存储降级',

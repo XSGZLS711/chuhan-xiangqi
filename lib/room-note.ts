@@ -33,7 +33,11 @@ export function noteText(
     case 'declined':
       return t(
         locale,
-        note.offer === 'draw' ? 'note.declinedDraw' : 'note.declinedRematch',
+        note.offer === 'draw'
+          ? 'note.declinedDraw'
+          : note.offer === 'undo'
+            ? 'note.declinedUndo'
+            : 'note.declinedRematch',
         { side: side(note.side) },
       );
     case 'undone':
@@ -57,8 +61,9 @@ export function noteText(
 
 type NoteRoom = Pick<PublicRoom, 'id' | 'note' | 'offer' | 'you'>;
 /** The note a friend room shows as a banner when it goes from `previous` to `next`: only a
- * draw offer the other side turned down, which otherwise just vanishes (Lucian's choice: every
- * other note stays quiet). Nobody is told what they did themselves; a spectator is told. */
+ * draw offer or a request to take back that the other side turned down, which otherwise just
+ * vanish (Lucian's choice: every other note stays quiet). Nobody is told what they did
+ * themselves; a spectator is told. */
 export function announcedNote(
   previous: NoteRoom | null,
   next: NoteRoom,
@@ -66,12 +71,13 @@ export function announcedNote(
   if (!previous || previous.id !== next.id) return null;
   const { note } = next;
   // A refusal carries its time, so a second one is news and a withdrawn offer is not.
-  if (previous.offer?.kind !== 'draw' || next.offer) return null;
+  const asked = previous.offer?.kind;
+  if ((asked !== 'draw' && asked !== 'undo') || next.offer) return null;
   if (JSON.stringify(previous.note) === JSON.stringify(note)) return null;
   if (
     typeof note === 'string' ||
     note.key !== 'declined' ||
-    note.offer !== 'draw'
+    note.offer !== asked
   )
     return null;
   return note.side !== previous.you ? note : null;

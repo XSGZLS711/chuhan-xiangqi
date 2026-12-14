@@ -481,18 +481,21 @@
 }
 .room-line .room-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin: 0;
   font-size: 13px;
   color: var(--muted-foreground);
 }
+/* A long time control (步时, 读秒, a Latin language) takes a line or two of its own, the
+   buttons going under it at the end. */
 .room-line .room-meta > span {
-  flex: 1 1 auto;
+  flex: 1 1 10em;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.room-line .room-meta > span ~ button:first-of-type {
+  margin-left: auto;
 }
 .room-line .room-meta button {
   flex: none;

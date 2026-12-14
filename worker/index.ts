@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { errorBody } from '../lib/errors';
 import { deleteGame, listGames, saveGame } from './archive-api';
+import { syncEndgames } from './endgame-api';
+import { deleteExpiredSessions } from './accounts';
 import { googleCallback, logout, me, removeAccount, startGoogle } from './auth';
 import { clientError } from './client-error';
 import { database } from './db';
@@ -26,6 +28,7 @@ app.post('/api/auth/logout', (c) => logout(c.req.raw));
 app.get('/api/games', (c) => listGames(c.req.raw, database()));
 app.post('/api/games', (c) => saveGame(c.req.raw, database()));
 app.delete('/api/games', (c) => deleteGame(c.req.raw, database()));
+app.post('/api/endgames', (c) => syncEndgames(c.req.raw, database()));
 app.post('/api/client-error', (c) => clientError(c.req.raw));
 app.post('/api/visit', (c) => visit(c.req.raw));
 app.all('/api/*', (c) => c.json(errorBody('no-such-endpoint'), 404));
@@ -37,5 +40,13 @@ app.onError((error, c) => {
   return c.json(errorBody('unavailable'), 503);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Once a day (`triggers` in wrangler.jsonc): sessions past their end go, since a session is
+  // otherwise removed only by signing out or by the same account signing in again.
+  async scheduled() {
+    const removed = await deleteExpiredSessions(database(), Date.now());
+    console.log('Expired sessions removed', removed);
+  },
+} satisfies ExportedHandler;
 export { GameRoom, PlayerSeats } from './room-object';

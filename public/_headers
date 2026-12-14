@@ -17,3 +17,9 @@ https://staging.chuhanxiangqi.com/*
   X-Robots-Tag: noindex
 https://:worker.:account.workers.dev/*
   X-Robots-Tag: noindex
+
+# The site is https only. Browsers remember this after one https visit and from then on
+# go straight to https even for a typed address or an old http link; an http page is not
+# a secure context, and /ai/ cannot run its engine there.
+https://chuhanxiangqi.com/*
+  Strict-Transport-Security: max-age=31536000

@@ -2,6 +2,16 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <!-- Opened over http (as one visitor's Safari did), the page is not a secure context:
+         /ai/ loses its cross-origin isolation, so the engine cannot run, and APIs such as
+         crypto.randomUUID are missing. Move to https before anything loads. -->
+    <script>
+      if (
+        location.protocol === 'http:' &&
+        /(^|\.)chuhanxiangqi\.com$/.test(location.hostname)
+      )
+        location.replace('https:' + location.href.slice(5));
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"

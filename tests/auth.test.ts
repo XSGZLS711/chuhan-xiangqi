@@ -90,6 +90,11 @@ await test('登录后只回到本站路径，外站与畸形地址退回首页',
     '//evil.example/',
     '/\\evil.example',
     '/\t/evil.example',
+    // Dot segments resolve after the first check; the path must not end up starting `//`.
+    '/.//evil.example',
+    '/..//evil.example',
+    '/%2e//evil.example',
+    '/./\\evil.example',
     'javascript:alert(1)',
     '/' + 'a'.repeat(600),
   ])

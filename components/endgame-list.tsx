@@ -21,6 +21,7 @@ import {
   type EndgameSet,
   type Stars,
 } from '@/lib/endgames';
+import { endgamesChanged, onEndgamesSynced } from '@/lib/endgame-sync';
 import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
 import { GameTopBar } from './game-bars';
@@ -100,8 +101,9 @@ export function usePuzzleTitle() {
         : t('endgames.mateIn', { n: puzzle.mate });
 }
 
-// The path winds across the page, a level every ROW pixels.
-const ROW = 88;
+// The path winds across the page, a level every ROW pixels: its piece, its name under it, and
+// its stars once passed.
+const ROW = 104;
 const TOP = 52;
 const across = (i: number) => 50 + Math.sin(i * 0.95) * 27;
 
@@ -120,25 +122,43 @@ export default function EndgameList({
   onPick: (puzzle: Endgame) => void;
   onClose?: () => void;
 }) {
-  const { t, tn } = useLocale();
+  const { locale, t, tn } = useLocale();
   const chapterName = useChapterName();
   const title = usePuzzleTitle();
-  const [stars] = useState<Map<string, Stars>>(() =>
+  // Under each level on the path: its own title in Chinese; elsewhere the mate it ends in, as
+  // its length is already the chapter's name.
+  const nodeName = (puzzle: Endgame) =>
+    locale === 'zh'
+      ? puzzle.name
+      : puzzle.pattern && t(`pattern.${puzzle.pattern}` as MessageKey);
+  const [stars, setStars] = useState<Map<string, Stars>>(() =>
     readStars(typeof localStorage === 'undefined' ? null : localStorage),
   );
-  const [records] = useState(() =>
+  const [records, setRecords] = useState(() =>
     readRecords(typeof localStorage === 'undefined' ? null : localStorage),
   );
   const [liked, setLiked] = useState<string[]>(() =>
     readLiked(typeof localStorage === 'undefined' ? null : localStorage),
   );
-  const like = (id: string) =>
+  // Read again whenever the account's progress has come in.
+  useEffect(
+    () =>
+      onEndgamesSynced(() => {
+        setStars(readStars(localStorage));
+        setRecords(readRecords(localStorage));
+        setLiked(readLiked(localStorage));
+      }),
+    [],
+  );
+  const like = (id: string) => {
     setLiked(
       toggleLiked(
         typeof localStorage === 'undefined' ? null : localStorage,
         id,
       ),
     );
+    endgamesChanged();
+  };
   const [last] = useState(() => {
     const id =
       focus ??
@@ -444,17 +464,18 @@ export default function EndgameList({
                             <Heart className="endgame-node-heart" size={15} />
                           )}
                         </span>
-                        {earned ? (
+                        {nodeName(puzzle) && (
+                          <span className="endgame-node-name">
+                            {nodeName(puzzle)}
+                          </span>
+                        )}
+                        {earned && (
                           <span className="endgame-node-score">
                             <StarRow n={earned} />
                             {(records.get(puzzle.id)?.passes ?? 0) > 1 && (
                               <small>×{records.get(puzzle.id)?.passes}</small>
                             )}
                           </span>
-                        ) : (
-                          current && (
-                            <span className="endgame-node-name">{label}</span>
-                          )
                         )}
                       </button>
                     );

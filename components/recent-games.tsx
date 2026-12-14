@@ -7,8 +7,8 @@ import { syncAccountArchive } from '@/lib/archive-sync';
 import { formatDateTime, reasonText } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 
-export default function RecentGames({ signedIn }: { signedIn: boolean }) {
-  const { locale, t, tn } = useLocale();
+/** The finished games this browser keeps, merged with the account's when signed in. */
+export function useRecentGames(signedIn: boolean) {
   const [local, setLocal] = useState<ArchivedGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -49,12 +49,24 @@ export default function RecentGames({ signedIn }: { signedIn: boolean }) {
       active = false;
     };
   }, [signedIn, loading, local]);
+  return { games, loading, error, syncError };
+}
+
+/** 最近对局 on the 我的 page; each game opens its review. */
+export default function RecentGames({
+  signedIn,
+  recent: { games, loading, error, syncError },
+}: {
+  signedIn: boolean;
+  recent: ReturnType<typeof useRecentGames>;
+}) {
+  const { locale, t, tn } = useLocale();
   return (
-    <details className="recent-games">
-      <summary>
+    <section className="recent-games" aria-labelledby="recent-title">
+      <h2 id="recent-title">
         <History size={18} /> {t('recent.title')}{' '}
         <span>{games.length || ''}</span>
-      </summary>
+      </h2>
       <p>{t(signedIn ? 'recent.synced' : 'recent.local')}</p>
       {!loading && (error || syncError) && (
         <p role="alert">{t(error ? 'recent.readError' : 'recent.syncError')}</p>
@@ -95,6 +107,6 @@ export default function RecentGames({ signedIn }: { signedIn: boolean }) {
       ) : error ? null : (
         <p>{t('recent.empty')}</p>
       )}
-    </details>
+    </section>
   );
 }

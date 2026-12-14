@@ -118,6 +118,32 @@ const serviceWorker: Plugin = {
   },
 };
 
+/** The lobby page loads what only a room draws after it has drawn (app/room-ui.ts). A room
+ * link needs it at once, so there the page asks for it alongside its own files. */
+const roomPreload: Plugin = {
+  name: 'room-preload',
+  enforce: 'post',
+  generateBundle(_options, bundle) {
+    if (this.environment.name !== 'client') return;
+    const page = bundle['index.html'];
+    const room = Object.values(bundle).find(
+      (file) =>
+        file.type === 'chunk' &&
+        file.facadeModuleId?.endsWith('/app/room-ui.ts'),
+    );
+    if (page?.type !== 'asset' || room?.type !== 'chunk')
+      throw new Error('没有 index.html 或 app/room-ui.ts');
+    const html = page.source.toString();
+    const files = [room.fileName, ...room.imports]
+      .map((name) => '/' + name)
+      .filter((path) => !html.includes(path));
+    page.source = html.replace(
+      '</head>',
+      `<script>if(/[?&]room=/.test(location.search))${JSON.stringify(files)}.forEach(function(h){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)})</script></head>`,
+    );
+  },
+};
+
 // The oldest browsers the pages are built for: those with all of ES2020 (Chrome and Edge 80,
 // Firefox 72, Safari 13.1). Vite's own default is Chrome 111 and Safari 16.4, which leaves
 // the Baidu app, phone WebViews that are not updated and other in-app browsers on an older
@@ -132,7 +158,13 @@ const BROWSER_TARGETS = [
 ];
 
 export default defineConfig({
-  plugins: [aiIsolationHeaders, react(), cloudflare(), serviceWorker],
+  plugins: [
+    aiIsolationHeaders,
+    react(),
+    cloudflare(),
+    roomPreload,
+    serviceWorker,
+  ],
   // Whether the pages register the worker or remove it (lib/service-worker.ts).
   define: { __SERVICE_WORKER__: JSON.stringify(SERVICE_WORKER) },
   css: { postcss: { plugins: [tailwindcss()] } },

@@ -1,11 +1,11 @@
 import { ApiError, apiError, gameFetch } from './client-api';
 import type { ErrorCode } from './errors';
-import type { PublicRoom, TimeControl } from './game';
+import type { PublicRoom, TimeControl, UndoRule } from './game';
 import type { Side } from './xiangqi';
 import { unpack, type Wire } from './room-wire';
 
 /** Rooms made since the move to Durable Objects have 24-character ids and a socket; the
- * older 20-character ones are rows in D1 and are only polled. */
+ * server answers an older 20-character one (once a row in D1) that it is not found. */
 export const isLiveRoom = (id: string) => /^[a-f0-9]{24}$/.test(id);
 
 /** How the page reaches the server. Tests outside a browser pass their own, with a cookie. */
@@ -82,12 +82,14 @@ async function post(transport: Transport, body: Record<string, unknown>) {
 }
 
 /** A new room with its maker on `side`; the friend who opens the link takes the other. A
- * number is game time alone, as pages before the other rules sent it. */
+ * number is game time alone, as pages before the other rules sent it. `undo` is how its moves
+ * are taken back. */
 export function createRoom(
   name: string,
   clock: number | TimeControl,
   side: Side = 'red',
   transport = browser,
+  undo: UndoRule = 'ask',
 ): Promise<PublicRoom> {
   const { minutes, moveLimit, byoyomi, increment } =
     typeof clock === 'number' ? { minutes: clock } : clock;
@@ -99,11 +101,12 @@ export function createRoom(
     ...(byoyomi ? { clockByoyomi: byoyomi } : {}),
     ...(increment ? { clockIncrement: increment } : {}),
     side,
+    undoRule: undo,
   });
 }
 
-/** Keeps the page's room current: a socket to the room's Durable Object, held polls when
- * the socket cannot get through (some offices and proxies) and for D1 rooms. */
+/** Keeps the page's room current: a socket to the room's Durable Object, and held polls when
+ * the socket cannot get through (some offices and proxies). */
 export function startRoomSync(
   roomId: string,
   handlers: RoomSyncHandlers,

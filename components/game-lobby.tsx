@@ -1,10 +1,14 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The AI entry is a separate document with its own browser isolation. */
-import { useState, type CSSProperties, type PointerEvent } from 'react';
-import RecentGames from './recent-games';
-import SiteLinks from './site-links';
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react';
 import { useLocale } from '@/lib/use-locale';
 import { readLast, readStars, starTotals } from '@/lib/endgames';
+import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
 import {
   ArrowRight,
   Bot,
@@ -13,6 +17,24 @@ import {
   Swords,
   Users,
 } from 'lucide-react';
+
+function lobbyLevels() {
+  try {
+    return starTotals(readStars(window.localStorage));
+  } catch {
+    return { passed: 0, stars: 0 };
+  }
+}
+function goOnLink() {
+  try {
+    const last = readLast(window.localStorage);
+    return last
+      ? `./ai/?endgame=${encodeURIComponent(last)}`
+      : './ai/?endgames';
+  } catch {
+    return './ai/?endgames';
+  }
+}
 
 export default function GameLobby({
   signedIn,
@@ -55,25 +77,19 @@ export default function GameLobby({
     );
   };
   const title = t('lobby.title');
-  // 残局闯关's progress is on this device only, like the levels themselves.
-  const [levels] = useState(() => {
-    try {
-      return starTotals(readStars(window.localStorage));
-    } catch {
-      return { passed: 0, stars: 0 };
-    }
-  });
+  // 残局闯关's progress as this device has it, the account's merged in when signed in.
+  useEndgameSync(signedIn);
+  const [levels, setLevels] = useState(lobbyLevels);
   // 继续 opens the level last played, or the next once it is passed; the map until then.
-  const [goOn] = useState(() => {
-    try {
-      const last = readLast(window.localStorage);
-      return last
-        ? `./ai/?endgame=${encodeURIComponent(last)}`
-        : './ai/?endgames';
-    } catch {
-      return './ai/?endgames';
-    }
-  });
+  const [goOn, setGoOn] = useState(goOnLink);
+  useEffect(
+    () =>
+      onEndgamesSynced(() => {
+        setLevels(lobbyLevels());
+        setGoOn(goOnLink());
+      }),
+    [],
+  );
   return (
     <section className="game-lobby" aria-labelledby="lobby-title">
       <div
@@ -134,7 +150,8 @@ export default function GameLobby({
           </span>
           <ArrowRight size={21} />
         </a>
-        {/* The card opens the map; only 继续 goes straight into the level. */}
+        {/* The card opens the map; only 继续 goes straight into the level. Its name alone, no
+            line under it (Lucian's choice). */}
         <div
           className="lobby-mode lobby-mode-ai lobby-endgames"
           onPointerMove={light}
@@ -146,11 +163,6 @@ export default function GameLobby({
             <a className="lobby-endgames-map" href="./ai/?endgames">
               <strong>{t('lobby.endgames')}</strong>
             </a>
-            <span>
-              {levels.passed
-                ? t('lobby.endgames.progress', levels)
-                : t('lobby.endgames.start')}
-            </span>
           </span>
           <a className="lobby-endgames-go" href={goOn}>
             {t(levels.passed ? 'lobby.endgames.go' : 'lobby.endgames.begin')}
@@ -165,8 +177,6 @@ export default function GameLobby({
           </a>
         </div>
       </div>
-      <RecentGames signedIn={signedIn} />
-      <SiteLinks />
     </section>
   );
 }

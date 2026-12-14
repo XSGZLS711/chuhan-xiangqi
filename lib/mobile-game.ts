@@ -1,4 +1,4 @@
-import { started, type PublicRoom } from './game';
+import { canUndo, started, type PublicRoom } from './game';
 import { t, type Locale } from './i18n';
 import type { Side } from './xiangqi';
 
@@ -36,7 +36,34 @@ export function rematchControl(
       !room.you ||
       !started(room) ||
       waiting ||
-      room.offer?.kind === 'draw',
+      // A draw offer or a request to take back is answered first.
+      (!!room.offer && room.offer.kind !== 'rematch'),
+  };
+}
+
+/** The result screen's 再蒸一下 in a friend room: takes back at once, asks the other side,
+ * waits for its answer, or, when the other side has asked, agrees. */
+export function steamControl(
+  room: PublicRoom,
+  busy: boolean,
+  locale: Locale = 'zh',
+) {
+  const asked = room.offer?.kind === 'undo' ? room.offer.side : null;
+  const theirs = !!asked && asked !== room.you,
+    mine = !!asked && asked === room.you;
+  return {
+    label: theirs
+      ? t(locale, 'room.offer.acceptUndo')
+      : mine
+        ? t(locale, 'room.undo.waiting')
+        : undefined,
+    intent: theirs ? ('accept' as const) : ('undo' as const),
+    disabled:
+      busy ||
+      !room.you ||
+      !started(room) ||
+      mine ||
+      (!theirs && !canUndo(room, room.you)),
   };
 }
 

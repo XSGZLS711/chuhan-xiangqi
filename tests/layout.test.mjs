@@ -1,7 +1,8 @@
 // npm run test:layout  (builds, then: node tests/layout.test.mjs [--locale=vi,en] [--width=412,360] [--jobs=4])
 // Opens the production build in Chromium (`vite preview`) in every language at every width,
 // signed in and signed out, and fails when the header or a dialog leaves the screen, a dialog
-// sits off centre, the page or a dialog scrolls sideways, or a button cuts its own label.
+// sits off centre, the page or a dialog scrolls sideways, a button cuts its own label, or
+// other text is cut off (a player's name may end in an ellipsis: it is listed).
 // Everything found lands in work/layout/: report.md and a screenshot of each failure.
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,13 +25,16 @@ const OUT = 'work/layout';
 // A real device at each width. Phones and the tablet are emulated as touch screens with a
 // mobile viewport, so a page pushed wider than the screen behaves as on a phone: Chrome
 // zooms out, and fixed dialogs centre in the wider page.
+// `visible` is what a phone's browser leaves of the screen under its own bars (Chrome on a
+// 360×640 Android, Safari on an iPhone SE and a 14, Chrome on a 412×915): the lobby must fit
+// it without scrolling.
 const DEVICES = {
   320: { height: 568, phone: true },
-  360: { height: 780, phone: true },
-  375: { height: 667, phone: true },
-  390: { height: 844, phone: true },
-  412: { height: 915, phone: true },
-  430: { height: 932, phone: true },
+  360: { height: 780, phone: true, visible: 560 },
+  375: { height: 667, phone: true, visible: 553 },
+  390: { height: 844, phone: true, visible: 664 },
+  412: { height: 915, phone: true, visible: 780 },
+  430: { height: 932, phone: true, visible: 800 },
   768: { height: 1024, phone: true },
   1024: { height: 768, phone: false },
   1280: { height: 800, phone: false },
@@ -95,6 +99,7 @@ async function d1(statements) {
 // Leftovers from an interrupted run go too: every test account's id starts the same way.
 const forgetAccounts = [
   "DELETE FROM archived_games WHERE user_id LIKE 'layout-check-%'",
+  "DELETE FROM endgame_progress WHERE user_id LIKE 'layout-check-%'",
   "DELETE FROM sessions WHERE user_id LIKE 'layout-check-%'",
   "DELETE FROM identities WHERE user_id LIKE 'layout-check-%'",
   "DELETE FROM users WHERE id LIKE 'layout-check-%'",
@@ -181,9 +186,10 @@ function player(base, cookie = '') {
   };
 }
 
-/** Three timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
- * being played, one the friend has resigned after a few moves, and one where only the
- * account has pressed 准备, so the card over the board is still up. */
+/** Four timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
+ * being played, one the friend has resigned after a few moves, one where only the account
+ * has pressed 准备, so the card over the board is still up, and one where the friend has
+ * asked to take back a move. */
 async function makeRooms(me, friend) {
   async function room(both = true) {
     const made = await me.request('POST', '/api/game', {
@@ -193,6 +199,7 @@ async function makeRooms(me, friend) {
       clockMoveLimit: 300,
       clockByoyomi: 60,
       side: 'red',
+      undoRule: 'ask',
     });
     let step = await friend.request('POST', '/api/game', {
       action: 'join',
@@ -222,7 +229,24 @@ async function makeRooms(me, friend) {
   await act(friend, 'move', { from: 19, to: 22 });
   await act(me, 'move', { from: 70, to: 52 });
   await act(friend, 'resign');
-  return { playing: playing.id, ended: ended.id, waiting: waiting.id };
+  let asked = await room();
+  for (const [who, action, extra] of [
+    [me, 'move', { from: 64, to: 67 }],
+    [friend, 'move', { from: 19, to: 22 }],
+    [friend, 'undo', {}],
+  ])
+    asked = await who.request('POST', '/api/game', {
+      action,
+      room: asked.id,
+      version: asked.version,
+      ...extra,
+    });
+  return {
+    playing: playing.id,
+    ended: ended.id,
+    waiting: waiting.id,
+    asked: asked.id,
+  };
 }
 
 // ── What is measured, inside the page ──
@@ -331,9 +355,10 @@ function inspect({ width, popup, centered }) {
   }
   /** A label cut short: a box in the button hides its overflow while the text runs past its
    * sides (an ellipsis, cut glyphs) or a whole line falls outside it; or a box around the
-   * button hides the part of the label that does not fit. */
-  function cut(button) {
-    for (const el of [button, ...button.querySelectorAll('*')]) {
+   * button hides the part of the label that does not fit. With `alone`, the boxes inside are
+   * left to their own check. */
+  function cut(button, alone = false) {
+    for (const el of [button, ...(alone ? [] : button.querySelectorAll('*'))]) {
       if (!el.textContent.trim() || !shown(el)) continue;
       const style = getComputedStyle(el);
       if (style.display === 'inline' || style.overflowX === 'visible') continue;
@@ -379,6 +404,7 @@ function inspect({ width, popup, centered }) {
   const BUTTONS =
     'button, summary, [role="button"], [role="tab"], [role="menuitem"], a[class*="button"], a.lobby-mode';
   const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+  const NAMES = '.player-name, .profile-name, .result-player-name > strong';
   function buttons(root) {
     const own = root.matches(BUTTONS) ? [root] : [];
     for (const button of [...own, ...root.querySelectorAll(BUTTONS)]) {
@@ -392,6 +418,46 @@ function inspect({ width, popup, centered }) {
           element: describe(button),
           detail: how,
         });
+    }
+    // Text outside buttons: a line that ends in an ellipsis or loses its end to a box that
+    // clips. A name the player typed may be cut (it can be any length), so names are listed.
+    const seenText = new Set();
+    // A line kept for screen readers only sits in a 1 px box that clips it.
+    const unseen = (el) => {
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        const box = a.getBoundingClientRect();
+        if (
+          box.width <= 1 &&
+          getComputedStyle(a).overflowX !== 'visible' &&
+          getComputedStyle(a).position === 'absolute'
+        )
+          return true;
+      }
+      return false;
+    };
+    for (const el of root.querySelectorAll('*')) {
+      if (el.closest(BUTTONS) || el.closest('.brand')) continue;
+      if (root === document.body && el.closest(POPUPS)) continue;
+      const own = [...el.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+      );
+      if (!own || !shown(el) || unseen(el)) continue;
+      // The outermost box that cuts it says it once. What runs past a one-line box with no
+      // text of its own (a level's dots and stars after its goal) is cut as well.
+      const style = getComputedStyle(el);
+      const how =
+        cut(el, true) ||
+        (['hidden', 'clip'].includes(style.overflowX) &&
+        el.scrollWidth > el.clientWidth + 1
+          ? `${describe(el)} 宽 ${px(el.clientWidth)}，里面的要 ${px(el.scrollWidth)}（overflow: ${style.overflowX}）`
+          : null);
+      if (!how || seenText.has(how)) continue;
+      seenText.add(how);
+      (el.closest(NAMES) ? allowed : problems).push({
+        kind: el.closest(NAMES) ? '名字省略号（名字可长可短）' : '文字被截断',
+        element: describe(el),
+        detail: how,
+      });
     }
     // The brand may end in an ellipsis by design (PR #17): it is listed, not failed.
     for (const brand of root.querySelectorAll('.brand')) {
@@ -571,6 +637,22 @@ async function session(task, base, rooms, states) {
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: () => Promise.reject(new Error('layout check')) },
     });
+    // With \`__holdEngine\` set, the engine's answers are kept from the page, so the AI stays
+    // thinking for as long as the check takes.
+    const Engine = window.Worker;
+    window.Worker = class extends Engine {
+      set onmessage(handler) {
+        super.onmessage = (event) => {
+          if (
+            window.__holdEngine &&
+            event.data?.type === 'line' &&
+            event.data.line?.startsWith('bestmove')
+          )
+            return;
+          handler(event);
+        };
+      }
+    };
   }, locale);
   const page = await context.newPage();
   const who = signedIn ? '已登录' : '未登录';
@@ -632,17 +714,62 @@ async function session(task, base, rooms, states) {
       await page.goto('/');
       await page.locator('.game-lobby').waitFor();
       await page
-        .locator(
-          signedIn ? '.account-menu' : 'header button:has(svg.lucide-log-in)',
-        )
+        .locator(signedIn ? '.account-initial' : '.account-button')
         .first()
         .waitFor();
       await check('大厅');
     });
+    // On a phone it fits one screen, also with the browser's bars, and at the full height.
+    await step('大厅一屏', async () => {
+      for (const width of widths) {
+        const { height, visible } = DEVICES[width];
+        if (width > 660) continue;
+        for (const h of visible ? [height, visible] : [height]) {
+          await page.setViewportSize({ width, height: h });
+          await finish(page);
+          checks++;
+          const over = await page.evaluate(
+            () => document.scrollingElement.scrollHeight - innerHeight,
+          );
+          if (over > 0)
+            results.push({
+              locale,
+              width,
+              who,
+              view: '大厅一屏',
+              kind: '大厅要上下滚动',
+              element: '.game-lobby',
+              detail: `${width}×${h} 多出 ${over} px`,
+              screenshot: await shot(`大厅一屏-${h}`, width),
+            });
+        }
+      }
+      await page.setViewportSize({
+        width: widths[0],
+        height: DEVICES[widths[0]].height,
+      });
+    });
+    // 我的: the header's figure (or initial) opens it in the lobby's place, sign-in there
+    // before it is done; back returns to the lobby.
+    await step('我的', async () => {
+      await tap(page.locator('.account-button'));
+      await page.locator('.profile-page').waitFor();
+      if (!signedIn) await page.locator('.profile-sign-in').waitFor();
+      await check('我的');
+      await page.goBack();
+      await page.locator('.game-lobby').waitFor();
+    });
     if (signedIn) {
-      await menu('账号菜单', '.account-menu', '.account-panel');
       await menu('语言菜单', '.locale-menu', '.locale-panel');
-      await dialog('对局规则', () => tap(page.locator('header .rules-button')));
+      // 对局规则 is on 我的, the lobby's corner keeping only 语言 and 我的.
+      await dialog('对局规则', async () => {
+        await tap(page.locator('.account-button'));
+        await tap(page.locator('.profile-row'));
+      });
+      await step('回到大厅', async () => {
+        await page.goBack();
+        await page.locator('.game-lobby').waitFor();
+      });
       await dialog('建房', () => tap(page.locator('.lobby-mode-friend')));
       // A timed game, the 每步加时 tab: every timing row enabled.
       await dialog('建房（计时规则）', async () => {
@@ -704,6 +831,12 @@ async function session(task, base, rooms, states) {
       await dialog('认输确认', () =>
         press(page, 'lucide-flag', ['.game-top-menu', '.actions-trigger']),
       );
+      // The friend has asked to take back a move: a small dialog in the middle asks.
+      await step('对方请求悔棋', async () => {
+        await page.goto(`/?room=${rooms.asked}`);
+        await page.locator('.offer-dialog').waitFor({ state: 'visible' });
+        await check('对方请求悔棋', DIALOG, true);
+      });
       await step('好友房终局', async () => {
         await page.goto(`/?room=${rooms.ended}`);
         await page.locator('.game-ended').waitFor({ state: 'attached' });
@@ -734,6 +867,23 @@ async function session(task, base, rooms, states) {
         await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
         await page.locator('.ai-room.in-room').waitFor();
         await check('AI 对局页');
+      });
+      // The AI's turn, held there: its seat (phones) or the status line says it is thinking.
+      await step('AI 思考中', async () => {
+        await page.goto('/ai/');
+        await page
+          .locator('.ai-setup .primary-button:not([disabled])')
+          .waitFor({ timeout: 30000 });
+        await tap(page.locator('.ai-setup .ai-choice-row button').nth(1));
+        await page.evaluate(() => (window.__holdEngine = true));
+        await page.locator('.ai-setup .primary-button').click();
+        await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
+        await page
+          .locator('.thinking-dots')
+          .first()
+          .waitFor({ state: 'attached' });
+        await check('AI 思考中');
+        await page.evaluate(() => (window.__holdEngine = false));
       });
       // Phones and the portrait tablet open the analysis from the 局势 button in the AI's seat.
       if (DEVICES[widths[0]].phone)
@@ -826,15 +976,22 @@ async function session(task, base, rooms, states) {
           if ((await lastTo()) !== answer)
             throw new Error('没解开之后 AI 又走了一步');
           await page.locator('.puzzle-result').waitFor({ timeout: 1000 });
+          // The end can be put away to look at the board, which then takes no move.
+          await tap(page.locator('.puzzle-result .ai-setup-close'));
+          await page.locator('.puzzle-result').waitFor({ state: 'detached' });
+          await points.nth(76).dispatchEvent('click');
+          await points.nth(85).dispatchEvent('click');
+          await page.waitForTimeout(1500);
+          if ((await lastTo()) !== answer)
+            throw new Error('没解开之后关掉弹窗还能走棋');
         });
     }
     await step('复盘页', async () => {
       await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
       await page.locator('.review-screen').waitFor();
+      // The quick analysis is done once the row offers the deep one.
       if (signedIn)
-        await page
-          .locator('.review-progress')
-          .waitFor({ state: 'detached', timeout: 30000 });
+        await page.locator('.review-deepen').waitFor({ timeout: 30000 });
       await check(signedIn ? '复盘页（分析完成）' : '复盘页（分析中）');
     });
   }
@@ -877,10 +1034,9 @@ async function remember(base, cookie, rooms, review) {
   if (review) {
     await page.goto(`/ai/?game=${encodeURIComponent(rooms.archived)}`);
     await page.locator('.review-screen').waitFor();
-    // The whole-game analysis searches each position for 1 to 3 s, longer on a slow runner.
-    await page
-      .locator('.review-progress')
-      .waitFor({ state: 'detached', timeout: 180000 });
+    // The quick analysis searches each position for a quarter to 0.8 s, longer on a slow
+    // runner; then the row offers the deep one.
+    await page.locator('.review-deepen').waitFor({ timeout: 180000 });
   }
   const state = await context.storageState({ indexedDB: true });
   await context.close();
@@ -962,6 +1118,7 @@ const VIEWS = [
   '改名',
   '邀请',
   '认输确认',
+  '对方请求悔棋',
   '好友房终局',
   'AI 页（开局设置下）',
   'AI 开局设置',
@@ -1029,7 +1186,7 @@ if (errors.length) {
   lines.push('');
 }
 if (allowedList.length) {
-  lines.push('## 允许的省略号（品牌名）', '');
+  lines.push('## 允许的省略号（品牌名、名字）', '');
   for (const [key, rows] of grouped(
     allowedList,
     (r) => `${r.view} · ${r.element}`,

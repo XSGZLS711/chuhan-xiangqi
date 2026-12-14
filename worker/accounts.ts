@@ -1,4 +1,3 @@
-import type { Room } from '../lib/game';
 import type { GoogleAccount } from './google';
 import { hashToken, identity, randomHex } from './identity';
 
@@ -53,7 +52,7 @@ export async function signIn(
   google: GoogleAccount,
   before: Player,
   now: number,
-  // Rooms in Durable Objects keep their own seats (`moveLiveSeats`).
+  // Rooms keep their own seats in Durable Objects (`moveLiveSeats`).
   moveLive?: (from: string, to: string, since: number) => Promise<void>,
 ): Promise<string> {
   const known = await db
@@ -100,10 +99,8 @@ export async function signIn(
       .bind(userId, now),
   ]);
   // Seats taken anonymously come along; one account's seats never move to another.
-  if (!before.signedIn) {
-    await moveSeats(db, before.id, userId, now);
+  if (!before.signedIn)
     await moveLive?.(before.id, userId, now - SEAT_DAYS * DAY);
-  }
   return token;
 }
 
@@ -111,11 +108,18 @@ export async function signOut(db: D1Database, device: string) {
   await db.prepare('DELETE FROM sessions WHERE id = ?').bind(device).run();
 }
 
-/** Removes the account, its sign-in methods, its saved games and every session.
+/** Removes the account, its sign-in methods, its saved games, its 残局 progress and every
+ * session.
  * Rooms keep only the account's random id in their seats, which then belongs to no one. */
 export async function deleteAccount(db: D1Database, userId: string) {
   await db.batch(
-    ['archived_games', 'sessions', 'identities', 'users'].map((table) =>
+    [
+      'archived_games',
+      'endgame_progress',
+      'sessions',
+      'identities',
+      'users',
+    ].map((table) =>
       db
         .prepare(
           `DELETE FROM ${table} WHERE ${table === 'users' ? 'id' : 'user_id'} = ?`,
@@ -125,31 +129,12 @@ export async function deleteAccount(db: D1Database, userId: string) {
   );
 }
 
-/** Rooms this browser sat in before signing in now belong to the account. */
-export async function moveSeats(
-  db: D1Database,
-  from: string,
-  to: string,
-  now: number,
-) {
-  const { results } = await db
-    .prepare(
-      'SELECT id, state, version FROM rooms WHERE updated_at > ? AND instr(state, ?) > 0 LIMIT 20',
-    )
-    .bind(now - SEAT_DAYS * DAY, `"id":"${from}"`)
-    .all<{ id: string; state: string; version: number }>();
-  for (const row of results) {
-    const room = JSON.parse(row.state) as Room;
-    const seats = [room.players.red, room.players.black];
-    // Both seats would become one player, who could then only ever move red.
-    if (seats.some((seat) => seat?.id === to)) continue;
-    for (const seat of seats) if (seat?.id === from) seat.id = to;
-    // A move landing at the same instant wins; that room keeps its anonymous seat.
-    await db
-      .prepare(
-        'UPDATE rooms SET state = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
-      )
-      .bind(JSON.stringify(room), now, row.id, row.version)
-      .run();
-  }
+/** Removes sessions past their end, which nothing else would: run once a day (`scheduled` in
+ * `index.ts`). Returns how many went. */
+export async function deleteExpiredSessions(db: D1Database, now: number) {
+  const { meta } = await db
+    .prepare('DELETE FROM sessions WHERE expires_at <= ?')
+    .bind(now)
+    .run();
+  return meta.changes;
 }

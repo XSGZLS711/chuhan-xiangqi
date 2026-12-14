@@ -460,14 +460,26 @@
   color: #fff9ef;
   animation: endgame-beckon 1.6s ease-in-out infinite;
 }
+/* Each level's name under its piece, on a patch of the page so the dotted path does not run
+   through it; the next one to play in vermilion, a locked one greyed. */
 .endgame-node-name {
   width: max-content;
-  max-width: 46vw;
+  max-width: min(9.5em, 40vw);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--background);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--primary);
+  color: var(--foreground);
   text-align: center;
+}
+.endgame-node.current .endgame-node-name {
+  color: var(--primary);
+}
+.endgame-node.locked .endgame-node-name {
+  color: var(--muted-foreground);
+  font-weight: 500;
 }
 @keyframes endgame-beckon {
   50% {

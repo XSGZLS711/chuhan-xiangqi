@@ -291,9 +291,16 @@ export function archiveLabel(
 export type AiRecord = { won: number; drawn: number; lost: number };
 /** The viewer's results against one AI level, from the archived games. */
 export function aiRecord(games: ArchivedGame[], level: AiLevel): AiRecord {
+  return gameRecord(
+    games.filter(
+      (game) => game.mode.kind === 'ai' && game.mode.level === level,
+    ),
+  );
+}
+/** The viewer's results in the archived games they played (not those they only watched). */
+export function gameRecord(games: ArchivedGame[]): AiRecord {
   const record: AiRecord = { won: 0, drawn: 0, lost: 0 };
   for (const game of games) {
-    if (game.mode.kind !== 'ai' || game.mode.level !== level) continue;
     if (!game.viewerSide) continue;
     if (game.result.winner === 'draw') record.drawn++;
     else if (game.result.winner === game.viewerSide) record.won++;
