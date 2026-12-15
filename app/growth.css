@@ -145,7 +145,7 @@
   text-decoration: none;
   font-size: 14px;
 }
-.growth-next:has(.growth-match) {
+div.growth-next {
   display: block;
   padding-bottom: 0;
 }
@@ -218,14 +218,12 @@
 .growth-match span {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .growth-match small {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-weight: 400;
 }
 .growth-match b {
