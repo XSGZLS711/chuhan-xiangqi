@@ -46,6 +46,13 @@ export async function signOutHere(): Promise<void> {
   clearTraining(storage());
 }
 
+/** Deleting the account ends the session too. Keep local games as promised in
+ * the confirmation, but do not pass daily results or drill marks to the next player. */
+export async function deleteAccountHere() {
+  await deleteAccount();
+  clearTraining(storage());
+}
+
 export function useAccount() {
   const { t } = useLocale();
   const [status, setStatus] = useState<AccountStatus | null>(null);
@@ -96,7 +103,7 @@ export function useAccount() {
     signOut: () => leave(signOutHere, 'account.notice.signout'),
     deleteAccount: () => {
       if (confirm(t('account.confirmDelete')))
-        void leave(deleteAccount, 'account.notice.delete');
+        void leave(deleteAccountHere, 'account.notice.delete');
     },
   };
 }

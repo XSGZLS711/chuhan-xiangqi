@@ -120,9 +120,14 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* Keep both seats with the board. Only friend rooms need room for speech bubbles. */
+  /* The seats keep to the top and the bottom, the board between them at the height its
+     width needs. */
   .in-room .play-column {
     container-type: inline-size;
+    justify-content: space-between;
+  }
+  /* The AI needs no space for speech bubbles. Keep its seats close to the board. */
+  .in-room.ai-room .play-column {
     justify-content: center;
   }
   .in-room .play-column > .board-stage {

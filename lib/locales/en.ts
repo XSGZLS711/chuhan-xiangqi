@@ -213,6 +213,9 @@ const messages: Record<MessageKey, string> = {
     'No moves to practise yet. Finish reviewing a game to collect mistakes.',
   'growth.noDone': 'No moves solved unaided yet.',
   'growth.corrected': 'Marked as corrected in your mistake book',
+  'growth.assisted':
+    'A hint or the best move was shown. Solve it unaided from your mistake book next time to mark it as corrected.',
+  'growth.unavailable': 'Your progress could not be loaded.',
   'growth.retryMove': 'Practise this move',
   'growth.turningPoint': 'Key mistake · Move {n} · {rating}',
   'growth.more': 'Show more',

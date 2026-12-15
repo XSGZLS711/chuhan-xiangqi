@@ -67,7 +67,8 @@ export function saveDaily(store: Store, day: number, id: string, stars: Stars) {
   const prior = days.get(day);
   // Another tab may have requested a hint after this attempt began.
   const earned = Math.min(stars, dailyCap(store, day, id)) as Stars;
-  if (prior?.id === id && prior.stars >= earned) return true;
+  // A tab on the previous release can serve a different puzzle for the same day.
+  if (prior && prior.stars >= earned) return true;
   days.set(day, { id, stars: earned });
   return write(
     store,
@@ -95,7 +96,7 @@ export function saveDailyHelp(
 ) {
   // A tab left open overnight must not erase the new day's cap.
   const others = read(store, HELP).filter(
-    (row) => Array.isArray(row) && row[0] !== day,
+    (row) => Array.isArray(row) && (row[0] !== day || row[1] !== id),
   );
   return write(store, HELP, [
     [day, id, Math.min(cap, dailyCap(store, day, id))],

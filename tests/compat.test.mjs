@@ -136,6 +136,34 @@ try {
     await context.close();
   }
 
+  // A stale tab can lose a lazily loaded asset when a new release takes over.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const moduleUrl = '**/assets/growth-panel-*.js';
+    await page.route(moduleUrl, (route) => route.fulfill({ status: 404 }));
+    await page.goto(base + '/');
+    await page.locator('.lobby-growth').click();
+    const retry = page.locator('.growth-unavailable button');
+    await retry.waitFor();
+    check(
+      '成长模块缺失时仍能操作个人页',
+      await page.locator('.profile-row').isVisible(),
+    );
+    await page.unroute(moduleUrl);
+    await retry.click();
+    await page.locator('.training-calendar').waitFor();
+    check(
+      '重试后能加载每日挑战',
+      await page.locator('.training-calendar').isVisible(),
+    );
+    await context.close();
+  }
+
   // ── A slow line: the engine is ready in time ──
   {
     // The service worker saves files on a first visit too; it is left out so the line carries

@@ -199,6 +199,9 @@ export const zhMessages = {
   'growth.noMistakes': '暂无待练错着。完成实战复盘后，失误会自动收进这里。',
   'growth.noDone': '还没有独立解出的错题。',
   'growth.corrected': '已记入错题本 · 已纠正',
+  'growth.assisted':
+    '本次练习看过提示或首选。下次从错题本独立解出后，再记为已纠正。',
+  'growth.unavailable': '棋力成长暂时无法加载。',
   'growth.retryMove': '回到这一步练习',
   'growth.turningPoint': '关键失误 · 第 {n} 步 · {rating}',
   'growth.more': '查看更多',

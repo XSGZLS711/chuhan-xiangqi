@@ -28,7 +28,7 @@ import {
   readDrills,
   rememberDrill,
 } from '../lib/training';
-import { signOutHere } from '../lib/use-account';
+import { deleteAccountHere, signOutHere } from '../lib/use-account';
 import {
   createArchiveStore,
   localArchiveBackend,
@@ -676,7 +676,21 @@ assert.deepEqual(await fallback.list(), []);
     },
   });
   await assert.rejects(() => signOutHere());
+  rememberDrill(localStorage, '123-123-2');
+  await assert.rejects(() => deleteAccountHere());
   assert.equal(trainingDays(localStorage).get(124)?.stars, 2);
+  assert.equal(readDrills(localStorage).size, 1);
+  Object.assign(globalThis, {
+    fetch: async (url: string, init: RequestInit) => {
+      assert.equal(url, '/api/me');
+      assert.equal(init.method, 'DELETE');
+      return new Response(null, { status: 204 });
+    },
+  });
+  await deleteAccountHere();
+  assert.equal(trainingDays(localStorage).size, 0);
+  assert.equal(readDrills(localStorage).size, 0);
+  // Local games survive account deletion, as the confirmation promises.
   assert.equal((await gameArchive().list()).length, 1);
   await gameArchive().clear();
 }

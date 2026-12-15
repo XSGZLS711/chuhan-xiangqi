@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronFirst,
@@ -113,7 +113,10 @@ export default function ReviewScreen({
       return null;
     return { ply: initialDrill, selected: null, state: 'trying', hint: false };
   });
-  const [recorded, setRecorded] = useState<boolean | null>(null);
+  const [recorded, setRecorded] = useState<
+    'growth.corrected' | 'growth.noSave' | 'growth.assisted' | null
+  >(null);
+  const assisted = useRef(new Set<number>());
   const [tab, setTab] = useState<Tab>(initial ? 'practice' : 'chart');
   const [line, setLine] = useState<Line | null>(null);
   const [practice, setPractice] = useState<Practice | null>(initial);
@@ -262,6 +265,19 @@ export default function ReviewScreen({
     else if (best && !compared.result.rating)
       marks.push({ at: move.to, text: '★', tone: 'best' });
   }
+  // The comparison card and the arrow on the chart also give the answer away.
+  // Switching tabs, questions or retrying does not start a fresh review.
+  const showedBest =
+    !practice &&
+    !!compared?.result?.rating &&
+    !!compared.best.length &&
+    (tab === 'analysis' || arrows.some((a) => a.tone === 'best'));
+  useEffect(() => {
+    if (showedBest) assisted.current.add(ply);
+    if (practice?.hint || practice?.state === 'revealed')
+      assisted.current.add(practice.ply);
+  }, [showedBest, ply, practice]);
+
   const drillSide = drill?.played.side ?? null;
   const targets =
     practice?.selected != null && drill
@@ -284,19 +300,16 @@ export default function ReviewScreen({
       const correct =
         !!best && best.from === practice.selected && best.to === n;
       const answer = drill.result?.before.pv[0];
-      if (
-        correct &&
-        !practice.hint &&
-        answer &&
-        !game.startFen &&
-        game.viewerSide === side
-      ) {
-        setRecorded(
-          rememberDrill(
+      if (correct && answer && !game.startFen && game.viewerSide === side) {
+        if (practice.hint || assisted.current.has(practice.ply)) {
+          setRecorded('growth.assisted');
+        } else {
+          const saved = rememberDrill(
             trainingStorage(),
             drillKey(game, practice.ply, answer),
-          ),
-        );
+          );
+          setRecorded(saved ? 'growth.corrected' : 'growth.noSave');
+        }
       }
       setPractice({
         ...practice,
@@ -588,9 +601,7 @@ export default function ReviewScreen({
     return (
       <div className="review-practice">
         {practice?.state === 'solved' && recorded !== null && (
-          <output className="practice-saved">
-            {t(recorded ? 'growth.corrected' : 'growth.noSave')}
-          </output>
+          <output className="practice-saved">{t(recorded)}</output>
         )}
         <div className="practice-picker">
           <select

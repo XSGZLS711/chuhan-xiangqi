@@ -2178,7 +2178,8 @@ export default function AiGame() {
           daily={daily !== null}
           saved={
             daily === null ||
-            trainingDays(trainingStorage()).get(daily)?.id === puzzle.id
+            (trainingDays(trainingStorage()).get(daily)?.stars ?? 0) >=
+              puzzleStars
           }
           open={!!puzzleEnd && puzzleResult === puzzleEnd}
           onOpenChange={(open) => setPuzzleResult(open ? puzzleEnd : null)}

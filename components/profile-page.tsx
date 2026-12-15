@@ -19,7 +19,23 @@ import { localeMeta, playerName } from '@/lib/i18n';
 import type { useAccount } from '@/lib/use-account';
 import { useLocale } from '@/lib/use-locale';
 
-const GrowthPanel = lazy(() => import('./growth-panel'));
+// A tab kept open across a release can outlive its hashed module. Keep the rest of
+// the profile usable and let a reload pick up the current asset names.
+function GrowthUnavailable() {
+  const { t } = useLocale();
+  return (
+    <div className="growth-unavailable">
+      <output>{t('growth.unavailable')}</output>{' '}
+      <button className="text-button" onClick={() => window.location.reload()}>
+        {t('review.retry')}
+      </button>
+    </div>
+  );
+}
+
+const GrowthPanel = lazy(() =>
+  import('./growth-panel').catch(() => ({ default: GrowthUnavailable })),
+);
 
 function endgameProgress() {
   try {

@@ -1068,6 +1068,7 @@
 }
 .map-study {
   justify-items: center;
+  max-height: 90vh;
   max-height: 90dvh;
   overflow: auto;
   text-align: center;
@@ -1086,6 +1087,7 @@
   font-size: 18px;
 }
 .map-study svg.position-diagram {
+  max-width: min(270px, 48vh);
   max-width: min(270px, 48dvh);
 }
 .map-study .primary-button {

@@ -210,6 +210,9 @@ const messages: Record<MessageKey, string> = {
     'Chưa có nước cần luyện. Phân tích xong một ván để ghi lại các lỗi.',
   'growth.noDone': 'Chưa tự giải được nước sai nào.',
   'growth.corrected': 'Đã đánh dấu sửa xong trong sổ nước sai',
+  'growth.assisted':
+    'Bạn đã xem gợi ý hoặc nước tốt nhất. Lần sau, hãy tự giải từ sổ nước sai để đánh dấu đã sửa.',
+  'growth.unavailable': 'Tạm thời không tải được tiến độ luyện tập.',
   'growth.retryMove': 'Luyện lại nước này',
   'growth.turningPoint': 'Sai lầm chính · Nước {n} · {rating}',
   'growth.more': 'Xem thêm',
