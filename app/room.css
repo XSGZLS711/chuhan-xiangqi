@@ -126,6 +126,10 @@
     container-type: inline-size;
     justify-content: space-between;
   }
+  /* The AI needs no space for speech bubbles. Keep its seats close to the board. */
+  .in-room.ai-room .play-column {
+    justify-content: center;
+  }
   .in-room .play-column > .board-stage {
     flex: 0 1 calc(100cqw / 0.9 + 4px);
   }
@@ -146,6 +150,12 @@
   /* The player's own seat, under the board at the right: the top seat mirrored. */
   .in-room .play-column > .board-stage + .player-seat {
     padding: 26px 2px 4px;
+  }
+  .in-room.ai-room .play-column > .player-seat:first-child {
+    padding-bottom: 8px;
+  }
+  .in-room.ai-room .play-column > .board-stage + .player-seat {
+    padding-top: 8px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -200,6 +210,46 @@
   }
   .in-room .player-seat > .player-bar .player-clock.timed-clock {
     font-size: 26px;
+  }
+}
+
+/* On a landscape phone each seat gets a narrow column beside the board. */
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 480px) and (orientation: landscape) {
+  .in-room .play-column > .player-seat {
+    min-width: 0;
+    align-self: center;
+    padding: 6px;
+  }
+  .in-room .play-column > .player-seat > .player-bar {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+  }
+  .in-room .player-seat > .player-bar .player-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .in-room .player-seat > .player-bar .avatar {
+    font-size: 23px;
+  }
+  .in-room .player-seat > .player-bar .player-name-block {
+    flex: none;
+    max-width: 100%;
+  }
+  .in-room .player-seat > .player-bar .player-clock.timed-clock {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .in-room .player-seat > .player-bar .captured-tray {
+    order: 1;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    height: auto;
+  }
+  .in-room .player-seat > .player-bar .captured-tray:empty {
+    display: none;
   }
 }
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<linearGradient id="hot" x2="0.3" y2="1">
+<stop offset="0" stop-color="#ffaf27" stop-opacity="1"/>
+<stop offset="0.5" stop-color="#ff7614" stop-opacity="1"/>
+<stop offset="1" stop-color="#f65816" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="flame" x2="0" y2="1">
+<stop offset="0" stop-color="#fffece" stop-opacity="1"/>
+<stop offset="1" stop-color="#ffe368" stop-opacity="1"/>
+</linearGradient>
+</defs>
+<g transform="translate(24 24) scale(0.84)">
+<path d="M-4-26C6-22 14-14 14-4Q18-7 18-13C32 10 16 25 0 25C-15 25-25 15-23 0Q-22-8-14-15Q-14-6-11-4C-5-10-2-17-4-26Z" fill="url(#hot)" stroke="#dd5219" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M-1 19Q-15 18-12 6L-9 1Q-8 5-5 6Q1 0 2-8C17 6 12 20-1 19Z" fill="url(#flame)" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1-19Q10-12 10-5" fill="none" stroke="#ffda7a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+</svg>

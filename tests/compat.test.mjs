@@ -102,7 +102,10 @@ try {
     [
       '「我的」打开对局规则',
       '/?me',
-      (page) => page.getByText('对局规则').first().click(),
+      async (page) => {
+        await page.locator('.profile-bar button').click();
+        await page.locator('.club-settings .profile-row').click();
+      },
     ],
     [
       '人机页「开始对弈」',
@@ -132,6 +135,58 @@ try {
       `老浏览器：${String(name)}，页面没出错也没变白`,
       !errors.length && text > 50,
       errors.join('；') || `页面只剩 ${text} 个字`,
+    );
+    await context.close();
+  }
+
+  // A stale tab can lose a lazily loaded asset when a new release takes over.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const moduleUrl = '**/assets/growth-panel-*.js';
+    await page.route(moduleUrl, (route) => route.fulfill({ status: 404 }));
+    await page.goto(base + '/');
+    await page.locator('.lobby-growth').click();
+    const retry = page.locator('.growth-unavailable button');
+    await retry.waitFor();
+    check(
+      '练习模块缺失时仍可通过导航进入个人页',
+      await page.locator('.club-me').isVisible(),
+    );
+    await page.unroute(moduleUrl);
+    await retry.click();
+    await page.locator('.training-calendar').waitFor();
+    check(
+      '重试后能加载每日挑战',
+      await page.locator('.training-calendar').isVisible(),
+    );
+    await context.close();
+  }
+
+  // A puzzle link also needs a lazy chunk. A failed import stays rejected
+  // in this document, so the retry must open a new one at the same URL.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const library = '**/assets/endgames-*.js';
+    await page.route(library, (route) => route.fulfill({ status: 404 }));
+    await page.goto(base + '/ai/?daily');
+    const retry = page.locator('.puzzle-loading button');
+    await retry.waitFor();
+    await page.unroute(library);
+    await retry.click();
+    await page.locator('.daily-head').waitFor();
+    check(
+      '题库加载失败后可重试原来的每日题',
+      await page.locator('.chess-board').isVisible(),
     );
     await context.close();
   }

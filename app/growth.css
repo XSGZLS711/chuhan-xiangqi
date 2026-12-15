@@ -1,0 +1,475 @@
+/* The personal page keeps the week's practice in sight and opens a single
+   destination in place, without adding another navigation layer. */
+.growth-panel {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.growth-panel h2,
+.growth-panel h3,
+.growth-panel h4,
+.growth-panel ol,
+.growth-panel p {
+  margin: 0;
+}
+.growth-panel h2 {
+  font:
+    600 20px/1.5 'Songti SC',
+    STSong,
+    serif;
+  letter-spacing: 0.04em;
+}
+.training-calendar {
+  padding: 18px;
+  border-radius: 17px;
+  color: #fff7e7;
+  background:
+    radial-gradient(ellipse at 80% 0, #b49a6129, transparent 66%),
+    repeating-radial-gradient(
+      ellipse at 106% 135%,
+      transparent 0 13px,
+      #f4dfad0b 13.5px 14px
+    ),
+    linear-gradient(117deg, #23392f, #29352c);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 0 0 1px #495b4b,
+    inset 0 0 0 5px #fff5d113;
+}
+.training-heading,
+.training-calendar h3,
+.training-calendar a,
+.growth-panel .growth-match,
+.growth-row summary,
+.growth-next,
+.theme-options,
+.growth-filters,
+.gallery-steps,
+.gallery-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.training-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #edd6a4;
+}
+.training-heading h3 {
+  font-size: 17px;
+  color: #fff7e7;
+  font-weight: 600;
+}
+.training-calendar ol {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 14px 0;
+  list-style: none;
+  gap: 3px;
+}
+.training-calendar li {
+  display: grid;
+  justify-items: center;
+  position: relative;
+  align-content: start;
+  min-height: 46px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.training-calendar b {
+  display: grid;
+  place-items: center;
+  width: clamp(25px, 7.5vw, 34px);
+  aspect-ratio: 1;
+  border: 1px solid #fff4cc52;
+  border-radius: 50%;
+  font-weight: 500;
+}
+.training-calendar small {
+  font-size: 10px;
+  line-height: 12px;
+  color: #f9edcd;
+  margin-top: 2px;
+}
+.training-calendar .sealed b {
+  border-radius: 8px 6px 7px 6px;
+  border-color: #e4a98c;
+  color: white;
+  background: #a63d30;
+  box-shadow:
+    inset 0 0 0 2px #a63d30,
+    inset 0 0 0 3px #f1cfac9c;
+  rotate: -5deg;
+}
+.training-calendar [aria-current] b {
+  outline: 2px solid #eed59b;
+  outline-offset: 2px;
+}
+.training-calendar a {
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px;
+  text-decoration: none;
+  border-radius: 10px;
+  text-align: center;
+  background: linear-gradient(#fbe4b6, #e7ba78);
+  box-shadow:
+    inset 0 1px 0 #fff3d5,
+    0 2px 4px #0003;
+  transition:
+    filter 180ms,
+    transform 180ms;
+  color: #432e20;
+  font-size: 14px;
+  font-weight: 600;
+}
+.training-calendar a:hover {
+  filter: brightness(1.06);
+}
+.training-calendar a:active {
+  transform: scale(0.985);
+}
+.growth-index {
+  min-width: 0;
+}
+.growth-index > output {
+  display: block;
+  padding-block: 12px;
+  font-size: 13px;
+}
+.growth-index > * {
+  border-top: 1px solid var(--club-line);
+}
+.growth-next {
+  padding: 12px 0;
+  justify-content: space-between;
+  color: var(--emphasis);
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 14px;
+}
+div.growth-next {
+  display: block;
+  padding-bottom: 0;
+}
+.growth-row summary {
+  min-height: 54px;
+  padding: 9px 0;
+  cursor: pointer;
+  font-size: 14px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.growth-row summary::-webkit-details-marker {
+  display: none;
+}
+.growth-row summary strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.growth-row summary span {
+  max-width: 42%;
+  font-size: 12px;
+  text-align: right;
+  color: var(--muted-foreground);
+}
+.growth-row summary svg,
+.growth-match svg,
+.gallery-list svg {
+  flex: none;
+}
+.growth-row summary svg:first-child {
+  width: 18px;
+  height: 18px;
+  color: var(--emphasis);
+}
+.growth-row summary svg:last-child {
+  transition: rotate 0.2s;
+}
+.growth-row[open] summary svg:last-child {
+  rotate: 180deg;
+}
+.growth-row[open] summary,
+.growth-row summary:hover,
+.growth-match:hover {
+  color: var(--emphasis);
+}
+.growth-body {
+  animation: panel-enter 200ms var(--ease-out);
+  min-width: 0;
+  padding-bottom: 14px;
+}
+.growth-panel p,
+.growth-match small {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}
+.growth-body p {
+  margin: 6px 0;
+}
+.growth-panel .growth-match {
+  padding: 10px 0;
+  font-size: 14px;
+  color: var(--foreground);
+  text-decoration: none;
+  min-height: 48px;
+}
+.growth-match + .growth-match {
+  border-top: 1px dashed var(--border);
+}
+.growth-match span {
+  min-width: 0;
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+.growth-match small {
+  display: block;
+  font-weight: 400;
+}
+.growth-match b {
+  font-size: 13px;
+  color: var(--emphasis);
+}
+.growth-chart {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  display: block;
+}
+.growth-opening {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36% auto;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+  margin-block: 12px;
+}
+.growth-opening b {
+  font-weight: 500;
+  color: var(--emphasis);
+}
+.growth-opening meter {
+  width: 100%;
+  accent-color: var(--success);
+}
+.gallery-demo {
+  display: grid;
+  grid-template-columns: minmax(125px, 45%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  margin: 12px 0;
+}
+.gallery-demo strong {
+  font-size: 17px;
+  color: var(--emphasis);
+  font-family: 'Songti SC', serif;
+}
+.gallery-demo svg,
+.position-diagram {
+  display: block;
+  max-width: 100%;
+}
+.gallery-steps {
+  font-size: 12px;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.gallery-steps button,
+.gallery-list button,
+.theme-options button,
+.growth-filters button,
+.growth-more {
+  min-height: 38px;
+  padding: 6px 10px;
+  color: var(--foreground);
+  background: var(--field);
+  border-radius: 9px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+}
+.gallery-steps button {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  min-width: 34px;
+}
+.gallery-steps button:disabled {
+  opacity: 0.45;
+}
+.gallery-list h4 {
+  font-size: 13px;
+  margin: 12px 0 7px;
+  font-weight: 600;
+}
+.gallery-list button {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 5px 5px 0;
+  text-align: left;
+}
+.gallery-list svg {
+  color: var(--success);
+}
+.growth-index button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--emphasis) 8%, var(--card));
+  border-color: var(--emphasis);
+  color: var(--emphasis);
+}
+.theme-options,
+.growth-filters {
+  align-items: stretch;
+}
+.theme-options button,
+.growth-filters button {
+  min-width: 0;
+  flex: 1;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+}
+.theme-options span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 48px;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  background:
+    var(--grain), linear-gradient(135deg, var(--board-start), var(--board-end));
+}
+.theme-options i {
+  width: clamp(21px, 7vw, 30px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(150deg, var(--piece-start), var(--piece-center));
+  box-shadow: 0 2px 2px #52371f77;
+  outline: 2px solid var(--piece-red);
+  outline-offset: -5px;
+}
+.theme-options i + i {
+  outline-color: var(--piece-black);
+}
+.growth-more {
+  width: 100%;
+}
+@media (max-width: 420px) {
+  .gallery-demo {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .gallery-demo .position-diagram {
+    width: 100%;
+    max-width: 245px;
+    margin: auto;
+  }
+  .gallery-demo > div {
+    text-align: center;
+  }
+  .gallery-steps {
+    justify-content: center;
+    gap: 18px;
+  }
+  .gallery-steps button {
+    min-width: 44px;
+    min-height: 42px;
+  }
+  .training-calendar {
+    padding: 15px 12px;
+  }
+}
+
+.practice-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 145px;
+  background:
+    radial-gradient(circle at 100% 0%, #d6a26417, transparent 58%),
+    linear-gradient(152deg, #34372e, #222723);
+  padding: 17px 20px;
+  border: 1px solid #474b3f;
+  box-shadow: var(--shadow-sm);
+  border-radius: 15px;
+}
+.practice-lead h3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font: 600 19px/1.4 var(--club-serif);
+}
+.practice-lead h3 svg {
+  color: var(--emphasis);
+}
+.practice-lead .position-diagram {
+  width: 32%;
+  margin: 0;
+  max-width: 156px;
+  flex: none;
+}
+.practice-lead p {
+  margin-top: 10px;
+  color: #ccc2ae;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.practice-lead .primary-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  text-decoration: none;
+  margin-top: 16px;
+  padding: 7px 22px;
+  font-size: 15px;
+}
+.training-calendar .training-heading h3 {
+  font: 600 19px/1.45 var(--club-serif);
+}
+.growth-index .growth-track,
+.growth-index .growth-row summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 59px;
+  padding: 10px 4px;
+  text-decoration: none;
+  color: inherit;
+  font-size: 16px;
+}
+.growth-index .growth-track:hover,
+.growth-index .growth-row[open] summary,
+.growth-index .growth-row summary:hover {
+  color: var(--emphasis);
+}
+.growth-track span {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+@media (min-width: 850px) {
+  .profile-page .growth-panel {
+    grid-template-columns: 1.1fr 1fr;
+    gap: 24px;
+  }
+  .training-calendar {
+    display: grid;
+    align-content: center;
+    padding: 20px;
+  }
+  .growth-index,
+  .growth-foot {
+    grid-column: 1/-1;
+  }
+  .growth-index {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    column-gap: 24px;
+  }
+}

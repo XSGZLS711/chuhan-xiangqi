@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Check, Languages } from 'lucide-react';
+import { Check, Globe, ChevronDown } from 'lucide-react';
 import { LOCALES, localeMeta, type Locale } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 
@@ -15,8 +15,9 @@ export default function LanguageSwitch() {
   return (
     <details className="locale-menu" ref={menu}>
       <summary aria-label={t('locale.label')} title={t('locale.label')}>
-        <Languages size={17} />
+        <Globe size={17} />
         <span className="tool-label">{localeMeta(locale).name}</span>
+        <ChevronDown size={14} />
       </summary>
       <ul className="locale-panel">
         {LOCALES.map((code) => (

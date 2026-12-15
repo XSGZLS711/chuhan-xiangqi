@@ -1,7 +1,18 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowLeft,
+  ChartSpline,
+  ScanSearch,
+  ChartNoAxesColumn,
+  BookOpenCheck,
   ChevronFirst,
   ChevronLast,
   ChevronLeft,
@@ -19,11 +30,14 @@ import ChessBoard, {
   type BoardArrow,
   type BoardMark,
 } from '@/components/chess-board';
-import { EvalBar, EvalChart } from '@/components/eval-chart';
-import { archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { SideStone } from './club-marks';
+import { EvalChart } from '@/components/eval-chart';
+import { type ArchivedGame } from '@/lib/archive';
+import { drillKey, priorities } from '@/lib/growth';
+import { rememberDrill, trainingStorage } from '@/lib/training';
 import { ratingLabel } from '@/lib/game-analysis';
 import { errorText } from '@/lib/errors';
-import { playerName, reasonText, sideName } from '@/lib/i18n';
+import { playerName, sideName } from '@/lib/i18n';
 import type { useGameAnalysis } from '@/lib/use-game-analysis';
 import { useLocale } from '@/lib/use-locale';
 import {
@@ -51,6 +65,18 @@ import {
 } from '@/lib/xiangqi';
 
 type Tab = 'chart' | 'analysis' | 'report' | 'practice';
+/** Exploring a position temporarily replaces the review. Coming back is
+ * still the same attempt, including any answers already seen. */
+export type ReviewResume = {
+  gameId: string;
+  tab: 'chart' | 'analysis';
+};
+const ICONS = {
+  chart: ChartSpline,
+  analysis: ScanSearch,
+  report: ChartNoAxesColumn,
+  practice: BookOpenCheck,
+};
 const TABS: Tab[] = ['chart', 'analysis', 'report', 'practice'];
 type Line = { kind: 'best' | 'actual'; step: number; playing: boolean };
 type Practice = {
@@ -73,6 +99,9 @@ export default function ReviewScreen({
   onExplore,
   onExit,
   exitTo,
+  initialDrill = 0,
+  resume,
+  assisted: sharedAssisted,
 }: {
   game: ArchivedGame;
   history: readonly Move[];
@@ -82,19 +111,64 @@ export default function ReviewScreen({
   ply: number;
   onPly: (ply: number) => void;
   analysis: ReturnType<typeof useGameAnalysis>;
-  onExplore: () => void;
+  onExplore: (from: ReviewResume) => void;
   onExit: () => void;
   /** Where leaving the review goes, for the back button's label. */
-  exitTo: 'club' | 'game';
+  exitTo: 'club' | 'game' | 'profile' | 'practice';
+  initialDrill?: number;
+  resume?: ReviewResume | null;
+  assisted?: RefObject<Set<number>>;
 }) {
   const { locale, t, notation } = useLocale();
-  const [tab, setTab] = useState<Tab>('chart');
+  const [initial] = useState<Practice | null>(() => {
+    if (
+      resume ||
+      !game.viewerSide ||
+      initialDrill !== ply + 1 ||
+      initialDrill > history.length
+    )
+      return null;
+    const move = moveComparison(
+      history,
+      analysis.analysis,
+      initialDrill,
+      notation,
+    );
+    if (
+      !move?.result?.rating ||
+      !move.best.length ||
+      move.played.side !== game.viewerSide
+    )
+      return null;
+    return { ply: initialDrill, selected: null, state: 'trying', hint: false };
+  });
+  const [recorded, setRecorded] = useState<
+    'growth.corrected' | 'growth.noSave' | 'growth.assisted' | null
+  >(null);
+  const localAssisted = useRef(new Set<number>());
+  const assisted = sharedAssisted ?? localAssisted;
+  const [tab, setTab] = useState<Tab>(
+    resume?.tab ?? (initial ? 'practice' : 'chart'),
+  );
   const [line, setLine] = useState<Line | null>(null);
-  const [practice, setPractice] = useState<Practice | null>(null);
+  const [practice, setPractice] = useState<Practice | null>(initial);
   const [practiceSide, setPracticeSide] = useState<Side>(
     game.viewerSide ?? 'red',
   );
+  const [autoplay, setAutoplay] = useState(false);
+  const [variation, setVariation] = useState<Line['kind']>('actual');
+  const [question, setQuestion] = useState<number | null>(initial?.ply ?? null);
   const total = history.length;
+  // Analysis progress refreshes the parent's callback, not the replay clock.
+  const advance = useEffectEvent(() => {
+    if (ply + 1 >= total) setAutoplay(false);
+    onPly(ply + 1);
+  });
+  useEffect(() => {
+    if (!autoplay || ply >= total) return;
+    const timer = setTimeout(() => advance(), 950);
+    return () => clearTimeout(timer);
+  }, [autoplay, ply, total]);
   const data = analysis.analysis;
   const series = useMemo(() => reviewSeries(data, total), [data, total]);
   const phases = useMemo(
@@ -150,9 +224,19 @@ export default function ReviewScreen({
   }, [playing, line?.step]);
 
   function go(next: number) {
+    setAutoplay(false);
     setLine(null);
     setPractice(null);
     onPly(Math.max(0, Math.min(total, next)));
+  }
+  function seek(next: number) {
+    if (line)
+      setLine({
+        ...line,
+        step: Math.max(0, Math.min(steps.length, next)),
+        playing: false,
+      });
+    else go(next);
   }
   useEffect(() => {
     function key(event: KeyboardEvent) {
@@ -162,8 +246,10 @@ export default function ReviewScreen({
       )
         return;
       if (tab !== 'chart' && tab !== 'analysis') return;
-      if (event.key === 'ArrowLeft') go(ply - 1);
-      if (event.key === 'ArrowRight') go(ply + 1);
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      seek((line?.step ?? ply) + (event.key === 'ArrowLeft' ? -1 : 1));
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -236,6 +322,19 @@ export default function ReviewScreen({
     else if (best && !compared.result.rating)
       marks.push({ at: move.to, text: '★', tone: 'best' });
   }
+  // The comparison card and the arrow on the chart also give the answer away.
+  // Switching tabs, questions or retrying does not start a fresh review.
+  const showedBest =
+    !practice &&
+    !!compared?.result?.rating &&
+    !!compared.best.length &&
+    (tab === 'analysis' || arrows.some((a) => a.tone === 'best'));
+  useEffect(() => {
+    if (showedBest) assisted.current.add(ply);
+    if (practice?.hint || practice?.state === 'revealed')
+      assisted.current.add(practice.ply);
+  }, [showedBest, ply, practice, assisted]);
+
   const drillSide = drill?.played.side ?? null;
   const targets =
     practice?.selected != null && drill
@@ -257,6 +356,18 @@ export default function ReviewScreen({
     ) {
       const correct =
         !!best && best.from === practice.selected && best.to === n;
+      const answer = drill.result?.before.pv[0];
+      if (correct && answer && !game.startFen && game.viewerSide === side) {
+        if (practice.hint || assisted.current.has(practice.ply)) {
+          setRecorded('growth.assisted');
+        } else {
+          const saved = rememberDrill(
+            trainingStorage(),
+            drillKey(game, practice.ply, answer),
+          );
+          setRecorded(saved ? 'growth.corrected' : 'growth.noSave');
+        }
+      }
       setPractice({
         ...practice,
         selected: null,
@@ -270,50 +381,49 @@ export default function ReviewScreen({
     });
   }
   function startDrill(at: number) {
+    const move = history[at - 1];
+    if (!move) return;
+    setPracticeSide(move.side);
+    setTab('practice');
+    setAutoplay(false);
+    setQuestion(at);
+    setRecorded(null);
     setLine(null);
     onPly(at - 1);
     setPractice({ ply: at, selected: null, state: 'trying', hint: false });
   }
 
-  const label = archiveLabel(game, locale);
-  const mistakes = report[practiceSide].mistakes;
+  const outcome =
+    game.result.winner === 'draw'
+      ? t('result.draw')
+      : t('result.sideWon', { side: sideName(locale, game.result.winner) });
+
+  const keyMove = priorities(
+    game.viewerSide
+      ? report[game.viewerSide].mistakes
+      : [...report.red.mistakes, ...report.black.mistakes],
+  )[0];
+  const mistakes = priorities(report[practiceSide].mistakes);
   const drillIndex = practice
     ? mistakes.findIndex((m) => m.ply === practice.ply)
     : -1;
 
-  function lineControls(kind: Line['kind'], moves: LineStep[]) {
-    const active = line?.kind === kind ? line : null;
-    const step = active?.step ?? 0;
+  const chosen = mistakes.find((m) => m.ply === question) ?? mistakes[0];
+  function variationButton(kind: Line['kind'], moves: LineStep[]) {
     return (
-      <div className="line-controls">
-        <button
-          aria-label={t(active?.playing ? 'line.pause' : 'line.play')}
-          disabled={!moves.length}
-          onClick={() =>
-            setLine(
-              active?.playing && step < moves.length
-                ? { ...active, playing: false }
-                : { kind, step: step < moves.length ? step : 0, playing: true },
-            )
-          }
-        >
-          {active?.playing && step < moves.length ? <Pause /> : <Play />}
-        </button>
-        <button
-          aria-label={t('line.prev')}
-          disabled={!active || step === 0}
-          onClick={() => setLine({ kind, step: step - 1, playing: false })}
-        >
-          <ChevronLeft />
-        </button>
-        <button
-          aria-label={t('line.next')}
-          disabled={!moves.length || step >= moves.length}
-          onClick={() => setLine({ kind, step: step + 1, playing: false })}
-        >
-          <ChevronRight />
-        </button>
-      </div>
+      <button
+        className="variation-select"
+        aria-label={t(kind === 'actual' ? 'review.played' : 'review.best')}
+        aria-pressed={variation === kind}
+        disabled={!moves.length}
+        onClick={() => {
+          setVariation(kind);
+          setLine(null);
+          setAutoplay(false);
+        }}
+      >
+        <span />
+      </button>
     );
   }
 
@@ -397,7 +507,7 @@ export default function ReviewScreen({
             )}
             <small>{scoreText(playedScore(result), locale)}</small>
           </div>
-          {lineControls('actual', actual)}
+          {variationButton('actual', actual)}
         </div>
         <div
           className={`compare-row best ${line?.kind === 'best' ? 'active' : ''}`}
@@ -414,8 +524,14 @@ export default function ReviewScreen({
               {same ? t('review.same') : scoreText(result.before.score, locale)}
             </small>
           </div>
-          {lineControls('best', best)}
+          {variationButton('best', best)}
         </div>
+        {result.rating && best[0] && !same && (
+          <button className="review-priority" onClick={() => startDrill(ply)}>
+            <RotateCcw size={16} />
+            {t('growth.retryMove')}
+          </button>
+        )}
         {commentary && commentaryCard(commentary, best[0]?.text ?? '')}
         {lineMoves()}
       </div>
@@ -434,7 +550,6 @@ export default function ReviewScreen({
       <div className={`report-side ${s}`}>
         <span>{playerName(locale, game.players[s])}</span>
         <strong>{report[s].overall ?? '—'}</strong>
-        <small>{t('report.overall')}</small>
       </div>
     );
     const rows: [string, (s: Side) => string][] = [
@@ -458,10 +573,7 @@ export default function ReviewScreen({
       <div className="review-report">
         <div className="report-sides">
           {side('red')}
-          <div className="report-result">
-            <b>{label.result}</b>
-            <small>{reasonText(locale, game.result.reason)}</small>
-          </div>
+          <div className="report-result">{t('report.overall')}</div>
           {side('black')}
         </div>
         <table className="report-table">
@@ -530,43 +642,44 @@ export default function ReviewScreen({
               });
     return (
       <div className="review-practice">
+        {practice?.state === 'solved' && recorded !== null && (
+          <output className="practice-saved">{t(recorded)}</output>
+        )}
         <div className="practice-picker">
-          <select
-            id="practice-side"
-            aria-label={t('practice.side')}
-            value={practiceSide}
-            onChange={(event) => {
-              const side = event.target.value as Side,
-                first = report[side].mistakes[0];
-              setPracticeSide(side);
-              if (first) startDrill(first.ply);
-              else {
-                setLine(null);
-                setPractice(null);
-              }
-            }}
-          >
-            {(['red', 'black'] as Side[]).map((s) => (
-              <option key={s} value={s}>
+          <strong>{t('practice.side')}</strong>
+          <fieldset className="practice-sides" aria-label={t('practice.side')}>
+            {(['red', 'black'] as const).map((side) => (
+              <button
+                key={side}
+                aria-pressed={practiceSide === side}
+                onClick={() => {
+                  if (side === practiceSide) return;
+                  setPracticeSide(side);
+                  setQuestion(null);
+                  setPractice(null);
+                  setRecorded(null);
+                  setLine(null);
+                }}
+              >
+                <SideStone side={side} />
                 {t('practice.sideOption', {
-                  side: sideName(locale, s),
-                  n: report[s].mistakes.length,
+                  side: sideName(locale, side),
+                  n: report[side].mistakes.length,
                 })}
-              </option>
+              </button>
             ))}
-          </select>
+          </fieldset>
           {mistakes.length > 0 && (
             <select
               id="practice-question"
               aria-label={t('practice.choose')}
-              value={practice?.ply ?? ''}
-              onChange={(event) => startDrill(Number(event.target.value))}
+              value={chosen?.ply ?? ''}
+              onChange={(event) => {
+                const at = Number(event.target.value);
+                if (practice) startDrill(at);
+                else setQuestion(at);
+              }}
             >
-              {!practice && (
-                <option value="" disabled>
-                  {t('practice.choose')}
-                </option>
-              )}
               {mistakes.map((m, i) => (
                 <option key={m.ply} value={m.ply}>
                   {t('practice.question', {
@@ -608,15 +721,11 @@ export default function ReviewScreen({
 
   /** One bar under the panel, holding only what the current view can do. */
   function actionBar() {
-    if (tab === 'report') return null;
     if (tab === 'practice') {
       if (!practice)
-        return mistakes.length ? (
+        return chosen ? (
           <footer className="review-nav">
-            <button
-              className="primary"
-              onClick={() => startDrill(mistakes[0].ply)}
-            >
+            <button className="primary" onClick={() => startDrill(chosen.ply)}>
               {t('practice.start')}
             </button>
           </footer>
@@ -677,16 +786,7 @@ export default function ReviewScreen({
         <footer className="review-nav">
           {finished ? (
             <>
-              <button
-                onClick={() =>
-                  setPractice({
-                    ...practice,
-                    state: 'trying',
-                    hint: false,
-                    selected: null,
-                  })
-                }
-              >
+              <button onClick={() => startDrill(practice.ply)}>
                 <RotateCcw /> {t('practice.again')}
               </button>
               <button
@@ -730,27 +830,70 @@ export default function ReviewScreen({
         </footer>
       );
     }
+    // The first analysed move can arrive while replaying from the opening.
+    // Keep Pause attached to the game until that replay stops.
+    const variations =
+      !autoplay &&
+      tab === 'analysis' &&
+      compared?.result &&
+      compared[variation].length > 0;
+    const active = variations ? playing : autoplay;
+    const play = () => {
+      if (variations) {
+        const at = line?.step ?? 0;
+        setLine({
+          kind: variation,
+          step: at >= compared[variation].length ? 0 : at,
+          playing: !playing,
+        });
+      } else {
+        if (ply >= total) go(0);
+        setAutoplay(!autoplay);
+      }
+    };
+    const at = line ? line.step : ply,
+      max = line ? steps.length : total;
+    const playText = t(
+      active ? 'line.pause' : variations ? 'line.play' : 'practice.play',
+    );
     return (
-      <footer className="review-nav">
+      <footer className="review-nav review-transport">
         <button
-          className="icon"
-          onClick={() => go(0)}
-          disabled={!ply}
           aria-label={t('review.nav.start')}
+          disabled={!at}
+          onClick={() => seek(0)}
         >
           <ChevronFirst />
         </button>
-        <button onClick={() => go(ply - 1)} disabled={!ply}>
-          <ChevronLeft /> {t('review.nav.prev')}
-        </button>
-        <button onClick={() => go(ply + 1)} disabled={ply >= total}>
-          {t('review.nav.next')} <ChevronRight />
+        <button
+          aria-label={t('review.nav.prev')}
+          disabled={!at}
+          onClick={() => seek(at - 1)}
+        >
+          <ChevronLeft />
         </button>
         <button
-          className="icon"
-          onClick={() => go(total)}
-          disabled={ply >= total}
+          className={
+            variations ? 'primary play-variation' : 'primary play-round'
+          }
+          aria-label={playText}
+          disabled={!total}
+          onClick={play}
+        >
+          {active ? <Pause /> : <Play fill="currentColor" />}
+          {variations && playText}
+        </button>
+        <button
+          aria-label={t('review.nav.next')}
+          disabled={at >= max}
+          onClick={() => seek(at + 1)}
+        >
+          <ChevronRight />
+        </button>
+        <button
           aria-label={t('review.nav.end')}
+          disabled={at >= max}
+          onClick={() => seek(max)}
         >
           <ChevronLast />
         </button>
@@ -765,25 +908,20 @@ export default function ReviewScreen({
           className="review-icon"
           onClick={onExit}
           aria-label={t(
-            exitTo === 'club' ? 'review.exit.club' : 'play.backToGame',
+            exitTo === 'profile'
+              ? 'profile.title'
+              : exitTo === 'practice'
+                ? 'review.tab.practice'
+                : exitTo === 'club'
+                  ? 'review.exit.club'
+                  : 'play.backToGame',
           )}
         >
           <ArrowLeft />
         </button>
         <div>
           <strong>{t('review.title')}</strong>
-          {/* Long names give way, so the result always shows. */}
-          <span className="review-players">
-            <span className="player-name">
-              {playerName(locale, game.players.red)}
-            </span>
-            {' · '}
-            <span className="player-name">
-              {playerName(locale, game.players.black)}
-            </span>
-            {' · '}
-            <span>{label.result}</span>
-          </span>
+          <span className="review-players">{outcome}</span>
         </div>
         <span className="review-ply">
           {ply} / {total}
@@ -791,7 +929,12 @@ export default function ReviewScreen({
         {(tab === 'chart' || tab === 'analysis') && (
           <button
             className="review-icon"
-            onClick={onExplore}
+            onClick={() =>
+              onExplore({
+                gameId: game.id,
+                tab,
+              })
+            }
             aria-label={t('review.explore')}
             title={t('review.explore')}
           >
@@ -825,8 +968,8 @@ export default function ReviewScreen({
             }
           />
         </div>
-        <EvalBar score={score} flipped={boardFlipped} />
       </div>
+      {tab !== 'practice' && actionBar()}
       <div className="review-body">
         {analysis.status === 'error' ? (
           <div className="review-progress" aria-live="polite">
@@ -865,25 +1008,60 @@ export default function ReviewScreen({
           role="tablist"
           aria-label={t('review.tabs')}
         >
-          {TABS.map((key) => (
-            <button
-              key={key}
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => {
-                setTab(key);
-                setLine(null);
-                if (key !== 'practice') setPractice(null);
-                else if (!practice && mistakes[0]) startDrill(mistakes[0].ply);
-              }}
-            >
-              {t(`review.tab.${key}`)}
-            </button>
-          ))}
+          {TABS.map((key) => {
+            const Icon = ICONS[key];
+            return (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => {
+                  if (key === tab) return;
+                  setAutoplay(false);
+                  setVariation('actual');
+                  setTab(key);
+                  setLine(null);
+                  if (key !== 'practice') {
+                    if (practice) onPly(practice.ply);
+                    setPractice(null);
+                  } else {
+                    const target =
+                      compared?.result?.rating && compared.best[0]
+                        ? ply
+                        : (mistakes[0]?.ply ?? keyMove?.ply);
+                    if (target) setPracticeSide(history[target - 1].side);
+                    setQuestion(target ?? null);
+                  }
+                }}
+              >
+                <Icon aria-hidden="true" />
+                {t(`review.tab.${key}`)}
+              </button>
+            );
+          })}
         </div>
-        <section className="review-panel" role="tabpanel">
+        <section key={tab} className="review-panel" role="tabpanel">
           {tab === 'chart' && (
             <>
+              <div className="review-highlight">
+                {keyMove && done === total ? (
+                  <button
+                    className="review-key"
+                    onClick={() => {
+                      go(keyMove.ply);
+                      setTab('analysis');
+                    }}
+                  >
+                    {t('growth.turningPoint', {
+                      n: keyMove.ply,
+                      rating: ratingLabel(locale, keyMove.rating, true),
+                    })}
+                  </button>
+                ) : (
+                  <span>{t('review.tab.chart')}</span>
+                )}
+                <span>{scoreText(score, locale)}</span>
+              </div>
               <EvalChart series={series} ply={ply} phases={phases} onPly={go} />
               {/* The quick analysis is done: the deep one, slower, waits to be asked for. */}
               {!analysis.busy &&
@@ -905,8 +1083,8 @@ export default function ReviewScreen({
           {tab === 'report' && reportTab()}
           {tab === 'practice' && practiceTab()}
         </section>
+        {tab === 'practice' && actionBar()}
       </div>
-      {actionBar()}
     </main>
   );
 }

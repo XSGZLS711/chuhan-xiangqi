@@ -65,6 +65,10 @@ const serviceWorker: Plugin = {
     // (lib/game-audio.ts).
     const loaded = [
       '/icon.svg',
+      '/art/generals.webp',
+      '/art/crossing.svg',
+      '/art/trail.svg',
+      '/art/streak.svg',
       '/sounds/move.mp3',
       '/sounds/calls/capture.mp3',
       '/sounds/calls/check.mp3',

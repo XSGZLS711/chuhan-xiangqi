@@ -1,4 +1,5 @@
 'use client';
+import { Streak } from './club-marks';
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import confetti from 'canvas-confetti';
 import { ChevronRight, Map as MapIcon, RotateCcw, X } from 'lucide-react';
@@ -34,10 +35,12 @@ function SlamStars({
   stars,
   kept,
   cap,
+  animate,
 }: {
   stars: Stars;
   kept: number;
   cap: number;
+  animate: boolean;
 }) {
   const id = useId();
   const sparks = useRef<HTMLCanvasElement | null>(null);
@@ -57,7 +60,7 @@ function SlamStars({
     });
     fire.current = create;
     return () => create.reset();
-  }, []);
+  }, [animate]);
   function burst(slot: Element) {
     const canvas = sparks.current;
     if (!canvas || !fire.current) return;
@@ -81,9 +84,12 @@ function SlamStars({
   }
   return (
     <>
-      <canvas ref={sparks} className="puzzle-sparks" aria-hidden="true" />
+      {animate && (
+        <canvas ref={sparks} className="puzzle-sparks" aria-hidden="true" />
+      )}
       <span
         className="puzzle-stars"
+        data-motion={animate ? 'on' : 'off'}
         aria-hidden="true"
         style={
           {
@@ -191,6 +197,10 @@ function SlamStars({
 /** The end of a 残局闯关 level: passed, under the level's name, its stars slamming down, or
  * not. ✕ leaves the board to look at; the banner above it still says how it went. */
 export default function PuzzleResult({
+  daily,
+  animate,
+  streakDays,
+  saved,
   open,
   onOpenChange,
   solved,
@@ -207,6 +217,10 @@ export default function PuzzleResult({
   onNext,
   onMap,
 }: {
+  daily: boolean;
+  animate: boolean;
+  streakDays: number;
+  saved: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   solved: boolean;
@@ -244,23 +258,37 @@ export default function PuzzleResult({
         >
           <X size={20} />
         </button>
-        <LikeButton
-          liked={liked}
-          onClick={onLike}
-          className="puzzle-result-like"
-          size={21}
-        />
+        {!daily && (
+          <LikeButton
+            liked={liked}
+            onClick={onLike}
+            className="puzzle-result-like"
+            size={21}
+          />
+        )}
         <DialogTitle className={solved ? 'passed' : ''}>
           {solved ? name : t('endgames.failed')}
         </DialogTitle>
         {solved && (
-          <SlamStars stars={stars} kept={kept} cap={cooling?.stars ?? 3} />
+          <SlamStars
+            animate={animate}
+            stars={stars}
+            kept={kept}
+            cap={cooling?.stars ?? 3}
+          />
         )}
         <DialogDescription className={solved ? 'sr-only' : ''}>
           {solved
             ? `${t('endgames.passed')} · ${level} · ${t(capped ? `endgames.stars.capped.${stars as 1 | 2}` : `endgames.stars.${stars}`)}`
             : verdict}
         </DialogDescription>
+        {daily &&
+          solved &&
+          (saved ? (
+            <Streak days={streakDays} />
+          ) : (
+            <p className="puzzle-result-cooling">{t('growth.noSave')}</p>
+          ))}
         {solved && cooling && stars < 3 && (
           <p className="puzzle-result-cooling">
             {tn('endgames.cooling.again', cooling.left)}
@@ -279,7 +307,7 @@ export default function PuzzleResult({
           ) : (
             <button className="primary-button" onClick={onMap}>
               <MapIcon size={17} />
-              {t('endgames.map')}
+              {t(daily ? 'ai.back' : 'endgames.map')}
             </button>
           )}
         </div>

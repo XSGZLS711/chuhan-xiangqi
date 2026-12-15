@@ -213,7 +213,15 @@ const [r3,b3]=await players(client(),client());
 let dropAck=false;const bt=transport(b3,{onSend:(ws,message)=>{if(dropAck&&message.includes('"t":"act"')){dropAck=false;ws.close();}}});
 const created=await lib.createRoom('红方',0,'red',transport(r3));
 const red3=page(created.id,transport(r3)),black3=page(created.id,bt);syncs.push(red3,black3);
-await until(()=>black3.room);await black3.sync.send('join',{name:'黑方'});await until(()=>red3.room?.players.black);await readyPages(red3,black3);
+await until(() => black3.room);
+await black3.sync.send('join', { name: '黑方' });
+await until(() => red3.room?.players.black);
+await Promise.all([red3.sync.send('ready'), black3.sync.send('ready')]);
+await until(() => !red3.room.ready && !black3.room.ready);
+ok(
+  '两边在同一版本同时点准备，各点一次就开局',
+  red3.room.note.key === 'started' && black3.room.note.key === 'started',
+);
 ok('页面端同步（lib/room-sync.ts）走 WebSocket，入座成功',red3.sync.mode==='socket'&&black3.sync.mode==='socket'&&black3.room.you==='black');
 let after=await red3.sync.send('move',{from:70,to:67});await until(()=>black3.room.version===after.version);
 const full=(await b3.request('GET',created.id)).data;

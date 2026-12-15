@@ -3,6 +3,7 @@ import { ratingLabel, type AnalysisScore } from '@/lib/game-analysis';
 import { useLocale } from '@/lib/use-locale';
 import {
   phaseLabel,
+  phaseOf,
   redShare,
   scoreParts,
   scoreText,
@@ -51,18 +52,8 @@ export function EvalChart({
   return (
     <div className="eval-chart">
       <div className="eval-chart-area">
-        <span
-          className="chart-scale red"
-          style={css({ '--y': `${(y(scale) / H) * 100}%` })}
-        >
-          {t('chart.red', { scale })}
-        </span>
-        <span
-          className="chart-scale"
-          style={css({ '--y': `${(y(-scale) / H) * 100}%` })}
-        >
-          {t('chart.black', { scale })}
-        </span>
+        <span className="chart-scale red">{t('chart.red', { scale })}</span>
+        <span className="chart-scale">{t('chart.black', { scale })}</span>
         {/* Inset so the first and last moves are not clipped by the frame. */}
         <div className="eval-chart-plot">
           <svg
@@ -89,7 +80,7 @@ export function EvalChart({
               />
             ))}
             <line className="chart-zero" x1="0" x2={W} y1={H / 2} y2={H / 2} />
-            {[phases.middle, phases.end].map(
+            {Array.from(new Set([phases.middle, phases.end])).map(
               (at) =>
                 at !== null && (
                   <line
@@ -124,19 +115,6 @@ export function EvalChart({
               </>
             )}
           </svg>
-          {phases.middle !== null && (
-            <span className="chart-phase-tag" style={pct(phases.middle, scale)}>
-              {phaseLabel(locale, 'middle')}
-            </span>
-          )}
-          {phases.end !== null && (
-            <span
-              className="chart-phase-tag end"
-              style={pct(phases.end, scale)}
-            >
-              {phaseLabel(locale, 'end')}
-            </span>
-          )}
           {series.map(
             (p) =>
               p.rating &&
@@ -179,7 +157,7 @@ export function EvalChart({
         </div>
       </div>
       <div className="eval-chart-ticks" aria-hidden="true">
-        <span>{t('chart.start')}</span>
+        <span>{phaseLabel(locale, phaseOf(ply + 1, phases))}</span>
         <span>{t('chart.ply', { ply, total: series.length - 1 })}</span>
       </div>
     </div>

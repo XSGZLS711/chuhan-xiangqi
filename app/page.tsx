@@ -1,6 +1,4 @@
 'use client';
-import './lobby.css';
-import './profile.css';
 import {
   Suspense,
   use,
@@ -26,6 +24,8 @@ import {
   useResultScreen,
 } from '@/components/result-state';
 import type { QuickSay } from '@/components/quick-chat';
+import { SideStone } from '@/components/club-marks';
+import { House, UserRound, CircleCheck } from 'lucide-react';
 import GameLobby from '@/components/game-lobby';
 import ProfilePage from '@/components/profile-page';
 import {
@@ -46,6 +46,7 @@ import type { MoveStyle } from '@/lib/motion';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   updateFeedback,
+  boardSignature,
   branchFeedback,
   effectDuration,
   endingKey,
@@ -226,15 +227,20 @@ const clockDigits = (ms: number) => {
   const secs = Math.ceil(ms / 1000);
   return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 };
+function clubPage(): 'practice' | 'me' | 'home' {
+  const query = new URLSearchParams(location.search);
+  return query.has('practice') ? 'practice' : query.has('me') ? 'me' : 'home';
+}
+const currentRoom = () =>
+  new URLSearchParams(location.search).get('room') || '';
+
 export default function Home() {
   const { locale, t, tn, notation } = useLocale();
   const { settings, setSetting } = useEffectSettings();
   const account = useAccount();
   const sound = settings.sound;
   const [room, setRoom] = useState<PublicRoom | null>(null),
-    [roomId, setRoomId] = useState(
-      () => new URLSearchParams(location.search).get('room') || '',
-    ),
+    [roomId, setRoomId] = useState(currentRoom),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [connection, setConnection] = useState<'online' | 'offline' | 'loading'>(
@@ -348,11 +354,22 @@ export default function Home() {
   ) {
     if (soundRef.current) audioRef.current?.play(kind, delay, pan, style);
   }
+  // A pushed snapshot can arrive before a simultaneous retry resolves.
+  const interrupted = useRef(false);
+  const [retrying, setRetrying] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   function update(r: PublicRoom) {
     if (!alive.current) return;
     const prev = roomRef.current;
     if (prev?.id === r.id && prev.version > r.version) return;
     setClockOffset(r.serverNow - Date.now());
+    setConnection('online');
+    if (interrupted.current) {
+      interrupted.current = false;
+      setDismissed(false);
+      // A refusal in the first snapshot back takes priority over this notice.
+      setMessage(note('msg.restored'));
+    } else setMessage((m) => (m?.connection ? null : m));
     if (prev?.id === r.id && prev.version !== r.version) {
       const feedback = updateFeedback(prev, r);
       feedbackSounds(
@@ -374,7 +391,17 @@ export default function Home() {
       if (feedback.reset) setBoardEffect(null);
       if (feedback.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
-      setSelected(null);
+      // Chat, renaming and offers also advance the version. Only a changed
+      // position or seat should put down the piece the player is holding.
+      if (
+        prev.round !== r.round ||
+        prev.you !== r.you ||
+        (!prev.result && r.result) ||
+        (viewModeRef.current === 'live' &&
+          (prev.turn !== r.turn ||
+            boardSignature(prev.board) !== boardSignature(r.board)))
+      )
+        setSelected(null);
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (prev.round !== r.round) {
         setReview(null);
@@ -384,8 +411,6 @@ export default function Home() {
     }
     roomRef.current = r;
     setRoom(r);
-    setConnection('online');
-    setMessage((m) => (m?.connection ? null : m));
     if (r.you && orientationRoom.current !== r.id) {
       setFlipped(r.you === 'black');
       orientationRoom.current = r.id;
@@ -432,6 +457,7 @@ export default function Home() {
         }
       },
       onLost(e) {
+        interrupted.current = !!roomRef.current;
         setConnection('offline');
         setMessage(problem(e, 'connection-lost'));
       },
@@ -443,16 +469,34 @@ export default function Home() {
     };
   }, [roomId, ready]);
   async function reconnect() {
-    setConnection('loading');
+    if (retrying) return;
+    const sync = syncRef.current;
+    setRetrying(true);
     try {
       await openSession(undefined, 10000);
+      if (sync !== syncRef.current) return;
       setReady(true);
-      if (roomId && syncRef.current) update(await syncRef.current.refresh());
-      setConnection('online');
-      setMessage(note('msg.restored', { sticky: true }));
+      if (sync) {
+        const fresh = await sync.refresh();
+        if (
+          sync === syncRef.current &&
+          (!roomRef.current || fresh.version >= roomRef.current.version)
+        )
+          update(fresh);
+      } else {
+        setConnection('online');
+        setMessage(note('msg.restored'));
+      }
     } catch {
+      if (
+        sync !== syncRef.current ||
+        (sync && roomRef.current && !interrupted.current)
+      )
+        return;
       setConnection('offline');
       setMessage(note('msg.stillOffline', { sticky: true, connection: true }));
+    } finally {
+      setRetrying(false);
     }
   }
   // Until the page reaches the server it keeps asking on its own, and at once when the phone
@@ -501,6 +545,8 @@ export default function Home() {
     if (locked.current) return false;
     locked.current = true;
     setBusy(true);
+    // A new room notice can arrive before this action's acknowledgement.
+    setMessage(null);
     try {
       const sync = syncRef.current;
       if (kind !== 'create' && !sync)
@@ -516,8 +562,7 @@ export default function Home() {
             )
           : await sync!.send(kind, extra);
       update(data);
-      setSelected(null);
-      setMessage(null);
+      if (kind !== 'chat' && kind !== 'name') setSelected(null);
       if (kind === 'create') {
         setReady(true);
         setRoomId(data.id);
@@ -665,26 +710,30 @@ export default function Home() {
   function toggleSound() {
     changeSetting('sound', !sound);
   }
-  // 我的 (`?me`) stands in the lobby's place; the browser's back button leaves it too.
-  const [profile, setProfile] = useState(false);
+  const [tab, setTab] = useState(clubPage);
   useEffect(() => {
-    const follow = () =>
-      setProfile(new URLSearchParams(location.search).has('me'));
-    follow();
-    addEventListener('popstate', follow);
-    return () => removeEventListener('popstate', follow);
-  }, []);
-  function openProfile() {
-    history.pushState({ profile: true }, '', '?me');
-    setProfile(true);
-    scrollTo(0, 0);
-  }
-  function closeProfile() {
-    if (history.state?.profile) history.back();
-    else {
-      history.replaceState(null, '', location.pathname);
-      setProfile(false);
-    }
+    const follow = () => {
+      // A room owns its socket, seat and clock. Crossing that boundary in
+      // browser history must open the destination just like following its link.
+      if (currentRoom() !== roomId) return location.reload();
+      if (roomId) return;
+      setAnalysis(null);
+      setSelected(null);
+      setModal(null);
+      setTab(clubPage());
+    };
+    window.addEventListener('popstate', follow);
+    return () => window.removeEventListener('popstate', follow);
+  }, [roomId]);
+  function openTab(next: ReturnType<typeof clubPage>) {
+    if (next !== tab)
+      history.pushState(
+        null,
+        '',
+        next === 'home' ? location.pathname : '?' + next,
+      );
+    setTab(next);
+    window.scrollTo(0, 0);
   }
   function startAnalysis() {
     setSheet(null);
@@ -1118,11 +1167,18 @@ export default function Home() {
   );
   const opponent = room?.you ? room.players[opposite(room.you)] : null;
   const lobby = !room && !roomId && !analysis;
+  const disconnected =
+    room && connection === 'offline' && !analysis && !room.result && !dismissed;
+  const restored =
+    room &&
+    message &&
+    'key' in message.text &&
+    message.text.key === 'msg.restored';
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
   return (
     <main
-      className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && profile ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
+      className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
       style={viewportStyle}
       onPointerDown={unlockSound}
       onKeyDownCapture={unlockSound}
@@ -1158,8 +1214,6 @@ export default function Home() {
               </button>
             </>
           )}
-          {/* The lobby's corner keeps 语言 and 我的 (Lucian's choice): the connection shows
-              there only once it is lost, and 对局规则 is on 我的. */}
           {(!lobby || connection === 'offline') && (
             <button
               title={t(
@@ -1190,12 +1244,31 @@ export default function Home() {
             </button>
           )}
           {lobby && <LanguageSwitch />}
-          <AccountMenu
-            account={account}
-            onOpen={lobby ? openProfile : undefined}
-          />
+          {!lobby && <AccountMenu account={account} />}
         </div>
       </header>
+      {lobby && (
+        <nav className="club-nav" aria-label={t('brand.name')}>
+          {(
+            [
+              ['home', 'club.home', House, 'club-start'],
+              ['practice', 'review.tab.practice', BookOpen, 'lobby-growth'],
+              ['me', 'profile.title', UserRound, 'club-me'],
+            ] as const
+          ).map(([id, key, Icon, style]) => (
+            <button
+              type="button"
+              className={style}
+              key={id}
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => openTab(id)}
+            >
+              <Icon aria-hidden="true" />
+              {t(key)}
+            </button>
+          ))}
+        </nav>
+      )}
       {room && (
         <GameTopBar
           back={{ label: t('dock.leave'), href: './' }}
@@ -1297,7 +1370,46 @@ export default function Home() {
           </button>
         </output>
       )}
-      {message && (
+      {disconnected && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDismissed(true);
+          }}
+        >
+          <DialogContent
+            className="chess-dialog room-disconnected"
+            showCloseButton={false}
+          >
+            <WifiOff aria-hidden="true" />
+            <DialogTitle>{t('club.lost')}</DialogTitle>
+            {!retrying &&
+              message &&
+              'key' in message.text &&
+              message.text.key === 'msg.stillOffline' && (
+                <output>{t('msg.stillOffline')}</output>
+              )}
+            {room.clockMinutes && started(room) ? (
+              <DialogDescription>{t('club.running')}</DialogDescription>
+            ) : null}
+            <button
+              className="primary-button"
+              disabled={retrying}
+              onClick={reconnect}
+            >
+              <RefreshCw size={17} className={retrying ? 'animate-spin' : ''} />
+              {t('room.reconnect.label')}
+            </button>
+          </DialogContent>
+        </Dialog>
+      )}
+      {restored && (
+        <output className="room-restored">
+          <CircleCheck size={16} />
+          {t('msg.restored')}
+        </output>
+      )}
+      {message && !restored && !(room && message.connection) && (
         <output className="notice">
           <span>
             {'key' in message.text
@@ -1314,11 +1426,12 @@ export default function Home() {
           </button>
         </output>
       )}
-      {lobby && profile ? (
+      {lobby && tab !== 'home' ? (
         <ProfilePage
           account={account}
           name={name}
-          onBack={closeProfile}
+          practice={tab === 'practice'}
+          onPractice={() => openTab('practice')}
           onRules={() => setModal('rules')}
         />
       ) : lobby ? (
@@ -1573,6 +1686,7 @@ export default function Home() {
       {room && (
         <>
           <MobileDock
+            onRecord={() => setSheet('record')}
             messages={room.chat}
             you={room.you}
             names={room.players}
@@ -1671,7 +1785,12 @@ export default function Home() {
                       className={createSide === side ? 'selected' : ''}
                       onClick={() => setCreateSide(side)}
                     >
-                      {t(side === 'red' ? 'ai.setup.red' : 'ai.setup.black')}
+                      <SideStone side={side} />
+                      {t(
+                        side === 'red'
+                          ? 'ai.setup.redPlain'
+                          : 'ai.setup.blackPlain',
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1863,7 +1982,8 @@ export default function Home() {
                 }
               : null
           }
-          effect={visibleEffect(boardEffect, settings)}
+          effect={boardEffect}
+          animate={settings.resultEffects}
           onStamp={(kind, delay) => playSound(kind, delay)}
           steam={{
             label: steamButton?.label,

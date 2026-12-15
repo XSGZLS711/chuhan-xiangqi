@@ -1,0 +1,472 @@
+import assert from 'node:assert/strict';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { LocaleProvider } from '../lib/use-locale';
+import { LOCALES, t } from '../lib/i18n';
+import {
+  createAiMatch,
+  playAiMove,
+  squareToEngine,
+  engineMove,
+} from '../lib/ai-game';
+import { boardFen } from '../lib/position';
+import { type ArchivedGame } from '../lib/archive';
+import { createAnalysisCache } from '../lib/analysis-cache';
+import { GAME_ANALYSIS_PROFILES } from '../lib/analyse-game';
+import {
+  completeMoveAnalysis,
+  createGameAnalysis,
+  type PositionEvaluation,
+} from '../lib/game-analysis';
+import { CLASSICS } from '../lib/classics';
+import { gamePhases, reviewReport } from '../lib/review';
+import {
+  loadEndgames,
+  readStars,
+  saveLast,
+  readLast,
+  readCooling,
+  saveHelp,
+  currentLevel,
+} from '../lib/endgames';
+import { REASON } from '../lib/tokens';
+import {
+  dayNumber,
+  dailyPuzzle,
+  dailyCap,
+  saveDailyHelp,
+  saveDaily,
+  trainingDays,
+  streak,
+  readDrills,
+  rememberDrill,
+  clearTraining,
+} from '../lib/training';
+import {
+  openings,
+  matingPatterns,
+  performanceFor,
+  priorities,
+  recentPerformance,
+  playedGames,
+  drillKey,
+} from '../lib/growth';
+import { drawCard } from '../lib/game-card';
+import type { useGameAnalysis } from '../lib/use-game-analysis';
+import ReviewScreen, { type ReviewResume } from '../components/review-screen';
+import GrowthPanel, { Trend } from '../components/growth-panel';
+import { EvalChart } from '../components/eval-chart';
+import GameLobby from '../components/game-lobby';
+
+const memory = new Map<string, string>();
+const storage = {
+  getItem: (key: string) => memory.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    memory.set(key, value);
+  },
+  removeItem: (key: string) => {
+    memory.delete(key);
+  },
+};
+const day = dayNumber(new Date(2026, 11, 15, 0, 0));
+assert.equal(day, dayNumber(new Date(2026, 11, 15, 23, 59, 59)));
+assert.equal(
+  dayNumber(new Date(2027, 0, 1)) - dayNumber(new Date(2026, 11, 31, 23)),
+  1,
+);
+assert.equal(
+  dayNumber(new Date(2026, 2, 9)) - dayNumber(new Date(2026, 2, 8)),
+  1,
+);
+assert.equal(
+  dayNumber(new Date(2026, 10, 2)) - dayNumber(new Date(2026, 10, 1)),
+  1,
+);
+const library = await loadEndgames();
+const pool = library.filter((p) => p.mate >= 1 && p.mate <= 3);
+const ids = new Set(pool.map((_, i) => dailyPuzzle(library, day + i)?.id));
+assert.equal(ids.size, pool.length);
+assert.equal(dailyPuzzle([], day), null);
+const puzzle = dailyPuzzle(library, day)!;
+assert.equal(puzzle, dailyPuzzle(library, day));
+assert.equal(puzzle, dailyPuzzle(library, day + pool.length));
+assert.notEqual(puzzle, dailyPuzzle(library, day + 1));
+saveLast(storage, library[0].id);
+saveHelp(storage, library[0].id, 2);
+const cooling = readCooling(storage);
+assert.equal(dailyCap(storage, day, puzzle.id), 3);
+saveDailyHelp(storage, day, puzzle.id, 2);
+saveDailyHelp(storage, day, puzzle.id, 1);
+saveDailyHelp(storage, day, puzzle.id, 2);
+assert.equal(dailyCap(storage, day, puzzle.id), 1);
+assert.equal(dailyCap(storage, day + 1, puzzle.id), 3);
+saveDaily(storage, day - 2, 'a', 2);
+saveDaily(storage, day - 1, 'b', 3);
+assert.equal(streak(trainingDays(storage), day), 2);
+assert.equal(streak(trainingDays(storage), day + 1), 0);
+saveDailyHelp(storage, day + 1, 'next', 2);
+saveDaily(storage, day, puzzle.id, 3);
+assert.equal(trainingDays(storage).get(day)?.stars, 1);
+assert.equal(dailyCap(storage, day + 1, 'next'), 2);
+saveDaily(storage, day - 1, 'b', 1);
+assert.equal(trainingDays(storage).get(day - 1)?.stars, 3);
+saveDaily(storage, day - 1, 'other-release', 1);
+assert.deepEqual(trainingDays(storage).get(day - 1), { id: 'b', stars: 3 });
+saveDailyHelp(storage, day, 'other-release', 2);
+assert.equal(dailyCap(storage, day, puzzle.id), 1);
+assert.equal(dailyCap(storage, day, 'other-release'), 2);
+assert.equal(streak(trainingDays(storage), day), 3);
+assert.equal(readStars(storage).size, 0);
+assert.equal(currentLevel(library, readStars(storage))?.id, library[0].id);
+assert.equal(readLast(storage), library[0].id);
+assert.deepEqual(readCooling(storage), cooling);
+console.log(
+  '✓ Calendar days, ' +
+    pool.length +
+    ' distinct daily puzzles, streaks, assistance and isolated chapter progress',
+);
+
+const opening = CLASSICS.find((c) => c.id === 'screen-horses')!;
+const moves = opening.moves.map(
+  ([a, b]) => squareToEngine(a) + squareToEngine(b),
+);
+let match = createAiMatch('black', 'medium');
+for (const [a, b] of opening.moves) match = playAiMove(match, a, b);
+const room = match.room;
+const game: ArchivedGame = {
+  id: 'ai:test:1',
+  version: 1,
+  date: '2026-12-10T08:00:00.000Z',
+  round: 1,
+  mode: { kind: 'ai', level: 'medium' },
+  viewerSide: 'black',
+  players: { red: 'Opponent-Private', black: 'Name-Private' },
+  moves,
+  result: { winner: 'red', reason: REASON.resigned.black },
+  finalFen: boardFen(room.board, room.turn),
+};
+const red = { ...game, viewerSide: 'red' as const };
+const spectator = { ...game, viewerSide: null };
+const setup = { ...game, startFen: 'custom' };
+assert.deepEqual(
+  playedGames([
+    spectator,
+    game,
+    setup,
+    { ...red, moves: [] },
+    { ...game, moves: moves.slice(0, 1) },
+  ]),
+  [game],
+);
+assert.deepEqual(openings([spectator, red, game, setup]), [
+  ['central-cannon', 1],
+  ['screen-horses', 1],
+]);
+assert.deepEqual(matingPatterns([spectator, game, setup, red]), []);
+// A full game, not a composed position: the second cannon mates down the centre.
+const tokens = ['h3e3', 'a7a6', 'e3e7', 'i7i6', 'b3b5', 'a6a5', 'b5e5'];
+let finish = createAiMatch('red', 'medium');
+for (const token of tokens) {
+  const { from, to } = engineMove(token)!;
+  finish = playAiMove(finish, from, to);
+}
+assert.equal(finish.room.result?.reason, REASON.mate);
+const win = {
+  ...red,
+  moves: tokens,
+  result: finish.room.result!,
+  finalFen: boardFen(finish.room.board, finish.room.turn),
+};
+assert.deepEqual(
+  matingPatterns([
+    win,
+    { ...win, viewerSide: 'black' },
+    { ...win, viewerSide: null },
+  ]),
+  [['double-cannon', 1]],
+);
+const score = (value: number, token: string): PositionEvaluation => ({
+  score: { kind: 'cp', value },
+  depth: 12,
+  pv: [token],
+});
+const first = createGameAnalysis(game.id, moves);
+const best = 'h8e8';
+let quick = first;
+for (const [index, token] of moves.entries()) {
+  const mistake = index === 1;
+  quick = completeMoveAnalysis(
+    quick,
+    index + 1,
+    score(mistake ? -450 : 0, mistake ? best : token),
+    score(mistake ? 450 : 0, moves[index + 1] ?? 'a4a5'),
+    score(mistake ? 450 : 0, token),
+  );
+}
+assert.equal(performanceFor(game, first, null), null);
+assert.equal(performanceFor(setup, quick, null), null);
+assert.equal(performanceFor(spectator, quick, null), null);
+assert.equal(performanceFor(red, quick, null)?.score, 100);
+const reviewed = performanceFor(game, quick, null)!;
+assert.equal(
+  reviewed.score,
+  reviewReport(room.history, quick, gamePhases(room.history, room.board)).black
+    .overall,
+);
+assert.equal(reviewed.drills.length, 1);
+const [drill] = reviewed.drills;
+assert.equal(drill.ply, 2);
+assert.equal(drill.rating, 'blunder');
+assert.equal(drill.key, drillKey(game, 2, best));
+assert.notEqual(drill.key, drillKey(game, 2, 'b8e8'));
+assert.notEqual(
+  drill.key,
+  drillKey({ ...game, moves: moves.slice().reverse() }, 2, best),
+);
+const deep = completeMoveAnalysis(
+  first,
+  2,
+  score(0, moves[1]),
+  score(0, moves[2]),
+  score(0, moves[1]),
+);
+assert.equal(performanceFor(game, quick, deep)?.score, 100);
+assert.equal(performanceFor(game, quick, deep)?.drills.length, 0);
+const illegal = completeMoveAnalysis(
+  first,
+  2,
+  score(-500, 'a1a2'),
+  score(500, moves[2]),
+  score(500, moves[1]),
+);
+assert.equal(performanceFor(game, quick, illegal)?.drills.length, 0);
+assert.deepEqual(
+  priorities([
+    { rating: 'mistake' },
+    { rating: 'inaccuracy' },
+    { rating: 'missed-mate' },
+    { rating: 'blunder' },
+  ]).map((x) => x.rating),
+  ['missed-mate', 'blunder', 'mistake', 'inaccuracy'],
+);
+rememberDrill(storage, drill.key);
+rememberDrill(storage, drill.key);
+assert.deepEqual([...readDrills(storage)], [drill.key]);
+assert(![...memory.values()].join('').includes('Private'));
+clearTraining(storage);
+assert.equal(trainingDays(storage).size, 0);
+assert.equal(readDrills(storage).size, 0);
+assert.equal(dailyCap(storage, day, puzzle.id), 3);
+assert.deepEqual(readCooling(storage), cooling);
+for (const invalid of [
+  'null',
+  'broken',
+  JSON.stringify([null, [day, [], 4], [day, 'invalid', 42]]),
+]) {
+  const bad = { ...storage, getItem: () => invalid };
+  assert.equal(trainingDays(bad).size, 0);
+  assert.equal(readDrills(bad).size, 0);
+}
+const denied = {
+  getItem: () => {
+    throw new Error('denied');
+  },
+  setItem: () => {
+    throw new Error('quota');
+  },
+  removeItem: () => {
+    throw new Error('denied');
+  },
+};
+assert.equal(saveDaily(denied, day, puzzle.id, 3), false);
+assert.equal(rememberDrill(denied, drill.key), false);
+assert.equal(saveDaily(null, day, 'id', 3), false);
+clearTraining(denied);
+console.log(
+  '✓ Black-only mistakes, review score parity, deep search, legal moves and local cleanup',
+);
+
+let cached: unknown;
+const cache = createAnalysisCache({
+  read: async () => cached,
+  write: async (entry) => {
+    cached = entry;
+  },
+});
+await cache.save(game, {
+  ...quick,
+  profile: GAME_ANALYSIS_PROFILES.quickClassical,
+});
+const recent = await recentPerformance(
+  [game, setup, spectator],
+  (g, mode) => cache.load(g, mode),
+  () => false,
+);
+assert.equal(recent[0]?.drills[0]?.key, drill.key);
+assert.equal(
+  (
+    await recentPerformance(
+      [{ ...game, finalFen: 'changed' }],
+      (g, mode) => cache.load(g, mode),
+      () => false,
+    )
+  ).length,
+  0,
+);
+let reads = 0;
+const batch = Array.from({ length: 52 }, (_, i) => ({
+  ...game,
+  id: String(i),
+}));
+await recentPerformance(
+  batch,
+  async () => {
+    reads++;
+    return null;
+  },
+  () => false,
+);
+assert.equal(reads, 40);
+await recentPerformance(
+  batch,
+  async () => {
+    reads++;
+    return null;
+  },
+  () => true,
+);
+assert.equal(reads, 40);
+console.log(
+  '✓ Validated cache, stale game rejection, cancellation and bounded reads',
+);
+
+const screen = (
+  initialDrill: number,
+  archive: ArchivedGame = game,
+  data = quick,
+  ply = 1,
+  resume?: ReviewResume,
+) =>
+  renderToStaticMarkup(
+    <ReviewScreen
+      game={archive}
+      history={room.history}
+      finalBoard={room.board}
+      ply={ply}
+      initialDrill={initialDrill}
+      resume={resume}
+      onPly={() => {}}
+      onExplore={() => {}}
+      onExit={() => {}}
+      exitTo="profile"
+      flipped
+      analysis={
+        {
+          analysis: data,
+          status: 'complete',
+          enabled: true,
+          busy: false,
+          mode: 'quick',
+          deepDone: 0,
+          deepComplete: false,
+        } as ReturnType<typeof useGameAnalysis>
+      }
+    />,
+  );
+const practice = screen(2);
+assert.match(practice, /class="review-practice"/);
+assert.match(
+  practice,
+  /aria-pressed="true"><span aria-hidden="true" class="side-stone black"/,
+);
+assert(!practice.includes('class="eval-bar"'));
+assert.match(practice, /role="tablist"/);
+assert.match(practice, /class="review-players">红方胜/);
+assert.match(practice, /value="2" selected/);
+const twoDrills = completeMoveAnalysis(
+  quick,
+  4,
+  score(-400, 'b8e8'),
+  score(400, 'a4a5'),
+  score(400, moves[3]),
+);
+assert.equal(performanceFor(game, twoDrills, null)?.drills.length, 2);
+assert.match(
+  screen(4, game, twoDrills, 3),
+  /value="4" selected/,
+  'Opening the second drill selects the move on the board',
+);
+const resumed = screen(4, game, twoDrills, 3, {
+  gameId: game.id,
+  tab: 'analysis',
+});
+assert.match(resumed, /class="review-compare"/);
+assert(!resumed.includes('class="review-practice"'));
+assert(!practice.includes('board-arrow best'));
+assert(!screen(2, red).includes('class="review-practice"'));
+assert(!screen(20).includes('class="review-practice"'));
+const chart = renderToStaticMarkup(
+  <EvalChart
+    series={[{ ply: 0, rating: null, value: 0 }]}
+    phases={{ middle: 0, end: 0 }}
+    ply={0}
+    onPly={() => {}}
+  />,
+);
+assert.equal((chart.match(/class="chart-phase"/g) ?? []).length, 1);
+assert(!chart.includes('chart-phase-tag'));
+for (const locale of LOCALES) {
+  const markup = renderToStaticMarkup(
+    <LocaleProvider initialLocale={locale} page="home">
+      <GameLobby
+        signedIn={false}
+        friendDisabled={false}
+        onCreate={() => {}}
+        onExplore={() => {}}
+      />
+      <GrowthPanel games={[game]} />
+      <Trend results={recent} />
+    </LocaleProvider>,
+  );
+  assert(markup.includes('class="lobby-choices"'));
+  assert(markup.includes('class="lobby-endgames-map"'));
+  assert(markup.includes('class="lobby-daily"'));
+  assert(markup.includes('class="day-streak"'));
+  assert(markup.includes(t(locale, 'growth.title')));
+  assert(markup.includes(t(locale, 'growth.daily')));
+  assert(markup.includes(t(locale, 'pattern.iron-bolt')));
+  assert(markup.includes(t(locale, 'pattern.screen-horses')));
+  assert(markup.includes('href="./ai/?daily"'));
+  assert(markup.includes('game=ai%3Atest%3A1&amp;back=practice'));
+  assert(!markup.includes('NaN'));
+}
+console.log(
+  '✓ Direct drill on the correct side, no leaked answer, chart phases and three-language rendering',
+);
+
+const drawn: string[] = [];
+const ctx = new Proxy(
+  {},
+  {
+    get: (_, prop) => {
+      if (prop === 'fillText')
+        return (text: string) => {
+          drawn.push(text);
+        };
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient')
+        return () => ({ addColorStop() {} });
+      return () => {};
+    },
+  },
+) as CanvasRenderingContext2D;
+drawCard(ctx, {
+  board: room.board,
+  last: engineMove(moves[3]),
+  brand: 'brand',
+  result: 'how',
+  seal: 'seal',
+});
+assert.equal(drawn.length, room.board.filter(Boolean).length + 3);
+assert(
+  !drawn.some((text) => text.includes('Private') || text.includes(game.id)),
+);
+console.log('✓ Anonymous game card draws the real pieces and no player data');

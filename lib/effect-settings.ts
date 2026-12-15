@@ -7,10 +7,13 @@ export type EffectSettings = {
   resultEffects: boolean;
 };
 export type SettingKey = keyof EffectSettings;
-/** The switches people are shown. The rest run on their defaults for now: neither their stored
- * values nor the system's reduced-motion setting are read until a settings page brings them back. */
-export const EFFECT_SWITCHES: readonly SettingKey[] = ['sound'];
-const READ_PREFERENCES = false;
+export const EFFECT_SWITCHES: readonly SettingKey[] = [
+  'sound',
+  'hints',
+  'moveEffects',
+  'resultEffects',
+];
+const READ_PREFERENCES = true;
 export const EFFECT_SETTINGS_KEY = 'chuhan-effects';
 type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 const defaults = (reduced: boolean): EffectSettings => ({

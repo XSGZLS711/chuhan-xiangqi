@@ -28,10 +28,21 @@
   }
 }
 
-/* Whose turn it is: a ring of gold light turns slowly around their seal, and swells with it.
-   It hangs on the seal's frame, beside the seal rather than inside it: nested inside the
-   pulsing seal, both animations left the compositor and restyled the page 60 times a second
-   for as long as the turn lasted. */
+@keyframes tab-mark {
+  from {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+}
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* The seal pulses once at the handover. Keep the slower turn ring on its
+   frame, so the two animations stay on the compositor. */
 .active-player .player-avatar::after {
   content: '';
   position: absolute;
@@ -54,9 +65,7 @@
     transparent 77%
   );
   mask: radial-gradient(circle, transparent 66%, #000 68% 74%, transparent 77%);
-  animation:
-    aura-turn 3.2s linear infinite,
-    turn-pulse 2.2s ease-in-out infinite;
+  animation: aura-turn 4.5s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

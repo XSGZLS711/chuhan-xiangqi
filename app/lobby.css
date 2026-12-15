@@ -1,800 +1,644 @@
+/* The two game modes share a row at every width. The picture is decorative;
+   the diagram, title, score and targets all come from the current position. */
 .app-shell.is-lobby {
-  min-height: 100svh;
+  --club-serif: 'Songti SC', STSong, 'Noto Serif CJK SC', serif;
+  --club-line: #ffffff1a;
+  --club-unit: 1vh;
+  --club-height: clamp(54px, calc(8.25 * var(--club-unit)), 86px);
+  --club-nav: clamp(56px, calc(9 * var(--club-unit)), 88px);
+  --club-pad: clamp(16px, 4.7vw, 28px);
+  position: relative;
+  min-height: calc(100 * var(--club-unit));
+  max-width: 1400px;
   display: flex;
   flex-direction: column;
+  padding: 0 clamp(22px, 5.6vw, 84px);
+}
+@supports (height: 1svh) {
+  .app-shell.is-lobby {
+    --club-unit: 1svh;
+  }
 }
 .is-lobby .site-header {
-  height: 86px;
-  flex: 0 0 86px;
+  min-height: var(--club-height);
+  height: auto;
+  flex: none;
+  border-bottom: 1px solid var(--club-line);
+  background: none;
+}
+.is-lobby .brand {
+  font: 600 clamp(19px, 4.7vw, 25px)/1.15 var(--club-serif);
+  letter-spacing: 0.055em;
+}
+.is-lobby .brand-seal {
+  background: linear-gradient(150deg, #bc614e, #833426);
+  font-size: 1.04em;
+  width: 1.59em;
+  height: 1.78em;
+  border-radius: 4px;
+}
+.is-lobby .locale-menu summary {
+  padding: 8px 0 8px 6px;
+  gap: 6px;
+  color: var(--foreground);
+}
+.is-lobby .locale-menu .tool-label {
+  display: inline;
+}
+.club-nav {
+  display: flex;
+  justify-content: space-around;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: var(--club-height);
+  width: min(38%, 390px);
+}
+.club-nav button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 6px;
+  color: #cec7b8;
+  font: 600 17px/1.35 var(--club-serif);
+}
+.club-nav button svg {
+  display: none;
+}
+.club-nav button[aria-current],
+.club-nav button:hover {
+  color: #ee9681;
+}
+.club-nav button[aria-current]::before {
+  content: '';
+  position: absolute;
+  inset: auto 33% 0;
+  height: 3px;
+  border-radius: 3px;
+  background: #ed8a72;
+  box-shadow: 0 -5px 25px #eb815888;
+  animation: tab-mark 240ms var(--ease-out);
 }
 .game-lobby {
-  width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 40px 0 28px;
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-content: center;
-  align-items: center;
-  gap: 38px 64px;
-}
-.lobby-welcome {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-.lobby-art {
-  width: 290px;
-  height: 220px;
   position: relative;
-  margin-bottom: 28px;
+  align-content: center;
+  grid-template-columns: 1.26fr 1fr;
+  grid-template-rows: auto auto auto auto;
+  gap: clamp(14px, 2.5vh, 28px) clamp(20px, 3vw, 52px);
+  padding-block: 24px 40px;
   isolation: isolate;
 }
-.lobby-grid {
-  position: absolute;
-  inset: 8px 0;
-  border: 1px solid color-mix(in srgb, var(--primary) 15%, transparent);
-  border-radius: 24px;
-  background-color: color-mix(in srgb, var(--accent) 68%, var(--background));
-  background-image:
-    linear-gradient(
-      color-mix(in srgb, var(--primary) 9%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--primary) 9%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 36px 36px;
-  transform: rotate(-6deg);
+.game-lobby a,
+.game-lobby button {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s,
+    filter 0.18s,
+    transform 0.18s;
 }
-.lobby-river {
-  position: absolute;
-  inset: 104px 1px auto;
+.game-lobby :is(button, a):not(:disabled):not(.lobby-endgames-map):active {
+  transform: scale(0.985);
+}
+.lobby-welcome {
+  grid-column: 1/-1;
+  position: relative;
   display: flex;
-  justify-content: space-between;
-  padding: 7px 14px;
-  background: color-mix(in srgb, var(--background) 82%, transparent);
-  border-block: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
-  color: var(--muted-foreground);
-  font-family: 'STKaiti', 'KaiTi', 'Songti SC', serif;
-  letter-spacing: 6px;
-  font-size: 13px;
-  transform: rotate(-6deg);
-  white-space: nowrap;
+  align-items: center;
+  min-height: clamp(134px, 16vw, 230px);
 }
-
-.lobby-piece {
+.lobby-art {
   position: absolute;
-  width: 90px;
-  height: 90px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 5px solid #e0bc7f;
-  background:
-    radial-gradient(circle at 32% 22%, #fffdf2, transparent 46%),
-    radial-gradient(circle at 35% 25%, #fff1cb, #edcc92);
-  box-shadow:
-    inset 0 0 0 1px #a77f46,
-    inset 0 0 0 5px #f5dda9,
-    inset 0 0 0 6px currentColor,
-    0 6px 0 #ab8146,
-    0 14px 20px #39271820;
-  animation: lobby-piece-float 6s ease-in-out infinite;
-  font:
-    57px/1 'Chuhan Pieces',
-    'Kaiti SC',
-    'STKaiti',
-    'KaiTi',
-    serif;
-  color: #333b32;
+  z-index: -1;
+  right: -3%;
+  top: -2%;
+  width: 55%;
+  height: auto;
+  /* Fade at the image edges, not the edges of a taller letterbox. */
+  mask-image:
+    linear-gradient(to right, transparent, #000 36% 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 26% 82%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
-.lobby-piece-back {
-  top: 8px;
-  left: 18px;
-  --tilt: -12deg;
-  --size: 0.8;
-  animation-delay: -1.2s;
-}
-.lobby-piece-black {
-  top: 0;
-  right: 18px;
-  --tilt: 10deg;
-  animation-delay: -3.4s;
-}
-.lobby-piece-red {
-  top: 126px;
-  left: 98px;
-  color: #973c31;
-  --tilt: -8deg;
-  animation-delay: -2.2s;
-}
-.lobby-piece {
-  transform: rotate(var(--tilt, 0deg)) scale(var(--size, 1));
-}
-@keyframes lobby-piece-float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(var(--tilt, 0deg)) scale(var(--size, 1));
-  }
-  50% {
-    transform: translateY(-7px) rotate(calc(var(--tilt, 0deg) + 2.5deg))
-      scale(var(--size, 1));
-  }
-}
-.lobby-intro h1 {
+.lobby-welcome h1 {
   margin: 0;
-  font-family: 'Songti SC', 'STSong', serif;
-  font-size: clamp(26px, 3vw, 34px);
-  line-height: 1.5;
-  letter-spacing: 1px;
+  max-width: 58%;
+  font: 600 clamp(28px, 4vw, 54px)/1.55 var(--club-serif);
+  color: #fff4de;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  text-shadow: 0 2px 9px #110f0d66;
 }
-.lobby-intro > p:last-child {
-  color: var(--muted-foreground);
-  font-size: 14px;
-  margin: 12px 0 0;
+.lobby-welcome br {
+  display: none;
 }
 .lobby-choices {
   display: grid;
-  gap: 16px;
-  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(10px, 1.5vw, 20px);
+  margin-bottom: clamp(20px, 4vw, 52px);
 }
 .lobby-mode {
   display: flex;
   align-items: center;
-  gap: 16px;
-  width: 100%;
-  min-width: 0;
-  min-height: 108px;
-  padding: 22px;
-  border-radius: 20px;
-  border: 1px solid var(--border);
-  text-align: left;
-  text-decoration: none;
-  position: relative;
-  overflow: hidden;
-  transition:
-    transform 0.35s var(--ease-out),
-    box-shadow 0.35s var(--ease-out),
-    background-color 0.25s,
-    border-color 0.25s;
-}
-.lobby-mode:not(:disabled):hover {
-  transform: translateY(-3px);
-}
-.lobby-mode:not(:disabled):active {
-  transform: translateY(0) scale(0.99);
-}
-.lobby-mode > svg {
-  transition: transform 0.35s var(--ease-spring);
-}
-.lobby-mode:not(:disabled):hover > svg {
-  transform: translateX(5px);
-}
-.lobby-mode-icon {
-  transition: transform 0.4s var(--ease-spring);
-}
-.lobby-mode:not(:disabled):hover .lobby-mode-icon {
-  transform: rotate(-8deg) scale(1.08);
-}
-.lobby-mode-friend {
-  background:
-    radial-gradient(180px 100px at 0 0, #ffffff22, transparent 70%),
-    linear-gradient(
-      160deg,
-      color-mix(in srgb, var(--primary) 88%, #fff),
-      var(--primary) 60%,
-      color-mix(in srgb, var(--primary) 86%, #000)
-    );
-  color: #fff9ed;
-  border-color: color-mix(in srgb, var(--primary) 82%, #000);
-  box-shadow:
-    inset 0 1px 0 #ffffff33,
-    0 10px 26px -8px color-mix(in srgb, var(--primary) 55%, transparent);
-}
-.lobby-mode-friend:not(:disabled):hover {
-  box-shadow:
-    inset 0 1px 0 #ffffff3d,
-    0 16px 34px -8px color-mix(in srgb, var(--primary) 62%, transparent);
-}
-.lobby-mode-friend::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    transparent 35%,
-    #ffffff26 50%,
-    transparent 65%
-  );
-  transform: translateX(-120%);
-  transition: transform 0.8s var(--ease-out);
-  pointer-events: none;
-}
-.lobby-mode-friend:not(:disabled):hover::after {
-  transform: translateX(120%);
-}
-.lobby-mode-ai {
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow:
-    var(--shadow-sm),
-    inset 0 1px 0 var(--hairline);
-}
-.lobby-mode-ai:hover {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
-  background: var(--accent);
-  box-shadow: var(--shadow-md);
-}
-.lobby-mode-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  background: #ffffff1f;
-  box-shadow: inset 0 1px 0 #ffffff2e;
-  flex-shrink: 0;
-}
-.lobby-mode-ai .lobby-mode-icon {
-  background: var(--accent);
-  color: var(--emphasis);
-}
-.lobby-mode-copy {
-  display: grid;
-  gap: 7px;
-  flex: 1;
-  min-width: 0;
-}
-.lobby-mode-copy strong {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 1px;
-}
-.lobby-mode-copy > span {
-  font-size: 12px;
-  line-height: 1.5;
-  opacity: 0.82;
-}
-.lobby-mode > svg {
-  flex-shrink: 0;
-}
-:is(.lobby-explore, .lobby-setup) {
-  justify-self: center;
-  display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 7px;
-  border: 0;
-  background: none;
-  min-height: 40px;
-  color: var(--muted-foreground);
-  font-size: 13px;
+  gap: 0.5em;
+  min-width: 0;
+  min-height: clamp(78px, 7.4vw, 108px);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: clamp(10px, 2.7vw, 15px);
+  /* Use the board's grain on both finishes, with a narrow rim catching the light. */
+  background-image:
+    linear-gradient(160deg, #ffdfb323, transparent 50%, #220f0b45), var(--grain);
+  background-blend-mode: normal, soft-light;
+  box-shadow:
+    inset 0 1px 0 #fff2cc40,
+    inset 0 -3px 0 #21130e38,
+    var(--shadow-sm);
+  text-shadow: 0 1px 2px #1c0e0a47;
+  font: 600 clamp(18px, 1.9vw, 26px)/1.28 var(--club-serif);
+  letter-spacing: 0.03em;
+  text-align: center;
 }
-:is(.lobby-explore, .lobby-setup) {
-  border-radius: 20px;
-  padding-inline: 14px;
+.lobby-mode svg,
+.lobby-endgames strong svg {
+  width: 1.15em;
+  height: 1.15em;
+  stroke-width: 1.65;
+  flex: none;
 }
-:is(.lobby-explore, .lobby-setup):hover {
-  color: var(--primary);
-  background: color-mix(in srgb, var(--accent) 70%, transparent);
+.game-lobby .lobby-mode-friend {
+  background-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 80%, #ffdeae);
+  color: #fff8eb;
 }
-/* 残局闯关: a lower card under the two ways to play, with where the levels stand. */
+.game-lobby .lobby-mode-ai {
+  background-color: #2b312c;
+  border-color: color-mix(in srgb, var(--border) 84%, #dfbc80);
+  color: #f8e6c8;
+}
+.lobby-mode-ai svg {
+  color: #e9c481;
+}
+.game-lobby .lobby-mode:not(:disabled):active {
+  box-shadow: inset 0 2px 5px #180e0b40;
+}
+.lobby-mode:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .game-lobby .lobby-mode:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 1px 0 #fff2cc44,
+      inset 0 -3px 0 #21130e38,
+      0 8px 14px #0004;
+  }
+  .lobby-mode-friend:not(:disabled):hover {
+    background-color: color-mix(in srgb, var(--primary), var(--primary-hover));
+  }
+  .lobby-mode-ai:hover {
+    background-color: var(--secondary);
+  }
+  .game-lobby .lobby-daily:hover,
+  .lobby-endgames:hover {
+    border-color: #b18d55;
+  }
+  .game-lobby .lobby-endgames-go:hover {
+    filter: brightness(1.1);
+  }
+  .lobby-daily:hover .daily-start svg,
+  .lobby-endgames-go:hover svg,
+  .training-calendar a:hover svg,
+  .profile-row:hover svg:last-child,
+  .growth-track:hover svg:last-child {
+    transform: translateX(3px);
+  }
+  .game-lobby .lobby-extras :is(button, a):hover {
+    color: #ffe4b4;
+    background-color: #fff3d406;
+  }
+}
+.daily-start svg,
+.lobby-endgames-go svg,
+.training-calendar a svg,
+.profile-row svg:last-child,
+.growth-track svg:last-child {
+  transition: transform 220ms var(--ease-out);
+}
+.lobby-endgames,
+.lobby-daily {
+  border-radius: 15px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  min-width: 0;
+}
 .lobby-endgames {
-  min-height: 78px;
-  padding: 14px 18px;
-  gap: 14px;
+  min-height: clamp(115px, 12vw, 155px);
+  grid-column: 1;
+  display: flex;
+  position: relative;
+  /* The sail is at 58% of the artwork. Keep it there as the card changes shape. */
+  background:
+    linear-gradient(
+      100deg,
+      #292a21,
+      #20231efa 20%,
+      #1c1d18ad 36%,
+      transparent 56%
+    ),
+    #191d1b url('/art/trail.svg') no-repeat 58% center / auto 100%;
+  transition: border-color 0.18s;
+  border: 1px solid #806542;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 5%;
 }
-.lobby-endgames .lobby-mode-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-}
-.lobby-endgames .lobby-mode-copy {
-  gap: 3px;
-}
-.lobby-endgames .lobby-mode-copy strong {
-  font-size: 16px;
-}
-/* The card is the map's link, stretched over it; 继续 sits above that. */
 .lobby-endgames-map {
-  color: inherit;
-  text-decoration: none;
-}
-/* Its copy stays in place, so the link's cover reaches the card's edges. */
-.lobby-endgames > .lobby-mode-copy {
-  position: static;
+  display: grid;
+  gap: clamp(10px, 1.5vw, 20px);
+  min-width: 0;
 }
 .lobby-endgames-map::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-}
-.lobby-endgames-map:focus-visible {
-  outline: none;
 }
 .lobby-endgames-map:focus-visible::after {
-  outline: 3px solid #a9503c;
-  outline-offset: -3px;
+  outline: 3px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: 14px;
 }
-.lobby-endgames-go {
+.lobby-endgames-map span {
+  font-size: clamp(14px, 1.3vw, 18px);
+  color: #e0ceb0;
+  text-shadow: 0 1px 3px #000;
+}
+.game-lobby strong {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  font: 600 clamp(20px, 1.9vw, 26px)/1.45 var(--club-serif);
+  letter-spacing: 0.03em;
+  color: #f8e6c8;
+}
+.lobby-endgames-map svg {
+  color: #e9c481;
+}
+.game-lobby .lobby-endgames-go {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.24em;
   position: relative;
-  z-index: 2;
-  text-decoration: none;
-  flex-shrink: 0;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--primary);
-  color: #fff9ef;
-  font-size: 14px;
+  min-height: 44px;
+  border-radius: 50px;
+  padding: 0.56em 1em 0.56em 1.2em;
+  background: linear-gradient(#fbe1ad, #dfaa62);
+  border: 1px solid #ffdb9c;
+  box-shadow: 0 3px 10px #0004;
+  font: 650 clamp(16px, 1.5vw, 20px)/1.3 var(--font-sans);
+  color: #3c2114;
+}
+.lobby-daily {
+  display: grid;
+  grid-column: 2;
+  grid-row: 3/5;
+  grid-template-columns: 1fr 47%;
+  grid-template-rows: auto auto 1fr auto;
+  align-items: center;
+  align-content: center;
+  gap: 6px 14px;
+  padding: clamp(15px, 2vw, 35px);
+  background:
+    radial-gradient(ellipse at 85% 5%, #bf96521a, transparent 63%),
+    linear-gradient(150deg, #2d3931, #1e2723);
+  border: 1px solid var(--border);
+}
+.daily-board {
+  grid-area: 1/2/5;
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+  align-items: center;
+}
+.daily-board .position-diagram {
+  height: 100%;
+  width: 100%;
+  max-height: clamp(178px, 18vw, 280px);
+  filter: drop-shadow(0 4px 6px #0005);
+  margin: 0;
+}
+.lobby-daily strong {
+  font-size: clamp(18px, 1.8vw, 24px);
+}
+.daily-task {
+  color: #d0c6b4;
+  grid-area: 2/1;
+  font-size: clamp(14px, 1.35vw, 18px);
+}
+.daily-start {
+  color: #f2b6a2;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
   font-weight: 600;
 }
-/* The lobby assembles itself, one piece after another. */
-.lobby-art {
-  animation: lobby-rise 0.9s var(--ease-out) both;
+.daily-start svg {
+  flex: none;
 }
-.lobby-intro {
-  animation: lobby-rise 0.8s var(--ease-out) 0.12s both;
+.lobby-extras {
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  align-content: center;
 }
-.lobby-choices > :nth-child(1) {
-  animation: lobby-rise 0.8s var(--ease-out) 0.22s both;
+.lobby-extras :is(button, a) {
+  border-bottom: 1px solid var(--club-line);
+  font-size: 16px;
+  gap: 0.7em;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 5%;
+  color: #d4caba;
 }
-.lobby-choices > :nth-child(2) {
-  animation: lobby-rise 0.8s var(--ease-out) 0.32s both;
+.lobby-extras :is(button, a)::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted-foreground);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+  margin-left: auto;
 }
-.lobby-choices > :nth-child(3) {
-  animation: lobby-rise 0.8s var(--ease-out) 0.42s both;
+.lobby-extras svg {
+  height: 1.08em;
+  width: 1.08em;
+  stroke-width: 1.7;
+  flex: none;
 }
-.lobby-choices > :nth-child(4) {
-  animation: lobby-rise 0.8s var(--ease-out) 0.5s both;
-}
-@keyframes lobby-rise {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-}
-.lobby-grid {
-  animation: grid-settle 1.1s var(--ease-out) both;
-}
-@keyframes grid-settle {
-  from {
-    opacity: 0;
-    transform: rotate(-14deg) scale(0.9);
-  }
-}
-/* On a phone the lobby fits one screen, the browser's own bars taken off (`tests/layout.test.mjs`
-   checks it): the cards stay compact, and the art takes what the screen's height leaves. */
-@media (max-width: 660px) {
+@media (max-width: 800px) {
   .app-shell.is-lobby {
-    padding: env(safe-area-inset-top) 20px
-      max(12px, env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) var(--club-pad)
+      calc(var(--club-nav) + env(safe-area-inset-bottom));
+    max-width: 565px;
   }
   .is-lobby .site-header {
-    flex-basis: 54px;
-    height: 54px;
-    gap: 10px;
+    display: flex;
+    height: var(--club-height);
+  }
+  .is-profile .site-header {
+    display: none;
   }
   .is-lobby .brand {
-    font-size: 21px;
-    gap: 9px;
-    letter-spacing: 2px;
+    gap: 10px;
   }
-  .is-lobby .brand small {
-    display: none;
+  .is-lobby .locale-menu summary {
+    font-size: 14px;
   }
-  .is-lobby .brand-seal {
-    width: 31px;
-    height: 35px;
-    font-size: 24px;
+  .club-nav {
+    position: fixed;
+    inset: auto 0 0;
+    transform: none;
+    margin: auto;
+    width: 100%;
+    height: calc(var(--club-nav) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 9;
+    background: linear-gradient(#222724, #202421);
+    border-top: 1px solid var(--club-line);
   }
-  .is-lobby .header-tools {
-    gap: 0;
-  }
-  .is-lobby .text-button {
-    padding: 8px 5px;
-    min-height: 40px;
-    font-size: 12px;
+  .club-nav button {
+    flex-direction: column;
+    font: 500 13px/1.25 var(--font-sans);
     gap: 5px;
+    max-width: 190px;
+  }
+  .club-nav button svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.75;
+  }
+  .club-nav button[aria-current]::before {
+    inset: 0 35% auto;
+    box-shadow: 0 5px 25px #eb815888;
   }
   .game-lobby {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 10px;
-    max-width: 410px;
-    padding: 4px 0 0;
+    --row-gap: clamp(9px, calc(2.25 * var(--club-unit)), 24px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(105px, 1.42fr) minmax(54px, 0.58fr) repeat(
+        2,
+        minmax(92px, 1fr)
+      ) minmax(44px, 0.54fr);
+    gap: var(--row-gap);
+    padding: 0;
+    flex: 1 0 auto;
+    height: calc(
+      100 * var(--club-unit) - var(--club-height) - var(--club-nav) -
+        env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+    min-height: calc(387px + var(--row-gap) * 4);
+  }
+  .lobby-welcome {
+    min-height: 0;
+    margin: 0 calc(-1 * var(--club-pad));
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .lobby-welcome h1 {
+    padding-left: calc(var(--club-pad) + 3px);
+    font-size: clamp(20px, 5.95vw, 34px);
+    line-height: 1.6;
+    letter-spacing: 0.01em;
+    max-width: 54%;
+  }
+  .lobby-welcome br {
+    display: block;
   }
   .lobby-art {
-    width: 230px;
-    height: 174px;
-    margin-bottom: 12px;
-  }
-  .lobby-grid {
-    border-radius: 18px;
-    background-size: 29px 29px;
-  }
-  .lobby-river {
-    inset-block-start: 80px;
-    padding: 5px 10px;
-    font-size: 11px;
-    letter-spacing: 4px;
-  }
-  .lobby-piece {
-    width: 72px;
-    height: 72px;
-    font-size: 46px;
-    border-width: 4px;
-  }
-  .lobby-piece-back {
-    top: 6px;
-    left: 14px;
-  }
-  .lobby-piece-black {
+    max-width: 82.5%;
+    max-height: 100%;
+    width: auto;
+    right: 0;
     top: 0;
-    right: 14px;
+    bottom: 0;
+    margin-block: auto;
+    mask-image:
+      linear-gradient(to right, transparent, #000 47%),
+      linear-gradient(to bottom, transparent, #000 20% 85%, transparent);
   }
-  .lobby-piece-red {
-    top: 98px;
-    left: 70px;
-  }
-  .lobby-intro h1 {
-    font-size: 23px;
-    line-height: 1.4;
-  }
-  .lobby-intro > p:last-child {
-    margin-top: 6px;
-    font-size: 13px;
-  }
-  /* 好友对弈 and 人机对弈 side by side, 残局闯关 and the rest across under them. */
   .lobby-choices {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-  .lobby-choices > :nth-child(n + 3) {
-    grid-column: 1 / -1;
+    margin: 0;
+    gap: 3.3%;
+    min-height: 0;
   }
   .lobby-mode {
-    min-height: 56px;
-    padding: 10px 14px;
-    gap: 12px;
-    border-radius: 14px;
-  }
-  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    min-height: 100px;
-    padding: 14px;
-  }
-  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) > svg {
-    position: absolute;
-    top: 24px;
-    right: 14px;
-  }
-  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames)
-    .lobby-mode-copy {
-    flex: none;
-  }
-  .lobby-mode-icon,
-  .lobby-endgames .lobby-mode-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-  }
-  .lobby-mode-copy strong {
-    font-size: 17px;
-  }
-  .lobby-mode-copy {
-    gap: 5px;
-  }
-  :is(.lobby-explore, .lobby-setup) {
-    min-height: 32px;
-  }
-}
-/* A tall phone has room to spare: the cards loosen up again. */
-@media (max-width: 660px) and (min-height: 680px) {
-  .game-lobby {
-    gap: 18px;
-  }
-  .lobby-art {
-    margin-bottom: 18px;
-  }
-  .lobby-choices {
-    gap: 12px;
-  }
-  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) {
-    min-height: 120px;
-    padding: 17px;
+    min-height: 0;
+    font-size: clamp(17px, 4.95vw, 26px);
+    padding: 4px;
   }
   .lobby-endgames {
-    min-height: 66px;
+    min-height: 0;
+    padding: 0 5.2%;
   }
-}
-/* A taller one gives the art and the cards more presence. */
-@media (max-width: 660px) and (min-height: 760px) {
-  .lobby-art {
-    zoom: 1.2;
+  .lobby-endgames-map {
+    gap: clamp(8px, calc(2.5 * var(--club-unit)), 25px);
+    max-width: 49%;
   }
-  .lobby-intro h1 {
-    font-size: 26px;
+  .game-lobby strong {
+    font-size: clamp(17px, 4.75vw, 25px);
   }
-  :is(.lobby-mode-friend, .lobby-mode-ai):not(.lobby-endgames) {
-    min-height: 132px;
+  .lobby-endgames-map span,
+  .daily-task {
+    font-size: clamp(12px, 3.55vw, 17px);
   }
-}
-/* A shorter one shrinks the art, the whole of it at once, down to none on the shortest. The
-   narrowest take a step more, as English and Vietnamese labels need two lines there. */
-@media (max-width: 660px) and (max-height: 553px) {
-  .lobby-art {
-    zoom: 0.85;
+  .game-lobby .lobby-endgames-go {
+    font-size: clamp(14px, 4.1vw, 20px);
+    min-height: 40px;
   }
-}
-@media (max-width: 660px) and (max-height: 525px) {
-  .lobby-art {
-    zoom: 0.7;
+  .lobby-daily {
+    grid-column: auto;
+    grid-row: auto;
+    grid-template-columns: 31% 1fr auto;
+    grid-template-rows: repeat(3, 1fr);
+    padding: 2.3% 5% 2.3% 2.3%;
+    gap: 0 4%;
+    min-height: 0;
   }
-}
-@media (max-width: 660px) and (max-height: 497px) {
-  .lobby-art {
-    zoom: 0.55;
+  .daily-board {
+    grid-area: 1/1/4;
+    position: relative;
   }
-}
-@media (max-width: 340px) and (max-height: 640px) {
-  .lobby-art {
-    zoom: 0.7;
+  .daily-board .position-diagram {
+    position: absolute;
+    inset: 0;
+    max-height: none;
   }
-}
-@media (max-width: 660px) and (max-height: 469px),
-  (max-width: 340px) and (max-height: 560px) {
-  .lobby-art {
+  .lobby-daily strong,
+  .daily-task,
+  .daily-start {
+    grid-column: 2/-1;
+  }
+  .lobby-daily strong {
+    grid-area: 1/2/2/3;
+    white-space: nowrap;
+  }
+  .lobby-daily .day-streak {
+    grid-area: 1/3;
+  }
+  .daily-task {
+    grid-row: 2;
+  }
+  .daily-start {
+    font-size: clamp(12px, 3.5vw, 17px);
+  }
+  .lobby-extras {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    border-top: 1px solid var(--club-line);
+  }
+  .lobby-extras :is(button, a) {
+    justify-content: center;
+    padding: 0 4px;
+    line-height: 1.15;
+    min-height: 40px;
+    border-bottom: none;
+    font-size: clamp(13px, 3.7vw, 18px);
+  }
+  .lobby-extras :is(button, a)::after {
     display: none;
   }
+  .lobby-extras button {
+    position: relative;
+  }
+  .lobby-extras button::before {
+    content: '';
+    position: absolute;
+    inset: 25% 0 25% auto;
+    width: 1px;
+    background: var(--club-line);
+  }
+  html:not(:lang(zh)) .lobby-welcome h1 {
+    font-size: clamp(18px, 5vw, 29px);
+    line-height: 1.25;
+  }
+  html:not(:lang(zh)) .lobby-mode {
+    font: 600 clamp(13px, 3.5vw, 18px)/1.2 var(--font-sans);
+    gap: 5px;
+    letter-spacing: normal;
+  }
+  html:not(:lang(zh)) .game-lobby strong {
+    font: 600 clamp(14px, 3.6vw, 19px)/1.2 var(--font-sans);
+    white-space: normal;
+  }
+  html:not(:lang(zh)) .lobby-daily {
+    gap: 0 2%;
+    grid-template-columns: 26% 1fr auto;
+  }
+  /* Leave room for the longer Continue labels on narrow screens. */
+  html:not(:lang(zh)) .lobby-endgames {
+    background-position-x: center, calc(58% - 0.8rem);
+  }
+  html:not(:lang(zh)) .lobby-endgames-map {
+    max-width: 40%;
+    gap: 6px;
+  }
+  html:not(:lang(zh)) .lobby-endgames-go {
+    font-size: 14px;
+    padding-inline: 0.8em;
+  }
+  html:not(:lang(zh)) .lobby-extras :is(button, a) {
+    font-size: 13px;
+  }
 }
-
-/* Larger screens give the lobby more presence while it still fits one screen. */
-@media (min-width: 768px) and (min-height: 700px) {
+@media (max-width: 800px) and (max-height: 670px) {
+  .app-shell.is-lobby {
+    --club-nav: 54px;
+    --club-height: 49px;
+  }
   .game-lobby {
-    max-width: 1020px;
-    gap: 38px 72px;
+    --row-gap: 9px;
+    grid-template-rows: minmax(84px, 1.3fr) minmax(50px, 0.64fr) repeat(
+        2,
+        minmax(90px, 1fr)
+      ) minmax(40px, 0.5fr);
+    min-height: 390px;
   }
+  .lobby-endgames-map {
+    gap: 8px;
+  }
+  .club-nav button {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .club-nav button svg {
+    height: 19px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
   .lobby-art {
-    zoom: 1.28;
-    margin-bottom: 34px;
+    animation: club-arrive 540ms var(--ease-out) both;
   }
-  .lobby-intro h1 {
-    font-size: 36px;
-  }
-  .lobby-mode {
-    min-height: 124px;
-    padding: 26px;
-  }
-  .lobby-mode-copy strong {
-    font-size: 22px;
-  }
-  .lobby-mode-icon {
-    width: 50px;
-    height: 50px;
-  }
-  :is(.lobby-explore, .lobby-setup) {
-    font-size: 15px;
-  }
-}
-@media (min-width: 1200px) and (min-height: 860px) {
-  .game-lobby {
-    max-width: 1180px;
-  }
-  .lobby-art {
-    zoom: 1.5;
-    margin-bottom: 44px;
-  }
-  .lobby-intro h1 {
-    font-size: 42px;
-  }
-  .lobby-mode {
-    min-height: 140px;
-  }
-  .lobby-mode-copy strong {
-    font-size: 24px;
-  }
-}
-
-.archive-result {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--emphasis);
-}
-
-/* ---- The lobby, alive. Same composition; light, depth and ink on top. ---- */
-.lobby-extras {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px 8px;
-}
-/* The art leans towards the pointer (set in components/game-lobby.tsx), its layers at
-   different depths. --lean is 0 at rest, so the axis only needs to be non-zero. */
-.lobby-welcome {
-  perspective: 900px;
-}
-.lobby-art {
-  rotate: calc(var(--py, 0) * -1 + 0.0001) var(--px, 0) 0 var(--lean, 0deg);
-  transform-style: preserve-3d;
-  transition: rotate 0.8s var(--ease-out);
-}
-.lobby-grid,
-.lobby-river {
-  translate: calc(var(--px, 0) * -5px) calc(var(--py, 0) * -4px);
-  transition: translate 0.8s var(--ease-out);
-}
-.lobby-piece {
-  --depth: 1;
-  translate: calc(var(--px, 0) * var(--depth) * 10px)
-    calc(var(--py, 0) * var(--depth) * 8px);
-  transition:
-    translate 0.8s var(--ease-out),
-    scale 0.35s var(--ease-spring);
-  /* Each piece is set down on the board as the lobby opens, like the deal of a game. */
-  animation:
-    lobby-piece-drop 0.75s cubic-bezier(0.3, 1.45, 0.5, 1) var(--drop-at, 0.3s)
-      backwards,
-    lobby-piece-float 6s ease-in-out var(--float-at, 0s) infinite;
-}
-.lobby-piece-back {
-  --depth: 0.6;
-  --drop-at: 0.38s;
-  --float-at: -1.2s;
-}
-.lobby-piece-black {
-  --depth: 1.1;
-  --drop-at: 0.5s;
-  --float-at: -3.4s;
-}
-.lobby-piece-red {
-  --depth: 1.6;
-  --drop-at: 0.62s;
-  --float-at: -2.2s;
-}
-.lobby-piece:hover {
-  scale: 1.07;
-}
-@keyframes lobby-piece-drop {
-  from {
-    opacity: 0;
-    scale: 1.7;
-    filter: blur(3px);
-  }
-  55% {
-    opacity: 1;
-    scale: 0.94;
-    filter: none;
-  }
-}
-/* Light passes over the little board now and then, as over a polished table. */
-.lobby-grid {
-  overflow: hidden;
-}
-.lobby-grid::after {
-  content: '';
-  position: absolute;
-  inset: -20% -60%;
-  background: linear-gradient(
-    100deg,
-    transparent 40%,
-    #fff8e866 50%,
-    transparent 60%
-  );
-  transform: translateX(-60%);
-  animation: lobby-sheen 7s ease-in-out 1.6s infinite;
-}
-@keyframes lobby-sheen {
-  0%,
-  70% {
-    transform: translateX(-60%);
-  }
-  100% {
-    transform: translateX(60%);
-  }
-}
-/* The question is inked in a character at a time. */
-.lobby-intro h1 span {
-  animation: title-ink 0.9s ease-out calc(0.45s + var(--i) * 55ms) backwards;
-}
-@keyframes title-ink {
-  from {
-    color: transparent;
-    text-shadow: 0 0 0.45em
-      color-mix(in srgb, var(--foreground) 55%, transparent);
-  }
-}
-/* The seal is pressed on as the page opens. */
-.is-lobby .brand-seal {
-  animation: lobby-seal-press 0.8s cubic-bezier(0.3, 1.5, 0.45, 1) 0.1s backwards;
-}
-@keyframes lobby-seal-press {
-  from {
-    opacity: 0;
-    scale: 1.9;
-    rotate: -14deg;
-    filter: blur(2px);
-  }
-  55% {
-    opacity: 1;
-    scale: 0.92;
-    rotate: 2deg;
-    filter: none;
-  }
-}
-/* The two ways to play carry a soft light where the pointer is. */
-.lobby-mode > * {
-  position: relative;
-  z-index: 1;
-}
-.lobby-mode::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    260px circle at var(--mx, 50%) var(--my, 50%),
-    #ffffff33,
-    transparent 65%
-  );
-  opacity: 0;
-  transition: opacity 0.35s;
-}
-.lobby-mode-ai::before {
-  background: radial-gradient(
-    260px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--primary) 14%, transparent),
-    transparent 65%
-  );
-}
-.lobby-mode:not(:disabled):hover::before {
-  opacity: 1;
-}
-/* Behind it all, warm clouds of light drift very slowly across the paper. */
-.game-lobby::before {
-  content: '';
-  position: fixed;
-  inset: -10%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      36% 30% at 18% 32%,
-      color-mix(in srgb, var(--board-start) 24%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      30% 26% at 82% 72%,
-      color-mix(in srgb, var(--primary) 8%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      26% 22% at 70% 18%,
-      color-mix(in srgb, var(--board-center) 20%, transparent),
-      transparent 70%
-    );
-  animation: clouds-drift 46s ease-in-out infinite alternate;
-}
-@keyframes clouds-drift {
-  to {
-    transform: translate(4%, -3%) rotate(2deg) scale(1.05);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lobby-art,
-  .lobby-piece,
-  .lobby-grid,
-  .lobby-river {
-    rotate: none;
-    translate: none;
+  @keyframes club-arrive {
+    from {
+      opacity: 0;
+      transform: translate(8px, -4px);
+    }
   }
 }
