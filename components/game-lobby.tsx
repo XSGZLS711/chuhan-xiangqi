@@ -1,69 +1,46 @@
 'use client';
-/* oxlint-disable next/no-html-link-for-pages -- The AI entry is a separate document with its own browser isolation. */
+/* oxlint-disable next/no-html-link-for-pages -- AI, the level map and daily puzzles are isolated documents. */
+import { useState, useEffect } from 'react';
 import {
-  useEffect,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-} from 'react';
-import LobbyPosition from './lobby-position';
+  ArrowRight,
+  ChevronRight,
+  Cpu,
+  Users,
+  Flag,
+  GitBranch,
+  LayoutGrid,
+} from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
-import { readLast, readStars, starTotals } from '@/lib/endgames';
+import {
+  currentLevel,
+  findEndgame,
+  isOpen,
+  levelPlace,
+  loadEndgames,
+  readLast,
+  readStars,
+  type Endgame,
+} from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
-import { ArrowRight, TrendingUp, GitBranch, LayoutGrid } from 'lucide-react';
+import {
+  dailyPuzzle,
+  streak,
+  trainingDays,
+  trainingStorage,
+} from '@/lib/training';
+import { useTrainingDay } from '@/lib/use-training-day';
+import { parseFen } from '@/lib/position';
+import PositionDiagram from './position-diagram';
+import { Streak } from './club-marks';
+import { usePuzzleTitle } from './puzzle-title';
 
-function ModeMark({ kind }: { kind: 'friend' | 'ai' | 'endgames' }) {
-  return (
-    <svg
-      viewBox="0 0 32 32"
-      className="lobby-mark"
-      width="28"
-      height="28"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.65"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {kind === 'friend' ? (
-        <>
-          <path d="M10 21A9 9 0 1 1 21 10M8 12h8M12 8v8" />
-          <circle cx="20" cy="20" r="9" />
-          <path d="M16 20h8M20 16v8" />
-        </>
-      ) : kind === 'ai' ? (
-        <>
-          <path d="M5 6h22v20H5zM5 6l22 20M27 6L5 26M16 3v4m0 18v4M3 16h4m18 0h4" />
-          <circle cx="16" cy="16" r="6" fill="var(--accent)" />
-          <circle cx="16" cy="16" r="2" fill="currentColor" />
-        </>
-      ) : (
-        <>
-          <path d="M7 6h18v19H7zM4 4h3v23H4zM25 4h3v23h-3zM7 20l5-7 4 4 3-5 6 9" />
-          <circle cx="13" cy="10" r="1" />
-        </>
-      )}
-    </svg>
-  );
-}
-
-function lobbyLevels() {
-  try {
-    return starTotals(readStars(window.localStorage));
-  } catch {
-    return { passed: 0, stars: 0 };
-  }
-}
-function goOnLink() {
-  try {
-    const last = readLast(window.localStorage);
-    return last
-      ? `./ai/?endgame=${encodeURIComponent(last)}`
-      : './ai/?endgames';
-  } catch {
-    return './ai/?endgames';
-  }
+function progress() {
+  const store = trainingStorage();
+  return {
+    last: readLast(store),
+    stars: readStars(store),
+    days: trainingDays(store),
+  };
 }
 
 export default function GameLobby({
@@ -71,140 +48,140 @@ export default function GameLobby({
   friendDisabled,
   onCreate,
   onExplore,
-  onGrowth,
 }: {
   signedIn: boolean;
   friendDisabled: boolean;
   onCreate: () => void;
   onExplore: () => void;
-  onGrowth: () => void;
 }) {
-  const { t } = useLocale();
-  // The board leans towards the pointer with a mouse only, so a
-  // finger scrolling the page does not tip it.
-  const lean = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== 'mouse') return;
-    const box = event.currentTarget.getBoundingClientRect(),
-      x = ((event.clientX - box.left) / box.width) * 2 - 1,
-      y = ((event.clientY - box.top) / box.height) * 2 - 1,
-      style = event.currentTarget.style;
-    style.setProperty('--px', x.toFixed(3));
-    style.setProperty('--py', y.toFixed(3));
-    style.setProperty('--lean', `${(Math.hypot(x, y) * 9).toFixed(2)}deg`);
-  };
-  const settle = (event: PointerEvent<HTMLElement>) => {
-    const style = event.currentTarget.style;
-    for (const name of ['--px', '--py', '--lean']) style.removeProperty(name);
-  };
-  // The cards carry a soft light where the pointer is.
-  const light = (event: PointerEvent<HTMLElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty(
-      '--mx',
-      `${event.clientX - box.left}px`,
-    );
-    event.currentTarget.style.setProperty(
-      '--my',
-      `${event.clientY - box.top}px`,
-    );
-  };
-  const title = t('lobby.title');
-  // 残局闯关's progress as this device has it, the account's merged in when signed in.
+  const { t, locale } = useLocale();
+  const title = usePuzzleTitle();
+  const day = useTrainingDay();
+  const [{ last, stars, days }, setProgress] = useState(progress);
+  const [list, setList] = useState<readonly Endgame[]>([]);
   useEndgameSync(signedIn);
-  const [levels, setLevels] = useState(lobbyLevels);
-  // 继续 opens the level last played, or the next once it is passed; the map until then.
-  const [goOn, setGoOn] = useState(goOnLink);
-  useEffect(
-    () =>
-      onEndgamesSynced(() => {
-        setLevels(lobbyLevels());
-        setGoOn(goOnLink());
-      }),
-    [],
-  );
+  useEffect(() => {
+    let live = true;
+    void loadEndgames()
+      .then((data) => {
+        if (live) setList(data);
+      })
+      .catch(() => {
+        /* The map and daily links still work after a reload. */
+      });
+    const refresh = () => setProgress(progress());
+    const stop = onEndgamesSynced(refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      live = false;
+      stop();
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+  const saved = findEndgame(list, last);
+  const level =
+    saved && isOpen(list, stars, saved.id) ? saved : currentLevel(list, stars);
+  const place = level && levelPlace(list, level);
+  const today = dailyPuzzle(list, day);
+  const solved = days.get(day);
+  const headline = t('lobby.title');
   return (
     <section className="game-lobby" aria-labelledby="lobby-title">
-      <div
-        className="lobby-welcome"
-        onPointerMove={lean}
-        onPointerLeave={settle}
-      >
-        <div className="lobby-art" aria-hidden="true">
-          <LobbyPosition />
-        </div>
-        <div className="lobby-intro">
-          {/* The question is inked in a character at a time; it reads as one line. */}
-          <h1 id="lobby-title" aria-label={title}>
-            {Array.from(title).map((ch, i) => (
-              <span
-                key={`${title}:${i}`}
-                aria-hidden="true"
-                style={{ '--i': i } as CSSProperties}
-              >
-                {ch}
-              </span>
-            ))}
-          </h1>
-        </div>
+      <div className="lobby-welcome">
+        <img
+          className="lobby-art"
+          src="/art/generals.webp"
+          width="1200"
+          height="649"
+          alt=""
+          fetchPriority="high"
+        />
+        <h1 id="lobby-title">
+          {locale === 'zh' ? (
+            <>
+              {headline.slice(0, 3)}
+              <br />
+              {headline.slice(3)}
+            </>
+          ) : (
+            headline
+          )}
+        </h1>
       </div>
       <div className="lobby-choices">
         <button
           className="lobby-mode lobby-mode-friend"
           disabled={friendDisabled}
           onClick={onCreate}
-          onPointerMove={light}
         >
-          <span className="lobby-mode-icon">
-            <ModeMark kind="friend" />
-          </span>
-          <span className="lobby-mode-copy">
-            <strong>{t('lobby.friend')}</strong>
-          </span>
-          <ArrowRight size={21} />
+          <Users aria-hidden="true" />
+          {t('lobby.friend')}
         </button>
-        <a
-          className="lobby-mode lobby-mode-ai"
-          href="./ai/"
-          onPointerMove={light}
-        >
-          <span className="lobby-mode-icon">
-            <ModeMark kind="ai" />
-          </span>
-          <span className="lobby-mode-copy">
-            <strong>{t('lobby.ai')}</strong>
-          </span>
-          <ArrowRight size={21} />
+        <a className="lobby-mode lobby-mode-ai" href="./ai/">
+          <Cpu aria-hidden="true" />
+          {t('lobby.ai')}
         </a>
-        {/* The card opens the map; only 继续 goes straight into the level. Its name alone, no
-            line under it (Lucian's choice). */}
-        <div
-          className="lobby-mode lobby-mode-ai lobby-endgames"
-          onPointerMove={light}
+      </div>
+      <div className="lobby-endgames">
+        <a className="lobby-endgames-map" href="./ai/?endgames">
+          <strong>
+            <Flag aria-hidden="true" />
+            {t('lobby.endgames')}
+          </strong>
+          {place && level && (
+            <span>
+              {t('endgames.levelShort', place)} {title(level)}
+            </span>
+          )}
+        </a>
+        <a
+          className="lobby-endgames-go"
+          href={
+            level && (saved || stars.size)
+              ? `./ai/?endgame=${encodeURIComponent(level.id)}`
+              : './ai/?endgames'
+          }
         >
-          <span className="lobby-mode-icon">
-            <ModeMark kind="endgames" />
-          </span>
-          <span className="lobby-mode-copy">
-            <a className="lobby-endgames-map" href="./ai/?endgames">
-              <strong>{t('lobby.endgames')}</strong>
-            </a>
-          </span>
-          <a className="lobby-endgames-go" href={goOn}>
-            {t(levels.passed ? 'lobby.endgames.go' : 'lobby.endgames.begin')}
-          </a>
+          {t(
+            saved || stars.size ? 'lobby.endgames.go' : 'lobby.endgames.begin',
+          )}{' '}
+          <ChevronRight size={16} />
+        </a>
+      </div>
+      <a href="./ai/?daily" className="lobby-daily">
+        <div className="daily-board">
+          {today && (
+            <PositionDiagram
+              board={parseFen(today.fen).board}
+              title={t('growth.daily')}
+            />
+          )}
         </div>
-        <div className="lobby-extras">
-          <button className="lobby-explore" onClick={onExplore}>
-            <GitBranch size={16} /> {t('lobby.explore')}
-          </button>
-          <button className="lobby-growth" onClick={onGrowth}>
-            <TrendingUp size={16} />
-            {t('growth.title')}
-          </button>
-          <a className="lobby-setup" href="./ai/?edit">
-            <LayoutGrid size={16} /> {t('lobby.setup')}
-          </a>
-        </div>
+        <strong>{t('growth.daily')}</strong>
+        <Streak days={streak(days, day)} />
+        {today && (
+          <span className="daily-task">
+            {t('endgames.goal.short', { mate: today.mate })}
+          </span>
+        )}
+        <span className="daily-start">
+          {solved
+            ? t('growth.replay', { n: solved.stars })
+            : t('club.challenge')}{' '}
+          <ArrowRight size={16} />
+        </span>
+      </a>
+      <div className="lobby-extras">
+        <button className="lobby-explore" onClick={onExplore}>
+          <GitBranch />
+          {t('lobby.explore')}
+        </button>
+        <a className="lobby-setup" href="./ai/?edit">
+          <LayoutGrid />
+          {t('lobby.setup')}
+        </a>
       </div>
     </section>
   );

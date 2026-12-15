@@ -14,22 +14,30 @@ const storage = {
     values.set(key, value);
   },
 };
-// The other switches are hidden for now: stored values and the system's reduced-motion
-// setting are ignored, and everyone runs on the defaults.
-assert.deepEqual(EFFECT_SWITCHES, ['sound']);
+// All four controls are available in the profile's settings.
+assert.deepEqual(EFFECT_SWITCHES, [
+  'sound',
+  'hints',
+  'moveEffects',
+  'resultEffects',
+]);
 values.set(
   'chuhan-effects',
   '{"hints":false,"moveEffects":false,"resultEffects":false}',
 );
 for (const reduced of [false, true]) {
-  const hidden = loadEffectSettings(storage, reduced);
-  assert.equal(hidden.hints, true);
-  assert.equal(hidden.moveEffects, true);
-  assert.equal(hidden.resultEffects, true);
+  const saved = loadEffectSettings(storage, reduced);
+  assert.deepEqual(saved, {
+    sound: true,
+    hints: false,
+    moveEffects: false,
+    resultEffects: false,
+  });
+  assert.equal(loadEffectSettings(storage, reduced, false).hints, true);
 }
 values.clear();
 
-// The preference machinery stays for the day a settings page shows the switches again.
+// With no overrides the system's motion preference wins.
 assert.equal(loadEffectSettings(storage, false, true).moveEffects, true);
 assert.equal(loadEffectSettings(storage, true, true).moveEffects, false);
 assert.equal(loadEffectSettings(storage, true, true).resultEffects, false);

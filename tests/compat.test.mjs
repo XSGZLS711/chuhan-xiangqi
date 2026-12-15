@@ -102,7 +102,10 @@ try {
     [
       '「我的」打开对局规则',
       '/?me',
-      (page) => page.getByText('对局规则').first().click(),
+      async (page) => {
+        await page.locator('.profile-bar button').click();
+        await page.locator('.club-settings .profile-row').click();
+      },
     ],
     [
       '人机页「开始对弈」',
@@ -151,8 +154,8 @@ try {
     const retry = page.locator('.growth-unavailable button');
     await retry.waitFor();
     check(
-      '成长模块缺失时仍能操作个人页',
-      await page.locator('.profile-row').isVisible(),
+      '练习模块缺失时仍可通过导航进入个人页',
+      await page.locator('.club-me').isVisible(),
     );
     await page.unroute(moduleUrl);
     await retry.click();

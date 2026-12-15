@@ -4,7 +4,15 @@ import { useLocale } from '@/lib/use-locale';
 import QuickChat, { type QuickSay } from '@/components/quick-chat';
 import type { PublicRoom } from '@/lib/game';
 import type { Side } from '@/lib/xiangqi';
-import { MessageCircle, Undo2, Handshake, Flag, X } from 'lucide-react';
+import {
+  MessageCircle,
+  Undo2,
+  Handshake,
+  Flag,
+  X,
+  ScrollText,
+} from 'lucide-react';
+import { DropdownMenuItem } from './ui/dropdown-menu';
 import { GameActionBar } from '@/components/game-bars';
 import {
   Sheet,
@@ -14,8 +22,6 @@ import {
   SheetClose,
 } from '@/components/ui/sheet';
 
-/** The friend room's bottom row on a phone: 聊天, 悔棋, 提和, 认输. The chat opens a sheet
- * of phrases and emotes, with a line to type under them. */
 export default function MobileDock({
   messages,
   you,
@@ -28,6 +34,7 @@ export default function MobileDock({
   canDraw,
   canResign,
   viewportStyle,
+  onRecord,
   onUndo,
   onDraw,
   onResign,
@@ -45,6 +52,7 @@ export default function MobileDock({
   canDraw: boolean;
   canResign: boolean;
   viewportStyle?: CSSProperties;
+  onRecord: () => void;
   onUndo: () => void;
   onDraw: () => void;
   onResign: () => void;
@@ -73,7 +81,25 @@ export default function MobileDock({
     <>
       <GameActionBar
         label={t('dock.toolbar')}
+        more={
+          <>
+            <DropdownMenuItem disabled={!canDraw} onClick={onDraw}>
+              <Handshake />
+              {t('play.draw')}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canResign} onClick={onResign}>
+              <Flag />
+              {t('play.resign')}
+            </DropdownMenuItem>
+          </>
+        }
         actions={[
+          {
+            key: 'record',
+            icon: <ScrollText size={21} />,
+            label: t('dock.moves'),
+            onClick: onRecord,
+          },
           {
             key: 'chat',
             icon: <MessageCircle size={21} />,
@@ -88,20 +114,6 @@ export default function MobileDock({
             label: t('play.undo'),
             disabled: !canUndo,
             onClick: onUndo,
-          },
-          {
-            key: 'draw',
-            icon: <Handshake size={21} />,
-            label: t('play.draw'),
-            disabled: !canDraw,
-            onClick: onDraw,
-          },
-          {
-            key: 'resign',
-            icon: <Flag size={21} />,
-            label: t('play.resign'),
-            disabled: !canResign,
-            onClick: onResign,
           },
         ]}
       />

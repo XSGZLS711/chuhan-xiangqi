@@ -738,3 +738,55 @@ html:not(:lang(zh)) .ai-side-move {
     height: 8px;
   }
 }
+
+[data-slot='dialog-content'].seat-analysis {
+  top: max(92px, min(18svh, 166px));
+  left: auto;
+  right: max(14px, calc((100vw - 650px) /2));
+  width: min(78vw, 338px);
+  max-height: 65svh;
+  overflow: auto;
+  translate: 0 0;
+  background: linear-gradient(140deg, #333930, #242923);
+  border: 1px solid #6b6850;
+  border-radius: 15px;
+  box-shadow: 0 14px 38px #0008;
+  gap: 12px;
+}
+body:has(.seat-analysis) [data-slot='dialog-overlay'] {
+  background: #1015121a;
+  backdrop-filter: none;
+}
+.seat-analysis-title,
+.seat-analysis-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.seat-analysis-title h2 {
+  font-size: 16px;
+  margin-right: auto;
+}
+.seat-analysis-title [role='switch'] {
+  width: 38px;
+  flex: none;
+  border-radius: 22px;
+  padding: 3px;
+  background: var(--border);
+}
+.seat-analysis-title [role='switch'][aria-checked='true'] {
+  background: var(--primary);
+}
+.seat-analysis-title i {
+  width: 16px;
+  height: 16px;
+  display: block;
+  border-radius: 50%;
+  background: #fff3dc;
+}
+.seat-analysis-title [aria-checked='true'] i {
+  margin-left: auto;
+}
+.seat-analysis .eval-chart-area {
+  height: 96px;
+}

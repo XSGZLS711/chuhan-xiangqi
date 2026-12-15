@@ -367,7 +367,13 @@ const screen = (initialDrill: number, archive: ArchivedGame = game) =>
   );
 const practice = screen(2);
 assert.match(practice, /class="review-practice"/);
-assert.match(practice, /value="black" selected/);
+assert.match(
+  practice,
+  /aria-pressed="true"><span aria-hidden="true" class="side-stone black"/,
+);
+assert(!practice.includes('class="eval-bar"'));
+assert.match(practice, /role="tablist"/);
+assert.match(practice, /class="review-players">红方胜/);
 assert.match(practice, /value="2" selected/);
 assert(!practice.includes('board-arrow best'));
 assert(!screen(2, red).includes('class="review-practice"'));
@@ -390,18 +396,21 @@ for (const locale of LOCALES) {
         friendDisabled={false}
         onCreate={() => {}}
         onExplore={() => {}}
-        onGrowth={() => {}}
       />
       <GrowthPanel games={[game]} />
       <Trend results={recent} />
     </LocaleProvider>,
   );
+  assert(markup.includes('class="lobby-choices"'));
+  assert(markup.includes('class="lobby-endgames-map"'));
+  assert(markup.includes('class="lobby-daily"'));
+  assert(markup.includes('class="day-streak"'));
   assert(markup.includes(t(locale, 'growth.title')));
   assert(markup.includes(t(locale, 'growth.daily')));
   assert(markup.includes(t(locale, 'pattern.iron-bolt')));
   assert(markup.includes(t(locale, 'pattern.screen-horses')));
   assert(markup.includes('href="./ai/?daily"'));
-  assert(markup.includes('game=ai%3Atest%3A1&amp;back=me'));
+  assert(markup.includes('game=ai%3Atest%3A1&amp;back=practice'));
   assert(!markup.includes('NaN'));
 }
 console.log(

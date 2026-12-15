@@ -1,10 +1,11 @@
-/* Whole-game review: board and advantage bar on top, tabs below, steps at the bottom. */
+/* The board and playback controls stay in place across all four review tabs. */
 .review-screen {
   --review-bar: 30px;
   --review-red: #cf5038;
   --review-ink: #2c2a2b;
   /* One screen: the board stays put and only the tab content scrolls. On very
      short screens the page itself scrolls rather than hiding the steps. */
+  height: 100vh;
   height: 100dvh;
   overflow-y: auto;
   display: flex;
@@ -777,4 +778,279 @@
 }
 .review-deepen:disabled {
   opacity: 0.5;
+}
+
+/* Keep playback next to the board. The content moves, the four destinations stay put. */
+.review-screen {
+  --review-bar: 0px;
+  --review-red: #f19880;
+  --review-ink: #c2c9be;
+}
+.review-screen .review-stage {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.review-header .review-players {
+  display: block;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.review-header .review-icon {
+  border-radius: 12px;
+}
+.review-body {
+  padding-top: 0;
+}
+.review-body > .review-tabs {
+  order: 3;
+  flex: none;
+  padding: 0 0 env(safe-area-inset-bottom);
+  border-radius: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(#212622, #222622);
+  gap: 0;
+}
+.review-body > .review-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
+  min-height: clamp(54px, 8.8dvh, 80px);
+  height: auto;
+  position: relative;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: #cac4b4;
+  border-radius: 0;
+  font-size: 13px;
+}
+.review-body > .review-tabs button svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.75;
+}
+.review-body > .review-tabs button[aria-selected='true'] {
+  color: #ed9781;
+  box-shadow: none;
+  background: radial-gradient(ellipse at top, #c75e451a, transparent 66%);
+}
+.review-body > .review-tabs button[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 31%;
+  width: 38%;
+  height: 3px;
+  border-radius: 3px;
+  background: #e78a73;
+}
+.review-body > .review-panel {
+  min-height: 85px;
+  padding: 12px 6px;
+}
+.review-stage + .review-nav {
+  position: static;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 2px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #ffffff17;
+}
+.review-transport button {
+  color: #e4dac8;
+  border: none;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  padding: 0;
+  height: 42px;
+}
+.review-transport button svg {
+  width: 21px;
+  height: 21px;
+}
+.review-transport button.primary {
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px #d9826c;
+  background: linear-gradient(#c26350, #9a3d30);
+  flex: none;
+}
+.review-transport button.play-round {
+  width: 42px;
+}
+.review-transport button.play-variation {
+  gap: 5px;
+  max-width: 48%;
+  padding-inline: 13px;
+  font-size: 14px;
+  white-space: normal;
+}
+.review-highlight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: #f6bea7;
+}
+.review-highlight button {
+  color: #ef9684;
+  font-weight: 600;
+  padding: 4px 0;
+}
+.review-body .review-deepen {
+  color: var(--emphasis);
+  width: auto;
+  min-height: 39px;
+  margin: 6px 0 0 auto;
+  border: none;
+  background: none;
+}
+.review-compare .compare-row {
+  grid-template-columns: 32px auto 1fr;
+  gap: 8px;
+  padding: 4px 0 9px 0;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid #ffffff1a;
+  background: none;
+  position: relative;
+}
+.review-compare .compare-who {
+  padding: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.review-compare .compare-move small {
+  margin-left: auto;
+  font-size: 14px;
+}
+.review-compare .variation-select {
+  order: -1;
+  display: grid;
+  place-items: center;
+  height: 38px;
+}
+.review-compare .variation-select::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.variation-select span {
+  border-radius: 50%;
+  border: 1.5px solid var(--muted-foreground);
+  width: 18px;
+  height: 18px;
+}
+.variation-select[aria-pressed='true'] span {
+  background: #ec8b75;
+  border-color: #ec8b75;
+  box-shadow: inset 0 0 0 3px var(--background);
+}
+.review-compare .review-priority {
+  order: 3;
+  background: linear-gradient(#bd5e4b, #943a2d);
+  border: 1px solid #ce725c;
+  color: #fff4df;
+}
+.review-report .report-sides {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 4px 0 10px;
+}
+.report-sides .report-side.black strong {
+  color: #e9dfcd;
+}
+.report-sides .report-result {
+  font-size: 14px;
+  color: #cbbeaa;
+}
+.review-practice .practice-picker {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+}
+.practice-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #202421;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 3px;
+}
+.practice-sides button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  min-height: 40px;
+  border-radius: 9px;
+}
+.practice-sides button[aria-pressed='true'] {
+  background: #3c4239;
+  box-shadow: inset 0 0 0 1px #676d5d;
+}
+.review-body .review-nav {
+  position: static;
+  order: 2;
+  padding: 6px 0 10px;
+}
+.review-body .review-nav button {
+  font-size: 13px;
+  white-space: normal;
+  height: auto;
+  min-height: 42px;
+  line-height: 1.3;
+}
+@media (max-aspect-ratio: 23/20), (max-width: 759px) {
+  .review-header,
+  .review-body,
+  .review-stage + .review-nav {
+    max-width: 610px;
+    width: 100%;
+    margin-inline: auto;
+  }
+  .review-screen .review-stage {
+    width: min(89vw, calc(47dvh * 0.91), 575px);
+    min-width: min(94vw, 238px);
+    padding: 0;
+    flex: none;
+  }
+  .review-body {
+    min-height: 178px;
+    padding-inline: 0;
+  }
+  .review-body .review-panel,
+  .review-body .review-progress,
+  .review-body .review-nav {
+    padding-inline: 5%;
+  }
+}
+@media (min-aspect-ratio: 23/20) and (min-width: 760px) {
+  .review-screen .review-body {
+    grid-row: 2/4;
+  }
+  .review-screen .review-stage {
+    grid-row: 2;
+    width: min(var(--review-stage-w), calc((100dvh - 151px) * 0.89));
+    align-self: center;
+    justify-self: center;
+  }
+  .review-stage + .review-nav {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: center;
+  }
 }

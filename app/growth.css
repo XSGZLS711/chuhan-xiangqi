@@ -388,3 +388,120 @@ div.growth-next {
     padding: 15px 12px;
   }
 }
+
+.practice-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 145px;
+  background: linear-gradient(152deg, #34372e, #222723);
+  padding: 17px 20px;
+  border: 1px solid #474b3f;
+  box-shadow: var(--shadow-sm);
+  border-radius: 15px;
+}
+.practice-lead h3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font: 600 19px/1.4 var(--club-serif);
+}
+.practice-lead h3 svg {
+  color: var(--emphasis);
+}
+.practice-lead .position-diagram {
+  width: 32%;
+  margin: 0;
+  max-width: 156px;
+  flex: none;
+}
+.practice-lead p {
+  margin-top: 10px;
+  color: #ccc2ae;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.practice-lead .primary-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  text-decoration: none;
+  margin-top: 16px;
+  padding: 7px 22px;
+  font-size: 15px;
+}
+.growth-panel .training-calendar {
+  margin-top: 13px;
+  padding: 18px 4px 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  border-top: 1px solid var(--club-line);
+}
+.training-calendar .training-heading h3 {
+  font: 600 19px/1.45 var(--club-serif);
+}
+.growth-panel .training-calendar li b {
+  background: #21241f;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+.growth-panel .training-calendar .sealed b {
+  background: var(--primary);
+  border-color: #cb7860;
+}
+.growth-panel .training-calendar > a {
+  color: var(--emphasis);
+  justify-content: flex-end;
+  font-size: 14px;
+}
+.growth-panel .growth-index {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.growth-index .growth-track,
+.growth-index .growth-row summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 59px;
+  padding: 10px 4px;
+  text-decoration: none;
+  color: inherit;
+  font-size: 16px;
+}
+.growth-index .growth-track {
+  border-block: 1px solid var(--club-line);
+}
+.growth-track span {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+@media (min-width: 850px) {
+  .profile-page .growth-panel {
+    grid-template-columns: 1.1fr 1fr;
+    gap: 24px;
+  }
+  .growth-panel .training-calendar {
+    padding: 20px;
+    margin: 0;
+    border: 1px solid var(--border);
+    background: var(--card);
+    border-radius: 15px;
+  }
+  .growth-index,
+  .growth-foot {
+    grid-column: 1/-1;
+  }
+  .growth-index {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    column-gap: 24px;
+  }
+}

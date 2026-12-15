@@ -61,13 +61,21 @@ export default function RecentGames({
   recent: ReturnType<typeof useRecentGames>;
 }) {
   const { locale, t, tn } = useLocale();
+  const [all, setAll] = useState(false);
   return (
     <section className="recent-games" aria-labelledby="recent-title">
       <h2 id="recent-title">
         <History size={18} /> {t('recent.title')}{' '}
-        <span>{games.length || ''}</span>
+        {games.length > 3 && (
+          <button aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? t('dialog.close') : t('growth.more')}
+            <ChevronRight size={15} />
+          </button>
+        )}
       </h2>
-      <p>{t(signedIn ? 'recent.synced' : 'recent.local')}</p>
+      <p className="sr-only">
+        {t(signedIn ? 'recent.synced' : 'recent.local')}
+      </p>
       {!loading && (error || syncError) && (
         <p role="alert">{t(error ? 'recent.readError' : 'recent.syncError')}</p>
       )}
@@ -75,7 +83,7 @@ export default function RecentGames({
         <p>{t('recent.loading')}</p>
       ) : games.length ? (
         <ul>
-          {games.map((game) => {
+          {(all ? games : games.slice(0, 3)).map((game) => {
             const label = archiveLabel(game, locale);
             return (
               <li key={game.id}>

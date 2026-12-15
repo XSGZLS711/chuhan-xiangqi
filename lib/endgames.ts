@@ -167,6 +167,18 @@ export function endgameChapters(list: readonly Endgame[]): EndgameChapter[] {
 export const chapterOf = (chapters: readonly EndgameChapter[], id: string) =>
   chapters.find((c) => c.puzzles.some((p) => p.id === id)) ?? null;
 
+/** Chapter and level numbering restart on each track. */
+export function levelPlace(library: readonly Endgame[], puzzle: Endgame) {
+  const chapters = endgameChapters(library).filter((c) => c.set === puzzle.set);
+  const chapter = chapterOf(chapters, puzzle.id);
+  return chapter
+    ? {
+        chapter: chapters.indexOf(chapter) + 1,
+        n: chapter.puzzles.findIndex((p) => p.id === puzzle.id) + 1,
+      }
+    : null;
+}
+
 /** Stars for a solved puzzle: three on your own, two with a hint, one after the answer.
  * Taking a move back costs nothing. */
 export type Stars = 1 | 2 | 3;

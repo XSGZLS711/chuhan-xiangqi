@@ -316,7 +316,7 @@ export default function ResultScreen({
           </span>
           {seat(me === 'red' ? 'black' : 'red')}
         </div>
-        <p className="result-how">{how}</p>
+        <p className="sr-only">{how}</p>
         {/* Laid out before the archive answers, so the board does not move when it does. */}
         {record && (
           <div

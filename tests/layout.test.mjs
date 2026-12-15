@@ -713,10 +713,7 @@ async function session(task, base, rooms, states) {
     await step('大厅', async () => {
       await page.goto('/');
       await page.locator('.game-lobby').waitFor();
-      await page
-        .locator(signedIn ? '.account-initial' : '.account-button')
-        .first()
-        .waitFor();
+      await page.locator('.club-me').first().waitFor();
       await check('大厅');
     });
     // On a phone it fits one screen, also with the browser's bars, and at the full height.
@@ -749,13 +746,13 @@ async function session(task, base, rooms, states) {
         height: DEVICES[widths[0]].height,
       });
     });
-    // 我的: the header's figure (or initial) opens it in the lobby's place, sign-in there
+    // 我的: the club navigation opens it in the lobby's place, sign-in there
     // before it is done; back returns to the lobby.
     await step('我的', async () => {
-      await tap(page.locator('.account-button'));
+      await tap(page.locator('.club-me'));
       await page.locator('.profile-page').waitFor();
       if (!signedIn) await page.locator('.profile-sign-in').waitFor();
-      await page.locator('.training-calendar').waitFor();
+      await page.locator('.profile-stats').waitFor();
       await check('我的');
       await page.goBack();
       await page.locator('.game-lobby').waitFor();
@@ -783,10 +780,11 @@ async function session(task, base, rooms, states) {
     });
     if (signedIn) {
       await menu('语言菜单', '.locale-menu', '.locale-panel');
-      // 对局规则 is on 我的, the lobby's corner keeping only 语言 and 我的.
+      // 对局规则 is under 设置 in 我的.
       await dialog('对局规则', async () => {
-        await tap(page.locator('.account-button'));
-        await tap(page.locator('.profile-row'));
+        await tap(page.locator('.club-me'));
+        await tap(page.locator('.profile-bar button'));
+        await tap(page.locator('.club-settings .profile-row'));
       });
       await step('回到大厅', async () => {
         await page.goBack();
@@ -851,7 +849,7 @@ async function session(task, base, rooms, states) {
           '[data-slot="sheet-content"]',
         );
       await dialog('认输确认', () =>
-        press(page, 'lucide-flag', ['.game-top-menu', '.actions-trigger']),
+        press(page, 'lucide-flag', ['.game-more', '.actions-trigger']),
       );
       // The friend has asked to take back a move: a small dialog in the middle asks.
       await step('对方请求悔棋', async () => {
@@ -909,13 +907,15 @@ async function session(task, base, rooms, states) {
       });
       // Phones and the portrait tablet open the analysis from the 局势 button in the AI's seat.
       if (DEVICES[widths[0]].phone)
-        await dialog(
-          '局势分析',
-          () => tap(page.locator('.seat-eval')),
-          '[data-slot="sheet-content"]',
-        );
+        await step('局势分析', async () => {
+          await tap(page.locator('.seat-eval'));
+          await page.locator('.seat-analysis').waitFor();
+          await check('局势分析');
+          await tap(page.locator('.seat-analysis button:last-child'));
+          await page.locator('.seat-analysis').waitFor({ state: 'hidden' });
+        });
       await dialog('AI 认输确认', () =>
-        press(page, 'lucide-flag', ['.game-top-menu']),
+        press(page, 'lucide-flag', ['.game-more']),
       );
       // A new game mid-game is in the phone's ⋯ menu; wide screens keep only 返回棋社 in the
       // header and start the next game from the result screen.
@@ -958,15 +958,26 @@ async function session(task, base, rooms, states) {
         await page.locator('.endgame-node').first().waitFor();
         await check('残局练习');
       });
-      await dialog('预览本关', () => tap(page.locator('.map-preview')));
+      await step('直接闯关', async () => {
+        if (await page.locator('.endgame-node.locked .trail-label').count())
+          throw new Error('未解锁关卡泄露题名');
+        await tap(page.locator('.map-continue button'));
+        await page.locator('.puzzle-banner').waitFor({ state: 'attached' });
+        await check('直接闯关');
+      });
       await step('每日挑战', async () => {
-        await tap(page.locator('.map-daily:visible'));
+        await page.goto('/ai/?daily');
         await page
           .locator('.ai-room .puzzle-banner')
           .waitFor({ state: 'attached' });
         if (await page.locator('.puzzle-banner-like').count())
           throw new Error('每日题不应进入收藏');
         await check('每日挑战');
+        await tap(page.locator('.puzzle-answer:visible'));
+        await page.locator('.daily-answer').waitFor();
+        await check('查看答案确认');
+        await tap(page.locator('.daily-answer .secondary-button'));
+        await page.locator('.daily-answer').waitFor({ state: 'detached' });
       });
       await step('残局题', async () => {
         await page.goto('/ai/?endgame=c-3fb650');
@@ -1025,6 +1036,24 @@ async function session(task, base, rooms, states) {
       if (signedIn)
         await page.locator('.review-deepen').waitFor({ timeout: 30000 });
       await check(signedIn ? '复盘页（分析完成）' : '复盘页（分析中）');
+      const tabs = page.locator('.review-tabs [role=tab]');
+      if (
+        (await tabs.count()) !== 4 ||
+        (await page.locator('.eval-bar').count())
+      )
+        throw new Error('复盘应有四个底部入口，不应显示局势竖条');
+      if (signedIn) {
+        for (const [index, name] of [
+          '分析',
+          '报告',
+          '练习',
+          '局势图',
+        ].entries()) {
+          await tap(tabs.nth((index + 1) % 4));
+          await page.locator('.review-tabs [aria-selected=true]').waitFor();
+          await check(`复盘·${name}`);
+        }
+      }
     });
   }
   await context.close();

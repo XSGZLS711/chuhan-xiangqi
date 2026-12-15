@@ -72,12 +72,14 @@ import {
   type EngineInfo,
 } from '@/lib/ai-game';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
-import { playerName, reasonText, sideName, type MessageKey } from '@/lib/i18n';
+import { playerName, reasonText, sideName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import { BrowserEngine, aiBase, prepareAiPage } from '@/lib/ai-engine';
 import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
+import { SideStone, Streak } from './club-marks';
+import { usePuzzleTitle } from './puzzle-title';
 import ReviewScreen from '@/components/review-screen';
 import ResultScreen from '@/components/result-screen';
 import {
@@ -137,11 +139,7 @@ import {
 } from '@/lib/record';
 import { NAME } from '@/lib/tokens';
 import PositionEditor from './position-editor';
-import EndgameList, {
-  LikeButton,
-  StarRow,
-  usePuzzleTitle,
-} from './endgame-list';
+import EndgameList, { LikeButton, StarRow } from './endgame-list';
 import {
   dailyCap,
   dailyPuzzle,
@@ -149,12 +147,13 @@ import {
   saveDaily,
   saveDailyHelp,
   trainingDays,
+  streak,
   trainingStorage,
 } from '@/lib/training';
 import PuzzleResult from './puzzle-result';
 import {
   endgameState,
-  endgameChapters,
+  levelPlace,
   findEndgame,
   loadEndgames,
   nextLevel,
@@ -562,28 +561,18 @@ export default function AiGame() {
     const timer = setTimeout(() => setPuzzleResult(puzzleEnd), 1100);
     return () => clearTimeout(timer);
   }, [puzzleEnd]);
-  /** A level's name over the board: Chinese reads the source's title, the other languages the
-   * mate it ends in, when it is a named one. */
-  const puzzleName = puzzle
-    ? locale === 'zh'
-      ? puzzle.name
-      : puzzle.pattern
-        ? t(`pattern.${puzzle.pattern}` as MessageKey)
-        : null
-    : null;
   const puzzleTitle = usePuzzleTitle();
-  /** Where a level stands: its chapter in its part, its number in it. */
-  const puzzleLevel = useMemo(() => {
-    if (!puzzle || !library) return null;
-    // Each part counts its chapters from 1, as the map does.
-    const chapters = endgameChapters(library).filter(
-      (c) => c.set === puzzle.set,
-    );
-    const at = chapters.findIndex((c) => c.puzzles.includes(puzzle));
-    return at < 0
-      ? null
-      : { chapter: at + 1, n: chapters[at].puzzles.indexOf(puzzle) + 1 };
-  }, [puzzle, library]);
+  const puzzleLevel = useMemo(
+    () => (puzzle && library ? levelPlace(library, puzzle) : null),
+    [puzzle, library],
+  );
+  const [answerOpen, setAnswerOpen] = useState(false);
+  const dailyStreak =
+    daily === null ? 0 : streak(trainingDays(trainingStorage()), daily);
+  function requestAnswer() {
+    if (daily !== null && !help.answer) setAnswerOpen(true);
+    else void puzzleAnswer();
+  }
   const resultScreen = useResultScreen(
     started && live && !puzzle ? endingKey(sessionId, room) : null,
     ended,
@@ -1177,7 +1166,7 @@ export default function AiGame() {
   }
   /** The map, at this level. */
   function puzzleMap() {
-    if (daily !== null) return window.location.assign('../?me');
+    if (daily !== null) return window.location.assign('../');
     setPuzzleResult(null);
     setListing(true);
   }
@@ -1275,15 +1264,13 @@ export default function AiGame() {
 
   // One title (the sheet's, or the card's on wide screens), the verdict in words over the bar,
   // and the curve of the game so far. The move to play is 提示's, on the board.
-  function analysisPanel(inSheet = false) {
+  function analysisPanel() {
     return (
       <div className="ai-analysis-panel">
-        {!inSheet && (
-          <div className="ai-analysis-title">
-            <Sparkles size={18} />
-            <strong>{t('ai.panel.title')}</strong>
-          </div>
-        )}
+        <div className="ai-analysis-title">
+          <Sparkles size={18} />
+          <strong>{t('ai.panel.title')}</strong>
+        </div>
         {analysisOn ? (
           <>
             <strong className="ai-verdict">{ended ? status : evalWords}</strong>
@@ -1310,7 +1297,6 @@ export default function AiGame() {
                 onPly={navigate}
               />
             )}
-            <p className="ai-muted">{t('ai.eval.note')}</p>
           </>
         ) : (
           <p className="ai-muted">{t('ai.panel.hint')}</p>
@@ -1485,24 +1471,23 @@ export default function AiGame() {
     onClick: undo,
     disabled: !canUndo,
   };
-  // Four places, the same in every game: the helper, 悔棋, then two for this kind of game.
   const actions: GameAction[] = puzzle
     ? [
-        hintAction,
         undoAction,
+        hintAction,
+        {
+          key: 'answer',
+          icon: <Eye size={21} />,
+          label: t('endgames.answer'),
+          onClick: requestAnswer,
+          disabled: !puzzleTurn,
+          className: 'puzzle-answer',
+        },
         {
           key: 'retry',
           icon: <RotateCcw size={21} />,
           label: t('endgames.retry'),
           onClick: () => startPuzzle(puzzle, daily),
-        },
-        {
-          key: 'answer',
-          icon: <Eye size={21} />,
-          label: t('endgames.answer'),
-          onClick: puzzleAnswer,
-          disabled: !puzzleTurn,
-          className: 'puzzle-answer',
         },
       ]
     : fixed
@@ -1523,22 +1508,14 @@ export default function AiGame() {
           },
         ]
       : [
-          hintAction,
+          {
+            key: 'record',
+            icon: <ScrollText size={21} />,
+            label: t('dock.moves'),
+            onClick: () => setSheet('record'),
+          },
           undoAction,
-          {
-            key: 'draw',
-            icon: <Handshake size={21} />,
-            label: t('play.draw'),
-            onClick: offerDraw,
-            disabled: !canDraw,
-          },
-          {
-            key: 'resign',
-            icon: <Flag size={21} />,
-            label: t('play.resign'),
-            onClick: () => setConfirmResign(true),
-            disabled: !!room.result,
-          },
+          hintAction,
         ];
 
   if (levelPending) return <main className="app-shell" />;
@@ -1605,10 +1582,11 @@ export default function AiGame() {
         <output>{t('analysis.loadingCache')}</output>
       </main>
     );
-  const backToProfile = !!archived && search().get('back') === 'me';
+  const back = archived ? search().get('back') : null;
+  const backToProfile = back === 'me';
+  const backToPractice = back === 'practice';
   const backToRoom =
-    archived?.mode.kind === 'friend' &&
-    new URLSearchParams(location.search).get('back') === 'room'
+    archived?.mode.kind === 'friend' && back === 'room'
       ? archived.id.split(':')[1]
       : null;
   // A finished game opens in the full review screen; unfinished games keep the inline replay.
@@ -1630,14 +1608,22 @@ export default function AiGame() {
                 window.location.assign(
                   backToRoom
                     ? `../?room=${encodeURIComponent(backToRoom)}`
-                    : backToProfile
-                      ? '../?me'
-                      : '../',
+                    : backToPractice
+                      ? '../?practice'
+                      : backToProfile
+                        ? '../?me'
+                        : '../',
                 )
             : backToLive
         }
         exitTo={
-          backToProfile ? 'profile' : fixed && !backToRoom ? 'club' : 'game'
+          backToPractice
+            ? 'practice'
+            : backToProfile
+              ? 'profile'
+              : fixed && !backToRoom
+                ? 'club'
+                : 'game'
         }
       />
     );
@@ -1660,9 +1646,7 @@ export default function AiGame() {
           {puzzle ? (
             <button className="text-button leave-tool" onClick={puzzleMap}>
               <LogOut size={17} />
-              <span>
-                {t(daily !== null ? 'profile.title' : 'endgames.back')}
-              </span>
+              <span>{t(daily !== null ? 'ai.back' : 'endgames.back')}</span>
             </button>
           ) : (
             <a className="text-button leave-tool" href="../">
@@ -1677,23 +1661,18 @@ export default function AiGame() {
           back={
             puzzle
               ? {
-                  label: t(daily !== null ? 'profile.title' : 'endgames.back'),
+                  label: t(daily !== null ? 'ai.back' : 'endgames.back'),
                   onClick: puzzleMap,
                 }
               : { label: t('ai.back'), href: '../' }
           }
           title={
             puzzle
-              ? [
-                  daily !== null
-                    ? t('growth.daily')
-                    : puzzleLevel
-                      ? t('endgames.levelShort', puzzleLevel)
-                      : t('endgames.title'),
-                  puzzleName,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
+              ? daily !== null
+                ? t('growth.daily')
+                : puzzleLevel
+                  ? `${t('endgames.levelShort', puzzleLevel)} ${puzzleTitle(puzzle)}`
+                  : t('endgames.title')
               : t(
                   imported
                     ? room.history.length
@@ -1705,7 +1684,7 @@ export default function AiGame() {
                 )
           }
           sub={
-            puzzle ? (
+            puzzle && daily === null ? (
               <>
                 {t('endgames.goal.short', { mate: puzzle.mate })}
                 <span
@@ -1779,13 +1758,43 @@ export default function AiGame() {
       <output className="ai-status-line">
         <span>{statusLine}</span>
       </output>
+      {answerOpen && (
+        <Dialog open onOpenChange={setAnswerOpen}>
+          <DialogContent className="ai-setup daily-answer">
+            <DialogTitle>{t('club.solution')}</DialogTitle>
+            <DialogDescription>{t('club.limit')}</DialogDescription>
+            <div className="puzzle-result-buttons">
+              <button
+                className="secondary-button"
+                onClick={() => setAnswerOpen(false)}
+              >
+                {t('club.think')}
+              </button>
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setAnswerOpen(false);
+                  void puzzleAnswer();
+                }}
+              >
+                {t('club.showAnswer')}
+              </button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {puzzle && (
         <div className={`puzzle-banner ${puzzleState ?? ''}`}>
           <strong>
             {daily !== null && t('growth.daily') + ' · '}
             {t('endgames.goal.short', { mate: puzzle.mate })}
           </strong>
-          {locale === 'zh' && <span>{puzzle.name}</span>}
+          {daily === null && puzzleLevel && (
+            <span>
+              {t('endgames.levelShort', puzzleLevel)} {puzzleTitle(puzzle)}
+            </span>
+          )}
+          {daily !== null && <Streak days={dailyStreak} />}
           <span
             className="puzzle-pips"
             aria-label={tn(
@@ -1882,7 +1891,14 @@ export default function AiGame() {
       )}
       <div className="workspace">
         <section className="play-column">
-          {player(opposite(match.human))}
+          {puzzle && daily !== null ? (
+            <div className="daily-head">
+              <strong>{t('endgames.goal.short', { mate: puzzle.mate })}</strong>
+              <Streak days={dailyStreak} />
+            </div>
+          ) : (
+            player(opposite(match.human))
+          )}
           <div className="board-stage">
             <ChessBoard
               board={board}
@@ -1916,7 +1932,11 @@ export default function AiGame() {
               }
             />
           </div>
-          {player(match.human)}
+          {puzzle && daily !== null ? (
+            <div className="daily-spacer" />
+          ) : (
+            player(match.human)
+          )}
           {(branch || review !== null) && (
             <div className="analysis-controls">
               <span>
@@ -1992,7 +2012,7 @@ export default function AiGame() {
               <button
                 className="puzzle-answer"
                 disabled={!puzzleTurn}
-                onClick={puzzleAnswer}
+                onClick={requestAnswer}
               >
                 <Eye size={18} />
                 {t('endgames.answer')}
@@ -2089,7 +2109,28 @@ export default function AiGame() {
         </aside>
       </div>
       {started && (
-        <GameActionBar label={t('ai.dock.toolbar')} actions={actions} />
+        <GameActionBar
+          label={t('ai.dock.toolbar')}
+          actions={actions}
+          more={
+            !fixed &&
+            !puzzle && (
+              <>
+                <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
+                  <Handshake />
+                  {t('play.draw')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!!room.result}
+                  onClick={() => setConfirmResign(true)}
+                >
+                  <Flag />
+                  {t('play.resign')}
+                </DropdownMenuItem>
+              </>
+            )
+          }
+        />
       )}
       <GameSheet
         open={sheet === 'record'}
@@ -2122,21 +2163,53 @@ export default function AiGame() {
           onLive={backToLive}
         />
       </GameSheet>
-      <GameSheet
+      <Dialog
         open={sheet === 'analysis'}
         onOpenChange={(open) => setSheet(open ? 'analysis' : null)}
-        title={t('ai.panel.title')}
-        hideDescription
-        description={t(
-          branch
-            ? 'ai.sheet.eval.branch'
-            : review !== null
-              ? 'ai.sheet.eval.review'
-              : 'ai.sheet.eval.live',
-        )}
       >
-        {analysisPanel(true)}
-      </GameSheet>
+        <DialogContent className="seat-analysis" showCloseButton={false}>
+          <div className="seat-analysis-title">
+            <DialogTitle>
+              <Sparkles size={16} />
+              {t('ai.panel.title')}
+            </DialogTitle>
+            <button
+              role="switch"
+              aria-checked={analysisOn}
+              aria-label={t('ai.panel.title')}
+              onClick={() => setAnalysisOn(!analysisOn)}
+            >
+              <i />
+            </button>
+            <button
+              aria-label={t('dialog.close')}
+              onClick={() => setSheet(null)}
+            >
+              <X size={17} />
+            </button>
+          </div>
+          <DialogDescription className="sr-only">
+            {t(
+              branch
+                ? 'ai.sheet.eval.branch'
+                : review !== null
+                  ? 'ai.sheet.eval.review'
+                  : 'ai.sheet.eval.live',
+            )}
+          </DialogDescription>
+          {analysisOn && (
+            <EvalChart
+              series={evalSeries}
+              ply={index}
+              phases={gamePhases(room.history, room.board)}
+              onPly={(at) => {
+                setSheet(null);
+                navigate(at);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       {resultScreen.open && room.result && (
         <ResultScreen
           board={board}
@@ -2192,7 +2265,8 @@ export default function AiGame() {
                 ? t('endgames.levelTitle', puzzleLevel)
                 : t('endgames.title')
           }
-          name={daily !== null ? t('growth.daily') : puzzleTitle(puzzle)}
+          name={daily !== null ? t('club.success') : puzzleTitle(puzzle)}
+          streakDays={dailyStreak}
           verdict={puzzleVerdict}
           best={passed?.best ?? null}
           cooling={cooling}
@@ -2257,6 +2331,7 @@ export default function AiGame() {
                   className={human === side ? 'selected' : ''}
                   onClick={() => setHuman(side)}
                 >
+                  <SideStone side={side} />
                   {sideChoice(
                     t(
                       custom && fromCustom

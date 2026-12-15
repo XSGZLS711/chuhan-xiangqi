@@ -2,6 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ChartSpline,
+  ScanSearch,
+  ChartNoAxesColumn,
+  BookOpenCheck,
   ChevronFirst,
   ChevronLast,
   ChevronLeft,
@@ -19,13 +23,14 @@ import ChessBoard, {
   type BoardArrow,
   type BoardMark,
 } from '@/components/chess-board';
-import { EvalBar, EvalChart } from '@/components/eval-chart';
-import { archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { SideStone } from './club-marks';
+import { EvalChart } from '@/components/eval-chart';
+import { type ArchivedGame } from '@/lib/archive';
 import { drillKey, priorities } from '@/lib/growth';
 import { rememberDrill, trainingStorage } from '@/lib/training';
 import { ratingLabel } from '@/lib/game-analysis';
 import { errorText } from '@/lib/errors';
-import { playerName, reasonText, sideName } from '@/lib/i18n';
+import { playerName, sideName } from '@/lib/i18n';
 import type { useGameAnalysis } from '@/lib/use-game-analysis';
 import { useLocale } from '@/lib/use-locale';
 import {
@@ -53,6 +58,12 @@ import {
 } from '@/lib/xiangqi';
 
 type Tab = 'chart' | 'analysis' | 'report' | 'practice';
+const ICONS = {
+  chart: ChartSpline,
+  analysis: ScanSearch,
+  report: ChartNoAxesColumn,
+  practice: BookOpenCheck,
+};
 const TABS: Tab[] = ['chart', 'analysis', 'report', 'practice'];
 type Line = { kind: 'best' | 'actual'; step: number; playing: boolean };
 type Practice = {
@@ -88,7 +99,7 @@ export default function ReviewScreen({
   onExplore: () => void;
   onExit: () => void;
   /** Where leaving the review goes, for the back button's label. */
-  exitTo: 'club' | 'game' | 'profile';
+  exitTo: 'club' | 'game' | 'profile' | 'practice';
   initialDrill?: number;
 }) {
   const { locale, t, notation } = useLocale();
@@ -123,7 +134,19 @@ export default function ReviewScreen({
   const [practiceSide, setPracticeSide] = useState<Side>(
     game.viewerSide ?? 'red',
   );
+  const [autoplay, setAutoplay] = useState(false);
+  const [variation, setVariation] = useState<Line['kind']>('actual');
+  const [question, setQuestion] = useState<number | null>(null);
   const total = history.length;
+  useEffect(() => {
+    if (!autoplay) return;
+    if (ply >= total) return;
+    const timer = setTimeout(() => {
+      if (ply + 1 >= total) setAutoplay(false);
+      onPly(ply + 1);
+    }, 950);
+    return () => clearTimeout(timer);
+  }, [autoplay, ply, total, onPly]);
   const data = analysis.analysis;
   const series = useMemo(() => reviewSeries(data, total), [data, total]);
   const phases = useMemo(
@@ -179,6 +202,7 @@ export default function ReviewScreen({
   }, [playing, line?.step]);
 
   function go(next: number) {
+    setAutoplay(false);
     setLine(null);
     setPractice(null);
     onPly(Math.max(0, Math.min(total, next)));
@@ -328,13 +352,19 @@ export default function ReviewScreen({
     if (!move) return;
     setPracticeSide(move.side);
     setTab('practice');
+    setAutoplay(false);
+    setQuestion(at);
     setRecorded(null);
     setLine(null);
     onPly(at - 1);
     setPractice({ ply: at, selected: null, state: 'trying', hint: false });
   }
 
-  const label = archiveLabel(game, locale);
+  const outcome =
+    game.result.winner === 'draw'
+      ? t('result.draw')
+      : t('result.sideWon', { side: sideName(locale, game.result.winner) });
+
   const keyMove = priorities(
     game.viewerSide
       ? report[game.viewerSide].mistakes
@@ -345,39 +375,22 @@ export default function ReviewScreen({
     ? mistakes.findIndex((m) => m.ply === practice.ply)
     : -1;
 
-  function lineControls(kind: Line['kind'], moves: LineStep[]) {
-    const active = line?.kind === kind ? line : null;
-    const step = active?.step ?? 0;
+  const chosen = mistakes.find((m) => m.ply === question) ?? mistakes[0];
+  function variationButton(kind: Line['kind'], moves: LineStep[]) {
     return (
-      <div className="line-controls">
-        <button
-          aria-label={t(active?.playing ? 'line.pause' : 'line.play')}
-          disabled={!moves.length}
-          onClick={() =>
-            setLine(
-              active?.playing && step < moves.length
-                ? { ...active, playing: false }
-                : { kind, step: step < moves.length ? step : 0, playing: true },
-            )
-          }
-        >
-          {active?.playing && step < moves.length ? <Pause /> : <Play />}
-        </button>
-        <button
-          aria-label={t('line.prev')}
-          disabled={!active || step === 0}
-          onClick={() => setLine({ kind, step: step - 1, playing: false })}
-        >
-          <ChevronLeft />
-        </button>
-        <button
-          aria-label={t('line.next')}
-          disabled={!moves.length || step >= moves.length}
-          onClick={() => setLine({ kind, step: step + 1, playing: false })}
-        >
-          <ChevronRight />
-        </button>
-      </div>
+      <button
+        className="variation-select"
+        aria-label={t(kind === 'actual' ? 'review.played' : 'review.best')}
+        aria-pressed={variation === kind}
+        disabled={!moves.length}
+        onClick={() => {
+          setVariation(kind);
+          setLine(null);
+          setAutoplay(false);
+        }}
+      >
+        <span />
+      </button>
     );
   }
 
@@ -461,7 +474,7 @@ export default function ReviewScreen({
             )}
             <small>{scoreText(playedScore(result), locale)}</small>
           </div>
-          {lineControls('actual', actual)}
+          {variationButton('actual', actual)}
         </div>
         <div
           className={`compare-row best ${line?.kind === 'best' ? 'active' : ''}`}
@@ -478,7 +491,7 @@ export default function ReviewScreen({
               {same ? t('review.same') : scoreText(result.before.score, locale)}
             </small>
           </div>
-          {lineControls('best', best)}
+          {variationButton('best', best)}
         </div>
         {result.rating && best[0] && !same && (
           <button className="review-priority" onClick={() => startDrill(ply)}>
@@ -504,7 +517,6 @@ export default function ReviewScreen({
       <div className={`report-side ${s}`}>
         <span>{playerName(locale, game.players[s])}</span>
         <strong>{report[s].overall ?? '—'}</strong>
-        <small>{t('report.overall')}</small>
       </div>
     );
     const rows: [string, (s: Side) => string][] = [
@@ -528,10 +540,7 @@ export default function ReviewScreen({
       <div className="review-report">
         <div className="report-sides">
           {side('red')}
-          <div className="report-result">
-            <b>{label.result}</b>
-            <small>{reasonText(locale, game.result.reason)}</small>
-          </div>
+          <div className="report-result">{t('report.overall')}</div>
           {side('black')}
         </div>
         <table className="report-table">
@@ -604,42 +613,40 @@ export default function ReviewScreen({
           <output className="practice-saved">{t(recorded)}</output>
         )}
         <div className="practice-picker">
-          <select
-            id="practice-side"
-            aria-label={t('practice.side')}
-            value={practiceSide}
-            onChange={(event) => {
-              const side = event.target.value as Side,
-                first = priorities(report[side].mistakes)[0];
-              setPracticeSide(side);
-              if (first) startDrill(first.ply);
-              else {
-                setLine(null);
-                setPractice(null);
-              }
-            }}
-          >
-            {(['red', 'black'] as Side[]).map((s) => (
-              <option key={s} value={s}>
+          <strong>{t('practice.side')}</strong>
+          <fieldset className="practice-sides" aria-label={t('practice.side')}>
+            {(['red', 'black'] as const).map((side) => (
+              <button
+                key={side}
+                aria-pressed={practiceSide === side}
+                onClick={() => {
+                  if (side === practiceSide) return;
+                  setPracticeSide(side);
+                  setQuestion(null);
+                  setPractice(null);
+                  setRecorded(null);
+                  setLine(null);
+                }}
+              >
+                <SideStone side={side} />
                 {t('practice.sideOption', {
-                  side: sideName(locale, s),
-                  n: report[s].mistakes.length,
+                  side: sideName(locale, side),
+                  n: report[side].mistakes.length,
                 })}
-              </option>
+              </button>
             ))}
-          </select>
+          </fieldset>
           {mistakes.length > 0 && (
             <select
               id="practice-question"
               aria-label={t('practice.choose')}
-              value={practice?.ply ?? ''}
-              onChange={(event) => startDrill(Number(event.target.value))}
+              value={chosen?.ply ?? ''}
+              onChange={(event) => {
+                const at = Number(event.target.value);
+                if (practice) startDrill(at);
+                else setQuestion(at);
+              }}
             >
-              {!practice && (
-                <option value="" disabled>
-                  {t('practice.choose')}
-                </option>
-              )}
               {mistakes.map((m, i) => (
                 <option key={m.ply} value={m.ply}>
                   {t('practice.question', {
@@ -681,15 +688,11 @@ export default function ReviewScreen({
 
   /** One bar under the panel, holding only what the current view can do. */
   function actionBar() {
-    if (tab === 'report') return null;
     if (tab === 'practice') {
       if (!practice)
-        return mistakes.length ? (
+        return chosen ? (
           <footer className="review-nav">
-            <button
-              className="primary"
-              onClick={() => startDrill(mistakes[0].ply)}
-            >
+            <button className="primary" onClick={() => startDrill(chosen.ply)}>
               {t('practice.start')}
             </button>
           </footer>
@@ -794,27 +797,67 @@ export default function ReviewScreen({
         </footer>
       );
     }
+    const variations =
+      tab === 'analysis' && compared?.result && compared[variation].length > 0;
+    const active = variations ? playing : autoplay;
+    const play = () => {
+      if (variations) {
+        const at = line?.step ?? 0;
+        setLine({
+          kind: variation,
+          step: at >= compared[variation].length ? 0 : at,
+          playing: !playing,
+        });
+      } else {
+        if (ply >= total) go(0);
+        setAutoplay(!autoplay);
+      }
+    };
+    const seek = (n: number) =>
+      line ? setLine({ ...line, step: n, playing: false }) : go(n);
+    const at = line ? line.step : ply,
+      max = line ? steps.length : total;
+    const playText = t(
+      active ? 'line.pause' : variations ? 'line.play' : 'practice.play',
+    );
     return (
-      <footer className="review-nav">
+      <footer className="review-nav review-transport">
         <button
-          className="icon"
-          onClick={() => go(0)}
-          disabled={!ply}
           aria-label={t('review.nav.start')}
+          disabled={!at}
+          onClick={() => seek(0)}
         >
           <ChevronFirst />
         </button>
-        <button onClick={() => go(ply - 1)} disabled={!ply}>
-          <ChevronLeft /> {t('review.nav.prev')}
-        </button>
-        <button onClick={() => go(ply + 1)} disabled={ply >= total}>
-          {t('review.nav.next')} <ChevronRight />
+        <button
+          aria-label={t('review.nav.prev')}
+          disabled={!at}
+          onClick={() => seek(at - 1)}
+        >
+          <ChevronLeft />
         </button>
         <button
-          className="icon"
-          onClick={() => go(total)}
-          disabled={ply >= total}
+          className={
+            variations ? 'primary play-variation' : 'primary play-round'
+          }
+          aria-label={playText}
+          disabled={!total}
+          onClick={play}
+        >
+          {active ? <Pause /> : <Play fill="currentColor" />}
+          {variations && playText}
+        </button>
+        <button
+          aria-label={t('review.nav.next')}
+          disabled={at >= max}
+          onClick={() => seek(at + 1)}
+        >
+          <ChevronRight />
+        </button>
+        <button
           aria-label={t('review.nav.end')}
+          disabled={at >= max}
+          onClick={() => seek(max)}
         >
           <ChevronLast />
         </button>
@@ -831,27 +874,18 @@ export default function ReviewScreen({
           aria-label={t(
             exitTo === 'profile'
               ? 'profile.title'
-              : exitTo === 'club'
-                ? 'review.exit.club'
-                : 'play.backToGame',
+              : exitTo === 'practice'
+                ? 'review.tab.practice'
+                : exitTo === 'club'
+                  ? 'review.exit.club'
+                  : 'play.backToGame',
           )}
         >
           <ArrowLeft />
         </button>
         <div>
           <strong>{t('review.title')}</strong>
-          {/* Long names give way, so the result always shows. */}
-          <span className="review-players">
-            <span className="player-name">
-              {playerName(locale, game.players.red)}
-            </span>
-            {' · '}
-            <span className="player-name">
-              {playerName(locale, game.players.black)}
-            </span>
-            {' · '}
-            <span>{label.result}</span>
-          </span>
+          <span className="review-players">{outcome}</span>
         </div>
         <span className="review-ply">
           {ply} / {total}
@@ -893,8 +927,8 @@ export default function ReviewScreen({
             }
           />
         </div>
-        <EvalBar score={score} flipped={boardFlipped} />
       </div>
+      {tab !== 'practice' && actionBar()}
       <div className="review-body">
         {analysis.status === 'error' ? (
           <div className="review-progress" aria-live="polite">
@@ -933,50 +967,61 @@ export default function ReviewScreen({
           role="tablist"
           aria-label={t('review.tabs')}
         >
-          {TABS.map((key) => (
-            <button
-              key={key}
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => {
-                setTab(key);
-                setLine(null);
-                if (key !== 'practice') {
-                  if (practice) onPly(practice.ply);
-                  setPractice(null);
-                } else if (!practice) {
-                  const target =
-                    compared?.result?.rating && compared.best[0]
-                      ? ply
-                      : (mistakes[0]?.ply ??
-                        (!game.viewerSide ? keyMove?.ply : undefined));
-                  if (target) startDrill(target);
-                }
-              }}
-            >
-              {t(`review.tab.${key}`)}
-            </button>
-          ))}
+          {TABS.map((key) => {
+            const Icon = ICONS[key];
+            return (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => {
+                  if (key === tab) return;
+                  setAutoplay(false);
+                  setVariation('actual');
+                  setTab(key);
+                  setLine(null);
+                  if (key !== 'practice') {
+                    if (practice) onPly(practice.ply);
+                    setPractice(null);
+                  } else {
+                    const target =
+                      compared?.result?.rating && compared.best[0]
+                        ? ply
+                        : (mistakes[0]?.ply ?? keyMove?.ply);
+                    if (target) setPracticeSide(history[target - 1].side);
+                    setQuestion(target ?? null);
+                  }
+                }}
+              >
+                <Icon aria-hidden="true" />
+                {t(`review.tab.${key}`)}
+              </button>
+            );
+          })}
         </div>
         <section className="review-panel" role="tabpanel">
           {tab === 'chart' && (
             <>
+              <div className="review-highlight">
+                {keyMove && done === total ? (
+                  <button
+                    className="review-key"
+                    onClick={() => {
+                      go(keyMove.ply);
+                      setTab('analysis');
+                    }}
+                  >
+                    {t('growth.turningPoint', {
+                      n: keyMove.ply,
+                      rating: ratingLabel(locale, keyMove.rating, true),
+                    })}
+                  </button>
+                ) : (
+                  <span>{t('review.tab.chart')}</span>
+                )}
+                <span>{scoreText(score, locale)}</span>
+              </div>
               <EvalChart series={series} ply={ply} phases={phases} onPly={go} />
-              {keyMove && done === total && (
-                <button
-                  className="review-priority"
-                  onClick={() => {
-                    go(keyMove.ply);
-                    setTab('analysis');
-                  }}
-                >
-                  <Microscope size={16} />
-                  {t('growth.turningPoint', {
-                    n: keyMove.ply,
-                    rating: ratingLabel(locale, keyMove.rating, true),
-                  })}
-                </button>
-              )}
               {/* The quick analysis is done: the deep one, slower, waits to be asked for. */}
               {!analysis.busy &&
                 analysis.status !== 'error' &&
@@ -997,8 +1042,8 @@ export default function ReviewScreen({
           {tab === 'report' && reportTab()}
           {tab === 'practice' && practiceTab()}
         </section>
+        {tab === 'practice' && actionBar()}
       </div>
-      {actionBar()}
     </main>
   );
 }

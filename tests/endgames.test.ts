@@ -18,6 +18,7 @@ import {
   findEndgame,
   isOpen,
   levelId,
+  levelPlace,
   loadEndgames,
   nextLevel,
   readSolved,
@@ -177,6 +178,16 @@ assert.deepEqual(
   ],
 );
 assert.equal(chapterOf(chapters, ENDGAMES[0].id)?.id, 'basic-1');
+assert.deepEqual(levelPlace(ENDGAMES, ENDGAMES[2]), { chapter: 1, n: 3 });
+for (const [index, chapter] of chapters.entries()) {
+  const track = chapters
+    .slice(0, index + 1)
+    .filter((c) => c.set === chapter.set);
+  assert.deepEqual(levelPlace(ENDGAMES, chapter.puzzles[0]), {
+    chapter: track.length,
+    n: 1,
+  });
+}
 
 // The mates in 2 keep one level for each way of winning: red's moves as piece, direction,
 // capture and check, either way round, and the classic mate they end in.

@@ -13,6 +13,8 @@ import '../app/patterns.css';
 import '../app/polish.css';
 import '../app/room.css';
 import '../app/result-screen.css';
+import '../app/profile.css';
+import '../app/lobby.css';
 
 startTelemetry('home');
 startServiceWorker();

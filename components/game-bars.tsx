@@ -79,15 +79,16 @@ export type GameAction = {
   bubble?: ReactNode;
   className?: string;
 };
-/** The phone's bottom row: four labelled buttons in fixed places, the first the game's
- * helper (chat or hint), the second 悔棋. */
 export function GameActionBar({
   label,
   actions,
+  more,
 }: {
   label: string;
   actions: GameAction[];
+  more?: ReactNode;
 }) {
+  const { t } = useLocale();
   return (
     <nav className="game-action-bar" aria-label={label}>
       {actions.map((action) => (
@@ -106,6 +107,22 @@ export function GameActionBar({
           )}
         </button>
       ))}
+      {more && (
+        <DropdownMenu>
+          <DropdownMenuTrigger className="game-action game-more">
+            <Ellipsis size={21} />
+            <span>{t('club.more')}</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="end"
+            sideOffset={6}
+            className="game-menu-popover"
+          >
+            {more}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </nav>
   );
 }

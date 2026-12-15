@@ -1,4 +1,5 @@
 'use client';
+import { Streak } from './club-marks';
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import confetti from 'canvas-confetti';
 import { ChevronRight, Map as MapIcon, RotateCcw, X } from 'lucide-react';
@@ -192,6 +193,7 @@ function SlamStars({
  * not. ✕ leaves the board to look at; the banner above it still says how it went. */
 export default function PuzzleResult({
   daily,
+  streakDays,
   saved,
   open,
   onOpenChange,
@@ -210,6 +212,7 @@ export default function PuzzleResult({
   onMap,
 }: {
   daily: boolean;
+  streakDays: number;
   saved: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -267,11 +270,13 @@ export default function PuzzleResult({
             ? `${t('endgames.passed')} · ${level} · ${t(capped ? `endgames.stars.capped.${stars as 1 | 2}` : `endgames.stars.${stars}`)}`
             : verdict}
         </DialogDescription>
-        {daily && solved && (
-          <p className="puzzle-result-cooling">
-            {saved ? t('growth.dailySaved') : t('growth.noSave')}
-          </p>
-        )}
+        {daily &&
+          solved &&
+          (saved ? (
+            <Streak days={streakDays} />
+          ) : (
+            <p className="puzzle-result-cooling">{t('growth.noSave')}</p>
+          ))}
         {solved && cooling && stars < 3 && (
           <p className="puzzle-result-cooling">
             {tn('endgames.cooling.again', cooling.left)}
@@ -290,7 +295,7 @@ export default function PuzzleResult({
           ) : (
             <button className="primary-button" onClick={onMap}>
               <MapIcon size={17} />
-              {t(daily ? 'profile.title' : 'endgames.map')}
+              {t(daily ? 'ai.back' : 'endgames.map')}
             </button>
           )}
         </div>

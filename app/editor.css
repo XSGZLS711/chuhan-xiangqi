@@ -236,94 +236,56 @@
 .star-row svg:not(.on) {
   color: var(--border);
 }
-/* The chapters scroll sideways on a phone; the chosen one is ringed. */
-/* The two parts, 入门杀法 and 古谱名局, as two pages (the review's tabs). */
-.endgame-parts {
-  grid-template-columns: repeat(2, 1fr);
+/* Map tabs and chapter selector are pinned together. */
+.endgame-shell .endgame-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
 }
-/* A longer name puts its count under it, whole. */
-.endgame-parts button {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  align-content: center;
-  justify-content: center;
-  column-gap: 6px;
+.endgame-shell .endgame-parts button {
+  border-radius: 0;
+  min-height: 48px;
+  padding: 6px 2px;
   height: auto;
-  min-height: 36px;
-  padding: 4px 6px;
+  background: transparent;
+  box-shadow: none;
   line-height: 1.3;
 }
-.endgame-parts small {
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 400;
-  opacity: 0.75;
-  font-variant-numeric: tabular-nums;
+.endgame-shell .endgame-parts button[aria-selected='true'] {
+  color: #f19a84;
+  border-bottom: 3px solid currentColor;
+  background: none;
 }
-.endgame-chapters {
-  display: flex;
-  gap: 6px;
-  margin: 0 -16px;
-  padding: 2px 16px 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
+.endgame-parts small,
+.endgame-parts button > svg {
+  display: none;
 }
-.endgame-chapters button {
-  flex: none;
-  display: grid;
-  justify-items: start;
-  padding: 5px 11px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
-  font-size: 13px;
-  line-height: 1.35;
-  white-space: nowrap;
-}
-.endgame-chapters button small {
-  font-size: 11px;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-.endgame-chapters button.done small {
-  color: var(--success);
-}
-.endgame-chapters button[aria-pressed='true'] {
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
-}
-.endgame-chapter-head {
+.map-chapter {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: var(--shadow-sm);
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  font-size: 14px;
 }
-.endgame-chapter-seal {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #fff9ef;
-  font-size: 22px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.map-chapter select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+  height: 40px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 0;
+  cursor: pointer;
 }
-.endgame-chapter-head h2 {
-  margin: 0;
-  font-size: 16px;
-}
-.endgame-chapter-head p {
-  margin: 0;
-  font-size: 12px;
+.map-chapter span {
   color: var(--muted-foreground);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 /* The tabs, the chapters and the chapter's progress stay under the bar while the path
    scrolls (its height is --endgame-bar, measured), on the page's ground, the path fading
@@ -365,14 +327,6 @@
   .endgame-pinned {
     gap: 10px;
   }
-  .endgame-chapter-head {
-    padding: 8px 12px;
-  }
-  .endgame-chapter-seal {
-    width: 36px;
-    height: 36px;
-    font-size: 18px;
-  }
 }
 /* The levels: a winding dotted path of pieces, the next one to play in vermilion. */
 .endgame-path {
@@ -388,107 +342,169 @@
   height: 100%;
   overflow: visible;
 }
+/* Keep one continuous scene behind a moving trail, even for a long chapter. */
+.endgame-path {
+  isolation: isolate;
+  max-width: 530px;
+  --trail-top: var(--endgame-pinned, 145px);
+}
+.endgame-path::before {
+  content: '';
+  display: block;
+  position: sticky;
+  top: var(--trail-top);
+  height: min(100%, min(665px, calc(100svh - var(--trail-top) - 72px)));
+  margin: 0 -16px;
+  background: url('/art/crossing.svg') center / 100% 100% no-repeat;
+  mask-image: linear-gradient(transparent, #000 10% 91%, transparent);
+  pointer-events: none;
+  z-index: -1;
+}
 .endgame-path polyline {
   fill: none;
-  stroke: var(--border);
-  stroke-width: 6;
+  stroke: #907e60;
+  stroke-width: 2;
   stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1 12;
+  stroke-dasharray: 2 8;
   vector-effect: non-scaling-stroke;
+}
+.endgame-path polyline.cleared {
+  stroke: #f4c77d;
+  stroke-width: 2.6;
 }
 .endgame-node {
   position: absolute;
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  translate: -50% -50%;
   border: 0;
-  background: none;
-  translate: -50% -27px;
+  background: transparent;
+  padding: 0;
+  --disc: clamp(48px, 13vw, 64px);
+  width: var(--disc);
+  height: var(--disc);
 }
 .endgame-disc {
   display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  flex: none;
   border-radius: 50%;
-  border: 1px solid #a8763f;
-  background:
-    radial-gradient(circle at 31% 24%, #fffdf0 0, #fff3cd 16%, transparent 46%),
-    linear-gradient(
-      145deg,
-      var(--piece-start),
-      var(--piece-center) 58%,
-      var(--piece-end)
-    );
+  width: 100%;
+  height: 100%;
+  border: 1.5px solid #c1a56f;
+  background: linear-gradient(#39392d, #242722);
+  color: #fff2da;
+  font: 600 20px/1.15 var(--font-sans);
   box-shadow:
-    0 3px 0 #a8763f,
-    0 5px 10px #3e281533;
-  color: var(--piece-red);
-  font-size: 17px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  transition: scale 0.18s var(--ease-out);
+    0 4px 10px #08080866,
+    inset 0 1px 2px #fff2;
 }
-.endgame-node:not(:disabled):hover .endgame-disc {
-  scale: 1.06;
-}
-.endgame-node.last .endgame-disc {
-  width: 64px;
-  height: 64px;
-  font-size: 20px;
-}
-.endgame-node.last {
-  translate: -50% -32px;
+.endgame-disc .star-row {
+  color: #f1bb57;
 }
 .endgame-node:disabled {
   opacity: 1;
+  cursor: default;
 }
 .endgame-node.locked .endgame-disc {
-  border-color: var(--border);
-  background: var(--secondary);
-  box-shadow: none;
-  color: var(--muted-foreground);
+  background: #242823;
+  border-color: #5d6458;
+  color: #b8b7a6;
+}
+.lock-mark {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: #393f36;
+  color: #d1cdbb;
+  border: 1px solid #676b5f;
 }
 .endgame-node.current .endgame-disc {
-  border-color: var(--primary-hover);
-  background: var(--primary);
+  background: linear-gradient(#c15d4b, #8e3426);
+  border-color: #f3af86;
+  outline: 1px solid #e58c65;
+  outline-offset: 4px;
   box-shadow:
-    0 3px 0 #6a271f,
-    0 0 0 6px color-mix(in srgb, var(--primary) 22%, transparent);
-  color: #fff9ef;
-  animation: endgame-beckon 1.6s ease-in-out infinite;
+    0 0 24px #e2623b4a,
+    inset 0 1px 1px #ffdeb888;
 }
-/* Each level's name under its piece, on a patch of the page so the dotted path does not run
-   through it; the next one to play in vermilion, a locked one greyed. */
-.endgame-node-name {
+.trail-label {
+  position: absolute;
+  left: calc(100% + 13px);
   width: max-content;
-  max-width: min(9.5em, 40vw);
-  padding: 0 4px;
-  border-radius: 4px;
+  max-width: clamp(82px, 28vw, 170px);
+  text-align: left;
+  line-height: 1.4;
+  font-size: 15px;
+  display: grid;
+  gap: 3px;
+  color: #f5ead4;
+  text-shadow: 0 1px 4px #000;
+  overflow-wrap: anywhere;
+}
+.trail-label small {
+  font-size: 13px;
+  color: #d2c6b1;
+}
+.current .trail-label {
+  background: linear-gradient(90deg, #492b23, #392823e8);
+  border: 1px solid #815043;
+  padding: 10px 9px 10px 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  left: 50%;
+  min-height: calc(var(--disc) - 6px);
+  max-width: clamp(124px, 41vw, 228px);
+  z-index: -1;
+}
+.current .trail-label svg {
+  flex: none;
+}
+.endgame-node:not(:disabled):hover .endgame-disc {
+  filter: brightness(1.24);
+}
+.map-continue {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 0 -16px -40px;
+  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
   background: var(--background);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--foreground);
-  text-align: center;
 }
-.endgame-node.current .endgame-node-name {
-  color: var(--primary);
+.map-continue .primary-button {
+  width: 100%;
+  min-height: 50px;
 }
-.endgame-node.locked .endgame-node-name {
-  color: var(--muted-foreground);
-  font-weight: 500;
-}
-@keyframes endgame-beckon {
-  50% {
-    scale: 1.06;
+@media (max-width: 660px) {
+  .endgame-shell .endgame-heading {
+    display: none;
+  }
+  .endgame-list {
+    gap: 4px;
+  }
+  .map-chapter {
+    font-size: clamp(12px, 3.55vw, 15px);
+  }
+  .trail-label {
+    font-size: clamp(12px, 3.6vw, 16px);
+  }
+  .current .trail-label {
+    padding-left: calc(var(--disc)/2 + 12px);
+    gap: 3px;
+    max-width: calc(40vw - 7px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .endgame-node.current .endgame-disc {
-    animation: none;
+@media (max-height: 460px) {
+  .map-continue {
+    position: static;
   }
 }
 .puzzle-banner {
@@ -914,17 +930,6 @@
   stroke-width: 2.5;
   paint-order: stroke;
 }
-.endgame-node-score {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.endgame-node-score small {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
 /* 收藏, the third tab: as wide as its word. */
 .endgame-parts:has(.endgame-liked-tab) {
   grid-template-columns: 1fr 1fr auto;
@@ -1032,93 +1037,50 @@
 .endgame-shell a.map-daily:hover {
   background: var(--accent);
 }
-.endgame-chapter-head {
-  background: linear-gradient(
-    117deg,
-    var(--card),
-    color-mix(in srgb, var(--accent) 60%, var(--card))
-  );
-  border-radius: 14px 5px;
+
+.daily-head,
+.daily-spacer {
+  display: none;
 }
-.endgame-chapter-seal {
-  box-shadow:
-    inset 0 0 0 3px var(--primary),
-    inset 0 0 0 4px #fff3ca9c;
-  border-radius: 9px 6px;
-  rotate: -4deg;
+.daily-head strong {
+  font:
+    600 clamp(18px, 4.8vw, 26px)/1.45 'Songti SC',
+    serif;
 }
-.map-preview {
-  flex: none;
-  width: 48px;
-  background: none;
-  border: 0;
-  margin-left: auto;
-  padding: 0;
-  rotate: 3deg;
-  box-shadow: var(--shadow-sm);
-  transition: scale 0.2s;
+.daily-head .day-streak,
+.puzzle-result .day-streak {
+  justify-self: center;
 }
-.map-preview:hover {
-  scale: 1.08;
-}
-.map-preview svg,
-.map-study svg.position-diagram {
-  width: 100%;
-  display: block;
-}
-.map-study {
-  justify-items: center;
-  max-height: 90vh;
-  max-height: 90dvh;
-  overflow: auto;
-  text-align: center;
-}
-.map-study .map-close {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-}
-.map-study h2 {
-  margin: 0 25px;
-  font-size: 18px;
-}
-.map-study svg.position-diagram {
-  max-width: min(270px, 48vh);
-  max-width: min(270px, 48dvh);
-}
-.map-study .primary-button {
+.daily-answer .puzzle-result-buttons {
   width: 100%;
 }
-.endgame-path::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='590' viewBox='0 0 460 590'%3E%3Cg fill='%23587563' fill-opacity='.31'%3E%3Cpath d='M0 40L39 85L68 65L102 108L124 94L158 145L209 170H0Z'/%3E%3Cpath d='M0 70L24 109L45 94L81 144L99 133L173 179H0Z'/%3E%3Cpath d='M460 315L418 357L398 346L355 392L320 379L262 458H460Z'/%3E%3Cpath d='M460 382L425 374L396 411L380 397L336 430L316 423L260 465H460Z'/%3E%3C/g%3E%3Ccircle cx='365' cy='355' r='25' fill='%23ba5a38' fill-opacity='.4'/%3E%3Cpath d='M8 189h104m-46 9h75m181 282h131m-156 12h75' stroke='%23657457' stroke-linecap='round' stroke-width='2'/%3E%3C/svg%3E");
-  background-size: 100% auto;
-  opacity: 0.36;
-  mask-image: linear-gradient(90deg, transparent, #000 10% 90%, transparent);
+@media (max-width: 660px),
+  (max-height: 500px) and (pointer: coarse),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .ai-room.in-room .daily-head,
+  .ai-room.in-room .daily-spacer {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    flex: 1;
+    min-height: 0;
+  }
+  .daily-head {
+    padding-block: 5px;
+  }
+  .daily-spacer {
+    max-height: 66px;
+  }
 }
-.endgame-path[data-set='classic']::before {
-  filter: sepia(0.8);
-  transform: scaleX(-1);
-}
-.endgame-path .endgame-node.passed .endgame-disc {
-  outline: 1px solid currentColor;
-  outline-offset: -6px;
-}
-.level-seal {
-  position: absolute;
-  bottom: -1px;
-  right: -6px;
-  padding: 2px;
-  color: #fff7dd;
-  background: #96392e;
-  border: 1px solid #ffebc3;
-  border-radius: 5px 3px;
-  rotate: -9deg;
+@media (max-height: 560px) {
+  .ai-room.in-room .daily-head {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    align-items: center;
+  }
+  .daily-head .day-streak {
+    font-size: 14px;
+  }
 }

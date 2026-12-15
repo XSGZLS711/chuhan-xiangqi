@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   BookOpen,
   CalendarDays,
+  Flag,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -13,7 +14,8 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { analysisCache } from '@/lib/analysis-cache';
-import { archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { Streak } from './club-marks';
+import { replayArchive, archiveLabel, type ArchivedGame } from '@/lib/archive';
 import { THEMES, boardTheme, applyBoardTheme } from '@/lib/board-theme';
 import { CLASSICS } from '@/lib/classics';
 import { ratingLabel } from '@/lib/game-analysis';
@@ -45,7 +47,7 @@ import PositionDiagram from './position-diagram';
 import '../app/growth.css';
 
 const reviewPath = (game: ArchivedGame, ply?: number) =>
-  `./ai/?game=${encodeURIComponent(game.id)}&back=me${ply ? '&drill=' + ply : ''}`;
+  `./ai/?game=${encodeURIComponent(game.id)}&back=practice${ply ? '&drill=' + ply : ''}`;
 
 function Calendar() {
   const { locale, t } = useLocale();
@@ -64,7 +66,7 @@ function Calendar() {
           <CalendarDays size={18} />
           {t('growth.daily')}
         </h3>
-        <span>{t('growth.streak', { n: streak(days, today) })}</span>
+        <Streak days={streak(days, today)} />
       </div>
       <ol>
         {Array.from({ length: 7 }, (_, i) => {
@@ -95,7 +97,7 @@ function Calendar() {
         })}
       </ol>
       <a href="./ai/?daily">
-        {solved ? t('growth.replay', { n: solved.stars }) : t('growth.begin')}{' '}
+        {solved ? t('growth.replay', { n: solved.stars }) : t('club.challenge')}{' '}
         <ChevronRight size={16} />
       </a>
     </div>
@@ -365,7 +367,15 @@ function Themes() {
   );
 }
 
-export default function GrowthPanel({ games }: { games: ArchivedGame[] }) {
+export default function GrowthPanel({
+  games,
+  passed = 0,
+  onPractice,
+}: {
+  games: ArchivedGame[];
+  passed?: number;
+  onPractice?: () => void;
+}) {
   const { t } = useLocale();
   const [loaded, setLoaded] = useState<{
     games: ArchivedGame[];
@@ -425,29 +435,71 @@ export default function GrowthPanel({ games }: { games: ArchivedGame[] }) {
   const unreviewed = played
     .slice(0, 20)
     .find((game) => !results?.some((r) => r.game.id === game.id));
+  const first = pending[0];
+  const game = first?.game;
+  const preview = game && !onPractice ? replayArchive(game) : null;
+  const board = first ? preview?.history[first.ply - 1]?.before : null;
+  if (onPractice)
+    return (
+      <button className="profile-row drill-shortcut" onClick={onPractice}>
+        <BookOpen size={18} />
+        {t('growth.book')}
+        <small>
+          {results ? t('growth.needed', { n: pending.length }) : ''}
+        </small>
+        <ChevronRight size={17} />
+      </button>
+    );
   return (
     <section className="growth-panel" aria-labelledby="growth-heading">
-      <h2 id="growth-heading">{t('growth.title')}</h2>
+      <h2 className="sr-only" id="growth-heading">
+        {t('growth.title')}
+      </h2>
+      <div className="practice-lead">
+        <div>
+          <h3>
+            <BookOpen size={20} />
+            {t('growth.book')}
+          </h3>
+          {failed ? (
+            <output>{t('recent.readError')}</output>
+          ) : !results ? (
+            <output>{t('recent.loading')}</output>
+          ) : (
+            <>
+              <p>{t('growth.needed', { n: pending.length })}</p>
+              {first ? (
+                <a
+                  className="primary-button"
+                  href={reviewPath(first.game, first.ply)}
+                >
+                  {t('practice.start')}
+                </a>
+              ) : unreviewed ? (
+                <a className="primary-button" href={reviewPath(unreviewed)}>
+                  {t('growth.reviewLast')}
+                </a>
+              ) : (
+                <p>{t('growth.noMistakes')}</p>
+              )}
+            </>
+          )}
+        </div>
+        {board && <PositionDiagram board={board} title={t('growth.next')} />}
+      </div>
       <Calendar />
       <div className="growth-index">
-        {failed ? (
-          <output>{t('recent.readError')}</output>
-        ) : !results ? (
-          <output>{t('recent.loading')}</output>
-        ) : (
+        <a className="growth-track" href="./ai/?endgames">
+          <Flag size={18} />
+          {t('lobby.endgames')}
+          <span>{t('profile.endgames', { n: passed })}</span>
+          <ChevronRight size={16} />
+        </a>
+        {results && (
           <>
-            {pending[0] ? (
-              <div className="growth-next">
-                <small>{t('growth.next')}</small>
-                <DrillLink item={pending[0]} />
-              </div>
-            ) : unreviewed ? (
-              <a className="growth-next" href={reviewPath(unreviewed)}>
-                {t('growth.reviewLast')}
-                <ChevronRight size={16} />
-              </a>
-            ) : null}
-            <DrillBook pending={pending} done={done} />
+            {(pending.length > 0 || done.length > 0) && (
+              <DrillBook pending={pending} done={done} />
+            )}
             <Row
               icon={<TrendingUp />}
               title={t('growth.trend')}

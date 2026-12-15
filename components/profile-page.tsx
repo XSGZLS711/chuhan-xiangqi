@@ -2,13 +2,16 @@
 /* oxlint-disable next/no-html-link-for-pages -- 残局闯关 is on the isolated AI document. */
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {
-  ArrowLeft,
+  Settings,
   BookOpen,
   ChevronRight,
   LogIn,
   LogOut,
-  Star,
+  Flag,
 } from 'lucide-react';
+import { useEffectSettings } from '@/lib/use-effect-settings';
+import { EFFECT_SWITCHES } from '@/lib/effect-settings';
+import LanguageSwitch from './language-switch';
 import RecentGames, { useRecentGames } from './recent-games';
 import SiteLinks from './site-links';
 import { initial } from './account-menu';
@@ -54,98 +57,148 @@ function endgameProgress() {
 export default function ProfilePage({
   account,
   name: localName,
-  onBack,
+  practice,
+  onPractice,
   onRules,
 }: {
   account: ReturnType<typeof useAccount>;
   /** The name this browser plays under, until the account's takes over. */
   name: string;
-  onBack: () => void;
+  practice: boolean;
+  onPractice: () => void;
   /** 对局规则, which the lobby's corner leaves to this page. */
   onRules: () => void;
 }) {
   const { locale, t } = useLocale();
   const { user } = account;
+  const effects = useEffectSettings();
   const name = playerName(locale, user?.name ?? localName);
   const recent = useRecentGames(!!user);
   const record = gameRecord(recent.games);
   useEndgameSync(!!user);
+  const [settings, setSettings] = useState(false);
   const [levels, setLevels] = useState(endgameProgress);
   useEffect(() => onEndgamesSynced(() => setLevels(endgameProgress())), []);
   return (
     <section className="profile-page" aria-labelledby="profile-title">
       <div className="profile-bar">
-        <button className="text-button" onClick={onBack}>
-          <ArrowLeft size={18} /> {t('ai.back')}
-        </button>
-        <h1 id="profile-title">{t('profile.title')}</h1>
-      </div>
-      <div className="profile-card">
-        <span className="profile-avatar" aria-hidden="true">
-          {initial(name, localeMeta(locale).intl, t('account.initial'))}
-        </span>
-        <span className="profile-who">
-          <strong>{name}</strong>
-          <small>
-            {user ? user.email || t('profile.synced') : t('profile.guest')}
-          </small>
-        </span>
-        {!user && account.google && (
+        <h1 id="profile-title">
+          {t(practice ? 'review.tab.practice' : 'profile.title')}
+        </h1>
+        {!practice && (
           <button
-            className="profile-sign-in"
-            aria-label={t('account.signIn.label')}
-            title={t('account.signIn.label')}
-            onClick={account.signIn}
+            className="text-button"
+            aria-expanded={settings}
+            aria-label={t('club.settings')}
+            onClick={() => setSettings(!settings)}
           >
-            <LogIn size={15} /> {t('account.signIn')}
+            <Settings size={20} />
           </button>
         )}
       </div>
-      <div className="profile-stats">
-        <div>
-          <strong>{recent.games.length}</strong>
-          <small>{t('profile.games')}</small>
-        </div>
-        <div>
-          <strong>{t('profile.won', { n: record.won })}</strong>
-          <small>{t('profile.drawnLost', record)}</small>
-        </div>
-        <a href="./ai/?endgames">
-          <strong>
-            <Star size={17} fill="currentColor" /> {levels.stars}
-          </strong>
-          <small>
-            {t('profile.endgames', { n: levels.passed })}
-            {levels.liked ? ` · ♡ ${levels.liked}` : ''}
-          </small>
-          <ChevronRight size={15} aria-hidden="true" />
-        </a>
-      </div>
-      <Suspense fallback={<p>{t('recent.loading')}</p>}>
-        <GrowthPanel games={recent.games} />
-      </Suspense>
-      <button className="profile-row" onClick={onRules}>
-        <BookOpen size={18} /> {t('room.rules')}
-        <ChevronRight size={17} aria-hidden="true" />
-      </button>
-      <RecentGames signedIn={!!user} recent={recent} />
-      <div className="profile-foot">
-        <SiteLinks />
-        {user && (
-          <p className="profile-account">
-            <button
-              disabled={account.busy}
-              onClick={() => void account.signOut()}
-            >
-              <LogOut size={14} />
-              {account.busy ? t('account.wait') : t('account.signOut')}
-            </button>
-            <button disabled={account.busy} onClick={account.deleteAccount}>
-              {t('account.delete')}
-            </button>
-          </p>
-        )}
-      </div>
+      {practice ? (
+        <Suspense fallback={<p>{t('recent.loading')}</p>}>
+          <GrowthPanel games={recent.games} passed={levels.passed} />
+        </Suspense>
+      ) : (
+        <>
+          {settings && (
+            <div className="club-settings">
+              <div className="settings-line">
+                {t('locale.label')}
+                <LanguageSwitch />
+              </div>
+              {EFFECT_SWITCHES.map((key) => (
+                <button
+                  className="settings-line"
+                  key={key}
+                  role="switch"
+                  aria-checked={effects.settings[key]}
+                  onClick={() =>
+                    effects.setSetting(key, !effects.settings[key])
+                  }
+                >
+                  {t(`fx.${key}`)}
+                  <i />
+                </button>
+              ))}
+              <button className="profile-row" onClick={onRules}>
+                <BookOpen size={18} />
+                {t('room.rules')}
+                <ChevronRight size={17} />
+              </button>
+              <SiteLinks />
+              {user && (
+                <p className="profile-account">
+                  <button
+                    disabled={account.busy}
+                    onClick={() => void account.signOut()}
+                  >
+                    <LogOut size={14} />
+                    {t(account.busy ? 'account.wait' : 'account.signOut')}
+                  </button>
+                  <button
+                    disabled={account.busy}
+                    onClick={account.deleteAccount}
+                  >
+                    {t('account.delete')}
+                  </button>
+                </p>
+              )}
+            </div>
+          )}
+          <div className="profile-card">
+            <span className="profile-avatar" aria-hidden="true">
+              {initial(name, localeMeta(locale).intl, t('account.initial'))}
+            </span>
+            <span className="profile-who">
+              <strong>{name}</strong>
+              <small>
+                {user ? user.email || t('profile.synced') : t('profile.guest')}
+              </small>
+            </span>
+            {!user && account.google && (
+              <button
+                className="profile-sign-in"
+                aria-label={t('account.signIn.label')}
+                title={t('account.signIn.label')}
+                onClick={account.signIn}
+              >
+                <LogIn size={15} /> {t('account.signIn')}
+              </button>
+            )}
+          </div>
+          <div className="profile-stats">
+            {(
+              [
+                [recent.games.length, 'profile.games'],
+                [record.won, 'result.won'],
+                [record.drawn, 'result.tally.drawn'],
+                [record.lost, 'result.lost'],
+              ] as const
+            ).map(([n, k]) => (
+              <div key={k}>
+                <strong>{n}</strong>
+                <small>{t(k)}</small>
+              </div>
+            ))}
+          </div>
+          <RecentGames signedIn={!!user} recent={recent} />
+          <div className="profile-links">
+            <Suspense fallback={<p>{t('recent.loading')}</p>}>
+              <GrowthPanel games={recent.games} onPractice={onPractice} />
+            </Suspense>
+            <a className="profile-row" href="./ai/?endgames">
+              <Flag size={18} /> {t('lobby.endgames')}{' '}
+              <small>
+                {t('profile.endgames', { n: levels.passed })}
+                {levels.liked ? ` · ♡ ${levels.liked}` : ''}
+              </small>
+              <ChevronRight size={16} />
+            </a>
+          </div>
+        </>
+      )}
     </section>
   );
 }
