@@ -1,5 +1,12 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowLeft,
   ChartSpline,
@@ -58,6 +65,12 @@ import {
 } from '@/lib/xiangqi';
 
 type Tab = 'chart' | 'analysis' | 'report' | 'practice';
+/** Exploring a position temporarily replaces the review. Coming back is
+ * still the same attempt, including any answers already seen. */
+export type ReviewResume = {
+  gameId: string;
+  tab: 'chart' | 'analysis';
+};
 const ICONS = {
   chart: ChartSpline,
   analysis: ScanSearch,
@@ -87,6 +100,8 @@ export default function ReviewScreen({
   onExit,
   exitTo,
   initialDrill = 0,
+  resume,
+  assisted: sharedAssisted,
 }: {
   game: ArchivedGame;
   history: readonly Move[];
@@ -96,15 +111,18 @@ export default function ReviewScreen({
   ply: number;
   onPly: (ply: number) => void;
   analysis: ReturnType<typeof useGameAnalysis>;
-  onExplore: () => void;
+  onExplore: (from: ReviewResume) => void;
   onExit: () => void;
   /** Where leaving the review goes, for the back button's label. */
   exitTo: 'club' | 'game' | 'profile' | 'practice';
   initialDrill?: number;
+  resume?: ReviewResume | null;
+  assisted?: RefObject<Set<number>>;
 }) {
   const { locale, t, notation } = useLocale();
   const [initial] = useState<Practice | null>(() => {
     if (
+      resume ||
       !game.viewerSide ||
       initialDrill !== ply + 1 ||
       initialDrill > history.length
@@ -127,8 +145,11 @@ export default function ReviewScreen({
   const [recorded, setRecorded] = useState<
     'growth.corrected' | 'growth.noSave' | 'growth.assisted' | null
   >(null);
-  const assisted = useRef(new Set<number>());
-  const [tab, setTab] = useState<Tab>(initial ? 'practice' : 'chart');
+  const localAssisted = useRef(new Set<number>());
+  const assisted = sharedAssisted ?? localAssisted;
+  const [tab, setTab] = useState<Tab>(
+    resume?.tab ?? (initial ? 'practice' : 'chart'),
+  );
   const [line, setLine] = useState<Line | null>(null);
   const [practice, setPractice] = useState<Practice | null>(initial);
   const [practiceSide, setPracticeSide] = useState<Side>(
@@ -136,17 +157,18 @@ export default function ReviewScreen({
   );
   const [autoplay, setAutoplay] = useState(false);
   const [variation, setVariation] = useState<Line['kind']>('actual');
-  const [question, setQuestion] = useState<number | null>(null);
+  const [question, setQuestion] = useState<number | null>(initial?.ply ?? null);
   const total = history.length;
+  // Analysis progress refreshes the parent's callback, not the replay clock.
+  const advance = useEffectEvent(() => {
+    if (ply + 1 >= total) setAutoplay(false);
+    onPly(ply + 1);
+  });
   useEffect(() => {
-    if (!autoplay) return;
-    if (ply >= total) return;
-    const timer = setTimeout(() => {
-      if (ply + 1 >= total) setAutoplay(false);
-      onPly(ply + 1);
-    }, 950);
+    if (!autoplay || ply >= total) return;
+    const timer = setTimeout(() => advance(), 950);
     return () => clearTimeout(timer);
-  }, [autoplay, ply, total, onPly]);
+  }, [autoplay, ply, total]);
   const data = analysis.analysis;
   const series = useMemo(() => reviewSeries(data, total), [data, total]);
   const phases = useMemo(
@@ -207,6 +229,15 @@ export default function ReviewScreen({
     setPractice(null);
     onPly(Math.max(0, Math.min(total, next)));
   }
+  function seek(next: number) {
+    if (line)
+      setLine({
+        ...line,
+        step: Math.max(0, Math.min(steps.length, next)),
+        playing: false,
+      });
+    else go(next);
+  }
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (
@@ -215,8 +246,10 @@ export default function ReviewScreen({
       )
         return;
       if (tab !== 'chart' && tab !== 'analysis') return;
-      if (event.key === 'ArrowLeft') go(ply - 1);
-      if (event.key === 'ArrowRight') go(ply + 1);
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      seek((line?.step ?? ply) + (event.key === 'ArrowLeft' ? -1 : 1));
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -300,7 +333,7 @@ export default function ReviewScreen({
     if (showedBest) assisted.current.add(ply);
     if (practice?.hint || practice?.state === 'revealed')
       assisted.current.add(practice.ply);
-  }, [showedBest, ply, practice]);
+  }, [showedBest, ply, practice, assisted]);
 
   const drillSide = drill?.played.side ?? null;
   const targets =
@@ -797,8 +830,13 @@ export default function ReviewScreen({
         </footer>
       );
     }
+    // The first analysed move can arrive while replaying from the opening.
+    // Keep Pause attached to the game until that replay stops.
     const variations =
-      tab === 'analysis' && compared?.result && compared[variation].length > 0;
+      !autoplay &&
+      tab === 'analysis' &&
+      compared?.result &&
+      compared[variation].length > 0;
     const active = variations ? playing : autoplay;
     const play = () => {
       if (variations) {
@@ -813,8 +851,6 @@ export default function ReviewScreen({
         setAutoplay(!autoplay);
       }
     };
-    const seek = (n: number) =>
-      line ? setLine({ ...line, step: n, playing: false }) : go(n);
     const at = line ? line.step : ply,
       max = line ? steps.length : total;
     const playText = t(
@@ -893,7 +929,12 @@ export default function ReviewScreen({
         {(tab === 'chart' || tab === 'analysis') && (
           <button
             className="review-icon"
-            onClick={onExplore}
+            onClick={() =>
+              onExplore({
+                gameId: game.id,
+                tab,
+              })
+            }
             aria-label={t('review.explore')}
             title={t('review.explore')}
           >
@@ -999,7 +1040,7 @@ export default function ReviewScreen({
             );
           })}
         </div>
-        <section className="review-panel" role="tabpanel">
+        <section key={tab} className="review-panel" role="tabpanel">
           {tab === 'chart' && (
             <>
               <div className="review-highlight">

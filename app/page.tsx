@@ -46,6 +46,7 @@ import type { MoveStyle } from '@/lib/motion';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   updateFeedback,
+  boardSignature,
   branchFeedback,
   effectDuration,
   endingKey,
@@ -230,6 +231,8 @@ function clubPage(): 'practice' | 'me' | 'home' {
   const query = new URLSearchParams(location.search);
   return query.has('practice') ? 'practice' : query.has('me') ? 'me' : 'home';
 }
+const currentRoom = () =>
+  new URLSearchParams(location.search).get('room') || '';
 
 export default function Home() {
   const { locale, t, tn, notation } = useLocale();
@@ -237,9 +240,7 @@ export default function Home() {
   const account = useAccount();
   const sound = settings.sound;
   const [room, setRoom] = useState<PublicRoom | null>(null),
-    [roomId, setRoomId] = useState(
-      () => new URLSearchParams(location.search).get('room') || '',
-    ),
+    [roomId, setRoomId] = useState(currentRoom),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [connection, setConnection] = useState<'online' | 'offline' | 'loading'>(
@@ -362,6 +363,13 @@ export default function Home() {
     const prev = roomRef.current;
     if (prev?.id === r.id && prev.version > r.version) return;
     setClockOffset(r.serverNow - Date.now());
+    setConnection('online');
+    if (interrupted.current) {
+      interrupted.current = false;
+      setDismissed(false);
+      // A refusal in the first snapshot back takes priority over this notice.
+      setMessage(note('msg.restored'));
+    } else setMessage((m) => (m?.connection ? null : m));
     if (prev?.id === r.id && prev.version !== r.version) {
       const feedback = updateFeedback(prev, r);
       feedbackSounds(
@@ -383,7 +391,17 @@ export default function Home() {
       if (feedback.reset) setBoardEffect(null);
       if (feedback.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
-      setSelected(null);
+      // Chat, renaming and offers also advance the version. Only a changed
+      // position or seat should put down the piece the player is holding.
+      if (
+        prev.round !== r.round ||
+        prev.you !== r.you ||
+        (!prev.result && r.result) ||
+        (viewModeRef.current === 'live' &&
+          (prev.turn !== r.turn ||
+            boardSignature(prev.board) !== boardSignature(r.board)))
+      )
+        setSelected(null);
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (prev.round !== r.round) {
         setReview(null);
@@ -393,12 +411,6 @@ export default function Home() {
     }
     roomRef.current = r;
     setRoom(r);
-    setConnection('online');
-    if (interrupted.current) {
-      interrupted.current = false;
-      setDismissed(false);
-      setMessage(note('msg.restored'));
-    } else setMessage((m) => (m?.connection ? null : m));
     if (r.you && orientationRoom.current !== r.id) {
       setFlipped(r.you === 'black');
       orientationRoom.current = r.id;
@@ -533,6 +545,8 @@ export default function Home() {
     if (locked.current) return false;
     locked.current = true;
     setBusy(true);
+    // A new room notice can arrive before this action's acknowledgement.
+    setMessage(null);
     try {
       const sync = syncRef.current;
       if (kind !== 'create' && !sync)
@@ -548,8 +562,7 @@ export default function Home() {
             )
           : await sync!.send(kind, extra);
       update(data);
-      setSelected(null);
-      setMessage(null);
+      if (kind !== 'chat' && kind !== 'name') setSelected(null);
       if (kind === 'create') {
         setReady(true);
         setRoomId(data.id);
@@ -699,10 +712,19 @@ export default function Home() {
   }
   const [tab, setTab] = useState(clubPage);
   useEffect(() => {
-    const follow = () => setTab(clubPage());
+    const follow = () => {
+      // A room owns its socket, seat and clock. Crossing that boundary in
+      // browser history must open the destination just like following its link.
+      if (currentRoom() !== roomId) return location.reload();
+      if (roomId) return;
+      setAnalysis(null);
+      setSelected(null);
+      setModal(null);
+      setTab(clubPage());
+    };
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
-  }, []);
+  }, [roomId]);
   function openTab(next: ReturnType<typeof clubPage>) {
     if (next !== tab)
       history.pushState(
@@ -1960,7 +1982,8 @@ export default function Home() {
                 }
               : null
           }
-          effect={visibleEffect(boardEffect, settings)}
+          effect={boardEffect}
+          animate={settings.resultEffects}
           onStamp={(kind, delay) => playSound(kind, delay)}
           steam={{
             label: steamButton?.label,

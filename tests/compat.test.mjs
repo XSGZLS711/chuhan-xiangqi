@@ -167,6 +167,30 @@ try {
     await context.close();
   }
 
+  // A puzzle link also needs a lazy chunk. A failed import stays rejected
+  // in this document, so the retry must open a new one at the same URL.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const library = '**/assets/endgames-*.js';
+    await page.route(library, (route) => route.fulfill({ status: 404 }));
+    await page.goto(base + '/ai/?daily');
+    const retry = page.locator('.puzzle-loading button');
+    await retry.waitFor();
+    await page.unroute(library);
+    await retry.click();
+    await page.locator('.daily-head').waitFor();
+    check(
+      '题库加载失败后可重试原来的每日题',
+      await page.locator('.chess-board').isVisible(),
+    );
+    await context.close();
+  }
+
   // ── A slow line: the engine is ready in time ──
   {
     // The service worker saves files on a first visit too; it is left out so the line carries

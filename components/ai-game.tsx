@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bot,
+  ChevronFirst,
+  ChevronLast,
   ChevronLeft,
   ChevronRight,
   Flag,
@@ -80,7 +82,7 @@ import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
 import { SideStone, Streak } from './club-marks';
 import { usePuzzleTitle } from './puzzle-title';
-import ReviewScreen from '@/components/review-screen';
+import ReviewScreen, { type ReviewResume } from '@/components/review-screen';
 import ResultScreen from '@/components/result-screen';
 import {
   endSounds,
@@ -294,6 +296,8 @@ export default function AiGame() {
   const [error, setError] = useState<ErrorInfo | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [review, setReview] = useState<number | null>(null);
+  const [reviewResume, setReviewResume] = useState<ReviewResume | null>(null);
+  const assisted = useRef(new Set<number>());
   const [branch, setBranch] = useState<Branch | null>(null);
   const [analysisOn, setAnalysisOn] = useState(true);
   const [evaluation, setEvaluation] = useState<AnalysisResult | null>(null);
@@ -310,6 +314,7 @@ export default function AiGame() {
   const [boardEffect, setBoardEffect] = useState<BoardEffect | null>(null);
   const [assetBase, setAssetBase] = useState('./');
   const engineRef = useRef<BrowserEngine | null>(null);
+  const pendingHelp = useRef<AbortController | null>(null);
   const [analysisEngine, setAnalysisEngine] = useState<BrowserEngine | null>(
     null,
   );
@@ -434,6 +439,18 @@ export default function AiGame() {
   const best = info ? describeLine(board, turn, info.pv, 1, notation)[0] : null;
   const hintOn = hintAt === evaluationKey;
   const hintMove = hintOn && info?.pv[0] ? engineMove(info.pv[0]) : null;
+  // A hint shown in exploration also helps with the next drill, but only
+  // while the explored line still follows the recorded moves.
+  const hintedPly =
+    hintMove &&
+    branch &&
+    analysisGame &&
+    branch.moves.every((token, i) => token === analysisGame.moves[index + i])
+      ? index + branch.moves.length + 1
+      : null;
+  useEffect(() => {
+    if (hintedPly) assisted.current.add(hintedPly);
+  }, [hintedPly]);
   const arrows: BoardArrow[] = hintMove
     ? [{ from: hintMove.from, to: hintMove.to, tone: 'best' }]
     : [];
@@ -505,15 +522,11 @@ export default function AiGame() {
     cooling?.stars ?? 3,
     challengeCap,
   ) as Stars;
+  const starCap = daily !== null ? challengeCap : cooling?.stars;
   const puzzleLiked = !!puzzle && liked.includes(puzzle.id);
   function likePuzzle() {
     if (!puzzle) return;
-    setLiked(
-      toggleLiked(
-        typeof localStorage === 'undefined' ? null : localStorage,
-        puzzle.id,
-      ),
-    );
+    setLiked(toggleLiked(trainingStorage(), puzzle.id));
     endgamesChanged();
   }
   // The account's progress, once in, may hold hearts and help given on another device.
@@ -552,15 +565,23 @@ export default function AiGame() {
   }, [puzzle, puzzleState, puzzleStars, daily]);
   // The level's end opens once its stamp has landed on the board; it belongs to that try.
   const puzzleDecided = puzzleState === 'solved' || puzzleState === 'failed';
+  const puzzleOutcome =
+    puzzleState === 'solved' ? t('endgames.won') : puzzleVerdict;
+  const movesLeft = puzzle
+    ? tn('endgames.left', Math.max(0, puzzle.mate - redMoves))
+    : '';
   const puzzleEnd =
     puzzle && puzzleDecided
       ? `${puzzle.id}:${room.round}:${room.history.length}:${puzzleState}`
       : null;
   useEffect(() => {
     if (!puzzleEnd) return;
-    const timer = setTimeout(() => setPuzzleResult(puzzleEnd), 1100);
+    const timer = setTimeout(
+      () => setPuzzleResult(puzzleEnd),
+      settings.resultEffects ? 1100 : 650,
+    );
     return () => clearTimeout(timer);
-  }, [puzzleEnd]);
+  }, [puzzleEnd, settings.resultEffects]);
   const puzzleTitle = usePuzzleTitle();
   const puzzleLevel = useMemo(
     () => (puzzle && library ? levelPlace(library, puzzle) : null),
@@ -808,6 +829,8 @@ export default function AiGame() {
     else window.location.assign('../');
   }
   function start() {
+    setReviewResume(null);
+    assisted.current.clear();
     setRatedPly(null);
     setArchived(null);
     setArchiveId(null);
@@ -903,6 +926,9 @@ export default function AiGame() {
    * the answer away. */
   function startPuzzle(next: Endgame, day: number | null = null) {
     setPuzzleResult(null);
+    setTipAt(null);
+    setAnswerOpen(false);
+    setBoardEffect(null);
     setPassed(null);
     setDaily(day);
     const store = trainingStorage();
@@ -996,12 +1022,17 @@ export default function AiGame() {
   function backToLive() {
     setRatedPly(null);
     setBoardEffect(null);
-    setReview(fixed && room.history.length ? room.history.length : null);
+    // An imported game has no live turn. Return to the move we branched from.
+    if (!fixed || !branch)
+      setReview(fixed && room.history.length ? room.history.length : null);
     setBranch(null);
     setSelected(null);
     setSheet(null);
   }
   function undo() {
+    // An undo may change the position at the same ply under the same game id.
+    setReviewResume(null);
+    assisted.current.clear();
     setMatch(undoAiTurn);
     backToLive();
   }
@@ -1020,6 +1051,10 @@ export default function AiGame() {
     setBranch(null);
     setSelected(null);
     setSheet(null);
+  }
+  function latest() {
+    if (fixed) navigate(room.history.length);
+    else backToLive();
   }
   function showRating(ply: number) {
     const selected = ratingReviewSelection(room.history, whole.analysis, ply);
@@ -1061,6 +1096,8 @@ export default function AiGame() {
   }
   function square(n: number) {
     if (!canMove) return;
+    pendingHelp.current?.abort();
+    setTipAt(null);
     if (selected !== null && legalMove(board, selected, n, turn)) {
       if (branch) {
         setBranch({
@@ -1101,9 +1138,14 @@ export default function AiGame() {
     !room.result &&
     room.turn === match.human &&
     puzzleState === 'playing';
+  useEffect(() => {
+    return () => {
+      pendingHelp.current?.abort();
+    };
+  }, [match, listing, review, engineAttempt]);
   /** The move a puzzle wants now: the next of its line while the game follows it, else the
    * engine's best. */
-  async function puzzleMove() {
+  async function puzzleMove(signal: AbortSignal) {
     if (!puzzle) return null;
     const played = room.history.map(
       (m) => squareToEngine(m.from) + squareToEngine(m.to),
@@ -1119,47 +1161,56 @@ export default function AiGame() {
       depth: 40,
       skill: 20,
       searchMoves: ruleSafeMoves(match.room),
-      signal: new AbortController().signal,
+      signal,
     });
     return token ? engineMove(token) : null;
   }
-  /** 提示 lifts the piece to move, its moves shown; it costs a star. */
-  async function puzzleHint() {
-    if (!puzzleTurn) return;
-    setHelp((h) => ({ ...h, hint: true }));
-    if (puzzle && !help.hint) {
-      if (daily !== null) saveDailyHelp(trainingStorage(), daily, puzzle.id, 2);
-      else {
-        saveHelp(trainingStorage(), puzzle.id, 2);
-        endgamesChanged();
+  // Leaving the solution line needs a fresh search. A retry, undo or a different
+  // question can supersede it. Charge a star only once we have usable help.
+  async function showHelp(answer: boolean) {
+    if (!puzzleTurn || !puzzle) return;
+    pendingHelp.current?.abort();
+    const controller = new AbortController();
+    pendingHelp.current = controller;
+    try {
+      const move = await puzzleMove(controller.signal);
+      if (controller.signal.aborted) return;
+      if (!move || !legalMove(board, move.from, move.to, turn)) {
+        if (engineState === 'ready')
+          setError(errorInfo(null, 'engine-no-move'));
+        return;
       }
-    }
-    const move = await puzzleMove();
-    if (move && legalMove(board, move.from, move.to, turn)) {
-      playSound('select', 0, soundPan(move.from, match.human === 'black'));
-      setSelected(move.from);
-      setTipAt(evaluationKey);
+      if (answer ? !help.answer : !help.hint) {
+        const cap = answer ? 1 : 2;
+        if (daily !== null)
+          saveDailyHelp(trainingStorage(), daily, puzzle.id, cap);
+        else {
+          saveHelp(trainingStorage(), puzzle.id, cap);
+          endgamesChanged();
+        }
+      }
+      setHelp((h) => ({ hint: true, answer: h.answer || answer }));
+      if (answer) {
+        setMatch((current) =>
+          current === match ? playAiMove(current, move.from, move.to) : current,
+        );
+        setSelected(null);
+        setTipAt(null);
+      } else {
+        playSound('select', 0, soundPan(move.from, match.human === 'black'));
+        setSelected(move.from);
+        setTipAt(evaluationKey);
+      }
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setEngineState('error');
+      setError(errorInfo(e, 'search-failed'));
+    } finally {
+      if (pendingHelp.current === controller) pendingHelp.current = null;
     }
   }
-  /** 答案 plays the move for you; the level then gives one star. */
-  async function puzzleAnswer() {
-    if (!puzzleTurn) return;
-    setHelp({ hint: true, answer: true });
-    if (puzzle && !help.answer) {
-      if (daily !== null) saveDailyHelp(trainingStorage(), daily, puzzle.id, 1);
-      else {
-        saveHelp(trainingStorage(), puzzle.id, 1);
-        endgamesChanged();
-      }
-    }
-    const move = await puzzleMove();
-    if (move && legalMove(board, move.from, move.to, turn)) {
-      setMatch((current) =>
-        current === match ? playAiMove(current, move.from, move.to) : current,
-      );
-      setSelected(null);
-    }
-  }
+  const puzzleHint = () => showHelp(false);
+  const puzzleAnswer = () => showHelp(true);
   /** 提示 in a game: the engine's move, drawn on the board and said over the button. */
   function toggleHint() {
     setHintAt(hintOn ? null : evaluationKey);
@@ -1264,6 +1315,39 @@ export default function AiGame() {
 
   // One title (the sheet's, or the card's on wide screens), the verdict in words over the bar,
   // and the curve of the game so far. The move to play is 提示's, on the board.
+  const chartAvailable =
+    live && evalSeries.length > 1 && evalSeries.some((p) => p.value !== null);
+  function analysisDetails() {
+    if (!analysisOn) return <p className="ai-muted">{t('ai.panel.hint')}</p>;
+    return (
+      <>
+        <strong className="ai-verdict">{ended ? status : evalWords}</strong>
+        {!ended && (
+          <>
+            <div
+              className="ai-score-track"
+              aria-label={t('ai.eval.label', { label: evalWords })}
+              title={t('ai.disclaimer')}
+            >
+              <span style={{ width: `${redShare}%` }} />
+            </div>
+            <div className="ai-score-labels" aria-hidden="true">
+              <span>{t('side.red')}</span>
+              <span>{t('side.black')}</span>
+            </div>
+          </>
+        )}
+        {chartAvailable && (
+          <EvalChart
+            series={evalSeries}
+            ply={index}
+            phases={gamePhases(room.history, room.board)}
+            onPly={navigate}
+          />
+        )}
+      </>
+    );
+  }
   function analysisPanel() {
     return (
       <div className="ai-analysis-panel">
@@ -1271,36 +1355,7 @@ export default function AiGame() {
           <Sparkles size={18} />
           <strong>{t('ai.panel.title')}</strong>
         </div>
-        {analysisOn ? (
-          <>
-            <strong className="ai-verdict">{ended ? status : evalWords}</strong>
-            {!ended && (
-              <>
-                <div
-                  className="ai-score-track"
-                  aria-label={t('ai.eval.label', { label: evalWords })}
-                  title={t('ai.disclaimer')}
-                >
-                  <span style={{ width: `${redShare}%` }} />
-                </div>
-                <div className="ai-score-labels" aria-hidden="true">
-                  <span>{t('side.red')}</span>
-                  <span>{t('side.black')}</span>
-                </div>
-              </>
-            )}
-            {live && evalSeries.some((p) => p.value !== null) && (
-              <EvalChart
-                series={evalSeries}
-                ply={index}
-                phases={gamePhases(room.history, room.board)}
-                onPly={navigate}
-              />
-            )}
-          </>
-        ) : (
-          <p className="ai-muted">{t('ai.panel.hint')}</p>
-        )}
+        {analysisDetails()}
         <button
           className="ai-toggle"
           aria-pressed={analysisOn}
@@ -1358,6 +1413,15 @@ export default function AiGame() {
     ) : declined ? (
       t('note.declinedDraw', { side: sideName(locale, ai) })
     ) : null;
+  const playFromHere = fixed && hasLegalMove(board, turn) && (
+    <button
+      className="secondary-button play-from-here"
+      onClick={() => playFrom({ board, turn })}
+    >
+      <Bot size={16} />
+      {t('ai.playFromHere')}
+    </button>
+  );
   function player(side: Side) {
     const me = side === match.human;
     return (
@@ -1390,6 +1454,7 @@ export default function AiGame() {
             side={side}
             start={startPosition(room).board}
           />
+          {me && playFromHere}
           {/* Kept while empty: in the Latin languages it is a line of its own under the name,
               which then stays put as the AI starts and stops thinking. */}
           {!me && !fixed && (
@@ -1409,7 +1474,7 @@ export default function AiGame() {
             <button
               className={`seat-eval ${analysisOn ? '' : 'off'}`}
               aria-label={
-                analysisOn
+                analysisOn && chartAvailable
                   ? t('ai.eval.open', { label: evalWords })
                   : t('ai.mobile.eval')
               }
@@ -1518,7 +1583,12 @@ export default function AiGame() {
           hintAction,
         ];
 
-  if (levelPending) return <main className="app-shell" />;
+  if (levelPending)
+    return (
+      <main className="app-shell puzzle-loading">
+        <output>{t('recent.loading')}</output>
+      </main>
+    );
   if (listing)
     return (
       <EndgameList
@@ -1575,8 +1645,10 @@ export default function AiGame() {
       </main>
     );
   // A drill needs the cached answer before the practice board first renders.
+  const resume =
+    reviewResume?.gameId === analysisGame?.id ? reviewResume : null;
   const requestedDrill = archived ? Number(search().get('drill')) : 0;
-  if (requestedDrill > 0 && reviewing && whole.status === 'loading')
+  if (!resume && requestedDrill > 0 && reviewing && whole.status === 'loading')
     return (
       <main className="app-shell">
         <output>{t('analysis.loadingCache')}</output>
@@ -1594,6 +1666,8 @@ export default function AiGame() {
     return (
       <ReviewScreen
         initialDrill={requestedDrill}
+        resume={resume}
+        assisted={assisted}
         game={analysisGame}
         history={room.history}
         finalBoard={room.board}
@@ -1601,7 +1675,10 @@ export default function AiGame() {
         ply={index}
         onPly={navigate}
         analysis={whole}
-        onExplore={explore}
+        onExplore={(from) => {
+          setReviewResume(from);
+          explore();
+        }}
         onExit={
           fixed
             ? () =>
@@ -1684,22 +1761,20 @@ export default function AiGame() {
                 )
           }
           sub={
-            puzzle && daily === null ? (
+            puzzle ? (
               <>
-                {t('endgames.goal.short', { mate: puzzle.mate })}
-                <span
-                  className="puzzle-pips"
-                  aria-label={tn(
-                    'endgames.left',
-                    Math.max(0, puzzle.mate - redMoves),
-                  )}
-                >
+                {puzzleDecided
+                  ? puzzleOutcome
+                  : daily !== null
+                    ? movesLeft
+                    : t('endgames.goal.short', { mate: puzzle.mate })}
+                <span className="puzzle-pips" aria-label={movesLeft}>
                   {Array.from({ length: puzzle.mate }, (_, i) => (
                     <i key={i} className={i < redMoves ? 'on' : ''} />
                   ))}
                 </span>
                 <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
-                  <StarRow n={puzzleStars} size={13} cap={cooling?.stars} />
+                  <StarRow n={puzzleStars} size={13} cap={starCap} />
                 </span>
               </>
             ) : imported ? (
@@ -1795,25 +1870,17 @@ export default function AiGame() {
             </span>
           )}
           {daily !== null && <Streak days={dailyStreak} />}
-          <span
-            className="puzzle-pips"
-            aria-label={tn(
-              'endgames.left',
-              Math.max(0, puzzle.mate - redMoves),
-            )}
-          >
+          <span className="puzzle-pips" aria-label={movesLeft}>
             {Array.from({ length: puzzle.mate }, (_, i) => (
               <i key={i} className={i < redMoves ? 'on' : ''} />
             ))}
-            <small aria-hidden="true">
-              {tn('endgames.left', Math.max(0, puzzle.mate - redMoves))}
-            </small>
+            <small aria-hidden="true">{movesLeft}</small>
           </span>
           <span
             className="puzzle-banner-stars"
             aria-label={tn('endgames.starsEarned', puzzleStars)}
           >
-            <StarRow n={puzzleStars} size={15} cap={cooling?.stars} />
+            <StarRow n={puzzleStars} size={15} cap={starCap} />
           </span>
           {daily === null && (
             <LikeButton
@@ -1823,9 +1890,7 @@ export default function AiGame() {
             />
           )}
           {puzzleDecided && (
-            <output className="puzzle-verdict">
-              {puzzleState === 'solved' ? t('endgames.won') : puzzleVerdict}
-            </output>
+            <output className="puzzle-verdict">{puzzleOutcome}</output>
           )}
         </div>
       )}
@@ -1850,20 +1915,17 @@ export default function AiGame() {
             </p>
           )}
           {imported && room.history.length > 0 && (
-            <p className="archive-banner">
+            <p
+              className={
+                importCut === null
+                  ? 'archive-banner import-summary'
+                  : 'archive-banner'
+              }
+            >
               {tn('ai.imported.banner', room.history.length)}
               {importCut !== null &&
                 ` · ${t('ai.imported.cut', { n: importCut })}`}
             </p>
-          )}
-          {fixed && hasLegalMove(board, turn) && (
-            <button
-              className="secondary-button play-from-here"
-              onClick={() => playFrom({ board, turn })}
-            >
-              <Bot size={16} />
-              {t('ai.playFromHere')}
-            </button>
           )}
         </div>
       )}
@@ -1893,7 +1955,11 @@ export default function AiGame() {
         <section className="play-column">
           {puzzle && daily !== null ? (
             <div className="daily-head">
-              <strong>{t('endgames.goal.short', { mate: puzzle.mate })}</strong>
+              <strong>
+                {aiTurn
+                  ? statusLine
+                  : t('endgames.goal.short', { mate: puzzle.mate })}
+              </strong>
               <Streak days={dailyStreak} />
             </div>
           ) : (
@@ -1933,7 +1999,7 @@ export default function AiGame() {
             />
           </div>
           {puzzle && daily !== null ? (
-            <div className="daily-spacer" />
+            <div className="daily-spacer" aria-hidden="true" />
           ) : (
             player(match.human)
           )}
@@ -1963,6 +2029,15 @@ export default function AiGame() {
                 </button>
               ) : (
                 <>
+                  {imported && (
+                    <button
+                      aria-label={t('review.nav.start')}
+                      disabled={index === 0}
+                      onClick={() => navigate(0)}
+                    >
+                      <ChevronFirst size={18} />
+                    </button>
+                  )}
                   <button
                     aria-label={t('play.replay.prev')}
                     disabled={index === 0}
@@ -1979,15 +2054,25 @@ export default function AiGame() {
                   </button>
                 </>
               )}
-              <button onClick={backToLive}>
-                {t(
-                  imported
-                    ? 'ai.backToRecord'
-                    : archived
-                      ? 'ai.backToReview'
-                      : 'play.backToGame',
-                )}
-              </button>
+              {imported && !branch ? (
+                <button
+                  aria-label={t('review.nav.end')}
+                  disabled={index === room.history.length}
+                  onClick={() => navigate(room.history.length)}
+                >
+                  <ChevronLast size={18} />
+                </button>
+              ) : (
+                <button onClick={backToLive}>
+                  {t(
+                    imported
+                      ? 'ai.backToRecord'
+                      : archived
+                        ? 'ai.backToReview'
+                        : 'play.backToGame',
+                  )}
+                </button>
+              )}
             </div>
           )}
           {puzzle ? (
@@ -2034,10 +2119,12 @@ export default function AiGame() {
                   </output>
                 )}
               </button>
-              <button disabled={!canUndo} onClick={undo}>
-                <Undo2 size={18} />
-                {t('play.undo')}
-              </button>
+              {!fixed && (
+                <button disabled={!canUndo} onClick={undo}>
+                  <Undo2 size={18} />
+                  {t('play.undo')}
+                </button>
+              )}
               <button onClick={branch ? backToLive : explore}>
                 <GitBranch size={18} />
                 {branch
@@ -2050,17 +2137,23 @@ export default function AiGame() {
                     )
                   : t('play.explore')}
               </button>
-              <button disabled={!canDraw} onClick={offerDraw}>
-                <Handshake size={18} />
-                {t('play.draw')}
-              </button>
-              <button
-                disabled={!!room.result || fixed}
-                onClick={() => setConfirmResign(true)}
-              >
-                <Flag size={18} />
-                {t('play.resign')}
-              </button>
+              {fixed ? (
+                playFromHere
+              ) : (
+                <>
+                  <button disabled={!canDraw} onClick={offerDraw}>
+                    <Handshake size={18} />
+                    {t('play.draw')}
+                  </button>
+                  <button
+                    disabled={!!room.result}
+                    onClick={() => setConfirmResign(true)}
+                  >
+                    <Flag size={18} />
+                    {t('play.resign')}
+                  </button>
+                </>
+              )}
             </div>
           )}
           {puzzle && (
@@ -2102,7 +2195,7 @@ export default function AiGame() {
               history={room.history}
               index={index}
               onNavigate={navigate}
-              onLive={backToLive}
+              onLive={latest}
             />
           </section>
           {engineCredit}
@@ -2160,7 +2253,7 @@ export default function AiGame() {
           history={room.history}
           index={index}
           onNavigate={navigate}
-          onLive={backToLive}
+          onLive={latest}
         />
       </GameSheet>
       <Dialog
@@ -2197,17 +2290,7 @@ export default function AiGame() {
                   : 'ai.sheet.eval.live',
             )}
           </DialogDescription>
-          {analysisOn && (
-            <EvalChart
-              series={evalSeries}
-              ply={index}
-              phases={gamePhases(room.history, room.board)}
-              onPly={(at) => {
-                setSheet(null);
-                navigate(at);
-              }}
-            />
-          )}
+          <div className="seat-analysis-body">{analysisDetails()}</div>
         </DialogContent>
       </Dialog>
       {resultScreen.open && room.result && (
@@ -2230,7 +2313,8 @@ export default function AiGame() {
             name: `${t('name.ai')} · ${levelName(locale, match.level)}`,
             scope: `ai:${match.level}`,
           }}
-          effect={visibleEffect(boardEffect, settings)}
+          effect={boardEffect}
+          animate={settings.resultEffects}
           onStamp={(kind, delay) => playSound(kind, delay)}
           steam={{ onClick: undo }}
           rematch={{ onClick: () => setSetup(true) }}
@@ -2248,6 +2332,7 @@ export default function AiGame() {
       )}
       {puzzle && puzzleDecided && (
         <PuzzleResult
+          animate={settings.resultEffects}
           daily={daily !== null}
           saved={
             daily === null ||

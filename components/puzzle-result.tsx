@@ -35,10 +35,12 @@ function SlamStars({
   stars,
   kept,
   cap,
+  animate,
 }: {
   stars: Stars;
   kept: number;
   cap: number;
+  animate: boolean;
 }) {
   const id = useId();
   const sparks = useRef<HTMLCanvasElement | null>(null);
@@ -58,7 +60,7 @@ function SlamStars({
     });
     fire.current = create;
     return () => create.reset();
-  }, []);
+  }, [animate]);
   function burst(slot: Element) {
     const canvas = sparks.current;
     if (!canvas || !fire.current) return;
@@ -82,9 +84,12 @@ function SlamStars({
   }
   return (
     <>
-      <canvas ref={sparks} className="puzzle-sparks" aria-hidden="true" />
+      {animate && (
+        <canvas ref={sparks} className="puzzle-sparks" aria-hidden="true" />
+      )}
       <span
         className="puzzle-stars"
+        data-motion={animate ? 'on' : 'off'}
         aria-hidden="true"
         style={
           {
@@ -193,6 +198,7 @@ function SlamStars({
  * not. ✕ leaves the board to look at; the banner above it still says how it went. */
 export default function PuzzleResult({
   daily,
+  animate,
   streakDays,
   saved,
   open,
@@ -212,6 +218,7 @@ export default function PuzzleResult({
   onMap,
 }: {
   daily: boolean;
+  animate: boolean;
   streakDays: number;
   saved: boolean;
   open: boolean;
@@ -263,7 +270,12 @@ export default function PuzzleResult({
           {solved ? name : t('endgames.failed')}
         </DialogTitle>
         {solved && (
-          <SlamStars stars={stars} kept={kept} cap={cooling?.stars ?? 3} />
+          <SlamStars
+            animate={animate}
+            stars={stars}
+            kept={kept}
+            cap={cooling?.stars ?? 3}
+          />
         )}
         <DialogDescription className={solved ? 'sr-only' : ''}>
           {solved

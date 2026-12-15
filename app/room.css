@@ -213,6 +213,46 @@
   }
 }
 
+/* On a landscape phone each seat gets a narrow column beside the board. */
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 480px) and (orientation: landscape) {
+  .in-room .play-column > .player-seat {
+    min-width: 0;
+    align-self: center;
+    padding: 6px;
+  }
+  .in-room .play-column > .player-seat > .player-bar {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+  }
+  .in-room .player-seat > .player-bar .player-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .in-room .player-seat > .player-bar .avatar {
+    font-size: 23px;
+  }
+  .in-room .player-seat > .player-bar .player-name-block {
+    flex: none;
+    max-width: 100%;
+  }
+  .in-room .player-seat > .player-bar .player-clock.timed-clock {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .in-room .player-seat > .player-bar .captured-tray {
+    order: 1;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    height: auto;
+  }
+  .in-room .player-seat > .player-bar .captured-tray:empty {
+    display: none;
+  }
+}
+
 /* On wide screens speech sits inside the seat card, between the avatar and the clock: it
    may hide the name for a moment, never the board or the time. */
 .player-bar {

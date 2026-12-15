@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { label, type Board } from '@/lib/xiangqi';
 
 /** A small board for studying the shape of a position. Coordinates are shared
@@ -11,22 +12,31 @@ export default function PositionDiagram({
   last?: [number, number];
   title: string;
 }) {
+  const finish = useId();
   const x = (n: number) => 20 + (n % 9) * 32;
   const y = (n: number) => 20 + Math.floor(n / 9) * 32;
   return (
     <svg viewBox="0 0 296 328" className="position-diagram">
       <title>{title}</title>
+      <defs>
+        <radialGradient id={finish} cx="36%" cy="28%" r="84%">
+          <stop stopColor="var(--board-center)" />
+          <stop offset="0.75" stopColor="var(--board-start)" />
+          <stop offset="1" stopColor="var(--board-end)" />
+        </radialGradient>
+      </defs>
       <rect
         x="1"
         y="1"
         width="294"
         height="326"
         rx="7"
-        fill="var(--board-center)"
+        fill={`url(#${finish})`}
         stroke="var(--board-ink)"
         strokeWidth="2"
       />
-      <g stroke="var(--board-ink)" fill="none" strokeWidth="1" opacity=".8">
+      <path d="M6 6h284v316H6Z" stroke="#fff1bc" opacity=".46" fill="none" />
+      <g stroke="var(--board-ink)" fill="none" strokeWidth="1.4" opacity=".78">
         {Array.from({ length: 10 }, (_, i) => (
           <path key={i} d={`M20 ${y(i * 9)}h256`} />
         ))}
@@ -53,17 +63,17 @@ export default function PositionDiagram({
               transform={`translate(${x(n)} ${y(n)})`}
               fill={`var(--piece-${piece.side})`}
             >
-              <circle cy="1" r="14" fill="#785137" />
-              <circle r="14" fill="var(--piece-start)" />
+              <circle cy="2" r="14" fill="#2618099e" />
+              <circle r="14" fill="var(--piece-start)" stroke="#fff5da" />
               <circle
                 r="12"
                 stroke={`var(--piece-${piece.side})`}
                 fill="none"
               />
               <text
-                y="6.2"
+                y="6.8"
                 textAnchor="middle"
-                fontSize="18"
+                fontSize="20"
                 fontFamily="Chuhan Pieces,serif"
               >
                 {label(piece)}

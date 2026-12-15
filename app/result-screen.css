@@ -81,7 +81,7 @@
 :root:has(.result-screen) .board-stage .chess-board {
   visibility: hidden;
 }
-:root:has(.result-screen) main > :not(.result-screen) {
+:root:has(.result-screen[data-motion='on']) main > :not(.result-screen) {
   animation: result-recede 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @keyframes result-recede {
@@ -103,7 +103,7 @@
   border: 1.5px solid #f6ead6a6;
   background: #00000033;
   color: #f6ead6;
-  animation: result-fade 400ms ease-out 1.15s both;
+  animation: result-fade 280ms ease-out 320ms both;
 }
 .result-close:hover {
   background: #0000004d;
@@ -224,10 +224,10 @@ html:not(:lang(zh)) .result-badge {
 .result-how {
   margin: 0;
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.3;
-  opacity: 0.85;
-  animation: result-rise 420ms var(--ease-out) 0.9s both;
+  color: #f6dfba;
+  animation: result-rise 340ms var(--ease-out) 0.72s both;
 }
 .result-tally {
   text-align: center;
@@ -294,24 +294,83 @@ html:not(:lang(zh)) .result-tally p {
 .result-actions button {
   min-height: 42px;
   font-size: 15px;
-  animation: result-rise 440ms var(--ease-out) calc(1.15s + var(--i, 0) * 70ms)
+  animation: result-rise 320ms var(--ease-out) calc(0.62s + var(--i, 0) * 45ms)
     both;
 }
 @keyframes result-rise {
   from {
+    visibility: hidden;
     opacity: 0;
     transform: translateY(14px);
   }
 }
 @keyframes result-fade {
   from {
+    visibility: hidden;
     opacity: 0;
   }
 }
 
-/* A wide screen in landscape (a desktop, a tablet on its side) lays the card out like the
-   table it covers: the final position on the left, as large as the card is tall, and the
-   players, the result, the record and the next steps in a column beside it. */
+/* Landscape keeps the final position beside the score and actions. On a
+   short phone there is no room for it between the tally and the buttons. */
+@media (min-width: 480px) and (max-height: 539px) and (orientation: landscape),
+  (min-width: 900px) and (min-height: 540px) and (orientation: landscape) {
+  .result-sheet {
+    display: grid;
+    grid-template-columns: var(--board-w, 42%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'board .'
+      'board players'
+      'board how'
+      'board tally'
+      'board actions'
+      'board .';
+  }
+  .result-players {
+    grid-area: players;
+  }
+  .result-board {
+    grid-area: board;
+  }
+  .result-how {
+    grid-area: how;
+  }
+  .result-tally {
+    grid-area: tally;
+  }
+  .result-actions {
+    grid-area: actions;
+  }
+}
+@media (min-width: 480px) and (max-height: 539px) and (orientation: landscape) {
+  .result-sheet {
+    width: min(100%, 800px);
+    height: 100%;
+    padding: max(8px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    gap: 4px 12px;
+    overflow-y: auto;
+  }
+  .result-players {
+    margin-top: 32px;
+    padding: 0;
+    gap: 4px;
+  }
+  .result-close:not(.result-save) {
+    left: calc(42% + 12px);
+  }
+  .result-actions {
+    padding: 0;
+    gap: 6px;
+  }
+  .result-actions button {
+    padding: 6px;
+    font-size: 14px;
+    white-space: normal;
+  }
+}
 @media (min-width: 900px) and (min-height: 540px) and (orientation: landscape) {
   .result-sheet {
     /* As tall as the screen allows, within its width too: the column beside the board
@@ -326,16 +385,6 @@ html:not(:lang(zh)) .result-tally p {
     height: var(--sheet-h);
     padding: 24px;
     gap: 0 24px;
-    display: grid;
-    grid-template-columns: var(--board-w) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'board .'
-      'board players'
-      'board how'
-      'board tally'
-      'board actions'
-      'board .';
     border-radius: 24px;
   }
   .result-close {
@@ -343,13 +392,9 @@ html:not(:lang(zh)) .result-tally p {
     right: 16px;
     left: auto;
   }
-  .result-board {
-    grid-area: board;
-  }
   /* The seal heads the column and the two players face each other under it, each with
      half the width for a name. */
   .result-players {
-    grid-area: players;
     margin: 0;
     padding: 0;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -385,12 +430,10 @@ html:not(:lang(zh)) .result-tally p {
     font-size: 13px;
   }
   .result-how {
-    grid-area: how;
     margin-top: 18px;
     font-size: 14px;
   }
   .result-tally {
-    grid-area: tally;
     margin-top: 18px;
     padding: 14px 0 12px;
     border-block: 1px solid #f6ead626;
@@ -408,7 +451,6 @@ html:not(:lang(zh)) .result-tally p {
     font-size: 12px;
   }
   .result-actions {
-    grid-area: actions;
     margin-top: 36px;
     padding: 0;
     gap: 10px;
@@ -417,13 +459,12 @@ html:not(:lang(zh)) .result-tally p {
     min-height: 46px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .result-screen *,
-  .result-screen::before,
-  :root:has(.result-screen) main > :not(.result-screen),
-  .result-sheet::before {
-    animation: none !important;
-  }
+.result-screen[data-motion='off'] *,
+.result-screen[data-motion='off']::before,
+.result-screen[data-motion='off'] *::before,
+.result-screen[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
 }
 .result-close.result-save {
   left: auto;

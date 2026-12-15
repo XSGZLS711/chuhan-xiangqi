@@ -54,6 +54,7 @@ export default function ResultScreen({
   record,
   from = pageBoard,
   effect,
+  animate,
   onStamp,
   steam,
   rematch,
@@ -76,6 +77,7 @@ export default function ResultScreen({
   from?: () => Element | null;
   /** The end's stamp, played on this board once it has settled. */
   effect: BoardEffect | null;
+  animate: boolean;
   /** Sounds the end with its stamp: 'mate' or 'result', after `delay` seconds. */
   onStamp?: (kind: 'mate' | 'result', delay: number) => void;
   steam: ResultAction;
@@ -84,16 +86,18 @@ export default function ResultScreen({
   onClose: () => void;
 }) {
   const { locale, t } = useLocale();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   // The page clears its effect after a while; the screen keeps the one it opened with.
   const [stamp] = useState(() => (isEndEffect(effect) ? effect : null));
+  const motion = animate && !reducedMotion();
   const [landed, setLanded] = useState(false);
   const [cardError, setCardError] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tally, setTally] = useState<Tally | null>(null);
   // The record shows its old total first; this game is added once the card has settled.
-  const [counted, setCounted] = useState(false);
+  const [counted, setCounted] = useState(!motion);
   const me: Side = viewer ?? 'red';
   const outcome =
     result.winner === 'draw'
@@ -133,15 +137,12 @@ export default function ResultScreen({
             }),
           );
       });
-    const timer = setTimeout(
-      () => setCounted(true),
-      reducedMotion() ? 0 : 1500,
-    );
+    const timer = setTimeout(() => setCounted(true), motion ? 1500 : 0);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [recordId, scope, viewer, winner, reason]);
+  }, [recordId, scope, viewer, winner, reason, motion]);
 
   // The page's board hands over to this one: it starts where that board stood and settles
   // into its place on the card, while everything around it changes.
@@ -151,7 +152,7 @@ export default function ResultScreen({
     handedOver.current = true;
     const node = boardRef.current,
       source = from()?.getBoundingClientRect();
-    if (!node || !source?.width || reducedMotion()) return;
+    if (!motion || !node || !source?.width) return;
     // Board onto board: the frame's wood scales with it, so the two line up exactly.
     const target = node.getBoundingClientRect(),
       inner =
@@ -175,28 +176,64 @@ export default function ResultScreen({
         fill: 'backwards',
       },
     );
-  }, [from]);
+  }, [from, motion]);
 
   // The stamp waits for the board to settle into the card (760 ms), and its sound for the
   // stamp.
   const sound = useEffectEvent((kind: 'mate' | 'result') =>
-    onStamp?.(kind, STAMP_TIMING.delayMs / 1000),
+    onStamp?.(kind, motion ? STAMP_TIMING.delayMs / 1000 : 0),
   );
   useEffect(() => {
-    if (!stamp) return;
+    if (!stamp || landed) return;
     const timer = setTimeout(
       () => {
         setLanded(true);
         sound(stamp.kind as 'mate' | 'result');
       },
-      reducedMotion() ? 0 : 820,
+      motion ? 820 : 0,
     );
     return () => clearTimeout(timer);
-  }, [stamp]);
+  }, [stamp, motion, landed]);
 
+  // The table stays mounted behind this screen. Keep Tab on the result
+  // actions, but let a friend's take-back dialog above it own its keys.
+  useLayoutEffect(() => {
+    const previous = document.activeElement;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
+    };
+  }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog || event.defaultPrevented) return;
+      if (
+        event.target instanceof Element &&
+        !dialog.contains(event.target) &&
+        event.target.closest(
+          '[role="dialog"], [role="alertdialog"], [role="menu"]',
+        )
+      )
+        return;
       if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab') return;
+      const actions = Array.from(
+        dialog.querySelectorAll<HTMLButtonElement>(
+          '.result-close:enabled, .result-actions button:enabled',
+        ),
+      ).filter((button) => getComputedStyle(button).visibility === 'visible');
+      const first = actions[0],
+        last = actions[actions.length - 1];
+      if (
+        !dialog.contains(document.activeElement) ||
+        document.activeElement === dialog ||
+        document.activeElement === (event.shiftKey ? first : last)
+      ) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -280,7 +317,9 @@ export default function ResultScreen({
   return (
     <dialog
       open
+      ref={dialogRef}
       className="result-screen"
+      data-motion={motion ? 'on' : 'off'}
       aria-modal="true"
       aria-label={t('result.screen')}
     >
@@ -316,7 +355,7 @@ export default function ResultScreen({
           </span>
           {seat(me === 'red' ? 'black' : 'red')}
         </div>
-        <p className="sr-only">{how}</p>
+        <p className="result-how">{how}</p>
         {/* Laid out before the archive answers, so the board does not move when it does. */}
         {record && (
           <div
@@ -345,9 +384,9 @@ export default function ResultScreen({
               last={last}
               checkSide={checkSide}
               onSquare={() => {}}
-              effect={landed ? stamp : null}
+              effect={motion && landed ? stamp : null}
               animate={false}
-              captureEffects={!!stamp}
+              captureEffects={motion && !!stamp}
               shower={outcome !== 'lost'}
               animationContext="result"
             />

@@ -52,7 +52,7 @@ import {
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
 import type { useGameAnalysis } from '../lib/use-game-analysis';
-import ReviewScreen from '../components/review-screen';
+import ReviewScreen, { type ReviewResume } from '../components/review-screen';
 import GrowthPanel, { Trend } from '../components/growth-panel';
 import { EvalChart } from '../components/eval-chart';
 import GameLobby from '../components/game-lobby';
@@ -339,14 +339,21 @@ console.log(
   '✓ Validated cache, stale game rejection, cancellation and bounded reads',
 );
 
-const screen = (initialDrill: number, archive: ArchivedGame = game) =>
+const screen = (
+  initialDrill: number,
+  archive: ArchivedGame = game,
+  data = quick,
+  ply = 1,
+  resume?: ReviewResume,
+) =>
   renderToStaticMarkup(
     <ReviewScreen
       game={archive}
       history={room.history}
       finalBoard={room.board}
-      ply={1}
+      ply={ply}
       initialDrill={initialDrill}
+      resume={resume}
       onPly={() => {}}
       onExplore={() => {}}
       onExit={() => {}}
@@ -354,7 +361,7 @@ const screen = (initialDrill: number, archive: ArchivedGame = game) =>
       flipped
       analysis={
         {
-          analysis: quick,
+          analysis: data,
           status: 'complete',
           enabled: true,
           busy: false,
@@ -375,6 +382,25 @@ assert(!practice.includes('class="eval-bar"'));
 assert.match(practice, /role="tablist"/);
 assert.match(practice, /class="review-players">红方胜/);
 assert.match(practice, /value="2" selected/);
+const twoDrills = completeMoveAnalysis(
+  quick,
+  4,
+  score(-400, 'b8e8'),
+  score(400, 'a4a5'),
+  score(400, moves[3]),
+);
+assert.equal(performanceFor(game, twoDrills, null)?.drills.length, 2);
+assert.match(
+  screen(4, game, twoDrills, 3),
+  /value="4" selected/,
+  'Opening the second drill selects the move on the board',
+);
+const resumed = screen(4, game, twoDrills, 3, {
+  gameId: game.id,
+  tab: 'analysis',
+});
+assert.match(resumed, /class="review-compare"/);
+assert(!resumed.includes('class="review-practice"'));
 assert(!practice.includes('board-arrow best'));
 assert(!screen(2, red).includes('class="review-practice"'));
 assert(!screen(20).includes('class="review-practice"'));

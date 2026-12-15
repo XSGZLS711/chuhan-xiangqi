@@ -320,7 +320,7 @@ export function startRoomSync(
       throw plain(error, 'network-unstable');
     }
   }
-  function send(action: string, extra: Record<string, unknown> = {}) {
+  function submit(action: string, extra: Record<string, unknown> = {}) {
     const body = {
       action,
       version: latest?.version,
@@ -376,7 +376,32 @@ export function startRoomSync(
   }
 
   return {
-    send,
+    async send(action, extra) {
+      const before = latest;
+      if (action !== 'ready' || !before?.you || !before.ready)
+        return submit(action, extra);
+      try {
+        return await submit(action, extra);
+      } catch (error) {
+        // Two people can press ready on the same version. Both transports
+        // deliver the newer room before a 409. Only repeat this intent once,
+        // in the same seat and round, never a move or an answer to an offer.
+        if (
+          stopped ||
+          !(error instanceof ApiError) ||
+          error.status !== 409 ||
+          error.code !== 'room-changed' ||
+          !latest ||
+          latest.id !== before.id ||
+          latest.round !== before.round ||
+          latest.you !== before.you ||
+          latest.version <= before.version
+        )
+          throw error;
+        if (!latest.ready || latest.ready[before.you]) return latest;
+        return submit('ready');
+      }
+    },
     async refresh() {
       if (mode === 'socket' && !socket) {
         failures = 0;

@@ -234,7 +234,9 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--card);
+  background:
+    linear-gradient(#e6725717, transparent 48%, transparent 52%, #a2bda411),
+    var(--card);
 }
 .eval-chart-area:has(.chart-range:focus-visible) {
   outline: 2px solid var(--ring);
@@ -266,7 +268,7 @@
   opacity: 0.7;
 }
 .chart-cursor {
-  stroke: var(--success);
+  stroke: #eddbab;
   stroke-width: 1.5;
 }
 .chart-line {
@@ -275,7 +277,7 @@
   stroke-linejoin: round;
 }
 .chart-line.red {
-  stroke: var(--review-red);
+  stroke: var(--review-red, #f19880);
 }
 .chart-line.black {
   stroke: color-mix(in srgb, var(--foreground) 82%, transparent);
@@ -293,7 +295,7 @@
 .chart-scale.red {
   top: 1px;
   bottom: auto;
-  color: var(--review-red);
+  color: var(--review-red, #f19880);
 }
 .review-priority {
   width: 100%;
@@ -496,6 +498,9 @@
 }
 .report-side {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -505,11 +510,10 @@
 .report-side span,
 .report-side small {
   display: block;
-  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
   font-size: 12px;
   color: var(--muted-foreground);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .report-side strong {
   display: block;
@@ -839,6 +843,7 @@
   background: radial-gradient(ellipse at top, #c75e451a, transparent 66%);
 }
 .review-body > .review-tabs button[aria-selected='true']::before {
+  animation: tab-mark 240ms var(--ease-out);
   content: '';
   position: absolute;
   top: 0;
@@ -849,6 +854,7 @@
   background: #e78a73;
 }
 .review-body > .review-panel {
+  animation: panel-enter 200ms var(--ease-out);
   min-height: 85px;
   padding: 12px 6px;
 }
@@ -874,6 +880,17 @@
 .review-transport button svg {
   width: 21px;
   height: 21px;
+  transition: transform 160ms var(--ease-out);
+}
+.review-transport button:not(:disabled):active svg {
+  transform: scale(0.84);
+}
+@media (hover: hover) {
+  .review-transport button:not(.primary):not(:disabled):hover,
+  .review-body > .review-tabs button:not([aria-selected='true']):hover {
+    background-color: #ffdea20c;
+    color: #ffe4b4;
+  }
 }
 .review-transport button.primary {
   border-radius: 99px;

@@ -44,6 +44,7 @@
   --primary: #a6483a;
   --primary-hover: #b75545;
   --emphasis: #edb49b;
+  --destructive: #ff9c85;
   --border: #454a3f;
   --muted-foreground: #b8ad98;
   --secondary: #30372e;
@@ -55,15 +56,6 @@
   --star: #e0b062;
   --heart: #ef6b6f;
   --ring: #d59170;
-  --board-start: #9c7c50;
-  --board-center: #b79a69;
-  --board-end: #997447;
-  --board-ink: #493822;
-  --piece-start: #e8cf9b;
-  --piece-center: #d9b87f;
-  --piece-end: #bd9054;
-  --piece-red: #831d18;
-  --piece-black: #242e27;
   --glow: #26302b;
   --hairline: #ffffff10;
   --ring-soft: #d5917033;
@@ -140,8 +132,8 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
-  outline: 3px solid #a9503c;
-  outline-offset: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }
 button {
   transition:
@@ -530,23 +522,24 @@ button:not(:disabled):active {
    piece it can take. They open outwards from the piece, nearest first (--reach). */
 .move-dot,
 .capture-target {
+  --target-delay: calc(var(--reach, 1) * 9ms);
   border-radius: 50%;
   pointer-events: none;
-  animation: target-in 0.28s var(--ease-spring) calc(var(--reach, 1) * 26ms)
-    backwards;
+  animation: target-in 160ms var(--ease-spring) var(--target-delay) backwards;
 }
 .move-dot {
-  width: 22%;
-  height: 22%;
+  width: 24%;
+  height: 24%;
   background: radial-gradient(
     circle at 36% 30%,
-    #e6f5d6 0,
-    #86bd6a 42%,
-    #4d8a3c 100%
+    #efffe2 0,
+    #72c399 38%,
+    #15553c 90%
   );
   box-shadow:
-    0 1px 1.5px #2a451a66,
-    0 0 0 0.6cqw #7db86a2e;
+    0 0 0 1px #153e2dd9,
+    0 1px 2px #132615aa,
+    0 0 0 0.6cqw #ecffda4d;
 }
 .capture-target {
   width: 92%;
@@ -556,9 +549,9 @@ button:not(:disabled):active {
     0 0 0 0.9cqw #c8432fd9,
     0 0 1.6cqw 0.5cqw #c8432f66;
   animation:
-    target-in 0.28s var(--ease-spring) calc(var(--reach, 1) * 26ms) backwards,
-    target-breathe 1.3s ease-in-out calc(var(--reach, 1) * 26ms + 0.28s)
-      infinite alternate;
+    target-in 160ms var(--ease-spring) var(--target-delay) backwards,
+    target-breathe 1.3s ease-in-out calc(var(--target-delay) + 160ms) infinite
+      alternate;
 }
 @keyframes target-in {
   from {
@@ -988,7 +981,13 @@ p {
     inset 0 -2px 3px #00000040,
     0 0 0 3px var(--background),
     0 0 0 5px color-mix(in srgb, var(--ring) 55%, transparent);
-  animation: turn-pulse 2.2s ease-in-out infinite;
+  animation: turn-pulse 460ms var(--ease-out);
+}
+.active-player .player-name-block > strong {
+  color: #ffe1af;
+}
+.player-name-block > strong {
+  transition: color 220ms;
 }
 .active-player .timed-clock {
   color: var(--foreground);
@@ -1637,8 +1636,8 @@ p {
     padding: 16px 22px !important;
     gap: 8px !important;
   }
-  .create-dialog [data-slot='dialog-title'] {
-    font-size: 21px;
+  .chess-dialog.create-dialog [data-slot='dialog-title'] {
+    font-size: 20px;
     line-height: 1.35;
   }
   .create-dialog .timing-label span {
@@ -1651,11 +1650,11 @@ p {
     padding-block: 9px;
   }
   .create-dialog .side-choice {
-    margin-top: 10px;
+    margin-top: 4px;
   }
   .create-dialog .timing-rows {
     gap: 6px;
-    margin-bottom: 12px;
+    margin-block: 8px;
   }
 }
 .clock-select {
@@ -1773,13 +1772,6 @@ p {
     border-radius: 6px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
 /* Pieces keep their identity while their board coordinates change. */
 .intersection {
   z-index: 4;
@@ -3979,6 +3971,16 @@ html {
     background: var(--accent);
     color: var(--emphasis);
   }
+  .game-action:not(:disabled):active {
+    background: var(--accent);
+    color: var(--emphasis);
+  }
+  .game-action > svg {
+    transition: transform 160ms var(--ease-spring);
+  }
+  .game-action:not(:disabled):active > svg {
+    transform: scale(0.85);
+  }
   .game-action:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -4024,10 +4026,10 @@ html {
     font-size: 14px;
   }
 }
-@media (max-height: 500px) and (pointer: coarse) and (min-width: 661px) {
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 480px) and (orientation: landscape) {
   .in-room .play-column {
     display: grid;
-    grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr) minmax(130px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
     gap: 6px;
   }
@@ -4070,6 +4072,11 @@ html {
     left: auto;
     right: 0;
     bottom: 38px;
+  }
+  .in-room .game-action {
+    min-height: 40px;
+    flex-direction: row;
+    gap: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5094,8 +5101,19 @@ html:not(:lang(zh)) .header-tools .text-button {
   }
 }
 
-/* Swatches and full-size boards use the same paints. The default still follows
-   the system's light/dark palette. */
+/* Swatches and full-size boards use the same paints. */
+:root,
+[data-board-theme='wood'] {
+  --board-start: #9c7c50;
+  --board-center: #b79a69;
+  --board-end: #997447;
+  --board-ink: #493822;
+  --piece-start: #e8cf9b;
+  --piece-center: #d9b87f;
+  --piece-end: #bd9054;
+  --piece-red: #831d18;
+  --piece-black: #242e27;
+}
 [data-board-theme='jade'] {
   --board-start: #aac8ae;
   --board-center: #e4edce;

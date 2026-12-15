@@ -31,6 +31,7 @@ import {
   type Stars,
 } from '@/lib/endgames';
 import { endgamesChanged, onEndgamesSynced } from '@/lib/endgame-sync';
+import { trainingStorage } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import { usePuzzleTitle } from './puzzle-title';
 import { GameTopBar } from './game-bars';
@@ -123,40 +124,33 @@ export default function EndgameList({
   const chapterName = useChapterName();
   const title = usePuzzleTitle();
   const [stars, setStars] = useState<Map<string, Stars>>(() =>
-    readStars(typeof localStorage === 'undefined' ? null : localStorage),
+    readStars(trainingStorage()),
   );
-  const [records, setRecords] = useState(() =>
-    readRecords(typeof localStorage === 'undefined' ? null : localStorage),
-  );
+  const [records, setRecords] = useState(() => readRecords(trainingStorage()));
   const [liked, setLiked] = useState<string[]>(() =>
-    readLiked(typeof localStorage === 'undefined' ? null : localStorage),
+    readLiked(trainingStorage()),
   );
   // Read again whenever the account's progress has come in.
   useEffect(
     () =>
       onEndgamesSynced(() => {
-        setStars(readStars(localStorage));
-        setRecords(readRecords(localStorage));
-        setLiked(readLiked(localStorage));
+        const store = trainingStorage();
+        setStars(readStars(store));
+        setRecords(readRecords(store));
+        setLiked(readLiked(store));
       }),
     [],
   );
   const like = (id: string) => {
-    setLiked(
-      toggleLiked(
-        typeof localStorage === 'undefined' ? null : localStorage,
-        id,
-      ),
-    );
+    setLiked(toggleLiked(trainingStorage(), id));
     endgamesChanged();
   };
   const [last] = useState(() => {
-    const id =
-      focus ??
-      readLast(typeof localStorage === 'undefined' ? null : localStorage);
+    const id = focus ?? readLast(trainingStorage());
     return id && levelId(id);
   });
   const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<EndgameSet | 'liked' | null>(null);
   const here = useRef<HTMLButtonElement | null>(null);
@@ -164,9 +158,14 @@ export default function EndgameList({
   const pinned = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     let active = true;
-    void loadEndgames().then((list) => {
-      if (active) setEndgames(list);
-    });
+    void loadEndgames().then(
+      (list) => {
+        if (active) setEndgames(list);
+      },
+      () => {
+        if (active) setLoadFailed(true);
+      },
+    );
     return () => {
       active = false;
     };
@@ -292,6 +291,21 @@ export default function EndgameList({
         </div>
       </header>
       <section className="endgame-list">
+        {!endgames && (
+          <div className="puzzle-loading">
+            <output>
+              {t(loadFailed ? 'err.network-unstable' : 'recent.loading')}
+            </output>
+            {loadFailed && (
+              <button
+                className="secondary-button"
+                onClick={() => location.reload()}
+              >
+                {t('ai.retry')}
+              </button>
+            )}
+          </div>
+        )}
         <div className="endgame-heading">
           <h1 className="editor-title">
             <Swords size={20} />

@@ -80,6 +80,7 @@
   border-radius: 3px;
   background: #ed8a72;
   box-shadow: 0 -5px 25px #eb815888;
+  animation: tab-mark 240ms var(--ease-out);
 }
 .game-lobby {
   flex: 1;
@@ -99,12 +100,10 @@
   cursor: pointer;
   transition:
     background-color 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s,
     filter 0.18s,
     transform 0.18s;
-}
-.game-lobby
-  :is(a, button):not(:disabled, .lobby-endgames-map, .lobby-mode):hover {
-  filter: brightness(1.14);
 }
 .game-lobby :is(button, a):not(:disabled):not(.lobby-endgames-map):active {
   transform: scale(0.985);
@@ -120,14 +119,14 @@
   position: absolute;
   z-index: -1;
   right: -3%;
-  top: -9%;
+  top: -2%;
   width: 55%;
-  height: 180%;
-  object-fit: contain;
-  object-position: center right;
+  height: auto;
+  /* Fade at the image edges, not the edges of a taller letterbox. */
   mask-image:
-    linear-gradient(to right, transparent, #000 35%),
-    linear-gradient(to bottom, transparent, #000 17% 86%, transparent);
+    linear-gradient(to right, transparent, #000 36% 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 26% 82%, transparent);
+  -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
 .lobby-welcome h1 {
@@ -137,6 +136,7 @@
   color: #fff4de;
   letter-spacing: 0.02em;
   text-wrap: balance;
+  text-shadow: 0 2px 9px #110f0d66;
 }
 .lobby-welcome br {
   display: none;
@@ -159,11 +159,11 @@
   border-radius: clamp(10px, 2.7vw, 15px);
   /* Use the board's grain on both finishes, with a narrow rim catching the light. */
   background-image:
-    linear-gradient(163deg, #ffdfb31a, transparent 46%, #220f0b30), var(--grain);
+    linear-gradient(160deg, #ffdfb323, transparent 50%, #220f0b45), var(--grain);
   background-blend-mode: normal, soft-light;
   box-shadow:
-    inset 0 1px 0 #fff2cc24,
-    inset 0 -1px 0 #21130e30,
+    inset 0 1px 0 #fff2cc40,
+    inset 0 -3px 0 #21130e38,
     var(--shadow-sm);
   text-shadow: 0 1px 2px #1c0e0a47;
   font: 600 clamp(18px, 1.9vw, 26px)/1.28 var(--club-serif);
@@ -198,12 +198,44 @@
   outline-offset: 3px;
 }
 @media (hover: hover) {
+  .game-lobby .lobby-mode:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 1px 0 #fff2cc44,
+      inset 0 -3px 0 #21130e38,
+      0 8px 14px #0004;
+  }
   .lobby-mode-friend:not(:disabled):hover {
     background-color: color-mix(in srgb, var(--primary), var(--primary-hover));
   }
   .lobby-mode-ai:hover {
     background-color: var(--secondary);
   }
+  .game-lobby .lobby-daily:hover,
+  .lobby-endgames:hover {
+    border-color: #b18d55;
+  }
+  .game-lobby .lobby-endgames-go:hover {
+    filter: brightness(1.1);
+  }
+  .lobby-daily:hover .daily-start svg,
+  .lobby-endgames-go:hover svg,
+  .training-calendar a:hover svg,
+  .profile-row:hover svg:last-child,
+  .growth-track:hover svg:last-child {
+    transform: translateX(3px);
+  }
+  .game-lobby .lobby-extras :is(button, a):hover {
+    color: #ffe4b4;
+    background-color: #fff3d406;
+  }
+}
+.daily-start svg,
+.lobby-endgames-go svg,
+.training-calendar a svg,
+.profile-row svg:last-child,
+.growth-track svg:last-child {
+  transition: transform 220ms var(--ease-out);
 }
 .lobby-endgames,
 .lobby-daily {
@@ -219,8 +251,15 @@
   position: relative;
   /* The sail is at 58% of the artwork. Keep it there as the card changes shape. */
   background:
-    linear-gradient(112deg, #edbc750e, transparent 44%),
+    linear-gradient(
+      100deg,
+      #292a21,
+      #20231efa 20%,
+      #1c1d18ad 36%,
+      transparent 56%
+    ),
     #191d1b url('/art/trail.svg') no-repeat 58% center / auto 100%;
+  transition: border-color 0.18s;
   border: 1px solid #806542;
   align-items: center;
   justify-content: space-between;
@@ -284,7 +323,9 @@
   align-content: center;
   gap: 6px 14px;
   padding: clamp(15px, 2vw, 35px);
-  background: linear-gradient(150deg, #2a2e29, #202623);
+  background:
+    radial-gradient(ellipse at 85% 5%, #bf96521a, transparent 63%),
+    linear-gradient(150deg, #2d3931, #1e2723);
   border: 1px solid var(--border);
 }
 .daily-board {
@@ -412,7 +453,7 @@
       100 * var(--club-unit) - var(--club-height) - var(--club-nav) -
         env(safe-area-inset-top) - env(safe-area-inset-bottom)
     );
-    min-height: calc(387px + var(--row-gap)*4);
+    min-height: calc(387px + var(--row-gap) * 4);
   }
   .lobby-welcome {
     min-height: 0;
@@ -431,16 +472,16 @@
     display: block;
   }
   .lobby-art {
-    width: 82.5%;
+    max-width: 82.5%;
+    max-height: 100%;
+    width: auto;
     right: 0;
     top: 0;
-    height: 100%;
-    object-fit: contain;
-    object-position: right center;
+    bottom: 0;
+    margin-block: auto;
     mask-image:
       linear-gradient(to right, transparent, #000 47%),
-      linear-gradient(to bottom, transparent, #000 20% 89%, transparent);
-    mask-composite: intersect;
+      linear-gradient(to bottom, transparent, #000 20% 85%, transparent);
   }
   .lobby-choices {
     margin: 0;
@@ -552,7 +593,7 @@
   }
   /* Leave room for the longer Continue labels on narrow screens. */
   html:not(:lang(zh)) .lobby-endgames {
-    background-position-x: center, calc(58% - 2rem);
+    background-position-x: center, calc(58% - 0.8rem);
   }
   html:not(:lang(zh)) .lobby-endgames-map {
     max-width: 40%;
@@ -592,12 +633,12 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .lobby-art {
-    animation: club-arrive 0.55s ease-out both;
+    animation: club-arrive 540ms var(--ease-out) both;
   }
   @keyframes club-arrive {
     from {
       opacity: 0;
-      transform: translateY(-8px);
+      transform: translate(8px, -4px);
     }
   }
 }
