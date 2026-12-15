@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import ChessBoard from '@/components/chess-board';
 import { isEndEffect } from '@/components/result-state';
 import {
@@ -88,6 +88,8 @@ export default function ResultScreen({
   // The page clears its effect after a while; the screen keeps the one it opened with.
   const [stamp] = useState(() => (isEndEffect(effect) ? effect : null));
   const [landed, setLanded] = useState(false);
+  const [cardError, setCardError] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tally, setTally] = useState<Tally | null>(null);
   // The record shows its old total first; this game is added once the card has settled.
@@ -218,6 +220,24 @@ export default function ResultScreen({
     }) +
     ' · ' +
     t('room.round', { n: round });
+  async function saveCard() {
+    setDrawing(true);
+    setCardError(false);
+    try {
+      const { downloadCard } = await import('@/lib/game-card');
+      await downloadCard({
+        board,
+        last,
+        brand: t('brand.name'),
+        result: how,
+        seal,
+      });
+    } catch {
+      setCardError(true);
+    } finally {
+      setDrawing(false);
+    }
+  }
   /** The system share sheet where there is one; elsewhere the line and link are copied. */
   async function share() {
     const text = `${t('brand.name')} · ${how}`,
@@ -273,6 +293,19 @@ export default function ResultScreen({
         >
           <X size={18} />
         </button>
+        <button
+          className="result-close result-save"
+          disabled={drawing}
+          onClick={() => void saveCard()}
+          aria-label={t('growth.card')}
+          title={t('growth.card')}
+        >
+          <Download size={17} />
+          <span>{t('growth.card')}</span>
+        </button>
+        {cardError && (
+          <output className="card-error">{t('growth.cardError')}</output>
+        )}
         <div className="result-players">
           {seat(me)}
           <span

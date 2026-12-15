@@ -191,6 +191,8 @@ function SlamStars({
 /** The end of a 残局闯关 level: passed, under the level's name, its stars slamming down, or
  * not. ✕ leaves the board to look at; the banner above it still says how it went. */
 export default function PuzzleResult({
+  daily,
+  saved,
   open,
   onOpenChange,
   solved,
@@ -207,6 +209,8 @@ export default function PuzzleResult({
   onNext,
   onMap,
 }: {
+  daily: boolean;
+  saved: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   solved: boolean;
@@ -244,12 +248,14 @@ export default function PuzzleResult({
         >
           <X size={20} />
         </button>
-        <LikeButton
-          liked={liked}
-          onClick={onLike}
-          className="puzzle-result-like"
-          size={21}
-        />
+        {!daily && (
+          <LikeButton
+            liked={liked}
+            onClick={onLike}
+            className="puzzle-result-like"
+            size={21}
+          />
+        )}
         <DialogTitle className={solved ? 'passed' : ''}>
           {solved ? name : t('endgames.failed')}
         </DialogTitle>
@@ -261,6 +267,11 @@ export default function PuzzleResult({
             ? `${t('endgames.passed')} · ${level} · ${t(capped ? `endgames.stars.capped.${stars as 1 | 2}` : `endgames.stars.${stars}`)}`
             : verdict}
         </DialogDescription>
+        {daily && solved && (
+          <p className="puzzle-result-cooling">
+            {saved ? t('growth.dailySaved') : t('growth.noSave')}
+          </p>
+        )}
         {solved && cooling && stars < 3 && (
           <p className="puzzle-result-cooling">
             {tn('endgames.cooling.again', cooling.left)}
@@ -279,7 +290,7 @@ export default function PuzzleResult({
           ) : (
             <button className="primary-button" onClick={onMap}>
               <MapIcon size={17} />
-              {t('endgames.map')}
+              {t(daily ? 'profile.title' : 'endgames.map')}
             </button>
           )}
         </div>

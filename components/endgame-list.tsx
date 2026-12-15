@@ -1,7 +1,16 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Heart, Lock, Star, Swords, X } from 'lucide-react';
+import {
+  Check,
+  CalendarDays,
+  ArrowLeft,
+  Heart,
+  Lock,
+  Star,
+  Swords,
+  X,
+} from 'lucide-react';
 import {
   ENDGAME_SETS,
   chapterOf,
@@ -24,6 +33,16 @@ import {
 import { endgamesChanged, onEndgamesSynced } from '@/lib/endgame-sync';
 import { useLocale } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/i18n';
+import { parseFen } from '@/lib/position';
+import {
+  Dialog,
+  DialogTrigger,
+  DialogTitle,
+  DialogDescription,
+  DialogContent,
+  DialogClose,
+} from './ui/dialog';
+import PositionDiagram from './position-diagram';
 import { GameTopBar } from './game-bars';
 
 /** Up to three stars, the earned ones filled; those past `cap`, out of reach for now, dashed. */
@@ -99,6 +118,42 @@ export function usePuzzleTitle() {
       : puzzle.pattern
         ? t(`pattern.${puzzle.pattern}` as MessageKey)
         : t('endgames.mateIn', { n: puzzle.mate });
+}
+
+function LevelPreview({
+  puzzle,
+  onStart,
+}: {
+  puzzle: Endgame;
+  onStart: () => void;
+}) {
+  const { t } = useLocale();
+  const name = usePuzzleTitle()(puzzle);
+  const board = useMemo(() => parseFen(puzzle.fen).board, [puzzle]);
+  return (
+    <Dialog>
+      <DialogTrigger
+        className="map-preview"
+        aria-label={t('growth.preview')}
+        title={t('growth.preview')}
+      >
+        <PositionDiagram board={board} title={name} />
+      </DialogTrigger>
+      <DialogContent className="map-study" showCloseButton={false}>
+        <DialogTitle>{name}</DialogTitle>
+        <DialogClose className="map-close" aria-label={t('dialog.close')}>
+          <X size={18} />
+        </DialogClose>
+        <DialogDescription>
+          {t('endgames.goal.short', { mate: puzzle.mate })}
+        </DialogDescription>
+        <PositionDiagram board={board} title={name} />
+        <button className="primary-button" onClick={onStart}>
+          {t('lobby.endgames.begin')}
+        </button>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // The path winds across the page, a level every ROW pixels: its piece, its name under it, and
@@ -251,6 +306,12 @@ export default function EndgameList({
           (p) => !stars.has(p.id) && isOpen(endgames, stars, p.id),
         )
       : undefined;
+  const dailyLink = (
+    <a className="map-daily" href="?daily">
+      <CalendarDays size={16} />
+      {t('growth.daily')}
+    </a>
+  );
   const path = chapter?.puzzles.map((_, i) => `${across(i)},${TOP + i * ROW}`);
   const height = chapter ? TOP + chapter.puzzles.length * ROW : 0;
   // The level to scroll to: the focused one in its chapter, else where the chapter goes on.
@@ -260,6 +321,7 @@ export default function EndgameList({
       <GameTopBar
         back={{ label: t('ai.back'), href: '../' }}
         title={t('endgames.title')}
+        tools={dailyLink}
         sub={t('endgames.totals', totals)}
       />
       <header className="site-header">
@@ -290,6 +352,7 @@ export default function EndgameList({
             <Swords size={20} />
             {t('endgames.title')}
           </h1>
+          {dailyLink}
           <span
             className="endgame-total"
             aria-label={t('endgames.totals', totals)}
@@ -377,6 +440,9 @@ export default function EndgameList({
                         })}
                       </p>
                     </div>
+                    {now && (
+                      <LevelPreview puzzle={now} onStart={() => onPick(now)} />
+                    )}
                   </div>
                 </>
               )}
@@ -420,7 +486,11 @@ export default function EndgameList({
             )}
             {chapter && (
               <>
-                <div className="endgame-path" style={{ height }}>
+                <div
+                  className="endgame-path"
+                  data-set={part}
+                  style={{ height }}
+                >
                   <svg
                     viewBox={`0 0 100 ${height}`}
                     preserveAspectRatio="none"
@@ -460,6 +530,14 @@ export default function EndgameList({
                       >
                         <span className="endgame-disc">
                           {open ? i + 1 : <Lock size={17} />}
+                          {earned && (
+                            <Check
+                              size={18}
+                              strokeWidth={3}
+                              className="level-seal"
+                              aria-hidden="true"
+                            />
+                          )}
                           {liked.includes(puzzle.id) && (
                             <Heart className="endgame-node-heart" size={15} />
                           )}

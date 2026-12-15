@@ -241,7 +241,7 @@
 }
 .eval-chart-plot {
   position: absolute;
-  inset: 0 18px;
+  inset: 15px 18px;
 }
 .eval-chart-area svg {
   position: absolute;
@@ -279,35 +279,44 @@
 .chart-line.black {
   stroke: color-mix(in srgb, var(--foreground) 82%, transparent);
 }
-.chart-scale,
-.chart-phase-tag {
-  position: absolute;
-  z-index: 1;
-  font-size: 10px;
-  pointer-events: none;
-}
-/* Each limit is labelled on its own grid line, on a chip so the curve passes behind. */
 .chart-scale {
-  top: var(--y);
-  left: 6px;
-  padding: 0 4px;
-  border-radius: 4px;
+  position: absolute;
+  bottom: 1px;
+  left: 9px;
+  font-size: 10px;
+  line-height: 13px;
+  pointer-events: none;
   color: var(--muted-foreground);
-  background: var(--card);
   font-variant-numeric: tabular-nums;
-  transform: translateY(-50%);
 }
 .chart-scale.red {
+  top: 1px;
+  bottom: auto;
   color: var(--review-red);
 }
-.chart-phase-tag {
-  top: 5px;
-  left: var(--x);
-  padding: 1px 5px;
-  border-radius: 4px;
+.review-priority {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  margin: 8px 0;
+  padding: 6px;
+  background: color-mix(in srgb, var(--emphasis) 8%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--emphasis) 28%, var(--border));
   color: var(--emphasis);
-  background: color-mix(in srgb, var(--emphasis) 16%, var(--card));
-  transform: translateX(3px);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.review-priority:hover {
+  background: var(--accent);
+}
+.practice-saved {
+  font-size: 13px;
+  color: var(--success);
+  text-align: center;
 }
 .chart-dot {
   position: absolute;

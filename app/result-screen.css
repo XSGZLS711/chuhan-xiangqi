@@ -425,3 +425,37 @@ html:not(:lang(zh)) .result-tally p {
     animation: none !important;
   }
 }
+.result-close.result-save {
+  left: auto;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  width: auto;
+  padding-inline: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 18px;
+  font-size: 12px;
+}
+.card-error {
+  position: absolute;
+  top: 52px;
+  right: 16px;
+  z-index: 1;
+  max-width: 70%;
+  padding: 8px;
+  background: var(--card);
+  color: var(--emphasis);
+  border-radius: 8px;
+  font-size: 13px;
+}
+@media (min-width: 900px) and (min-height: 540px) and (orientation: landscape) {
+  .result-close.result-save {
+    right: 58px;
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+  .result-close.result-save span {
+    display: none;
+  }
+}

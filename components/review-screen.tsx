@@ -21,6 +21,8 @@ import ChessBoard, {
 } from '@/components/chess-board';
 import { EvalBar, EvalChart } from '@/components/eval-chart';
 import { archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { drillKey, priorities } from '@/lib/growth';
+import { rememberDrill, trainingStorage } from '@/lib/training';
 import { ratingLabel } from '@/lib/game-analysis';
 import { errorText } from '@/lib/errors';
 import { playerName, reasonText, sideName } from '@/lib/i18n';
@@ -73,6 +75,7 @@ export default function ReviewScreen({
   onExplore,
   onExit,
   exitTo,
+  initialDrill = 0,
 }: {
   game: ArchivedGame;
   history: readonly Move[];
@@ -85,12 +88,35 @@ export default function ReviewScreen({
   onExplore: () => void;
   onExit: () => void;
   /** Where leaving the review goes, for the back button's label. */
-  exitTo: 'club' | 'game';
+  exitTo: 'club' | 'game' | 'profile';
+  initialDrill?: number;
 }) {
   const { locale, t, notation } = useLocale();
-  const [tab, setTab] = useState<Tab>('chart');
+  const [initial] = useState<Practice | null>(() => {
+    if (
+      !game.viewerSide ||
+      initialDrill !== ply + 1 ||
+      initialDrill > history.length
+    )
+      return null;
+    const move = moveComparison(
+      history,
+      analysis.analysis,
+      initialDrill,
+      notation,
+    );
+    if (
+      !move?.result?.rating ||
+      !move.best.length ||
+      move.played.side !== game.viewerSide
+    )
+      return null;
+    return { ply: initialDrill, selected: null, state: 'trying', hint: false };
+  });
+  const [recorded, setRecorded] = useState<boolean | null>(null);
+  const [tab, setTab] = useState<Tab>(initial ? 'practice' : 'chart');
   const [line, setLine] = useState<Line | null>(null);
-  const [practice, setPractice] = useState<Practice | null>(null);
+  const [practice, setPractice] = useState<Practice | null>(initial);
   const [practiceSide, setPracticeSide] = useState<Side>(
     game.viewerSide ?? 'red',
   );
@@ -257,6 +283,21 @@ export default function ReviewScreen({
     ) {
       const correct =
         !!best && best.from === practice.selected && best.to === n;
+      const answer = drill.result?.before.pv[0];
+      if (
+        correct &&
+        !practice.hint &&
+        answer &&
+        !game.startFen &&
+        game.viewerSide === side
+      ) {
+        setRecorded(
+          rememberDrill(
+            trainingStorage(),
+            drillKey(game, practice.ply, answer),
+          ),
+        );
+      }
       setPractice({
         ...practice,
         selected: null,
@@ -270,13 +311,23 @@ export default function ReviewScreen({
     });
   }
   function startDrill(at: number) {
+    const move = history[at - 1];
+    if (!move) return;
+    setPracticeSide(move.side);
+    setTab('practice');
+    setRecorded(null);
     setLine(null);
     onPly(at - 1);
     setPractice({ ply: at, selected: null, state: 'trying', hint: false });
   }
 
   const label = archiveLabel(game, locale);
-  const mistakes = report[practiceSide].mistakes;
+  const keyMove = priorities(
+    game.viewerSide
+      ? report[game.viewerSide].mistakes
+      : [...report.red.mistakes, ...report.black.mistakes],
+  )[0];
+  const mistakes = priorities(report[practiceSide].mistakes);
   const drillIndex = practice
     ? mistakes.findIndex((m) => m.ply === practice.ply)
     : -1;
@@ -416,6 +467,12 @@ export default function ReviewScreen({
           </div>
           {lineControls('best', best)}
         </div>
+        {result.rating && best[0] && !same && (
+          <button className="review-priority" onClick={() => startDrill(ply)}>
+            <RotateCcw size={16} />
+            {t('growth.retryMove')}
+          </button>
+        )}
         {commentary && commentaryCard(commentary, best[0]?.text ?? '')}
         {lineMoves()}
       </div>
@@ -530,6 +587,11 @@ export default function ReviewScreen({
               });
     return (
       <div className="review-practice">
+        {practice?.state === 'solved' && recorded !== null && (
+          <output className="practice-saved">
+            {t(recorded ? 'growth.corrected' : 'growth.noSave')}
+          </output>
+        )}
         <div className="practice-picker">
           <select
             id="practice-side"
@@ -537,7 +599,7 @@ export default function ReviewScreen({
             value={practiceSide}
             onChange={(event) => {
               const side = event.target.value as Side,
-                first = report[side].mistakes[0];
+                first = priorities(report[side].mistakes)[0];
               setPracticeSide(side);
               if (first) startDrill(first.ply);
               else {
@@ -677,16 +739,7 @@ export default function ReviewScreen({
         <footer className="review-nav">
           {finished ? (
             <>
-              <button
-                onClick={() =>
-                  setPractice({
-                    ...practice,
-                    state: 'trying',
-                    hint: false,
-                    selected: null,
-                  })
-                }
-              >
+              <button onClick={() => startDrill(practice.ply)}>
                 <RotateCcw /> {t('practice.again')}
               </button>
               <button
@@ -765,7 +818,11 @@ export default function ReviewScreen({
           className="review-icon"
           onClick={onExit}
           aria-label={t(
-            exitTo === 'club' ? 'review.exit.club' : 'play.backToGame',
+            exitTo === 'profile'
+              ? 'profile.title'
+              : exitTo === 'club'
+                ? 'review.exit.club'
+                : 'play.backToGame',
           )}
         >
           <ArrowLeft />
@@ -873,8 +930,17 @@ export default function ReviewScreen({
               onClick={() => {
                 setTab(key);
                 setLine(null);
-                if (key !== 'practice') setPractice(null);
-                else if (!practice && mistakes[0]) startDrill(mistakes[0].ply);
+                if (key !== 'practice') {
+                  if (practice) onPly(practice.ply);
+                  setPractice(null);
+                } else if (!practice) {
+                  const target =
+                    compared?.result?.rating && compared.best[0]
+                      ? ply
+                      : (mistakes[0]?.ply ??
+                        (!game.viewerSide ? keyMove?.ply : undefined));
+                  if (target) startDrill(target);
+                }
               }}
             >
               {t(`review.tab.${key}`)}
@@ -885,6 +951,21 @@ export default function ReviewScreen({
           {tab === 'chart' && (
             <>
               <EvalChart series={series} ply={ply} phases={phases} onPly={go} />
+              {keyMove && done === total && (
+                <button
+                  className="review-priority"
+                  onClick={() => {
+                    go(keyMove.ply);
+                    setTab('analysis');
+                  }}
+                >
+                  <Microscope size={16} />
+                  {t('growth.turningPoint', {
+                    n: keyMove.ply,
+                    rating: ratingLabel(locale, keyMove.rating, true),
+                  })}
+                </button>
+              )}
               {/* The quick analysis is done: the deep one, slower, waits to be asked for. */}
               {!analysis.busy &&
                 analysis.status !== 'error' &&

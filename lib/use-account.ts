@@ -4,6 +4,7 @@ import { useLocale } from './use-locale';
 import { forgetAccountGames, settleArchive } from './archive-sync';
 import { gameArchive } from './archive-storage';
 import { settleEndgames } from './endgame-sync';
+import { clearTraining } from './training';
 import { forgetEndgameProgress } from './endgames';
 import {
   ApiError,
@@ -42,6 +43,7 @@ export async function signOutHere(): Promise<void> {
   await signOutAccount();
   await gameArchive().clear();
   forgetEndgameProgress(storage());
+  clearTraining(storage());
 }
 
 export function useAccount() {

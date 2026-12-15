@@ -120,11 +120,10 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The seats keep to the top and the bottom, the board between them at the height its
-     width needs. */
+  /* Keep both seats with the board. Only friend rooms need room for speech bubbles. */
   .in-room .play-column {
     container-type: inline-size;
-    justify-content: space-between;
+    justify-content: center;
   }
   .in-room .play-column > .board-stage {
     flex: 0 1 calc(100cqw / 0.9 + 4px);
@@ -146,6 +145,12 @@
   /* The player's own seat, under the board at the right: the top seat mirrored. */
   .in-room .play-column > .board-stage + .player-seat {
     padding: 26px 2px 4px;
+  }
+  .in-room.ai-room .play-column > .player-seat:first-child {
+    padding-bottom: 8px;
+  }
+  .in-room.ai-room .play-column > .board-stage + .player-seat {
+    padding-top: 8px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;

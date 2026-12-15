@@ -6,17 +6,47 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
+import LobbyPosition from './lobby-position';
 import { useLocale } from '@/lib/use-locale';
 import { readLast, readStars, starTotals } from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
-import {
-  ArrowRight,
-  Bot,
-  GitBranch,
-  LayoutGrid,
-  Swords,
-  Users,
-} from 'lucide-react';
+import { ArrowRight, TrendingUp, GitBranch, LayoutGrid } from 'lucide-react';
+
+function ModeMark({ kind }: { kind: 'friend' | 'ai' | 'endgames' }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      className="lobby-mark"
+      width="28"
+      height="28"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {kind === 'friend' ? (
+        <>
+          <path d="M10 21A9 9 0 1 1 21 10M8 12h8M12 8v8" />
+          <circle cx="20" cy="20" r="9" />
+          <path d="M16 20h8M20 16v8" />
+        </>
+      ) : kind === 'ai' ? (
+        <>
+          <path d="M5 6h22v20H5zM5 6l22 20M27 6L5 26M16 3v4m0 18v4M3 16h4m18 0h4" />
+          <circle cx="16" cy="16" r="6" fill="var(--accent)" />
+          <circle cx="16" cy="16" r="2" fill="currentColor" />
+        </>
+      ) : (
+        <>
+          <path d="M7 6h18v19H7zM4 4h3v23H4zM25 4h3v23h-3zM7 20l5-7 4 4 3-5 6 9" />
+          <circle cx="13" cy="10" r="1" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 function lobbyLevels() {
   try {
@@ -41,14 +71,16 @@ export default function GameLobby({
   friendDisabled,
   onCreate,
   onExplore,
+  onGrowth,
 }: {
   signedIn: boolean;
   friendDisabled: boolean;
   onCreate: () => void;
   onExplore: () => void;
+  onGrowth: () => void;
 }) {
   const { t } = useLocale();
-  // The art leans towards the pointer, its layers at different depths; a mouse only, so a
+  // The board leans towards the pointer with a mouse only, so a
   // finger scrolling the page does not tip it.
   const lean = (event: PointerEvent<HTMLElement>) => {
     if (event.pointerType !== 'mouse') return;
@@ -98,14 +130,7 @@ export default function GameLobby({
         onPointerLeave={settle}
       >
         <div className="lobby-art" aria-hidden="true">
-          <div className="lobby-grid" />
-          <span className="lobby-river">
-            <span>楚 河</span>
-            <span>汉 界</span>
-          </span>
-          <span className="lobby-piece lobby-piece-back">馬</span>
-          <span className="lobby-piece lobby-piece-black">将</span>
-          <span className="lobby-piece lobby-piece-red">帅</span>
+          <LobbyPosition />
         </div>
         <div className="lobby-intro">
           {/* The question is inked in a character at a time; it reads as one line. */}
@@ -130,7 +155,7 @@ export default function GameLobby({
           onPointerMove={light}
         >
           <span className="lobby-mode-icon">
-            <Users size={25} />
+            <ModeMark kind="friend" />
           </span>
           <span className="lobby-mode-copy">
             <strong>{t('lobby.friend')}</strong>
@@ -143,7 +168,7 @@ export default function GameLobby({
           onPointerMove={light}
         >
           <span className="lobby-mode-icon">
-            <Bot size={25} />
+            <ModeMark kind="ai" />
           </span>
           <span className="lobby-mode-copy">
             <strong>{t('lobby.ai')}</strong>
@@ -157,7 +182,7 @@ export default function GameLobby({
           onPointerMove={light}
         >
           <span className="lobby-mode-icon">
-            <Swords size={22} />
+            <ModeMark kind="endgames" />
           </span>
           <span className="lobby-mode-copy">
             <a className="lobby-endgames-map" href="./ai/?endgames">
@@ -171,6 +196,10 @@ export default function GameLobby({
         <div className="lobby-extras">
           <button className="lobby-explore" onClick={onExplore}>
             <GitBranch size={16} /> {t('lobby.explore')}
+          </button>
+          <button className="lobby-growth" onClick={onGrowth}>
+            <TrendingUp size={16} />
+            {t('growth.title')}
           </button>
           <a className="lobby-setup" href="./ai/?edit">
             <LayoutGrid size={16} /> {t('lobby.setup')}

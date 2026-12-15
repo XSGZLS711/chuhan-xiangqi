@@ -755,7 +755,29 @@ async function session(task, base, rooms, states) {
       await tap(page.locator('.account-button'));
       await page.locator('.profile-page').waitFor();
       if (!signedIn) await page.locator('.profile-sign-in').waitFor();
+      await page.locator('.training-calendar').waitFor();
       await check('我的');
+      await page.goBack();
+      await page.locator('.game-lobby').waitFor();
+    });
+    await step('棋力成长', async () => {
+      await tap(page.locator('.lobby-growth'));
+      await page.locator('.training-calendar').waitFor();
+      for (const panel of ['.gallery-demo', '.theme-options']) {
+        await tap(
+          page
+            .locator('.growth-row')
+            .filter({ has: page.locator(panel) })
+            .locator('summary'),
+        );
+        await page.locator(panel).waitFor();
+      }
+      await tap(page.locator('.gallery-steps button').first());
+      await tap(page.locator('.theme-options button[data-board-theme="jade"]'));
+      await page.locator('html[data-board-theme="jade"]').waitFor();
+      await tap(page.locator('.theme-options button[data-board-theme="wood"]'));
+      await page.evaluate(() => scrollTo(0, 0));
+      await check('棋力成长');
       await page.goBack();
       await page.locator('.game-lobby').waitFor();
     });
@@ -935,6 +957,16 @@ async function session(task, base, rooms, states) {
         await page.goto('/ai/?endgames');
         await page.locator('.endgame-node').first().waitFor();
         await check('残局练习');
+      });
+      await dialog('预览本关', () => tap(page.locator('.map-preview')));
+      await step('每日挑战', async () => {
+        await tap(page.locator('.map-daily:visible'));
+        await page
+          .locator('.ai-room .puzzle-banner')
+          .waitFor({ state: 'attached' });
+        if (await page.locator('.puzzle-banner-like').count())
+          throw new Error('每日题不应进入收藏');
+        await check('每日挑战');
       });
       await step('残局题', async () => {
         await page.goto('/ai/?endgame=c-3fb650');

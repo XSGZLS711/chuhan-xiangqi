@@ -190,6 +190,53 @@ const messages: Record<MessageKey, string> = {
   'account.delete': 'Xóa tài khoản',
   'account.signIn.label': 'Đăng nhập bằng Google',
   'account.signIn': 'Đăng nhập',
+  'growth.title': 'Tiến bộ của tôi',
+  'growth.daily': 'Thử thách ngày',
+  'growth.streak': 'Chuỗi {n} ngày',
+  'growth.stars': '{n} sao',
+  'growth.begin': 'Giải thế cờ hôm nay',
+  'growth.replay': 'Hôm nay đạt {n} / 3 sao · Thử lại',
+  'growth.dailySaved':
+    'Đã lưu vào mục tiến bộ. Tiến độ vượt ải không thay đổi.',
+  'growth.noSave': 'Trình duyệt này không lưu được tiến độ.',
+  'growth.book': 'Sổ nước sai',
+  'growth.next': 'Ưu tiên luyện nước này',
+  'growth.needed': 'Cần luyện · {n}',
+  'growth.done': 'Đã sửa · {n}',
+  'growth.move': 'Nước {n}',
+  'growth.drillNote':
+    'Lỗi của bạn trong các ván đã phân tích xong thuộc 20 ván tiêu chuẩn gần nhất. Tự tìm nước tốt nhất mà không xem gợi ý hay đáp án để đánh dấu đã sửa.',
+  'growth.noMistakes':
+    'Chưa có nước cần luyện. Phân tích xong một ván để ghi lại các lỗi.',
+  'growth.noDone': 'Chưa tự giải được nước sai nào.',
+  'growth.corrected': 'Đã đánh dấu sửa xong trong sổ nước sai',
+  'growth.retryMove': 'Luyện lại nước này',
+  'growth.turningPoint': 'Sai lầm chính · Nước {n} · {rating}',
+  'growth.more': 'Xem thêm',
+  'growth.reviewLast': 'Phân tích ván gần nhất chưa xem',
+  'growth.trend': 'Xu hướng độ chính xác',
+  'growth.noTrend': 'Phân tích một ván tiêu chuẩn để xem độ chính xác của bạn.',
+  'growth.chartNote':
+    'Từ cũ đến mới, thang 100. Mỗi điểm là độ chính xác trung bình của các nước bạn đi trong một ván. Tối đa 10 ván đã phân tích trong 20 ván tiêu chuẩn gần nhất.',
+  'growth.openings': 'Khai cuộc ưa thích',
+  'growth.openNote':
+    'Chỉ tính khai cuộc đầu tiên của bạn được nhận ra trong bốn nước đầu mỗi ván tiêu chuẩn.',
+  'growth.noOpenings':
+    'Chưa nhận ra khai cuộc kinh điển nào trong các ván của bạn.',
+  'growth.gallery': 'Bộ thế cờ',
+  'growth.galleryNote':
+    'Thực hiện khai cuộc hoặc chiếu bí trong ván tiêu chuẩn để ghi dấu. Chọn thế cờ để xem từng nước.',
+  'growth.mates': 'Thế chiếu bí',
+  'growth.local':
+    'Kết quả hằng ngày và lỗi đã sửa chỉ lưu trên thiết bị này, bị xóa khi đăng xuất. Xu hướng và lỗi lấy từ các ván phân tích trên máy.',
+  'growth.style': 'Bàn và quân cờ',
+  'growth.wood': 'Gỗ hoàng dương',
+  'growth.jade': 'Ngọc xanh',
+  'growth.ink': 'Trúc mực',
+  'growth.card': 'Lưu ảnh ván đấu',
+  'growth.cardError': 'Không tạo được ảnh ván đấu. Vui lòng thử lại.',
+  'growth.preview': 'Xem trước ải',
+
   'profile.title': 'Hồ sơ',
   'profile.guest': 'Khách · ván cờ và tiến độ chỉ lưu trên thiết bị này',
   'profile.synced': 'Ván cờ và tiến độ tàn cuộc đã lưu vào tài khoản',

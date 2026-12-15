@@ -1,6 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- 残局闯关 is on the isolated AI document. */
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -18,6 +18,8 @@ import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
 import { localeMeta, playerName } from '@/lib/i18n';
 import type { useAccount } from '@/lib/use-account';
 import { useLocale } from '@/lib/use-locale';
+
+const GrowthPanel = lazy(() => import('./growth-panel'));
 
 function endgameProgress() {
   try {
@@ -103,6 +105,9 @@ export default function ProfilePage({
           <ChevronRight size={15} aria-hidden="true" />
         </a>
       </div>
+      <Suspense fallback={<p>{t('recent.loading')}</p>}>
+        <GrowthPanel games={recent.games} />
+      </Suspense>
       <button className="profile-row" onClick={onRules}>
         <BookOpen size={18} /> {t('room.rules')}
         <ChevronRight size={17} aria-hidden="true" />

@@ -79,7 +79,7 @@ export default function RecentGames({
             const label = archiveLabel(game, locale);
             return (
               <li key={game.id}>
-                <a href={`./ai/?game=${encodeURIComponent(game.id)}`}>
+                <a href={`./ai/?game=${encodeURIComponent(game.id)}&back=me`}>
                   <span>
                     <strong>{label.opponent}</strong>
                     <small>

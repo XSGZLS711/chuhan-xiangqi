@@ -22,6 +22,12 @@ import {
   ACCOUNT_GAMES,
 } from '../lib/archive-sync';
 import { gameArchive } from '../lib/archive-storage';
+import {
+  saveDaily,
+  trainingDays,
+  readDrills,
+  rememberDrill,
+} from '../lib/training';
 import { signOutHere } from '../lib/use-account';
 import {
   createArchiveStore,
@@ -640,6 +646,8 @@ assert.deepEqual(await fallback.list(), []);
   await gameArchive().save({ ...game, id: 'late' });
   kept.set('chuhan-endgames-stars', JSON.stringify({ 'b-285a41': 3 }));
   kept.set('chuhan-endgames-last', 'b-285a41');
+  saveDaily(localStorage, 123, 'b-285a41', 3);
+  rememberDrill(localStorage, '123-123-1');
   const asked: string[] = [];
   Object.assign(globalThis, {
     fetch: async (url: string) => {
@@ -657,7 +665,10 @@ assert.deepEqual(await fallback.list(), []);
   assert.deepEqual(await gameArchive().list(), []);
   assert.equal(kept.get('chuhan-endgames-stars'), undefined);
   assert.equal(kept.get('chuhan-endgames-last'), undefined);
+  assert.equal(trainingDays(localStorage).size, 0);
+  assert.equal(readDrills(localStorage).size, 0);
   // Offline it still waits for a line, as before.
+  saveDaily(localStorage, 124, 'b-285a41', 2);
   await gameArchive().save({ ...game, id: 'offline' });
   Object.assign(globalThis, {
     fetch: async () => {
@@ -665,6 +676,7 @@ assert.deepEqual(await fallback.list(), []);
     },
   });
   await assert.rejects(() => signOutHere());
+  assert.equal(trainingDays(localStorage).get(124)?.stars, 2);
   assert.equal((await gameArchive().list()).length, 1);
   await gameArchive().clear();
 }

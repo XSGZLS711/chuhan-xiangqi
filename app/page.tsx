@@ -1327,6 +1327,7 @@ export default function Home() {
           friendDisabled={busy}
           onCreate={() => setModal('create')}
           onExplore={startAnalysis}
+          onGrowth={openProfile}
         />
       ) : (
         <div className="workspace">
