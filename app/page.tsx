@@ -2,11 +2,15 @@
 import {
   Suspense,
   use,
+  useCallback,
   useEffect,
   useRef,
   useState,
   type ComponentType,
+  type SyntheticEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
+import { changeMap } from '@/web/puzzle-transition';
 import { apiError, invitationUrl, type ApiError } from '@/lib/client-api';
 import {
   createRoom,
@@ -26,7 +30,7 @@ import {
 import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
 import { House, UserRound, CircleCheck } from 'lucide-react';
-import GameLobby, { type LobbyCard } from '@/components/game-lobby';
+import GameLobby, { LobbyMap, type LobbyCard } from '@/components/game-lobby';
 import ProfilePage, { type ClubDetail } from '@/components/profile-page';
 import {
   canPlayLive,
@@ -230,9 +234,11 @@ const clockDigits = (ms: number) => {
   const secs = Math.ceil(ms / 1000);
   return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 };
-type ClubTab = 'practice' | 'me' | 'home';
+type ClubTab = 'practice' | 'me' | 'home' | 'map';
 function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
   const query = new URLSearchParams(location.search);
+  if (location.pathname === '/ai/' && query.has('endgames'))
+    return { tab: 'map', detail: null };
   const practice = query.get('practice');
   if (practice !== null)
     return {
@@ -362,8 +368,15 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     return () => clearTimeout(timer);
   }, [message]);
   useEffect(() => () => audioRef.current?.close(), []);
-  function unlockSound() {
+  function unlockSound(event?: SyntheticEvent) {
     if (!soundRef.current) return;
+    // Puzzle links never play audio here. Opening the device on pointerdown
+    // can block even the first frame of feedback.
+    if (
+      event?.target instanceof Element &&
+      event.target.closest('.lobby-endgames, .lobby-daily')
+    )
+      return;
     audioRef.current ??= new GameAudio();
     audioRef.current.unlock();
   }
@@ -732,22 +745,49 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     changeSetting('sound', !sound);
   }
   const [{ tab, detail }, setTab] = useState(clubPage);
+  const [mapUi, setMapUi] = useState<typeof import('./map-ui') | null>();
+  const needMap = !roomId && (tab === 'home' || tab === 'map');
+  useEffect(() => {
+    if (needMap && mapUi === undefined)
+      void import('./map-ui').then(setMapUi, () => setMapUi(null));
+  }, [needMap, mapUi]);
   const [intro, setIntro] = useState(!returning && tab === 'home' && !roomId);
   if (intro && (tab !== 'home' || roomId)) setIntro(false);
-  useEffect(() => {
-    const follow = () => {
-      // A room owns its socket, seat and clock. Crossing that boundary in
-      // browser history must open the destination just like following its link.
-      if (currentRoom() !== roomId) return location.reload();
-      if (roomId) return;
+  const follow = useCallback(() => {
+    // A room owns its socket, seat and clock. Crossing that boundary in
+    // browser history must open the destination just like following its link.
+    if (currentRoom() !== roomId) return location.reload();
+    if (roomId) return;
+    const next = clubPage();
+    const draw = () => {
       setAnalysis(null);
       setSelected(null);
       setModal(null);
-      setTab(clubPage());
+      setTab(next);
     };
+    changeMap(tab === 'map', next.tab === 'map', () => {
+      if (tab !== 'map' && next.tab !== 'map') return draw();
+      flushSync(draw);
+      if (next.tab === 'home') {
+        window.scrollTo(0, 0);
+        document
+          .querySelector<HTMLElement>('.lobby-endgames-map')
+          ?.focus({ preventScroll: true });
+      }
+      if (next.tab !== 'map') history.scrollRestoration = 'auto';
+    });
+  }, [roomId, tab]);
+  useEffect(() => {
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
-  }, [roomId]);
+  }, [follow]);
+  function openMap() {
+    if (location.pathname === '/ai/') return;
+    // The previous scroll position must survive until its snapshot is taken.
+    history.scrollRestoration = 'manual';
+    history.pushState(null, '', '/ai/?endgames');
+    follow();
+  }
   function openTab(next: ClubTab, view: ClubDetail | null = null) {
     if (next === tab && view === detail) return;
     if (detail && !view && next === tab && history.state?.clubParent === tab) {
@@ -1198,6 +1238,8 @@ export default function Home({ returning = false }: { returning?: boolean }) {
   );
   const opponent = room?.you ? room.players[opposite(room.you)] : null;
   const lobby = !room && !roomId && !analysis;
+  if (lobby && tab === 'map')
+    return <LobbyMap signedIn={!!account.user} ui={mapUi} />;
   const disconnected =
     room && connection === 'offline' && !analysis && !room.result && !dismissed;
   const restored =
@@ -1505,6 +1547,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
           signedIn={!!account.user}
           friendDisabled={busy}
           openCard={modal ? card : null}
+          onMap={openMap}
           onOpen={(mode, tile) => {
             cardSource.current = tile;
             setIntro(false);

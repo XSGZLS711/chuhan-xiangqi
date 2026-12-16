@@ -454,6 +454,7 @@ for (const locale of LOCALES) {
         friendDisabled={false}
         openCard={null}
         onOpen={() => {}}
+        onMap={() => {}}
       />
       <LeisureOptions />
       <GrowthPanel games={[game]} practice detail={null} onDetail={() => {}} />
@@ -470,6 +471,7 @@ for (const locale of LOCALES) {
   assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 3);
   assert(markup.includes('href="./ai/"'));
   assert(markup.includes('class="lobby-endgames-map"'));
+  assert(markup.includes('href="./ai/?endgames"'));
   assert(markup.includes('class="lobby-daily"'));
   assert(markup.includes('class="club-fire"'));
   assert(!markup.includes(t(locale, 'lobby.explore')));

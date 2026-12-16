@@ -1,6 +1,13 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- AI isolation requires full document navigation; this component is also a standalone Pages entry. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from 'react';
 import {
   ArrowLeft,
   Bot,
@@ -609,6 +616,15 @@ export default function AiGame() {
     room.result,
   );
 
+  function onInteraction(event: SyntheticEvent) {
+    if (
+      puzzle &&
+      event.target instanceof Element &&
+      event.target.closest('.game-top-back, .leave-tool, .brand')
+    )
+      return;
+    unlockSound();
+  }
   function unlockSound() {
     if (!soundRef.current) return;
     audioRef.current ??= new GameAudio();
@@ -1710,8 +1726,8 @@ export default function AiGame() {
     <main
       className={`app-shell table-view ai-room ${started ? 'in-room' : ''} ${ended ? 'game-ended' : ''}`}
       style={viewport}
-      onPointerDown={unlockSound}
-      onKeyDownCapture={unlockSound}
+      onPointerDown={onInteraction}
+      onKeyDownCapture={onInteraction}
     >
       <header className="site-header">
         <a className="brand" href="../">

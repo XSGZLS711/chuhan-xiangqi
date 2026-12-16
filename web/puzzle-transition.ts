@@ -1,5 +1,44 @@
 import '../app/puzzle-transition.css';
 
+// The map needs no engine. Within the lobby document we can take both
+// snapshots here, using the same card and viewport as a real page change.
+let moving: ViewTransition | undefined;
+export function changeMap(from: boolean, to: boolean, draw: () => void) {
+  const root = document.documentElement;
+  const clear = () => {
+    delete root.dataset.puzzleTile;
+    delete root.dataset.puzzlePage;
+    moving = undefined;
+  };
+  if (moving) {
+    moving.skipTransition();
+    clear();
+  }
+  if (
+    from === to ||
+    !document.startViewTransition ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    draw();
+    return;
+  }
+  const name = (map: boolean) => (map ? 'puzzlePage' : 'puzzleTile');
+  root.dataset[name(from)] = 'endgames';
+  const transition = document.startViewTransition(() => {
+    // A rapid back/forward can supersede even a pending snapshot.
+    if (moving !== transition) return;
+    delete root.dataset[name(from)];
+    root.dataset[name(to)] = 'endgames';
+    draw();
+  });
+  moving = transition;
+  void transition.ready.catch(() => {});
+  const finish = () => {
+    if (moving === transition) clear();
+  };
+  void transition.finished.then(finish, finish);
+}
+
 // The engine has its own document. Keep the real links, and pair only
 // the lobby and the puzzle that the player is entering or leaving.
 function card(href?: string | null) {

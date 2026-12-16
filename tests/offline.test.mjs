@@ -415,6 +415,15 @@ try {
     '断网后大厅外壳能打开（带查询参数也行）',
     !!response?.fromServiceWorker(),
   );
+  await page.locator('.lobby-endgames-map').click();
+  await page.locator('.endgame-node.current').waitFor();
+  await page.locator('.map-continue button').click();
+  await page.locator('.chess-board').waitFor();
+  check(
+    '断网时从大厅打开地图、选关，棋盘仍在隔离页',
+    page.url().startsWith(base + '/ai/?endgame=') &&
+      (await page.evaluate(() => crossOriginIsolated)),
+  );
 
   await page.goto(`${base}/?room=${made.id}`);
   const offline = page.locator('.room-loading', {

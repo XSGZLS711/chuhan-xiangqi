@@ -251,8 +251,8 @@ try {
     await context.close();
   }
 
-  // Exercise the built HTML too: if the entry loses its render blocker, a
-  // cold page can be captured before React has rendered the destination.
+  // Both kinds of transition must use the same geometry. The map can draw
+  // here even with the AI entry delayed. Daily still crosses documents.
   {
     const viewport = { width: 440, height: 956 };
     const context = await browser.newContext({
@@ -263,12 +263,17 @@ try {
       serviceWorkers: 'block',
     });
     const page = await context.newPage();
+    const visits = [];
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() || request.url().includes('/ai/engine'))
+        visits.push(request.url());
+    });
     await page.route(/\/assets\/(main|ai)-[^/]+\.js$/, async (route) => {
       await sleep(150);
       await route.continue();
     });
     await page.addInitScript(() => {
-      addEventListener('pagereveal', ({ viewTransition }) => {
+      const capture = (viewTransition) => {
         window.puzzleMotion = viewTransition?.ready
           .then(async () => {
             const group = document
@@ -290,7 +295,21 @@ try {
             return bounds;
           })
           .catch(() => null);
-      });
+      };
+      addEventListener('pagereveal', (event) => capture(event.viewTransition));
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        capture(transition);
+        return transition;
+      };
+      window.audioOpens = 0;
+      window.AudioContext = class extends AudioContext {
+        constructor(...args) {
+          super(...args);
+          window.audioOpens++;
+        }
+      };
     });
     const full = [0, 0, viewport.width, viewport.height];
     const motion = () => page.evaluate(() => window.puzzleMotion);
@@ -314,9 +333,42 @@ try {
       await source.tap();
       await page.locator(target).waitFor();
       const enter = await motion();
+      if (tile === '.lobby-endgames') {
+        await page.locator('.endgame-node.current').waitFor();
+        await page.evaluate(() => window.scrollTo(0, 650));
+        await page.goBack();
+        await source.waitFor();
+        const reverse = await motion();
+        await page.goForward();
+        await page.locator('.endgame-node.current').waitFor();
+        const forward = await motion();
+        check(
+          '地图前进和后退保持同一对起终点',
+          page.url() === base + '/ai/?endgames' &&
+            JSON.stringify([reverse, forward]) ===
+              JSON.stringify([
+                [full, origin],
+                [origin, full],
+              ]),
+        );
+        await page.evaluate(() => window.scrollTo(0, 650));
+      }
       await page.locator('.game-top-back').tap();
       await source.waitFor();
       const back = await motion();
+      if (tile === '.lobby-endgames')
+        check(
+          '进出地图不请求另一页、不启动引擎或音频，滚动后返回棋社恢复原卡片',
+          visits.length === 1 &&
+            page.url() === base + '/' &&
+            (await page.evaluate(
+              () =>
+                !window.audioOpens &&
+                !scrollY &&
+                document.activeElement?.matches('.lobby-endgames-map'),
+            )),
+          visits.join(', '),
+        );
       check(
         name + '从卡片展开至全屏，返回时收回原位',
         JSON.stringify([enter, back]) ===
@@ -331,6 +383,67 @@ try {
     await page.locator('.lobby-daily').tap();
     await page.locator('.daily-head').waitFor();
     check('减少动态效果时每日挑战仍可直接进入，不播放缩放', !(await motion()));
+    await context.close();
+  }
+
+  // The map must have a way back even before the puzzle library arrives.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    const library = '**/assets/endgames-*.js';
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(library, async (route) => {
+      await pending;
+      await route.continue();
+    });
+    await page.goto(base + '/');
+    const tower = page.locator('.lobby-endgames-map');
+    const back = page.locator('.game-top-back');
+    await tower.tap();
+    await page.locator('.endgame-shell .puzzle-loading').waitFor();
+    await back.tap();
+    await tower.waitFor();
+    release();
+    await page.waitForLoadState('networkidle');
+    check(
+      '题库延迟时仍可返回，资源到达后没有误入关卡或残留地图',
+      page.url() === base + '/' &&
+        !(await page.locator('.endgame-shell').count()),
+    );
+    await tower.tap();
+    await page.locator('.map-continue button').tap();
+    await page.locator('.chess-board').waitFor();
+    const level = page.url();
+    check(
+      '从地图选关后进入隔离的棋盘',
+      level.startsWith(base + '/ai/?endgame=') &&
+        (await page.evaluate(() => crossOriginIsolated)),
+    );
+    await back.tap();
+    await page.locator('.endgame-node.current').waitFor();
+    await back.tap();
+    await page.locator('.lobby-endgames-go').tap();
+    await page.locator('.chess-board').waitFor();
+    check('继续直达上一关', page.url() === level);
+    await page.route(library, (route) => route.fulfill({ status: 404 }));
+    await page.goto(base + '/');
+    await tower.tap();
+    const retry = page.locator('.endgame-shell .puzzle-loading button');
+    await retry.waitFor();
+    await page.unroute(library);
+    await retry.tap();
+    await page.locator('.endgame-node.current').waitFor();
+    check('题库加载失败后在原地图重试', page.url() === base + '/ai/?endgames');
     await context.close();
   }
 

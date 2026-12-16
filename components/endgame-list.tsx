@@ -1,6 +1,12 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEventHandler,
+} from 'react';
 import {
   ChevronRight,
   CalendarDays,
@@ -114,10 +120,12 @@ const across = (i: number) => [15, 43, 23, 56, 30, 48, 18, 45][i % 8];
 export default function EndgameList({
   focus,
   onPick,
+  onBack,
   onClose,
 }: {
   focus?: string | null;
   onPick: (puzzle: Endgame) => void;
+  onBack?: MouseEventHandler<HTMLAnchorElement>;
   onClose?: () => void;
 }) {
   const { t, tn } = useLocale();
@@ -254,7 +262,7 @@ export default function EndgameList({
   return (
     <main className="app-shell editor-shell endgame-shell" ref={shell}>
       <GameTopBar
-        back={{ label: t('ai.back'), href: '../' }}
+        back={{ label: t('ai.back'), href: '../', onClick: onBack }}
         title={t('endgames.title')}
         tools={
           onClose ? (
@@ -269,12 +277,17 @@ export default function EndgameList({
         }
       />
       <header className="site-header">
-        <a className="brand" href="../">
+        <a className="brand" href="../" onClick={onBack}>
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
         <div className="header-tools">
-          <a className="text-button" href="../" aria-label={t('ai.back')}>
+          <a
+            className="text-button"
+            href="../"
+            aria-label={t('ai.back')}
+            onClick={onBack}
+          >
             <ArrowLeft size={17} />
             <span className="tool-label">{t('ai.back')}</span>
           </a>

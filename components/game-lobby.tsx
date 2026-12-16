@@ -1,6 +1,6 @@
 'use client';
-/* oxlint-disable next/no-html-link-for-pages -- AI, the level map and daily puzzles are isolated documents. */
-import { Fragment, useState, useEffect } from 'react';
+/* oxlint-disable next/no-html-link-for-pages -- The AI page also opens map links directly. */
+import { Fragment, useState, useEffect, useRef, type MouseEvent } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
 import { AI_LEVELS } from '@/lib/ai-game';
@@ -99,6 +99,74 @@ function progress() {
 
 export type LobbyCard = 'create' | 'ai' | 'leisure';
 
+function followHere(event: MouseEvent<HTMLAnchorElement>, open: () => void) {
+  // A modified click still opens the link in its own tab or window.
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  open();
+}
+
+export function LobbyMap({
+  signedIn,
+  ui,
+}: {
+  signedIn: boolean;
+  ui: typeof import('@/app/map-ui') | null | undefined;
+}) {
+  const { t } = useLocale();
+  const leaving = useRef(false);
+  useEndgameSync(signedIn);
+  const back = (event: MouseEvent<HTMLAnchorElement>) =>
+    followHere(event, () => {
+      if (leaving.current) return;
+      leaving.current = true;
+      window.addEventListener(
+        'popstate',
+        () => {
+          leaving.current = false;
+        },
+        { once: true },
+      );
+      history.back();
+    });
+  if (!ui)
+    return (
+      <main className="app-shell map-loading">
+        <a className="text-button game-top-back" href="../" onClick={back}>
+          {t('ai.back')}
+        </a>
+        <output>
+          {t(ui === null ? 'err.network-unstable' : 'recent.loading')}
+        </output>
+        {ui === null && (
+          <button
+            className="secondary-button"
+            onClick={() => location.reload()}
+          >
+            {t('ai.retry')}
+          </button>
+        )}
+      </main>
+    );
+  return (
+    <ui.EndgameList
+      onBack={back}
+      onPick={(puzzle) => {
+        // As on the AI page, the chosen level takes the map's history entry.
+        if (!leaving.current && location.pathname === '/ai/')
+          location.replace('/ai/?endgame=' + encodeURIComponent(puzzle.id));
+      }}
+    />
+  );
+}
+
 export function CardFace({ card }: { card: LobbyCard }) {
   const { t } = useLocale();
   if (card === 'leisure')
@@ -130,11 +198,13 @@ export default function GameLobby({
   friendDisabled,
   openCard,
   onOpen,
+  onMap,
 }: {
   signedIn: boolean;
   friendDisabled: boolean;
   openCard: LobbyCard | null;
   onOpen: (card: LobbyCard, tile: HTMLElement) => void;
+  onMap: () => void;
 }) {
   const { t } = useLocale();
   const title = usePuzzleTitle();
@@ -188,25 +258,19 @@ export default function GameLobby({
           aria-label={t('lobby.ai')}
           aria-haspopup="dialog"
           aria-expanded={openCard === 'ai'}
-          onClick={(event) => {
-            // Keep the direct AI page for a new tab or window.
-            if (
-              event.button !== 0 ||
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return;
-            event.preventDefault();
-            onOpen('ai', event.currentTarget);
-          }}
+          onClick={(event) =>
+            followHere(event, () => onOpen('ai', event.currentTarget))
+          }
         >
           <CardFace card="ai" />
         </a>
         <div className="lobby-endgames">
           <Mountains />
-          <a className="lobby-endgames-map" href="./ai/?endgames">
+          <a
+            className="lobby-endgames-map"
+            href="./ai/?endgames"
+            onClick={(event) => followHere(event, onMap)}
+          >
             <strong>{t('lobby.endgames')}</strong>
             {!(resume && level && place) && (
               <span className="lobby-arrow">
