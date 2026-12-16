@@ -13,6 +13,15 @@ async function prepareDaily() {
   return { Game: ui.default, library };
 }
 
+type DailyUI = Awaited<ReturnType<typeof prepareDaily>> | null;
+
+function dailyUrl() {
+  return (
+    location.pathname === '/ai/' &&
+    new URLSearchParams(location.search).has('daily')
+  );
+}
+
 function Waiting({ back, failed }: { back: () => void; failed: boolean }) {
   const { t } = useLocale();
   return (
@@ -34,35 +43,54 @@ function Waiting({ back, failed }: { back: () => void; failed: boolean }) {
 // lobby itself is isolated we can swap the two roots without a page load.
 export default function Club({ returning }: { returning: boolean }) {
   const [screen, setScreen] = useState({ daily: false, returning });
-  const [ui, setUi] = useState<Awaited<
-    ReturnType<typeof prepareDaily>
-  > | null>();
+  const [ui, setUi] = useState<DailyUI>();
+  const ready = useRef<DailyUI | undefined>(undefined);
+  const loading = useRef<Promise<void> | undefined>(undefined);
   const leaving = useRef(false);
   const requested = useRef(false);
   const enabled =
     window.crossOriginIsolated &&
     !new URLSearchParams(location.search).has('room');
+  function load() {
+    loading.current ??= prepareDaily().then(
+      (loaded) => {
+        ready.current = loaded;
+      },
+      () => {
+        ready.current = null;
+      },
+    );
+    return loading.current;
+  }
   useEffect(() => {
-    if (enabled && ui === undefined)
-      void prepareDaily().then(setUi, () => setUi(null));
-  }, [enabled, ui]);
+    if (enabled) void load();
+  }, [enabled]);
   function show(daily: boolean) {
     requested.current = daily;
-    changeDaily(daily, () => {
-      flushSync(() => setScreen({ daily, returning: true }));
+    const turn = changeDaily(daily, () => {
+      flushSync(() => {
+        setUi(ready.current);
+        setScreen({ daily, returning: true });
+      });
       window.scrollTo(0, 0);
       if (!daily)
         document
           .querySelector<HTMLElement>('.lobby-daily')
           ?.focus({ preventScroll: true });
     });
+    // If the module was late, keep the picture stable for the whole turn.
+    // Back changes the URL before the outgoing snapshot releases its UI.
+    if (daily && ready.current === undefined) {
+      void Promise.all([load(), turn]).then(() => {
+        if (requested.current && !leaving.current && dailyUrl())
+          flushSync(() => setUi(ready.current));
+      });
+    }
   }
   useEffect(() => {
     const follow = () => {
       leaving.current = false;
-      const daily =
-        location.pathname === '/ai/' &&
-        new URLSearchParams(location.search).has('daily');
+      const daily = dailyUrl();
       if (daily || requested.current || screen.daily) show(daily);
     };
     window.addEventListener('popstate', follow);

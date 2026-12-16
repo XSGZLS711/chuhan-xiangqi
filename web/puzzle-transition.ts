@@ -33,7 +33,7 @@ export function changeDaily(opening: boolean, draw: () => void) {
   const finish = () => {
     if (moving === turn) clear();
   };
-  void turn.finished.then(finish, finish);
+  return turn.finished.then(finish, finish);
 }
 
 // Direct visits still have their own document. Keep the real links, and pair only

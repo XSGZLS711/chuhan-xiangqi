@@ -543,18 +543,38 @@ try {
     });
     const chunk = '**/assets/daily-ui-*.js';
     await page.route(chunk, async (route) => {
+      const response = await route.fetch();
       await hold;
-      await route.continue();
+      await route.fulfill({ response });
     });
     await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
     await page.locator('.lobby-daily').tap();
     const close = page.locator('.daily-loading .game-top-back');
     await close.waitFor();
-    await close.tap();
-    await page.locator('.lobby-daily').waitFor();
+    await page.evaluate(async () => {
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.animationName === 'puzzle-round')
+          .map((a) => a.finished),
+      );
+      // Enlarge the gap between popstate and the return snapshot. A late
+      // module must not mount a board with the lobby URL as its engine base.
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) => {
+        window.returning = true;
+        return start(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          return update();
+        });
+      };
+    });
     const loaded = page.waitForResponse(chunk);
+    await page.goBack();
+    await page.waitForFunction(() => window.returning, null, { polling: 10 });
     release();
     await loaded;
+    await page.locator('.lobby-daily').waitFor();
     await sleep(450);
     check(
       '每日棋盘延迟到达时可立即返回，不重载也不偷启引擎',
