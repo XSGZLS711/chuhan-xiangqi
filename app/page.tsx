@@ -26,8 +26,8 @@ import {
 import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
 import { House, UserRound, CircleCheck } from 'lucide-react';
-import GameLobby from '@/components/game-lobby';
-import ProfilePage from '@/components/profile-page';
+import GameLobby, { type LobbyCard } from '@/components/game-lobby';
+import ProfilePage, { type ClubDetail } from '@/components/profile-page';
 import {
   canPlayLive,
   rematchControl,
@@ -146,6 +146,9 @@ const EmoteImage = fromRoomUi('EmoteImage');
 const GameSheet = fromRoomUi('GameSheet');
 const MobileDock = fromRoomUi('MobileDock');
 const GameTopBar = fromRoomUi('GameTopBar');
+const ClubDialogContent = fromRoomUi('ClubDialogContent');
+const LeisureOptions = fromRoomUi('LeisureOptions');
+const LobbyAiSetup = fromRoomUi('LobbyAiSetup');
 const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
 const DialogTitle = fromRoomUi('DialogTitle');
@@ -227,14 +230,31 @@ const clockDigits = (ms: number) => {
   const secs = Math.ceil(ms / 1000);
   return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 };
-function clubPage(): 'practice' | 'me' | 'home' {
+type ClubTab = 'practice' | 'me' | 'home';
+function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
   const query = new URLSearchParams(location.search);
-  return query.has('practice') ? 'practice' : query.has('me') ? 'me' : 'home';
+  const practice = query.get('practice');
+  if (practice !== null)
+    return {
+      tab: 'practice',
+      detail:
+        practice === 'mates' || practice === 'book' || practice === 'gallery'
+          ? practice
+          : null,
+    };
+  const me = query.get('me');
+  if (me !== null)
+    return {
+      tab: 'me',
+      detail:
+        me === 'settings' || me === 'trend' || me === 'openings' ? me : null,
+    };
+  return { tab: 'home', detail: null };
 }
 const currentRoom = () =>
   new URLSearchParams(location.search).get('room') || '';
 
-export default function Home() {
+export default function Home({ returning = false }: { returning?: boolean }) {
   const { locale, t, tn, notation } = useLocale();
   const { settings, setSetting } = useEffectSettings();
   const account = useAccount();
@@ -265,10 +285,11 @@ export default function Home() {
     [createSide, setCreateSide] = useState<Side>('red'),
     // How the new room takes back moves, chosen in the create dialog.
     [createUndo, setCreateUndo] = useState<UndoRule>('ask'),
-    [modal, setModal] = useState<'create' | 'rules' | 'invite' | 'name' | null>(
-      null,
-    ),
+    [modal, setModal] = useState<
+      LobbyCard | 'rules' | 'invite' | 'name' | null
+    >(null),
     [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null);
+  const cardSource = useRef<HTMLElement>(null);
   // The dialog keeps the last one's content while it fades out, so closing 建房 does not
   // flash the 对局规则 title on its way out.
   const [shown, setShown] = useState(modal);
@@ -710,7 +731,9 @@ export default function Home() {
   function toggleSound() {
     changeSetting('sound', !sound);
   }
-  const [tab, setTab] = useState(clubPage);
+  const [{ tab, detail }, setTab] = useState(clubPage);
+  const [intro, setIntro] = useState(!returning && tab === 'home' && !roomId);
+  if (intro && (tab !== 'home' || roomId)) setIntro(false);
   useEffect(() => {
     const follow = () => {
       // A room owns its socket, seat and clock. Crossing that boundary in
@@ -725,14 +748,22 @@ export default function Home() {
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
   }, [roomId]);
-  function openTab(next: ReturnType<typeof clubPage>) {
-    if (next !== tab)
-      history.pushState(
-        null,
-        '',
-        next === 'home' ? location.pathname : '?' + next,
-      );
-    setTab(next);
+  function openTab(next: ClubTab, view: ClubDetail | null = null) {
+    if (next === tab && view === detail) return;
+    if (detail && !view && next === tab && history.state?.clubParent === tab) {
+      history.back();
+      return;
+    }
+    history.pushState(
+      view ? { clubParent: tab } : null,
+      '',
+      next === 'home'
+        ? location.pathname
+        : '?' + next + (view ? '=' + view : ''),
+    );
+    // The dialog import may still be pending after a tap on a card.
+    setModal(null);
+    setTab({ tab: next, detail: view });
     window.scrollTo(0, 0);
   }
   function startAnalysis() {
@@ -1174,11 +1205,45 @@ export default function Home() {
     message &&
     'key' in message.text &&
     message.text.key === 'msg.restored';
+  const card =
+    lobby &&
+    tab === 'home' &&
+    (shown === 'create' || shown === 'ai' || shown === 'leisure')
+      ? shown
+      : null;
+  const dialogHeading = (
+    <>
+      <button
+        className="dialog-x"
+        aria-label={t('dialog.close')}
+        onClick={() => setModal(null)}
+      >
+        <X size={19} />
+      </button>
+      <DialogTitle>
+        {t(
+          shown === 'ai'
+            ? 'ai.setup.title'
+            : shown === 'leisure'
+              ? 'lobby.leisure'
+              : shown === 'create'
+                ? 'dialog.create.title'
+                : shown === 'invite'
+                  ? 'dialog.invite.title'
+                  : shown === 'name'
+                    ? 'dialog.name.title'
+                    : 'dialog.rules.title',
+        )}
+      </DialogTitle>
+    </>
+  );
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
   return (
     <main
       className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
+      data-enter={lobby && intro ? '' : undefined}
+      data-detail={(lobby && detail) || undefined}
       style={viewportStyle}
       onPointerDown={unlockSound}
       onKeyDownCapture={unlockSound}
@@ -1247,7 +1312,7 @@ export default function Home() {
           {!lobby && <AccountMenu account={account} />}
         </div>
       </header>
-      {lobby && (
+      {lobby && !detail && (
         <nav className="club-nav" aria-label={t('brand.name')}>
           {(
             [
@@ -1431,15 +1496,20 @@ export default function Home() {
           account={account}
           name={name}
           practice={tab === 'practice'}
-          onPractice={() => openTab('practice')}
+          detail={detail}
+          onDetail={(next) => openTab(tab, next)}
           onRules={() => setModal('rules')}
         />
       ) : lobby ? (
         <GameLobby
           signedIn={!!account.user}
           friendDisabled={busy}
-          onCreate={() => setModal('create')}
-          onExplore={startAnalysis}
+          openCard={modal ? card : null}
+          onOpen={(mode, tile) => {
+            cardSource.current = tile;
+            setIntro(false);
+            setModal(mode);
+          }}
         />
       ) : (
         <div className="workspace">
@@ -1717,33 +1787,20 @@ export default function Home() {
         </>
       )}
       <Dialog
+        key={lobby ? 'lobby' : 'room'}
         open={modal !== null}
         onOpenChange={(open) => {
           if (!open) setModal(null);
         }}
       >
-        <DialogContent
+        <ClubDialogContent
+          card={card}
+          source={cardSource}
           className={`chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`}
-          showCloseButton={false}
         >
-          <button
-            className="dialog-x"
-            aria-label={t('dialog.close')}
-            onClick={() => setModal(null)}
-          >
-            <X size={19} />
-          </button>
-          <DialogTitle>
-            {t(
-              shown === 'create'
-                ? 'dialog.create.title'
-                : shown === 'invite'
-                  ? 'dialog.invite.title'
-                  : shown === 'name'
-                    ? 'dialog.name.title'
-                    : 'dialog.rules.title',
-            )}
-          </DialogTitle>
+          {dialogHeading}
+          {shown === 'leisure' && <LeisureOptions />}
+          {shown === 'ai' && <LobbyAiSetup />}
           {(shown === 'invite' || shown === 'rules') && (
             <DialogDescription>
               {t(
@@ -1822,7 +1879,7 @@ export default function Home() {
                 {undoRow()}
               </div>
               <button className="primary-button" disabled={busy}>
-                {t(busy || !modal ? 'dialog.preparing' : 'dialog.create')}
+                {t(busy ? 'dialog.preparing' : 'dialog.create')}
                 <ArrowRight size={17} />
               </button>
             </form>
@@ -1882,7 +1939,7 @@ export default function Home() {
               </a>
             </div>
           )}
-        </DialogContent>
+        </ClubDialogContent>
       </Dialog>
       <AlertDialog
         open={confirm !== null}

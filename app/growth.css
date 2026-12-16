@@ -1,217 +1,169 @@
-/* The personal page keeps the week's practice in sight and opens a single
-   destination in place, without adding another navigation layer. */
-.growth-panel {
-  min-width: 0;
+/* The four destinations fit between the page title and the club navigation.
+   Only the lists inside individual lessons scroll. */
+.practice-lessons {
   display: grid;
-  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min(49vw, calc(25.12 * var(--unit))) repeat(
+      3,
+      minmax(0, 1fr)
+    );
+  padding: clamp(10px, calc(3 * var(--unit) - 5px), 21px) 0
+    clamp(5px, calc(2 * var(--unit) - 2px), 15px);
 }
-.growth-panel h2,
-.growth-panel h3,
-.growth-panel h4,
-.growth-panel ol,
-.growth-panel p {
-  margin: 0;
-}
-.growth-panel h2 {
-  font:
-    600 20px/1.5 'Songti SC',
-    STSong,
-    serif;
-  letter-spacing: 0.04em;
-}
-.training-calendar {
-  padding: 18px;
-  border-radius: 17px;
-  color: #fff7e7;
-  background:
-    radial-gradient(ellipse at 80% 0, #b49a6129, transparent 66%),
-    repeating-radial-gradient(
-      ellipse at 106% 135%,
-      transparent 0 13px,
-      #f4dfad0b 13.5px 14px
-    ),
-    linear-gradient(117deg, #23392f, #29352c);
-  box-shadow:
-    var(--shadow-sm),
-    inset 0 0 0 1px #495b4b,
-    inset 0 0 0 5px #fff5d113;
-}
-.training-heading,
-.training-calendar h3,
-.training-calendar a,
-.growth-panel .growth-match,
-.growth-row summary,
-.growth-next,
-.theme-options,
-.growth-filters,
-.gallery-steps,
-.gallery-list button {
+.practice-lessons > * {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-.training-heading {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: #edd6a4;
-}
-.training-heading h3 {
-  font-size: 17px;
-  color: #fff7e7;
-  font-weight: 600;
-}
-.training-calendar ol {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  padding: 14px 0;
-  list-style: none;
-  gap: 3px;
-}
-.training-calendar li {
-  display: grid;
-  justify-items: center;
-  position: relative;
-  align-content: start;
-  min-height: 46px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.training-calendar b {
-  display: grid;
-  place-items: center;
-  width: clamp(25px, 7.5vw, 34px);
-  aspect-ratio: 1;
-  border: 1px solid #fff4cc52;
-  border-radius: 50%;
-  font-weight: 500;
-}
-.training-calendar small {
-  font-size: 10px;
-  line-height: 12px;
-  color: #f9edcd;
-  margin-top: 2px;
-}
-.training-calendar .sealed b {
-  border-radius: 8px 6px 7px 6px;
-  border-color: #e4a98c;
-  color: white;
-  background: #a63d30;
-  box-shadow:
-    inset 0 0 0 2px #a63d30,
-    inset 0 0 0 3px #f1cfac9c;
-  rotate: -5deg;
-}
-.training-calendar [aria-current] b {
-  outline: 2px solid #eed59b;
-  outline-offset: 2px;
-}
-.training-calendar a {
-  justify-content: center;
-  min-height: 44px;
-  padding: 6px;
-  text-decoration: none;
-  border-radius: 10px;
-  text-align: center;
-  background: linear-gradient(#fbe4b6, #e7ba78);
-  box-shadow:
-    inset 0 1px 0 #fff3d5,
-    0 2px 4px #0003;
-  transition:
-    filter 180ms,
-    transform 180ms;
-  color: #432e20;
-  font-size: 14px;
-  font-weight: 600;
-}
-.training-calendar a:hover {
-  filter: brightness(1.06);
-}
-.training-calendar a:active {
-  transform: scale(0.985);
-}
-.growth-index {
+  gap: clamp(11px, 4vw, 20px);
+  text-align: start;
   min-width: 0;
+  padding: 0 7px 0 5px;
 }
-.growth-index > output {
-  display: block;
-  padding-block: 12px;
-  font-size: 13px;
-}
-.growth-index > * {
+.practice-lessons > :nth-child(n + 3) {
   border-top: 1px solid var(--club-line);
 }
-.growth-next {
-  padding: 12px 0;
-  justify-content: space-between;
-  color: var(--emphasis);
-  font-weight: 600;
-  text-decoration: none;
-  font-size: 14px;
+.lesson-symbol {
+  width: clamp(45px, calc(8 * var(--unit)), 70px);
+  height: auto;
+  max-height: 87%;
+  flex: none;
+  filter: drop-shadow(0 4px 4px #0e100f80);
+  transition: transform 0.24s var(--ease-out);
 }
-div.growth-next {
-  display: block;
-  padding-bottom: 0;
+.practice-lessons > :hover .lesson-symbol {
+  transform: translateY(-2px) rotate(-3deg);
 }
-.growth-row summary {
-  min-height: 54px;
-  padding: 9px 0;
-  cursor: pointer;
-  font-size: 14px;
-  list-style: none;
-  overflow-wrap: anywhere;
+.practice-lessons a:active {
+  transform: scale(0.985);
 }
-.growth-row summary::-webkit-details-marker {
-  display: none;
-}
-.growth-row summary strong {
+.lesson-copy {
+  display: grid;
   flex: 1;
   min-width: 0;
-  font-weight: 600;
+  gap: clamp(3px, calc(1.6 * var(--unit) - 6px), 8px);
 }
-.growth-row summary span {
-  max-width: 42%;
-  font-size: 12px;
-  text-align: right;
-  color: var(--muted-foreground);
+.lesson-copy strong {
+  font: 600 clamp(17px, 4.9vw, 21px)/1.3 var(--club-serif);
 }
-.growth-row summary svg,
-.growth-match svg,
-.gallery-list svg {
+.lesson-copy small,
+.lesson-preview {
+  font-size: clamp(12px, 3.2vw, 14px);
+  line-height: 1.4;
+  color: var(--club-muted);
+  font-variant-numeric: tabular-nums;
+}
+.practice-lessons > * > .lucide {
+  margin-left: auto;
+  color: var(--club-muted);
   flex: none;
 }
-.growth-row summary svg:first-child {
-  width: 18px;
-  height: 18px;
+.practice-mates {
+  position: relative;
+  isolation: isolate;
+  flex-direction: row-reverse;
+  padding: 0 clamp(12px, 5vw, 25px);
+  background: #2b3d34 url('../assets/club/practice.webp') center/cover;
+  border: 1px solid #776d4d;
+  border-radius: 18px;
+}
+.practice-mates .lesson-symbol {
+  width: min(30vw, calc(16 * var(--unit)), 130px);
+  filter: drop-shadow(0 7px 10px #06090799);
+}
+.practice-mates .lesson-copy {
+  gap: clamp(5px, calc(var(--unit) * 2.4 - 9px), 12px);
+}
+.practice-mates .lesson-copy strong {
+  font-size: clamp(21px, 6.6vw, 29px);
+}
+.practice-mates .lesson-copy small {
+  font-size: clamp(12px, 3.42vw, 15px);
+  color: #f5dec3;
+}
+.lesson-start {
+  font-size: clamp(14px, 3.9vw, 17px);
+  font-weight: 550;
+  letter-spacing: 0.03em;
+  color: #f7d290;
+  gap: 9px;
+  display: flex;
+  align-items: center;
+  margin-top: clamp(0px, calc(var(--unit) * 5 - 28px), 15px);
+}
+.lesson-start svg {
+  transition: transform 0.24s var(--ease-out);
+}
+.practice-mates:hover .lesson-start svg {
+  transform: translateX(3px);
+}
+.lesson-preview {
+  font-size: 12px;
   color: var(--emphasis);
+  overflow-wrap: anywhere;
 }
-.growth-row summary svg:last-child {
-  transition: rotate 0.2s;
+.practice-book .position-diagram {
+  width: 18%;
+  max-height: 78%;
 }
-.growth-row[open] summary svg:last-child {
-  rotate: 180deg;
+html:not(:lang(zh)) .practice-mates .lesson-symbol {
+  width: min(23vw, calc(13 * var(--unit)), 110px);
 }
-.growth-row[open] summary,
-.growth-row summary:hover,
-.growth-match:hover {
-  color: var(--emphasis);
+html:not(:lang(zh)) .practice-mates {
+  padding: 0 4%;
+  gap: 8px;
+}
+@media (max-height: 690px), (max-width: 375px) {
+  .practice-mates .lesson-symbol {
+    width: 26vw;
+    max-width: 100px;
+  }
+  html:not(:lang(zh)) .practice-mates .lesson-copy strong {
+    font-size: 19px;
+  }
+  html:not(:lang(zh)) .practice-mates .lesson-copy small {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .lesson-start {
+    margin-top: 0;
+  }
+  .practice-book .position-diagram,
+  .lesson-preview {
+    display: none;
+  }
 }
 .growth-body {
-  animation: panel-enter 200ms var(--ease-out);
   min-width: 0;
-  padding-bottom: 14px;
+  overflow: auto;
+  padding: 14px 2px;
 }
-.growth-panel p,
+.growth-body p,
 .growth-match small {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.65;
   color: var(--muted-foreground);
 }
 .growth-body p {
   margin: 6px 0;
 }
-.growth-panel .growth-match {
+.growth-body .growth-foot {
+  margin-top: 20px;
+}
+.growth-match,
+.gallery-steps,
+.gallery-list button,
+.growth-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.growth-match svg,
+.gallery-list svg {
+  flex: none;
+}
+.growth-match:hover {
+  color: var(--emphasis);
+}
+.growth-match {
   padding: 10px 0;
   font-size: 14px;
   color: var(--foreground);
@@ -282,7 +234,6 @@ div.growth-next {
 }
 .gallery-steps button,
 .gallery-list button,
-.theme-options button,
 .growth-filters button,
 .growth-more {
   min-height: 38px;
@@ -316,160 +267,195 @@ div.growth-next {
 .gallery-list svg {
   color: var(--success);
 }
-.growth-index button[aria-pressed='true'] {
+.growth-body button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--emphasis) 8%, var(--card));
   border-color: var(--emphasis);
   color: var(--emphasis);
 }
-.theme-options,
 .growth-filters {
   align-items: stretch;
 }
-.theme-options button,
 .growth-filters button {
   min-width: 0;
   flex: 1;
   padding-inline: 4px;
   overflow-wrap: anywhere;
 }
-.theme-options span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  height: 48px;
-  margin-bottom: 6px;
-  border-radius: 5px;
-  background:
-    var(--grain), linear-gradient(135deg, var(--board-start), var(--board-end));
-}
-.theme-options i {
-  width: clamp(21px, 7vw, 30px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: linear-gradient(150deg, var(--piece-start), var(--piece-center));
-  box-shadow: 0 2px 2px #52371f77;
-  outline: 2px solid var(--piece-red);
-  outline-offset: -5px;
-}
-.theme-options i + i {
-  outline-color: var(--piece-black);
-}
+
 .growth-more {
   width: 100%;
 }
-@media (max-width: 420px) {
+@media (max-width: 370px) {
   .gallery-demo {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .gallery-demo .position-diagram {
-    width: 100%;
-    max-width: 245px;
-    margin: auto;
-  }
-  .gallery-demo > div {
-    text-align: center;
+    gap: 10px;
+    grid-template-columns: minmax(118px, 44%) 1fr;
   }
   .gallery-steps {
-    justify-content: center;
-    gap: 18px;
-  }
-  .gallery-steps button {
-    min-width: 44px;
-    min-height: 42px;
-  }
-  .training-calendar {
-    padding: 15px 12px;
+    gap: 3px;
   }
 }
-
-.practice-lead {
+.mate-practice {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  gap: clamp(6px, calc(2 * var(--unit) - 5px), 18px);
+  padding: clamp(8px, calc(3 * var(--unit) - 5px), 20px) 0;
+}
+.mate-themes,
+.mate-actions {
+  display: flex;
+  gap: 7px;
+}
+.mate-themes button,
+.mate-actions button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  min-height: 44px;
+  line-height: 1.25;
+  border-radius: 10px;
+  font-size: clamp(13px, 3.6vw, 16px);
+}
+.mate-themes button,
+.mate-actions button:not(.primary-button) {
+  background: #29302a;
+  border: 1px solid #545746;
+}
+.mate-themes button[aria-pressed='true'] {
+  background: #46382e;
+  color: #ffdb9d;
+  border-color: #c99656;
+}
+.mate-progress {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 145px;
-  background:
-    radial-gradient(circle at 100% 0%, #d6a26417, transparent 58%),
-    linear-gradient(152deg, #34372e, #222723);
-  padding: 17px 20px;
-  border: 1px solid #474b3f;
-  box-shadow: var(--shadow-sm);
-  border-radius: 15px;
+  gap: 4px;
+  font-size: clamp(12px, 3.41vw, 15px);
+  color: #e7d7b9;
+  padding-inline: 3px;
 }
-.practice-lead h3 {
+.mate-progress span {
   display: flex;
-  gap: 9px;
-  align-items: center;
-  font: 600 19px/1.4 var(--club-serif);
+  gap: 5px;
 }
-.practice-lead h3 svg {
-  color: var(--emphasis);
+.mate-progress i {
+  width: 18px;
+  height: 5px;
+  border-radius: 4px;
+  background: #42493f;
 }
-.practice-lead .position-diagram {
-  width: 32%;
+.mate-progress [data-step='current'] {
+  background: #f0c38a;
+}
+.mate-progress [data-step='solved'] {
+  background: #abce98;
+}
+.mate-progress [data-step='help'] {
+  background: #d8876a;
+}
+.mate-space {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  min-height: 0;
+}
+.mate-board {
+  position: relative;
+  width: min(100%, calc((var(--usable) - 300px) * 0.9));
+}
+@supports (width: 1cqh) {
+  .mate-board {
+    width: min(100cqw, 90.24cqh);
+  }
+}
+.mate-squares {
   margin: 0;
-  max-width: 156px;
-  flex: none;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  grid-template: repeat(10, 1fr)/repeat(9, 1fr);
+  position: absolute;
+  inset: 1.21951% 1.35135%;
 }
-.practice-lead p {
-  margin-top: 10px;
-  color: #ccc2ae;
-  font-size: 14px;
-  line-height: 1.6;
+.mate-squares button {
+  position: relative;
+  border-radius: 50%;
 }
-.practice-lead .primary-button {
-  display: inline-flex;
+.mate-squares button:disabled {
+  cursor: default;
+}
+.mate-squares button[aria-pressed='true']:after,
+.mate-squares button[data-hint]:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid #e95e28;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffe3a5;
+}
+.mate-feedback {
+  display: grid;
   align-items: center;
-  min-height: 40px;
-  text-decoration: none;
-  margin-top: 16px;
-  padding: 7px 22px;
-  font-size: 15px;
+  text-align: center;
+  font-size: clamp(12px, 3.4vw, 15px);
+  line-height: 1.4;
+  min-height: 2.8em;
+  color: #dfd4c0;
 }
-.training-calendar .training-heading h3 {
-  font: 600 19px/1.45 var(--club-serif);
+.mate-feedback[data-result='ok'] {
+  color: #bbd99d;
 }
-.growth-index .growth-track,
-.growth-index .growth-row summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 59px;
-  padding: 10px 4px;
-  text-decoration: none;
-  color: inherit;
-  font-size: 16px;
+.mate-feedback[data-result='again'] {
+  color: #ffb69d;
 }
-.growth-index .growth-track:hover,
-.growth-index .growth-row[open] summary,
-.growth-index .growth-row summary:hover {
-  color: var(--emphasis);
-}
-.growth-track span {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-@media (min-width: 850px) {
-  .profile-page .growth-panel {
-    grid-template-columns: 1.1fr 1fr;
-    gap: 24px;
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .practice-lessons {
+    grid-template-columns: minmax(0, 0.91fr) minmax(0, 1.09fr);
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    column-gap: 3%;
+    padding-block: 10px;
   }
-  .training-calendar {
-    display: grid;
-    align-content: center;
-    padding: 20px;
+  .practice-lessons > * {
+    gap: 10px;
+    padding-inline: 3px;
   }
-  .growth-index,
-  .growth-foot {
-    grid-column: 1/-1;
+  .practice-mates {
+    grid-area: 1/1/4/2;
+    flex-direction: column;
+    justify-content: center;
+    padding: 8px;
   }
-  .growth-index {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-    column-gap: 24px;
+  .practice-mates .lesson-symbol,
+  html:not(:lang(zh)) .practice-mates .lesson-symbol {
+    width: min(40%, calc(25 * var(--unit)));
+  }
+  .practice-mates .lesson-copy {
+    flex: none;
+    text-align: center;
+    justify-items: center;
+  }
+  .lesson-copy strong {
+    font-size: 17px;
+  }
+  .lesson-copy small {
+    font-size: 12px;
+  }
+  .mate-practice {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-rows: auto 1fr 1fr auto;
+    column-gap: 3%;
+  }
+  .mate-space {
+    grid-area: 1/1/5/2;
+  }
+  .mate-themes button,
+  .mate-actions button,
+  .mate-progress,
+  .mate-feedback {
+    font-size: 13px;
   }
 }

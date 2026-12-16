@@ -34,3 +34,6 @@ export {
   SelectItem,
 } from '@/components/ui/select';
 export { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+export { default as ClubDialogContent } from '@/components/club-dialog';
+export { default as LeisureOptions } from '@/components/leisure-options';
+export { LobbyAiSetup } from '@/components/ai-setup';

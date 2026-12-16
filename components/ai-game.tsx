@@ -1,6 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- AI isolation requires full document navigation; this component is also a standalone Pages entry. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bot,
@@ -31,7 +31,7 @@ import GameAnalysisControls from './game-analysis-controls';
 import { useGameAnalysis } from '@/lib/use-game-analysis';
 import { ratingReviewSelection } from '@/lib/analysis-review';
 import GameSheet from './game-sheet';
-import AiLevelPicker from './ai-level-picker';
+import { AiSetupFields, EngineCredit } from './ai-setup';
 import {
   Dialog,
   DialogContent,
@@ -66,6 +66,7 @@ import {
   resignAiMatch,
   ruleSafeMoves,
   loadAiSetup,
+  parseAiLaunch,
   saveAiSetup,
   slipMove,
   squareToEngine,
@@ -80,7 +81,7 @@ import { BrowserEngine, aiBase, prepareAiPage } from '@/lib/ai-engine';
 import { reportClientError } from '@/lib/telemetry';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { findArchivedGame } from '@/lib/archive-sync';
-import { SideStone, Streak } from './club-marks';
+import { Streak } from './club-marks';
 import { usePuzzleTitle } from './puzzle-title';
 import ReviewScreen, { type ReviewResume } from '@/components/review-screen';
 import ResultScreen from '@/components/result-screen';
@@ -231,13 +232,20 @@ export default function AiGame() {
   const [archiveLoadError, setArchiveLoadError] = useState<ErrorInfo | null>(
     null,
   );
-  const [match, setMatch] = useState(() => createAiMatch('red', 'medium'));
-  const [started, setStarted] = useState(false);
+  // A direct visit, a puzzle or a shared game still uses its own entry flow.
+  const [launch] = useState(() =>
+    location.search ? null : parseAiLaunch(location.hash),
+  );
+  const [match, setMatch] = useState(() =>
+    createAiMatch(launch?.human ?? 'red', launch?.level ?? 'medium'),
+  );
+  const [started, setStarted] = useState(!!launch);
   // 摆棋 (`?edit`, optionally `?edit=<FEN>`) and a shared game (`?fen=…&moves=…`) open
   // without the setup dialog.
   const [editing, setEditing] = useState(() => search().has('edit'));
   const [setup, setSetup] = useState(
     () =>
+      !launch &&
       !archiveId &&
       !search().has('edit') &&
       !search().has('endgames') &&
@@ -284,10 +292,10 @@ export default function AiGame() {
   /** The try whose end is showing (`puzzleEnd`), or null. */
   const [puzzleResult, setPuzzleResult] = useState<string | null>(null);
   const [human, setHuman] = useState<Side>(
-    () => loadAiSetup(setupStorage()).human,
+    () => launch?.human ?? loadAiSetup(trainingStorage()).human,
   );
   const [level, setLevel] = useState<AiLevel>(
-    () => loadAiSetup(setupStorage()).level,
+    () => launch?.level ?? loadAiSetup(trainingStorage()).level,
   );
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'error'>(
     'loading',
@@ -505,6 +513,7 @@ export default function AiGame() {
     !setup &&
     (!!branch ||
       (live &&
+        (!launch || engineState === 'ready') &&
         !room.result &&
         room.turn === match.human &&
         (!puzzleState || puzzleState === 'playing')));
@@ -605,6 +614,13 @@ export default function AiGame() {
     audioRef.current ??= new GameAudio();
     audioRef.current.unlock();
   }
+  useLayoutEffect(() => {
+    if (!launch) return;
+    window.history.replaceState(null, '', location.pathname);
+    // The tap was on the previous page. Try before the deal, then let
+    // the first interaction here resume audio if the browser requires it.
+    unlockSound();
+  }, [launch]);
   function playSound(
     kind: SoundKind,
     delay = 0,
@@ -841,7 +857,7 @@ export default function AiGame() {
     setPuzzle(null);
     window.history.replaceState(null, '', location.pathname);
     const from = fromCustom && custom ? custom : undefined;
-    saveAiSetup(setupStorage(), from ? { level } : { level, human });
+    saveAiSetup(trainingStorage(), from ? { level } : { level, human });
     setMatch((current) =>
       createAiMatch(
         human,
@@ -1366,38 +1382,24 @@ export default function AiGame() {
       </div>
     );
   }
-  const engineCredit = (
-    <p className="ai-engine-credit">
-      {t('ai.engineCredit')}{' '}
-      <a
-        href="https://github.com/fairy-stockfish/fairy-stockfish.wasm"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Fairy-Stockfish
-      </a>{' '}
-      ·{' '}
-      <a href={`${assetBase}engine/SOURCE.md`} target="_blank" rel="noreferrer">
-        {t('ai.license')}
-      </a>
-    </p>
-  );
-  const statusLine = (
-    <>
-      {engineState === 'loading' ? t('ai.engineLoading') : status}
-      {engineState !== 'loading' && (aiTurn || considering) && visible && (
-        <span className="thinking-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-      )}
-    </>
-  );
+  const engineCredit = <EngineCredit assetBase={assetBase} />;
+  const statusLine =
+    engineState === 'error' ? null : (
+      <>
+        {engineState === 'loading' ? t('ai.engineLoading') : status}
+        {engineState !== 'loading' && (aiTurn || considering) && visible && (
+          <span className="thinking-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+      </>
+    );
   // A phone has no status line: the turn is the avatar's ring, so the seat says only what
   // the board cannot.
   const seatStatus =
-    engineState === 'loading' ? (
+    engineState === 'error' ? null : engineState === 'loading' ? (
       t('ai.engineLoading')
     ) : aiTurn || considering ? (
       <>
@@ -2406,33 +2408,13 @@ export default function AiGame() {
               </div>
             </fieldset>
           )}
-          <fieldset>
-            <legend>{t('ai.setup.side')}</legend>
-            <div className="ai-choice-row">
-              {(['red', 'black'] as Side[]).map((side) => (
-                <button
-                  key={side}
-                  aria-pressed={human === side}
-                  className={human === side ? 'selected' : ''}
-                  onClick={() => setHuman(side)}
-                >
-                  <SideStone side={side} />
-                  {sideChoice(
-                    t(
-                      custom && fromCustom
-                        ? side === 'red'
-                          ? 'ai.setup.redPlain'
-                          : 'ai.setup.blackPlain'
-                        : side === 'red'
-                          ? 'ai.setup.red'
-                          : 'ai.setup.black',
-                    ),
-                  )}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <AiLevelPicker level={level} onChange={setLevel} />
+          <AiSetupFields
+            human={human}
+            level={level}
+            setHuman={setHuman}
+            setLevel={setLevel}
+            custom={!!custom && fromCustom}
+          />
           {error && (
             <p className="ai-setup-error" role="alert">
               {errorText(locale, error)}
@@ -2507,26 +2489,4 @@ export default function AiGame() {
       </Dialog>
     </main>
   );
-}
-
-/** A side's label, "colour · who moves first", in parts: Latin languages set the second part
- * under the first, where Chinese keeps one line. */
-function sideChoice(label: string) {
-  const [colour, ...rest] = label.split(' · ');
-  if (!rest.length) return label;
-  return (
-    <>
-      <span className="ai-side-colour">{colour}</span>
-      <span className="ai-side-dot"> · </span>
-      <span className="ai-side-move">{rest.join(' · ')}</span>
-    </>
-  );
-}
-
-function setupStorage() {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }

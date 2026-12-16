@@ -7,6 +7,8 @@ import {
   resignAiMatch,
   ruleSafeMoves,
   loadAiSetup,
+  aiLaunch,
+  parseAiLaunch,
   saveAiSetup,
   AI_SETUP_KEY,
   slipMove,
@@ -680,6 +682,24 @@ void test('the weakest levels slip now and then, the others never', () => {
     assert.equal(slipMove(room, AI_LEVELS[level], draws(0, 0)), null);
   // The ladder runs weakest first, the two slipping levels at its foot.
   assert.deepEqual(Object.keys(AI_LEVELS).slice(0, 2), ['starter', 'novice']);
+});
+
+void test('lobby launches carry only a valid side and level', () => {
+  for (const human of ['red', 'black'] as const)
+    for (const level of Object.keys(AI_LEVELS) as (keyof typeof AI_LEVELS)[])
+      assert.deepEqual(parseAiLaunch(aiLaunch({ human, level })), {
+        human,
+        level,
+      });
+  for (const hash of [
+    '',
+    '#play=red',
+    '#play=black.fake',
+    '#play=red.constructor',
+    '#play=red.easy.extra',
+    '#play=blue.easy',
+  ])
+    assert.equal(parseAiLaunch(hash), null);
 });
 
 void test('the setup opens on the level and side last started with', () => {

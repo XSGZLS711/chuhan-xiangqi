@@ -166,6 +166,20 @@ export default defineConfig({
     aiIsolationHeaders,
     react(),
     cloudflare(),
+    // Vite replaces the two entry tags in a build. Keep the same render
+    // timing as in development so pagereveal can match the puzzle to its tile.
+    {
+      name: 'puzzle-entry',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html) =>
+          html.replace(
+            '<script type="module" crossorigin src=',
+            '<script type="module" blocking="render" crossorigin src=',
+          ),
+      },
+    },
     roomPreload,
     serviceWorker,
   ],

@@ -89,6 +89,16 @@ export function pauseLeft(pause: number, elapsed: number): number {
 // The level and side last started with, so the setup opens on them again.
 export const AI_SETUP_KEY = 'chuhan-ai-setup';
 export type AiSetup = { level: AiLevel; human: Side };
+// The lobby hands this choice to the isolated AI page even when storage
+// is blocked. A fragment stays in the browser and is consumed on arrival.
+export function aiLaunch({ human, level }: AiSetup) {
+  return `#play=${human}.${level}`;
+}
+export function parseAiLaunch(hash: string): AiSetup | null {
+  const launch = /^#play=(red|black)\.([a-z]+)$/.exec(hash);
+  if (!launch || !Object.hasOwn(AI_LEVELS, launch[2])) return null;
+  return { human: launch[1] as Side, level: launch[2] as AiLevel };
+}
 type SetupStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export function loadAiSetup(storage: SetupStorage | null): AiSetup {
   const setup: AiSetup = { level: 'medium', human: 'red' };

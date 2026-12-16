@@ -55,7 +55,12 @@ import type { useGameAnalysis } from '../lib/use-game-analysis';
 import ReviewScreen, { type ReviewResume } from '../components/review-screen';
 import GrowthPanel, { Trend } from '../components/growth-panel';
 import { EvalChart } from '../components/eval-chart';
-import GameLobby from '../components/game-lobby';
+import GameLobby, { Challenge } from '../components/game-lobby';
+import LeisureOptions from '../components/leisure-options';
+import { MATE_SETS } from '../components/mate-practice';
+import { parseFen } from '../lib/position';
+import { hasLegalMove, inCheck, legalMove, moveBoard } from '../lib/xiangqi';
+import { matePattern } from '../lib/patterns';
 
 const memory = new Map<string, string>();
 const storage = {
@@ -82,6 +87,22 @@ assert.equal(
   1,
 );
 const library = await loadEndgames();
+for (const { pattern, ids: lessons } of MATE_SETS) {
+  assert.equal(new Set(lessons).size, 3);
+  for (const id of lessons) {
+    const entry = library.find((item) => item.id === id)!;
+    assert.equal(entry.mate, 1);
+    const { board } = parseFen(entry.fen);
+    const { from, to } = engineMove(entry.solution[0])!;
+    assert(legalMove(board, from, to, 'red'));
+    const final = moveBoard(board, from, to);
+    assert(inCheck(final, 'black') && !hasLegalMove(final, 'black'));
+    assert.equal(matePattern(final, 'black')?.id, pattern);
+  }
+}
+console.log(
+  '✓ All nine mate drills use legal one-move finishes of the requested kind',
+);
 const pool = library.filter((p) => p.mate >= 1 && p.mate <= 3);
 const ids = new Set(pool.map((_, i) => dailyPuzzle(library, day + i)?.id));
 assert.equal(ids.size, pool.length);
@@ -102,9 +123,20 @@ assert.equal(dailyCap(storage, day + 1, puzzle.id), 3);
 saveDaily(storage, day - 2, 'a', 2);
 saveDaily(storage, day - 1, 'b', 3);
 assert.equal(streak(trainingDays(storage), day), 2);
+const challenge = (today: number) =>
+  renderToStaticMarkup(<Challenge day={today} days={trainingDays(storage)} />);
+assert.doesNotMatch(challenge(day), /data-complete|已完成/);
+assert.match(challenge(day), /2 天/);
+assert.match(challenge(day), /<b>15<\/b>/);
 assert.equal(streak(trainingDays(storage), day + 1), 0);
 saveDailyHelp(storage, day + 1, 'next', 2);
 saveDaily(storage, day, puzzle.id, 3);
+assert.match(challenge(day), /data-complete=""/);
+assert.match(challenge(day), /3 天/);
+assert.doesNotMatch(challenge(day), /已完成/);
+assert.doesNotMatch(challenge(day + 1), /data-complete|已完成/);
+assert.match(challenge(day + 1), /3 天/);
+assert.match(challenge(day + 1), /<b>16<\/b>/);
 assert.equal(trainingDays(storage).get(day)?.stars, 1);
 assert.equal(dailyCap(storage, day + 1, 'next'), 2);
 saveDaily(storage, day - 1, 'b', 1);
@@ -420,23 +452,40 @@ for (const locale of LOCALES) {
       <GameLobby
         signedIn={false}
         friendDisabled={false}
-        onCreate={() => {}}
-        onExplore={() => {}}
+        openCard={null}
+        onOpen={() => {}}
       />
-      <GrowthPanel games={[game]} />
+      <LeisureOptions />
+      <GrowthPanel games={[game]} practice detail={null} onDetail={() => {}} />
+      <GrowthPanel
+        games={[game]}
+        practice
+        detail="gallery"
+        onDetail={() => {}}
+      />
       <Trend results={recent} />
     </LocaleProvider>,
   );
   assert(markup.includes('class="lobby-choices"'));
+  assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 3);
+  assert(markup.includes('href="./ai/"'));
   assert(markup.includes('class="lobby-endgames-map"'));
   assert(markup.includes('class="lobby-daily"'));
-  assert(markup.includes('class="day-streak"'));
+  assert(markup.includes('class="club-fire"'));
+  assert(!markup.includes(t(locale, 'lobby.explore')));
+  assert(markup.includes('href="./ai/?edit"'));
+  assert(
+    markup.includes(t(locale, 'lobby.flip')) &&
+      markup.includes(t(locale, 'lobby.hidden')),
+  );
+  assert.equal(markup.split(t(locale, 'lobby.soon')).length - 1, 2);
+  assert(markup.includes(t(locale, 'practice.mates')));
   assert(markup.includes(t(locale, 'growth.title')));
   assert(markup.includes(t(locale, 'growth.daily')));
   assert(markup.includes(t(locale, 'pattern.iron-bolt')));
   assert(markup.includes(t(locale, 'pattern.screen-horses')));
   assert(markup.includes('href="./ai/?daily"'));
-  assert(markup.includes('game=ai%3Atest%3A1&amp;back=practice'));
+  assert(markup.includes('game=ai%3Atest%3A1&amp;back=me'));
   assert(!markup.includes('NaN'));
 }
 console.log(

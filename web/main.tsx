@@ -1,6 +1,8 @@
 import './polyfills';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { puzzleTransitions } from './puzzle-transition';
 import { installInkTouch } from '../lib/ink-touch';
 import Home from '../app/page';
 import { applyBoardTheme } from '../lib/board-theme';
@@ -16,14 +18,20 @@ import '../app/result-screen.css';
 import '../app/profile.css';
 import '../app/lobby.css';
 
+const returning = puzzleTransitions('home');
 startTelemetry('home');
 startServiceWorker();
 holdPortrait();
 applyBoardTheme();
 
 installInkTouch();
-createRoot(document.getElementById('root')!).render(
-  <LocaleProvider page="home">
-    <Home />
-  </LocaleProvider>,
-);
+const root = createRoot(document.getElementById('root')!);
+const render = () =>
+  root.render(
+    <LocaleProvider page="home">
+      <Home returning={returning} />
+    </LocaleProvider>,
+  );
+// The card must already be laid out when the browser captures its destination.
+if (returning) flushSync(render);
+else render();

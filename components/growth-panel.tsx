@@ -1,22 +1,8 @@
-/* oxlint-disable next/no-html-link-for-pages -- Reviews run in the isolated AI document. */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  BookOpen,
-  CalendarDays,
-  Flag,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Palette,
-  RotateCcw,
-  TrendingUp,
-  ScrollText,
-} from 'lucide-react';
+/* oxlint-disable next/no-html-link-for-pages -- Reviews and the position editor run in the isolated AI document. */
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { analysisCache } from '@/lib/analysis-cache';
-import { Streak } from './club-marks';
 import { replayArchive, archiveLabel, type ArchivedGame } from '@/lib/archive';
-import { THEMES, boardTheme, applyBoardTheme } from '@/lib/board-theme';
 import { CLASSICS } from '@/lib/classics';
 import { ratingLabel } from '@/lib/game-analysis';
 import {
@@ -28,105 +14,29 @@ import {
   type Performance,
   type Drill,
 } from '@/lib/growth';
-import { formatDateTime, localeMeta } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/i18n';
 import {
   MATE_PATTERNS,
   OPENING_PATTERNS,
   type PatternId,
 } from '@/lib/patterns';
-import {
-  trainingStorage,
-  trainingDays,
-  readDrills,
-  streak,
-} from '@/lib/training';
+import { trainingStorage, readDrills } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
-import { useTrainingDay } from '@/lib/use-training-day';
+import { zhMessages } from '@/lib/locales/zh';
 import { moveBoard } from '@/lib/xiangqi';
 import PositionDiagram from './position-diagram';
+import {
+  MatesArt,
+  MistakesArt,
+  CollectionArt,
+  EditorArt,
+} from './practice-art';
+import MatePractice, { MATE_SETS } from './mate-practice';
+import type { ClubDetail } from './profile-page';
 import '../app/growth.css';
 
-const reviewPath = (game: ArchivedGame, ply?: number) =>
-  `./ai/?game=${encodeURIComponent(game.id)}&back=practice${ply ? '&drill=' + ply : ''}`;
-
-function Calendar() {
-  const { locale, t } = useLocale();
-  const today = useTrainingDay();
-  const days = trainingDays(trainingStorage());
-  const solved = days.get(today);
-  const dates = new Intl.DateTimeFormat(localeMeta(locale).intl, {
-    timeZone: 'UTC',
-    month: 'short',
-    day: 'numeric',
-  });
-  return (
-    <div className="training-calendar">
-      <div className="training-heading">
-        <h3>
-          <CalendarDays size={18} />
-          {t('growth.daily')}
-        </h3>
-        <Streak days={streak(days, today)} />
-      </div>
-      <ol>
-        {Array.from({ length: 7 }, (_, i) => {
-          const day = today - 6 + i,
-            result = days.get(day);
-          const date = new Date(day * 86400000);
-          const status =
-            dates.format(date) +
-            (result ? ' · ' + t('growth.stars', { n: result.stars }) : '');
-          return (
-            <li
-              key={day}
-              className={result ? 'sealed' : ''}
-              title={status}
-              aria-current={day === today ? 'date' : undefined}
-            >
-              <span className="sr-only">{status}</span>
-              <b aria-hidden="true">
-                {result ? (
-                  <Check size={16} strokeWidth={3} />
-                ) : (
-                  date.getUTCDate()
-                )}
-              </b>
-              {result && <small aria-hidden="true">{date.getUTCDate()}</small>}
-            </li>
-          );
-        })}
-      </ol>
-      <a href="./ai/?daily">
-        {solved ? t('growth.replay', { n: solved.stars }) : t('club.challenge')}{' '}
-        <ChevronRight size={16} />
-      </a>
-    </div>
-  );
-}
-
-function Row({
-  icon,
-  title,
-  stat,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  stat?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <details className="growth-row">
-      <summary>
-        {icon}
-        <strong>{title}</strong>
-        {stat != null && <span>{stat}</span>}
-        <ChevronDown size={16} />
-      </summary>
-      <div className="growth-body">{children}</div>
-    </details>
-  );
-}
+const reviewPath = (game: ArchivedGame, ply?: number, back = 'practice') =>
+  `./ai/?game=${encodeURIComponent(game.id)}&back=${back}${ply ? '&drill=' + ply : ''}`;
 
 export function Trend({ results }: { results: Performance[] }) {
   const { t, locale } = useLocale();
@@ -186,7 +96,11 @@ export function Trend({ results }: { results: Performance[] }) {
         .slice()
         .reverse()
         .map(({ game, score }) => (
-          <a className="growth-match" key={game.id} href={reviewPath(game)}>
+          <a
+            className="growth-match"
+            key={game.id}
+            href={reviewPath(game, undefined, 'me')}
+          >
             <span>
               {archiveLabel(game, locale).opponent}
               <small>{formatDateTime(locale, game.date)}</small>
@@ -223,11 +137,7 @@ function DrillBook({ pending, done }: { pending: Drill[]; done: Drill[] }) {
   const [limit, setLimit] = useState(5);
   const list = showDone ? done : pending;
   return (
-    <Row
-      icon={<RotateCcw />}
-      title={t('growth.book')}
-      stat={t('growth.needed', { n: pending.length })}
-    >
+    <>
       <div className="growth-filters">
         {[false, true].map((completed) => (
           <button
@@ -256,16 +166,12 @@ function DrillBook({ pending, done }: { pending: Drill[]; done: Drill[] }) {
           {t('growth.more')}
         </button>
       )}
-    </Row>
+    </>
   );
 }
 
-function Gallery({ games }: { games: ArchivedGame[] }) {
+function Gallery({ stats }: { stats: Map<PatternId, number> }) {
   const { t } = useLocale();
-  const stats = useMemo(
-    () => new Map([...openings(games), ...matingPatterns(games)]),
-    [games],
-  );
   const [picked, setPicked] = useState<PatternId>('iron-bolt');
   const entry = CLASSICS.find((c) => c.id === picked)!;
   const [step, setStep] = useState(entry.moves.length);
@@ -274,11 +180,7 @@ function Gallery({ games }: { games: ArchivedGame[] }) {
     .reduce((b, [from, to]) => moveBoard(b, from, to), entry.board);
   const name = t(`pattern.${picked}`);
   return (
-    <Row
-      icon={<BookOpen />}
-      title={t('growth.gallery')}
-      stat={stats.size + ' / ' + CLASSICS.length}
-    >
+    <>
       <p>{t('growth.galleryNote')}</p>
       <div className="gallery-demo">
         <PositionDiagram
@@ -329,54 +231,72 @@ function Gallery({ games }: { games: ArchivedGame[] }) {
           ))}
         </div>
       ))}
-    </Row>
+    </>
   );
 }
 
-function Themes() {
-  const { t } = useLocale();
-  const [theme, setTheme] = useState(boardTheme);
-  const [saved, setSaved] = useState(true);
+function openingStone(pattern: PatternId) {
+  if (pattern === 'pawn-opening') return zhMessages['piece.red.p'];
+  if (pattern === 'elephant-opening') return zhMessages['piece.red.e'];
+  if (pattern === 'horse-opening' || pattern === 'screen-horses')
+    return zhMessages['piece.red.h'];
+  return zhMessages['piece.red.c'];
+}
+
+function Sparkline({ results }: { results: Performance[] }) {
+  const points = results
+    .slice(0, 10)
+    .reverse()
+    .map(({ score }, i, all) => [
+      all.length === 1 ? 27 : 2 + (50 * i) / (all.length - 1),
+      23 - score * 0.2,
+    ]);
+  const line = points.map(([x, y]) => `${x} ${y}`).join('L');
   return (
-    <Row
-      icon={<Palette />}
-      title={t('growth.style')}
-      stat={t(`growth.${theme}`)}
-    >
-      <div className="theme-options">
-        {THEMES.map((id) => (
-          <button
-            key={id}
-            data-board-theme={id}
-            aria-pressed={theme === id}
-            onClick={() => {
-              setSaved(applyBoardTheme(id, true));
-              setTheme(id);
-            }}
-          >
-            <span aria-hidden="true">
-              <i />
-              <i />
-            </span>
-            {t(`growth.${id}`)}
-          </button>
-        ))}
-      </div>
-      {!saved && <p>{t('growth.noSave')}</p>}
-    </Row>
+    <svg className="profile-sparkline" viewBox="0 0 55 26" aria-hidden="true">
+      <defs>
+        <linearGradient id="score-fill" x2="0" y2="1">
+          <stop stopColor="#aec88a" stopOpacity=".28" />
+          <stop offset="1" stopColor="#aec88a" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {points.length > 1 && (
+        <>
+          <path d={`M${line}V26H2Z`} fill="url(#score-fill)" />
+          <path
+            d={`M${line}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.55"
+          />
+        </>
+      )}
+      {points.map(([x, y], i) => (
+        <circle
+          key={x}
+          cx={x}
+          cy={y}
+          r={i === points.length - 1 ? 2.8 : 1.6}
+          fill="currentColor"
+        />
+      ))}
+    </svg>
   );
 }
 
+type GrowthProps = {
+  games: ArchivedGame[];
+  practice: boolean;
+  detail: Exclude<ClubDetail, 'settings'> | null;
+  onDetail: (next: ClubDetail) => void;
+};
 export default function GrowthPanel({
   games,
-  passed = 0,
-  onPractice,
-}: {
-  games: ArchivedGame[];
-  passed?: number;
-  onPractice?: () => void;
-}) {
-  const { t } = useLocale();
+  practice,
+  detail,
+  onDetail,
+}: GrowthProps) {
+  const { t, locale } = useLocale();
   const [loaded, setLoaded] = useState<{
     games: ArchivedGame[];
     revision: number;
@@ -435,98 +355,147 @@ export default function GrowthPanel({
   const unreviewed = played
     .slice(0, 20)
     .find((game) => !results?.some((r) => r.game.id === game.id));
-  const first = pending[0];
-  const game = first?.game;
-  const preview = game && !onPractice ? replayArchive(game) : null;
-  const board = first ? preview?.history[first.ply - 1]?.before : null;
-  if (onPractice)
+
+  const stats = useMemo(
+    () => new Map(practice ? [...choices, ...matingPatterns(played)] : []),
+    [practice, choices, played],
+  );
+  const status = failed
+    ? t('recent.readError')
+    : !results
+      ? t('recent.loading')
+      : null;
+  const opening = choices[0]?.[0];
+  if (detail === 'mates') return <MatePractice />;
+  if (detail)
     return (
-      <button className="profile-row drill-shortcut" onClick={onPractice}>
-        <BookOpen size={18} />
-        {t('growth.book')}
-        <small>
-          {results ? t('growth.needed', { n: pending.length }) : ''}
-        </small>
-        <ChevronRight size={17} />
-      </button>
-    );
-  return (
-    <section className="growth-panel" aria-labelledby="growth-heading">
-      <h2 className="sr-only" id="growth-heading">
-        {t('growth.title')}
-      </h2>
-      <div className="practice-lead">
-        <div>
-          <h3>
-            <BookOpen size={20} />
-            {t('growth.book')}
-          </h3>
-          {failed ? (
-            <output>{t('recent.readError')}</output>
-          ) : !results ? (
-            <output>{t('recent.loading')}</output>
-          ) : (
-            <>
-              <p>{t('growth.needed', { n: pending.length })}</p>
-              {first ? (
-                <a
-                  className="primary-button"
-                  href={reviewPath(first.game, first.ply)}
-                >
-                  {t('practice.start')}
-                </a>
-              ) : unreviewed ? (
-                <a className="primary-button" href={reviewPath(unreviewed)}>
-                  {t('growth.reviewLast')}
-                </a>
-              ) : (
-                <p>{t('growth.noMistakes')}</p>
-              )}
-            </>
-          )}
-        </div>
-        {board && <PositionDiagram board={board} title={t('growth.next')} />}
-      </div>
-      <Calendar />
-      <div className="growth-index">
-        <a className="growth-track" href="./ai/?endgames">
-          <Flag size={18} />
-          {t('lobby.endgames')}
-          <span>{t('profile.endgames', { n: passed })}</span>
-          <ChevronRight size={16} />
-        </a>
-        {results && (
+      <section className="growth-body">
+        {detail === 'gallery' && <Gallery stats={stats} />}
+        {detail === 'openings' && (
           <>
-            {(pending.length > 0 || done.length > 0) && (
-              <DrillBook pending={pending} done={done} />
-            )}
-            <Row
-              icon={<TrendingUp />}
-              title={t('growth.trend')}
-              stat={latest ? latest.score + ' / 100' : '—'}
-            >
-              <Trend results={results} />
-            </Row>
+            <p>{t(choices.length ? 'growth.openNote' : 'growth.noOpenings')}</p>
+            {choices.map(([id, n]) => (
+              <div key={id} className="growth-opening">
+                <span>{t(`pattern.${id}`)}</span>
+                <meter value={n} max={played.length} />
+                <b>×{n}</b>
+              </div>
+            ))}
           </>
         )}
-        <Row
-          icon={<ScrollText />}
-          title={t('growth.openings')}
-          stat={choices[0] ? t(`pattern.${choices[0][0]}`) : '—'}
-        >
-          <p>{t(choices.length ? 'growth.openNote' : 'growth.noOpenings')}</p>
-          {choices.map(([id, n]) => (
-            <div key={id} className="growth-opening">
-              <span>{t(`pattern.${id}`)}</span>
-              <meter value={n} max={played.length} />
-              <b>×{n}</b>
-            </div>
+        {detail === 'trend' &&
+          (results ? <Trend results={results} /> : <output>{status}</output>)}
+        {detail === 'book' &&
+          (results ? (
+            <>
+              <DrillBook pending={pending} done={done} />
+              {unreviewed && (
+                <a className="growth-match" href={reviewPath(unreviewed)}>
+                  {t('growth.reviewLast')}
+                  <ChevronRight size={16} />
+                </a>
+              )}
+            </>
+          ) : (
+            <output>{status}</output>
           ))}
-        </Row>
-        <Gallery games={played} />
-        <Themes />
+        <p className="growth-foot">{t('growth.local')}</p>
+      </section>
+    );
+  if (!practice)
+    return (
+      <div className="profile-insights">
+        <button onClick={() => onDetail('trend')}>
+          <span>
+            {t('growth.trend')}
+            <ChevronRight size={15} />
+          </span>
+          <strong>
+            {latest && results ? (
+              <>
+                {latest.score} <small>/ 100</small>
+                <Sparkline results={results} />
+              </>
+            ) : (
+              '—'
+            )}
+          </strong>
+        </button>
+        <button onClick={() => onDetail('openings')}>
+          <span>
+            {t('growth.openings')}
+            <ChevronRight size={15} />
+          </span>
+          <strong>
+            {opening ? t(`pattern.${opening}`) : '—'}
+            {opening && locale === 'zh' && (
+              <i aria-hidden="true">{openingStone(opening)}</i>
+            )}
+          </strong>
+        </button>
       </div>
-      <p className="growth-foot">{t('growth.local')}</p>
+    );
+  const first = pending[0];
+  const board =
+    first && replayArchive(first.game)?.history[first.ply - 1]?.before;
+  return (
+    <section className="practice-lessons" aria-label={t('growth.title')}>
+      <button className="practice-mates" onClick={() => onDetail('mates')}>
+        <MatesArt />
+        <span className="lesson-copy">
+          <strong>{t('practice.mates')}</strong>
+          <small>
+            {MATE_SETS.map(({ pattern }) => t(`pattern.${pattern}`)).join(
+              ' · ',
+            )}
+          </small>
+          <span className="lesson-start">
+            {t('lobby.endgames.begin')}
+            <ArrowRight size={17} />
+          </span>
+        </span>
+      </button>
+      <button className="practice-book" onClick={() => onDetail('book')}>
+        <MistakesArt />
+        <span className="lesson-copy">
+          <strong>{t('growth.book')}</strong>
+          <small>
+            {status ??
+              [
+                t('growth.needed', { n: pending.length }),
+                done.length ? t('growth.done', { n: done.length }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+          </small>
+          {first && (
+            <span className="lesson-preview">
+              {archiveLabel(first.game, locale).opponent} ·{' '}
+              {t('growth.move', { n: first.ply })}
+            </span>
+          )}
+        </span>
+        {board && <PositionDiagram board={board} title={t('growth.next')} />}
+        <ChevronRight size={16} />
+      </button>
+      <button className="practice-gallery" onClick={() => onDetail('gallery')}>
+        <CollectionArt />
+        <span className="lesson-copy">
+          <strong>{t('growth.gallery')}</strong>
+          <small>
+            {stats.size} / {CLASSICS.length}
+          </small>
+        </span>
+        <ChevronRight size={16} />
+      </button>
+      <a className="practice-editor" href="./ai/?edit">
+        <EditorArt />
+        <span className="lesson-copy">
+          <strong>{t('lobby.setup')}</strong>
+          <small>{t('practice.setup')}</small>
+        </span>
+        <ChevronRight size={16} />
+      </a>
     </section>
   );
 }
