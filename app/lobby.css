@@ -72,6 +72,7 @@ html:lang(vi) .club-dialog {
   display: none;
 }
 .club-nav {
+  position: relative;
   order: 1;
   flex: none;
   align-self: center;
@@ -96,27 +97,81 @@ html:lang(vi) .club-dialog {
   font-weight: 500;
   font-size: clamp(12px, 3.4vw, 14px);
   line-height: 1.25;
+  transition: color 210ms ease-out;
 }
 .club-nav button svg {
   width: clamp(18px, calc(var(--unit) * 3), 22px);
   height: auto;
   stroke-width: 1.7;
+  transition: transform 290ms var(--ease-out);
 }
-.club-nav button[aria-current],
-.club-nav button:hover {
+.club-nav button[aria-current] {
   color: #f39881;
 }
-.club-nav button[aria-current]::before {
-  content: '';
+.club-nav button[aria-current] svg {
+  transform: translateY(-1px) scale(1.07);
+}
+@media (hover: hover) {
+  .club-nav button:hover {
+    color: #f39881;
+  }
+}
+/* One marker, measured in grid columns even on wide screens with side insets. */
+.club-cursor {
   position: absolute;
+  grid-area: 1/1/2/2;
   top: -1px;
-  left: 35%;
-  right: 35%;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  transition: transform 330ms cubic-bezier(0.24, 0.78, 0.24, 1);
+}
+[data-club='practice'] .club-cursor {
+  transform: translateX(100%);
+}
+[data-club='me'] .club-cursor {
+  transform: translateX(200%);
+}
+.club-cursor::before {
+  content: '';
+  display: block;
+  margin-inline: 35%;
   height: 3px;
   border-radius: 3px;
   background: #ea907a;
   box-shadow: 0 4px 20px #eb81586b;
-  animation: club-tab 0.25s var(--ease-out);
+}
+/* Only the page moves. Keep the live bar above both snapshots, with its
+   buttons available for another tap while the marker is travelling. */
+[data-club-turn] {
+  --club-distance: min(100vw, 1200px);
+  --club-turn: 330ms cubic-bezier(0.24, 0.78, 0.24, 1) both;
+}
+[data-club-turn='back'] {
+  --club-distance: max(-100vw, -1200px);
+}
+:root[data-club-tabs] {
+  view-transition-name: none;
+}
+[data-club-tabs] .is-lobby:not(.is-profile) .site-header {
+  view-transition-name: club-title;
+}
+[data-club-tabs] .game-lobby {
+  view-transition-name: club-home;
+}
+[data-club-tabs] .profile-page {
+  view-transition-name: club-profile;
+}
+[data-club-turn]::view-transition {
+  pointer-events: none;
+}
+[data-club-turn]::view-transition-old(*) {
+  animation: club-out var(--club-turn);
+  mix-blend-mode: normal;
+}
+[data-club-turn]::view-transition-new(*) {
+  animation: club-in var(--club-turn);
+  mix-blend-mode: normal;
 }
 .game-lobby {
   --cards: min(105vw, calc(50 * var(--unit) - 1px));
@@ -629,8 +684,9 @@ html:lang(vi) .club-dialog {
   }
 }
 .lobby-choices > :not(:disabled):active {
-  transform: scale(0.977);
-  filter: brightness(1.11);
+  transition-duration: 95ms;
+  transform: scale(0.982);
+  filter: brightness(1.075);
 }
 .lobby-endgames-go:active {
   transform: translateX(-50%) scale(0.96);
@@ -728,7 +784,7 @@ html:lang(vi) .club-dialog {
   animation: club-ray var(--club-light) ease-in-out 1.05s infinite;
 }
 .club-piece.club-black {
-  --drop: 0.18s;
+  --drop: 0.08s;
   --loop: 7.1s;
   --lift: -5.4px;
   --sway: 1.2px;
@@ -736,7 +792,7 @@ html:lang(vi) .club-dialog {
   --lead: -2.15s;
 }
 .club-piece.club-red {
-  --drop: 0.36s;
+  --drop: 0.19s;
   --loop: 5.55s;
   --lift: -7.6px;
   --sway: -1.6px;
@@ -788,19 +844,19 @@ html:lang(vi) .club-dialog {
   animation: club-ink 0.445s ease-out backwards;
 }
 [data-enter] .lobby-choices > * {
-  animation: club-rise 0.43s var(--ease-out) 0.4s backwards;
+  animation: club-rise 390ms var(--ease-out) 80ms backwards;
 }
 [data-enter] .lobby-choices .lobby-mode-ai {
-  animation-delay: 0.48s;
+  animation-delay: 115ms;
 }
 [data-enter] .lobby-choices .lobby-endgames {
-  animation-delay: 0.55s;
+  animation-delay: 145ms;
 }
 [data-enter] .lobby-choices .lobby-daily {
-  animation-delay: 0.605s;
+  animation-delay: 175ms;
 }
 [data-enter] .lobby-choices .lobby-leisure {
-  animation-delay: 0.66s;
+  animation-delay: 200ms;
 }
 @keyframes club-land {
   0% {
@@ -1090,16 +1146,15 @@ html:lang(vi) .club-dialog {
   transform: none !important;
   transition: none;
 }
-@keyframes club-tab {
+@keyframes club-in {
   from {
-    opacity: 0;
-    transform: scaleX(0.35);
+    transform: translateX(var(--club-distance));
   }
 }
-@keyframes club-panel {
-  from {
-    opacity: 0.2;
-    transform: translateY(4px);
+@keyframes club-out {
+  to {
+    transform: translateX(calc(-1 * var(--club-distance)));
+    opacity: 0.68;
   }
 }
 @keyframes club-seal {
@@ -1127,7 +1182,7 @@ html:lang(vi) .club-dialog {
 @keyframes club-rise {
   from {
     opacity: 0;
-    transform: translateY(7px);
+    transform: translateY(10px);
   }
 }
 @keyframes club-settle {
@@ -1143,12 +1198,13 @@ html:lang(vi) .club-dialog {
 /* The dialog changes shape, the artwork inside it keeps its proportions.
    Base UI keeps the dialog mounted until the return trip finishes. */
 body:has(.club-dialog) [data-slot='dialog-overlay'] {
-  --tw-duration: 310ms;
+  --tw-duration: 280ms;
   background: #080b0994 !important;
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
 .club-dialog {
+  --morph: 400ms cubic-bezier(0.24, 0.62, 0.22, 1);
   --menu-width: min(89.5vw, 420px);
   --menu-space: clamp(13px, 4.5vw, 20px);
   --menu-limit: calc(100vh - 32px);
@@ -1174,9 +1230,13 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
     0 22px 62px -8px #030908aa;
   border-radius: 24px;
   animation: none;
-  transition-property: left, top, width, height, border-radius, box-shadow;
-  transition-duration: 420ms;
-  transition-timing-function: cubic-bezier(0.26, 0.08, 0.24, 1.045);
+  transition:
+    left var(--morph),
+    top var(--morph),
+    width var(--morph),
+    height var(--morph),
+    border-radius var(--morph),
+    box-shadow var(--morph);
 }
 @supports (height: 100dvh) {
   .club-dialog {
@@ -1195,8 +1255,13 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
     0 4px 10px #080d0b57;
 }
 .club-dialog[data-ending-style] {
-  transition-duration: 310ms;
-  transition-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  --morph: 320ms cubic-bezier(0.36, 0.08, 0.24, 1);
+}
+.club-dialog[data-from-tile] {
+  left: var(--press-x);
+  top: var(--press-y);
+  width: var(--press-width);
+  height: var(--press-height);
 }
 .club-origin {
   position: absolute;
@@ -1206,7 +1271,7 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
   overflow: hidden;
   opacity: 0;
   border-radius: inherit;
-  transition: opacity 190ms ease-in;
+  transition: opacity 165ms ease-in;
 }
 .club-origin.lobby-mode {
   color: #fff4dc;
@@ -1231,8 +1296,8 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
   background: transparent !important;
   box-shadow: none !important;
   transition:
-    opacity 210ms ease-out 105ms,
-    transform 315ms cubic-bezier(0.26, 0.65, 0.25, 1) 105ms;
+    opacity 165ms ease-out 80ms,
+    transform var(--morph);
 }
 .leisure-panel {
   padding: 0 var(--menu-space) var(--menu-space);
@@ -1289,15 +1354,15 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
 .club-dialog[data-from-tile] .club-origin,
 .club-dialog[data-ending-style] .club-origin {
   opacity: 1;
-  transition: opacity 155ms ease-out 103ms;
+  transition: opacity 160ms ease-out 60ms;
 }
 .club-dialog[data-from-tile] .club-panel,
 .club-dialog[data-ending-style] .club-panel {
   opacity: 0;
-  transform: scale(0.54);
+  transform: scale(var(--menu-fit));
   transition:
-    opacity 145ms ease-in,
-    transform 170ms cubic-bezier(0.52, 0, 0.86, 0.58);
+    opacity 135ms ease-in,
+    transform var(--morph);
 }
 .club-dialog[data-from-tile],
 .club-dialog[data-from-tile] .club-origin,
@@ -1368,6 +1433,9 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
   display: block;
   width: 100%;
   height: clamp(85px, 27.7vw, 119px);
+  /* Keep the small seals in <use> at the scale of their pieces throughout
+     the zoom, including when the panel starts smaller than a glyph. */
+  text-rendering: geometricPrecision;
   filter: drop-shadow(0 4px 4px #130d083b);
 }
 .leisure-options strong {
@@ -1383,11 +1451,11 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
   color: var(--warm);
 }
 .leisure-toss {
-  animation: leisure-turn 0.6s cubic-bezier(0.23, 0.78, 0.2, 1.13) 0.22s
+  animation: leisure-turn 0.44s cubic-bezier(0.23, 0.78, 0.2, 1.09) 0.14s
     backwards;
 }
 .leisure-lift {
-  animation: club-settle 0.48s var(--ease-out) 0.33s backwards;
+  animation: club-settle 0.4s var(--ease-out) 0.19s backwards;
 }
 @keyframes leisure-turn {
   from {

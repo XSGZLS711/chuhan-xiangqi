@@ -66,6 +66,7 @@ function oldBrowser() {
     [window, 'AggregateError'],
     [Promise, 'any'],
     [Intl, 'Segmenter'],
+    [Document.prototype, 'startViewTransition'],
     [Element.prototype, 'replaceChildren'],
     [Element.prototype, 'checkVisibility'],
     [Array.prototype, 'at'],
@@ -135,6 +136,111 @@ try {
       `老浏览器：${String(name)}，页面没出错也没变白`,
       !errors.length && text > 50,
       errors.join('；') || `页面只剩 ${text} 个字`,
+    );
+    await context.close();
+  }
+
+  // Both pages should travel in the same direction. The bar must stay
+  // live even while the browser is showing snapshots of the pages.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.slides = [];
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (draw) => {
+        const turn = start(draw);
+        turn.ready.then(
+          () => {
+            const animations = document.getAnimations();
+            const offset = (name, index) =>
+              animations
+                .find((a) => a.animationName === name)
+                ?.effect.getKeyframes()[index].transform;
+            window.slides.push([offset('club-in', 0), offset('club-out', 1)]);
+          },
+          () => {},
+        );
+        return turn;
+      };
+    });
+    const settled = async (selector) => {
+      await page.locator(selector).waitFor();
+      await page.waitForFunction(
+        () => !document.documentElement.hasAttribute('data-club-turn'),
+      );
+    };
+    const tap = (selector) => page.locator(selector).tap();
+    await page.goto(base + '/');
+    await tap('.lobby-growth');
+    await settled('.practice-book');
+    await tap('.practice-book');
+    await settled('.profile-back');
+    await tap('.profile-back');
+    await settled('.practice-book');
+    await tap('.club-me');
+    await settled('.profile-stats');
+    await page.goBack();
+    await settled('.practice-book');
+    await page.goForward();
+    await settled('.profile-stats');
+    await tap('.club-start');
+    await settled('.lobby-choices');
+    const slides = await page.evaluate(() => window.slides);
+    const distance = (sign) => `translateX(${sign * VIEWPORT.width}px)`;
+    check(
+      '底栏左右切换、进出详情、浏览器前进后退时两页同向滑动',
+      slides.length === 7 &&
+        [1, 1, -1, 1, -1, 1, -1].every(
+          (sign, i) =>
+            slides[i][0] === distance(sign) && slides[i][1] === distance(-sign),
+        ),
+      JSON.stringify(slides),
+    );
+    await tap('.lobby-growth');
+    await page.waitForFunction(() => window.slides.length > 7);
+    const hit = await page.evaluate(() => {
+      const button = document.querySelector('.club-me');
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const target = document.elementFromPoint(x + width / 2, y + height / 2);
+      if (
+        !button.contains(target) ||
+        !document.documentElement.dataset.clubTurn
+      )
+        return false;
+      button.click();
+      return true;
+    });
+    if (hit) await settled('.profile-stats');
+    const aligned = await page.evaluate(() => {
+      const mid = (s) => {
+        const { x, width } = document.querySelector(s).getBoundingClientRect();
+        return x + width / 2;
+      };
+      return (
+        Math.abs(mid('.club-cursor') - mid('.club-me')) < 1 &&
+        document.documentElement.scrollWidth === innerWidth
+      );
+    });
+    check('滑动中仍可点「我的」，标记最终停在正上方', hit && aligned);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const count = await page.evaluate(() => window.slides.length);
+    await tap('.club-start');
+    await settled('.lobby-choices');
+    check(
+      '减少动态效果时直接回到棋社，无入场重播或页面报错',
+      (await page.evaluate(() => window.slides.length)) === count &&
+        !(await page.locator('.is-lobby[data-enter]').count()) &&
+        !errors.length,
+      errors.join('；'),
     );
     await context.close();
   }

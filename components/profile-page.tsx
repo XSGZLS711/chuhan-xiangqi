@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Settings,
   BookOpen,
@@ -37,9 +37,20 @@ function GrowthUnavailable() {
   );
 }
 
-const GrowthPanel = lazy(() =>
-  import('./growth-panel').catch(() => ({ default: GrowthUnavailable })),
-);
+type Growth = typeof import('./growth-panel').default;
+// Fetch after the lobby paints so the first slide can already include the
+// lessons. A slow or failed import must never hold up a tab change.
+export function useGrowthPanel(active: boolean) {
+  const [panel, setPanel] = useState<Growth>();
+  useEffect(() => {
+    if (active && !panel)
+      void import('./growth-panel').then(
+        (module) => setPanel(() => module.default),
+        () => setPanel(() => GrowthUnavailable),
+      );
+  }, [active, panel]);
+  return panel;
+}
 
 const detailTitles = {
   settings: 'club.settings',
@@ -137,12 +148,14 @@ function ClubSettings({ account, onRules }: SettingsProps) {
 export default function ProfilePage({
   account,
   name: localName,
+  growth: GrowthPanel,
   practice,
   detail,
   onDetail,
   onRules,
 }: SettingsProps & {
   name: string;
+  growth: Growth | undefined;
   practice: boolean;
   detail: ClubDetail | null;
   onDetail: (detail: ClubDetail | null) => void;
@@ -227,15 +240,15 @@ export default function ProfilePage({
       )}
       {detail === 'settings' ? (
         <ClubSettings account={account} onRules={onRules} />
+      ) : GrowthPanel ? (
+        <GrowthPanel
+          games={recent.games}
+          practice={practice}
+          detail={detail}
+          onDetail={onDetail}
+        />
       ) : (
-        <Suspense fallback={<p>{t('recent.loading')}</p>}>
-          <GrowthPanel
-            games={recent.games}
-            practice={practice}
-            detail={detail}
-            onDetail={onDetail}
-          />
-        </Suspense>
+        <p>{t('recent.loading')}</p>
       )}
       {profile && <RecentGames signedIn={!!user} recent={recent} />}
     </section>
