@@ -224,12 +224,15 @@ export function Spark() {
   );
 }
 
+export const leisureBack = new URL(
+  '../assets/leisure-back.svg',
+  import.meta.url,
+).href;
+
 export function Coins() {
   return (
     <span className="club-coins" aria-hidden="true">
-      <span className="club-back">
-        <b>{zhMessages['brand.name'][0]}</b>
-      </span>
+      <img className="club-back" src={leisureBack} alt="" />
       <span className="club-front">
         <b>{zhMessages['piece.red.h']}</b>
       </span>

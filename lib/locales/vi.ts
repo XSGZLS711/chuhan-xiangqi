@@ -180,6 +180,53 @@ const messages: Record<MessageKey, string> = {
   'lobby.flip': 'Cờ lật',
   'lobby.hidden': 'Cờ úp',
   'lobby.soon': 'Sắp ra mắt',
+
+  // Leisure tables
+  'leisure.firstFlip': 'Lật để chọn màu',
+  'leisure.firstMove': 'Đi rồi mở',
+  'leisure.opponent': 'Máy',
+  'leisure.flipStart': 'Bạn lật trước',
+  'leisure.moveStart': 'Bạn đi trước',
+  'leisure.thinking': 'Đang nghĩ',
+  'leisure.like': 'Đi như {piece}',
+  'leisure.face': 'Từ giờ là {piece}',
+  'leisure.down': 'Quân úp',
+  'leisure.at': 'Quân úp ở vị trí {piece}',
+  'leisure.took': 'Đã ăn {piece}',
+  'leisure.back': 'Về Giải trí',
+  'leisure.rules': 'Luật chơi',
+  'leisure.title': 'Luật {mode}',
+  'leisure.flipIntro':
+    'Màu quân đầu tiên bạn lật là màu của bạn. Mỗi lượt lật một quân hoặc đi một quân đã mở một ô ngang hay dọc.',
+  'leisure.ranks': 'Thứ tự ăn quân',
+  'leisure.takeRule':
+    'Quân lớn ăn quân nhỏ hoặc cùng bậc. Tốt ăn được Tướng, Tướng không ăn được Tốt. Pháo phải nhảy qua đúng một quân bất kỳ trên cùng hàng hoặc cột để ăn quân đối phương đã mở.',
+  'leisure.flipEnd':
+    'Hết quân hoặc không thể đi hay lật là thua. Hòa nếu thế cờ lặp ba lần với cùng bên đến lượt, hoặc sau 60 lượt không ăn và không lật.',
+  'leisure.hiddenIntro':
+    'Hai Tướng được lật ngửa. Các quân còn lại của mỗi bên được trộn riêng và úp xuống. Nước đầu đi theo vị trí ban đầu, sau đó lật quân.',
+  'leisure.after': 'Sau khi mở',
+  'leisure.afterRule':
+    'Quân đã mở đi theo đúng loại quân. Sĩ được ra khỏi cung, Tượng được qua sông. Cả hai bên đều thấy quân úp bị ăn.',
+  'leisure.ending': 'Thắng, thua và hòa',
+  'leisure.hiddenEnd':
+    'Hai Tướng không được đối mặt. Bị chiếu bí hoặc hết nước đi là thua. Hòa nếu thế cờ lặp ba lần với cùng bên đến lượt, hoặc sau 120 lượt không ăn quân.',
+  'leisure.return': 'Về bàn cờ',
+  'leisure.on': 'Bật',
+  'leisure.off': 'Tắt',
+  'leisure.restart': 'Chơi lại?',
+  'leisure.start': 'Chơi lại',
+  'leisure.restartBody': 'Ván này sẽ kết thúc và các quân úp sẽ được trộn lại.',
+  'leisure.leave': 'Về Giải trí?',
+  'leisure.leaveBody': 'Ván này sẽ không được lưu khi bạn rời bàn.',
+  'leisure.resignBody': 'Máy sẽ thắng ván này.',
+  'leisure.change': 'Đổi trò',
+  'leisure.empty': 'Đã hết quân',
+  'leisure.blocked': 'Hết nước đi',
+  'leisure.quietFlip': '60 lượt không ăn và không lật quân',
+  'leisure.quietHidden': '120 lượt không ăn quân',
+  'leisure.resigned': 'Bạn đã nhận thua',
+
   'practice.mates': 'Luyện sát pháp',
   'practice.setup': 'Tạo thế cờ hoặc nhập biên bản',
   'practice.round': 'Bài {n} / {total}',

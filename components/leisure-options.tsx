@@ -1,12 +1,19 @@
+import { ArrowRight } from 'lucide-react';
 import { zhMessages } from '@/lib/locales/zh';
 import { useLocale } from '@/lib/use-locale';
+import type { LeisureMode } from '@/lib/leisure';
+import { leisureBack } from './lobby-art';
 
-export default function LeisureOptions() {
+export default function LeisureOptions({
+  onPlay,
+}: {
+  onPlay: (mode: LeisureMode) => void;
+}) {
   const { t } = useLocale();
   return (
     <div className="leisure-options">
-      <button type="button" disabled>
-        <svg viewBox="0 0 164 112" aria-hidden="true">
+      <button type="button" onClick={() => onPlay('flip')}>
+        <svg className="leisure-art" viewBox="0 0 164 112" aria-hidden="true">
           <defs>
             <linearGradient id="leisure-edge">
               <stop stopColor="#7a431b" />
@@ -22,16 +29,6 @@ export default function LeisureOptions() {
               <stop offset=".96" stopColor="#ffebba" />
               <stop offset="1" stopColor="#b67739" />
             </radialGradient>
-            <linearGradient id="leisure-lacquer" x2=".3" y2="1">
-              <stop stopColor="#d87957" />
-              <stop offset=".56" stopColor="#ab432d" />
-              <stop offset="1" stopColor="#75271e" />
-            </linearGradient>
-            <linearGradient id="leisure-jade" x2=".3" y2="1">
-              <stop stopColor="#7fb69d" />
-              <stop offset=".42" stopColor="#396c5a" />
-              <stop offset="1" stopColor="#183e37" />
-            </linearGradient>
             <g id="leisure-rim">
               <ellipse
                 cy="6.5"
@@ -46,53 +43,6 @@ export default function LeisureOptions() {
                 stroke="#864720"
                 strokeWidth=".65"
               />
-            </g>
-            <g id="leisure-seal">
-              <ellipse
-                rx="22.8"
-                ry="19.7"
-                fill="none"
-                stroke="#ecc88c"
-                strokeWidth="1.1"
-              />
-              <path
-                d="M0-14L15.4 0 0 14-15.4 0Z"
-                fill="none"
-                stroke="#f1be779c"
-                strokeWidth=".9"
-              />
-              <text
-                fill="#f7d598"
-                textAnchor="middle"
-                y="5.5"
-                fontSize="15"
-                fontFamily="Songti SC,STSong,serif"
-                fontWeight="600"
-              >
-                {zhMessages['brand.name'][0]}
-              </text>
-            </g>
-            <g id="leisure-red-back">
-              <use href="#leisure-rim" />
-              <ellipse
-                rx="27"
-                ry="23.5"
-                fill="url(#leisure-lacquer)"
-                stroke="#f1ae6f"
-                strokeWidth="1.3"
-              />
-              <use href="#leisure-seal" />
-            </g>
-            <g id="leisure-green-back">
-              <use href="#leisure-rim" />
-              <ellipse
-                rx="27"
-                ry="23.5"
-                fill="url(#leisure-jade)"
-                stroke="#c7cf97"
-                strokeWidth="1.3"
-              />
-              <use href="#leisure-seal" />
             </g>
             <g id="leisure-face">
               <use href="#leisure-rim" />
@@ -124,128 +74,235 @@ export default function LeisureOptions() {
               d="M0-7Q.75-.7 5 0 1 .7 0 7-.75.7-5 0-.8-.7 0-7Z"
               fill="#ffdf96"
             />
+            <linearGradient id="leisure-plank" x1="0" y1="0" x2=".73" y2="1">
+              <stop stopColor="#ffc782" />
+              <stop offset=".38" stopColor="#dd9b56" />
+              <stop offset=".85" stopColor="#a56535" />
+              <stop offset="1" stopColor="#864324" />
+            </linearGradient>
+            <linearGradient id="leisure-jplate" x1="0" y1=".17" x2=".5" y2="1">
+              <stop stopColor="#eed69e" />
+              <stop offset=".46" stopColor="#cea26d" />
+              <stop offset="1" stopColor="#9a643e" />
+            </linearGradient>
+            <g id="leisure-horse">
+              <use href="#leisure-face" />
+              <text
+                textAnchor="middle"
+                fill="#9d2719"
+                y="10"
+                fontFamily="Chuhan Pieces,serif"
+                fontSize="32"
+              >
+                {zhMessages['piece.red.h']}
+              </text>
+            </g>
+            <g id="leisure-general">
+              <use href="#leisure-face" />
+              <text
+                textAnchor="middle"
+                fill="#9d2719"
+                y="10"
+                fontFamily="Chuhan Pieces,serif"
+                fontSize="32"
+              >
+                {zhMessages['piece.red.k']}
+              </text>
+            </g>
           </defs>
-          <g
-            stroke="#e7b466"
-            fill="none"
-            opacity=".24"
-            strokeWidth=".8"
-            transform="rotate(-13 82 70)"
-          >
-            <path d="M-8 45H175M-8 74H175M-8 103H175M7 20V117M44 20V117M81 20V117M118 20V117M155 20V117" />
-          </g>
+
           <ellipse
-            cx="79"
+            cx="80"
             cy="91"
-            rx="51"
+            rx="61"
             ry="12"
-            fill="#1a0b07"
-            opacity=".24"
+            fill="#140706"
+            opacity=".37"
           />
-          <g className="leisure-stones">
-            <use
-              href="#leisure-red-back"
-              transform="translate(71 43) rotate(-8) scale(.74)"
+          <g transform="matrix(.946 .181 -.32 .72 38 20)">
+            <rect
+              width="119"
+              height="86"
+              y="6"
+              rx="4"
+              fill="#703617"
+              stroke="#421f0c"
             />
-            <use
-              href="#leisure-red-back"
-              transform="translate(45 72) rotate(-12) scale(.93)"
-            />
-            <use
-              href="#leisure-red-back"
-              transform="translate(100 79) rotate(8) scale(.9)"
+            <rect
+              width="119"
+              height="86"
+              rx="4"
+              fill="url(#leisure-plank)"
+              stroke="#e7b675"
+              strokeWidth="1.4"
             />
             <path
-              d="M38 44Q60 9 95 14M49 45Q68 24 95 20"
+              d="M5 5H114V81H5ZM41 5V81M78 5V81M5 43H114"
               fill="none"
-              stroke="#edc385"
-              strokeWidth="1.35"
-              strokeLinecap="round"
-              strokeDasharray="23 4 2 6"
-              opacity=".76"
+              stroke="#78441e"
+              strokeWidth="1.25"
             />
-            <g transform="translate(110 39) rotate(15) scale(1.07)">
-              <g className="leisure-toss">
-                <use href="#leisure-face" />
-                <text
-                  textAnchor="middle"
-                  fill="#9d2719"
-                  y="10"
-                  fontFamily="Chuhan Pieces,serif"
-                  fontSize="32"
-                >
-                  {zhMessages['piece.red.h']}
-                </text>
-              </g>
+            <path
+              d="M5 6H114M5 44H114M5 82H114M6 6V81M42 6V81M79 6V81"
+              fill="none"
+              stroke="#ffe1a6"
+              opacity=".35"
+            />
+            <path
+              d="M2 17Q55 11 115 17M2 24Q47 20 116 26M2 37Q33 36 58 37T116 39M3 62C14 65 77 59 116 63M3 72Q40 69 113 73"
+              stroke="#885024"
+              opacity=".32"
+              strokeWidth=".8"
+              fill="none"
+            />
+            <path
+              d="M4 11Q55 6 114 13M1 23Q45 19 114 24M6 51Q54 50 117 54M5 65Q65 61 113 66"
+              stroke="#ffdf9d"
+              opacity=".33"
+              strokeWidth="1.3"
+              fill="none"
+            />
+          </g>
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(52 35) scale(.593 .48)"
+          />
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(39 62) scale(.62 .49)"
+          />
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(73 69) scale(.62 .49)"
+          />
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(108 76) scale(.62 .49)"
+          />
+          <path
+            d="M60 23Q71 6 94 8M68 25Q79 12 93 14"
+            stroke="#edc385"
+            strokeWidth="1.25"
+            fill="none"
+            opacity=".78"
+            strokeLinecap="round"
+          />
+          <g transform="translate(108 34) rotate(14) scale(1.07)">
+            <g className="leisure-toss">
+              <use href="#leisure-horse" />
             </g>
           </g>
-          <use href="#leisure-spark" x="38" y="30" />
-          <use href="#leisure-spark" x="138" y="64" />
+          <use href="#leisure-spark" x="26" y="31" />
+          <use href="#leisure-spark" transform="translate(143 43) scale(.8)" />
         </svg>
         <strong>{t('lobby.flip')}</strong>
-        <small>{t('lobby.soon')}</small>
+        <small>
+          {t('leisure.firstFlip')}
+          <ArrowRight size={15} />
+        </small>
       </button>
-      <button type="button" disabled>
-        <svg viewBox="0 0 164 112" aria-hidden="true">
+      <button type="button" onClick={() => onPlay('hidden')}>
+        <svg className="leisure-art" viewBox="0 0 164 112" aria-hidden="true">
+          <ellipse
+            cx="82"
+            cy="91"
+            rx="65"
+            ry="9"
+            fill="#0c1914"
+            opacity=".42"
+          />
           <path
-            d="M-4 25H168M-4 60H168M-4 95H168M-4 25L-22 95M42 25L28 95M82 25V95M122 25L136 95M168 25L186 95M42 25L136 95M122 25L28 95"
+            d="M32 33H132L151 87V92H13V87Z"
+            fill="#80482b"
+            stroke="#58361e"
+            strokeWidth="1.65"
+          />
+          <path
+            d="M32 30H132L151 86H13Z"
+            fill="url(#leisure-jplate)"
+            stroke="#f3d299"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M33 38H130M28 50H136M23 59H139M21 72H145M16 81H146"
             fill="none"
-            stroke="#ecd89e"
-            strokeWidth="1"
+            stroke="#835423"
+            opacity=".31"
+          />
+          <path
+            d="M33 40H130M28 51H136M23 60H139M21 74H145"
+            fill="none"
+            stroke="#ffefb9"
             opacity=".36"
           />
           <path
-            d="M-3 99H168M-3 21H168"
+            d="M35 34H129L144 81H20ZM52 34L43 81M82 34V81M112 34L121 81M52 34L121 81M112 34L43 81M28 54H136"
+            stroke="#6b4426"
             fill="none"
-            stroke="#f0cc86"
-            strokeWidth="1.3"
-            opacity=".3"
+            strokeWidth="1.1"
           />
-          <ellipse
-            cx="82"
-            cy="87"
-            rx="57"
-            ry="11"
-            fill="#0c1914"
-            opacity=".4"
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(48 35) scale(.59 .45)"
           />
-          <g className="leisure-stones">
-            <use
-              href="#leisure-green-back"
-              transform="translate(47 34) rotate(-8) scale(.65)"
-            />
-            <use
-              href="#leisure-green-back"
-              transform="translate(117 34) rotate(8) scale(.65)"
-            />
-            <use
-              href="#leisure-green-back"
-              transform="translate(35 70) rotate(-7) scale(.78)"
-            />
-            <use
-              href="#leisure-green-back"
-              transform="translate(129 70) rotate(8) scale(.78)"
-            />
-            <g transform="translate(82 60) scale(1.2)">
-              <g className="leisure-lift">
-                <use href="#leisure-face" />
-                <text
-                  textAnchor="middle"
-                  fill="#9d2719"
-                  y="10.5"
-                  fontFamily="Chuhan Pieces,serif"
-                  fontSize="32"
-                >
-                  {zhMessages['piece.red.k']}
-                </text>
-              </g>
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(116 35) scale(.59 .45)"
+          />
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(39 67) scale(.74 .57)"
+          />
+          <image
+            href={leisureBack}
+            x="-30"
+            y="-30"
+            width="60"
+            height="63"
+            transform="translate(125 67) scale(.74 .57)"
+          />
+          <g transform="translate(82 53) scale(1.224)">
+            <g className="leisure-lift">
+              <use href="#leisure-general" />
             </g>
           </g>
-          <use href="#leisure-spark" x="82" y="17" />
-          <use href="#leisure-spark" x="139" y="43" />
+          <use href="#leisure-spark" x="81" y="11" />
+          <use href="#leisure-spark" transform="translate(142 31) scale(.68)" />
         </svg>
         <strong>{t('lobby.hidden')}</strong>
-        <small>{t('lobby.soon')}</small>
+        <small>
+          {t('leisure.firstMove')}
+          <ArrowRight size={15} />
+        </small>
       </button>
     </div>
   );

@@ -129,11 +129,13 @@ export default function GameLobby({
   signedIn,
   friendDisabled,
   openCard,
+  leisureRef,
   onOpen,
 }: {
   signedIn: boolean;
   friendDisabled: boolean;
   openCard: LobbyCard | null;
+  leisureRef?: React.RefObject<HTMLButtonElement | null>;
   onOpen: (card: LobbyCard, tile: HTMLElement) => void;
 }) {
   const { t } = useLocale();
@@ -227,7 +229,9 @@ export default function GameLobby({
         </div>
         <Challenge day={day} days={days} />
         <button
+          ref={leisureRef}
           className="lobby-leisure"
+          disabled={friendDisabled}
           aria-haspopup="dialog"
           aria-expanded={openCard === 'leisure'}
           onClick={(event) => onOpen('leisure', event.currentTarget)}

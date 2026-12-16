@@ -173,6 +173,53 @@ export const zhMessages = {
   'lobby.flip': '翻翻棋',
   'lobby.hidden': '揭棋',
   'lobby.soon': '筹备中',
+
+  // Leisure tables
+  'leisure.firstFlip': '首翻定色',
+  'leisure.firstMove': '先走后揭',
+  'leisure.opponent': '电脑棋手',
+  'leisure.flipStart': '你先翻',
+  'leisure.moveStart': '你先走',
+  'leisure.thinking': '思考中',
+  'leisure.like': '按{piece}走',
+  'leisure.face': '此后按{piece}走',
+  'leisure.down': '暗子',
+  'leisure.at': '{piece}位暗子',
+  'leisure.took': '吃掉{piece}',
+  'leisure.back': '返回娱乐',
+  'leisure.rules': '规则',
+  'leisure.title': '{mode}规则',
+  'leisure.flipIntro':
+    '先手翻到哪方就执哪方。每手翻一枚暗子，或走一枚明子。明子横竖走一格。',
+  'leisure.ranks': '吃子顺序',
+  'leisure.takeRule':
+    '大吃小，同级可吃。兵能吃将，将不能吃兵。炮只能隔一枚子吃任意敌方明子，炮架明暗均可。',
+  'leisure.flipEnd':
+    '棋子被吃光，或既不能走也不能翻，判负。双方连续 60 手不吃不翻，或同一局面出现三次且都轮到同一方走，判和。',
+  'leisure.hiddenIntro':
+    '将帅明置，双方各自打乱其余棋子。暗子先按原位走，落子才揭面。',
+  'leisure.after': '揭开之后',
+  'leisure.afterRule':
+    '按真实身份行棋。士可出宫，象可过河。暗子被吃，双方都能看到它的身份。',
+  'leisure.ending': '胜负与和棋',
+  'leisure.hiddenEnd':
+    '将帅不能照面。被将死或无路可走，判负。双方连续 120 手不吃子，或同一局面出现三次且都轮到同一方走，判和。',
+  'leisure.return': '回到棋盘',
+  'leisure.on': '开',
+  'leisure.off': '关',
+  'leisure.restart': '重新开局？',
+  'leisure.start': '重新开局',
+  'leisure.restartBody': '本局将结束，所有暗子重新打乱。',
+  'leisure.leave': '返回娱乐？',
+  'leisure.leaveBody': '离开后，本局不会保留。',
+  'leisure.resignBody': '本局将判电脑获胜。',
+  'leisure.change': '换个玩法',
+  'leisure.empty': '棋子被吃光',
+  'leisure.blocked': '无路可走',
+  'leisure.quietFlip': '连续 60 手不吃不翻',
+  'leisure.quietHidden': '连续 120 手未吃子',
+  'leisure.resigned': '我方认输',
+
   'practice.mates': '杀法专练',
   'practice.setup': '自定义局面或导入棋谱',
   'practice.round': '第 {n} / {total} 题',

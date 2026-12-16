@@ -1,0 +1,122 @@
+import {
+  leisureAfter,
+  leisureKey,
+  leisureCheck,
+  leisureMoves,
+  leisureTargets,
+  canTake,
+  type LeisurePosition,
+  type LeisureMove,
+} from './leisure';
+import { moveBoard, type Piece } from './xiangqi';
+
+const values = {
+  flip: { k: 75, a: 57, e: 45, r: 34, h: 24, c: 39, p: 16 },
+  hidden: { k: 500, a: 23, e: 26, r: 95, h: 47, c: 51, p: 15 },
+};
+
+// Estimate an unopened victim from the pieces still missing on that side.
+function value(pos: LeisurePosition, i: number) {
+  const piece = pos.board[i];
+  if (!piece) return 0;
+  const worth = values[pos.mode];
+  if (!pos.down[i]) return worth[piece.kind];
+  const pool = pos.unseen.filter((p) => p.side === piece.side);
+  return pool.reduce((v, p) => v + worth[p.kind], 0) / Math.max(pool.length, 1);
+}
+
+function distance(from: number, to: number, cols: number) {
+  return (
+    Math.abs((from % cols) - (to % cols)) +
+    Math.abs(Math.floor(from / cols) - Math.floor(to / cols))
+  );
+}
+
+// Prefer closing in to shuffling back and forth once the board opens up.
+function pursuit(pos: LeisurePosition, { from, to }: LeisureMove) {
+  const piece = pos.board[from];
+  if (!piece || pos.board[to]) return 0;
+  if (pos.mode === 'hidden') {
+    const king = pos.board.findIndex(
+      (p) => p?.kind === 'k' && p.side !== piece.side,
+    );
+    return (distance(from, king, 9) - distance(to, king, 9)) * 0.7;
+  }
+  // A Banqi cannon wants a line with one screen, not an adjacent enemy.
+  if (piece.kind === 'c') {
+    const board = moveBoard(pos.board, from, to);
+    return leisureTargets({ ...pos, board }, to).some((i) => board[i]) ? 5 : 0;
+  }
+  let before = 12,
+    after = 12;
+  pos.board.forEach((p, i) => {
+    if (!p || p.side === piece.side || !canTake(piece.kind, p.kind)) return;
+    before = Math.min(before, distance(from, i, 4));
+    after = Math.min(after, distance(to, i, 4));
+  });
+  return 4 * (before - after);
+}
+
+function replyScore(
+  pos: LeisurePosition,
+  move: LeisureMove,
+  face: Piece | null,
+  history: readonly string[],
+) {
+  const next = leisureAfter(pos, move, face);
+  const replies = leisureMoves(next);
+  if (!replies.length) return 10000;
+  let loss = 0;
+  for (const reply of replies) {
+    if (reply.from !== reply.to && next.board[reply.to]) {
+      loss = Math.max(loss, value(next, reply.to));
+    }
+  }
+  const check = leisureCheck(next, next.turn);
+  // Break quiet shuttles without giving up a piece to do so. A reveal
+  // or capture can never repeat a previous position.
+  const repeats =
+    !face && !pos.board[move.to] && history.includes(leisureKey(next));
+  return (check ? 8 : 0) - loss * 0.94 - (repeats ? 9 : 0);
+}
+
+/** One reply deep. Average hypothetical reveals from the public inventory,
+ * never from the shuffled board. Samples are shared across candidate moves. */
+export function chooseLeisureMove(
+  pos: LeisurePosition,
+  random = Math.random,
+  history: readonly string[] = [],
+): LeisureMove | null {
+  const moves = leisureMoves(pos);
+  if (!pos.turn || !moves.length) return null;
+  const flip = pos.mode === 'flip';
+  const pool = flip
+    ? pos.unseen
+    : pos.unseen.filter((p) => p.side === pos.turn);
+  const samples =
+    flip || pool.length <= 3
+      ? pool
+      : Array.from(
+          { length: 3 },
+          () => pool[Math.floor(random() * pool.length)],
+        );
+  let best: LeisureMove | null = null;
+  let high = -Infinity;
+  for (const move of moves) {
+    const { from, to } = move;
+    let score = value(pos, to) + pursuit(pos, move) + random() * 2.4;
+    if (pos.down[from]) {
+      score += flip ? 9 : 1;
+      score +=
+        samples.reduce(
+          (sum, face) => sum + replyScore(pos, move, face, history),
+          0,
+        ) / samples.length;
+    } else score += replyScore(pos, move, null, history);
+    if (score > high) {
+      best = move;
+      high = score;
+    }
+  }
+  return best;
+}

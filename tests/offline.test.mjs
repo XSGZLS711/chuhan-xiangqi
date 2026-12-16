@@ -415,6 +415,20 @@ try {
     '断网后大厅外壳能打开（带查询参数也行）',
     !!response?.fromServiceWorker(),
   );
+  await page.locator('.lobby-leisure').click();
+  await page.locator('.leisure-options button').first().click();
+  await page.locator('.leisure-point[data-down]').first().click();
+  await page.locator('.leisure-point:enabled').first().waitFor();
+  check(
+    '断网后翻翻棋棋背可见，电脑完成首个应手',
+    await page
+      .locator('.leisure-point[data-down] img')
+      .evaluateAll(
+        (images) =>
+          images.length === 30 &&
+          images.every((image) => image.naturalWidth > 0),
+      ),
+  );
 
   await page.goto(`${base}/?room=${made.id}`);
   const offline = page.locator('.room-loading', {

@@ -184,6 +184,54 @@ const messages: Record<MessageKey, string> = {
   'lobby.flip': 'Banqi',
   'lobby.hidden': 'Jieqi',
   'lobby.soon': 'Coming soon',
+
+  // Leisure tables
+  'leisure.firstFlip': 'First flip sets sides',
+  'leisure.firstMove': 'Move to reveal',
+  'leisure.opponent': 'Computer',
+  'leisure.flipStart': 'Flip first',
+  'leisure.moveStart': 'Move first',
+  'leisure.thinking': 'Thinking',
+  'leisure.like': 'Move as {piece}',
+  'leisure.face': 'Now a {piece}',
+  'leisure.down': 'Face down',
+  'leisure.at': 'Face down, {piece} square',
+  'leisure.took': 'Took {piece}',
+  'leisure.back': 'Back to Fun',
+  'leisure.rules': 'Rules',
+  'leisure.title': '{mode} rules',
+  'leisure.flipIntro':
+    'Your first flip sets your side. On each turn, flip one piece or move a revealed piece one square horizontally or vertically.',
+  'leisure.ranks': 'Capture order',
+  'leisure.takeRule':
+    'Take an equal or lower rank. Soldiers can take generals, but generals cannot take soldiers. A cannon must jump exactly one piece, face up or down, to take any revealed enemy on the same line.',
+  'leisure.flipEnd':
+    'You lose if you have no pieces left or cannot move or flip. Three occurrences of the same position with the same side to move, or 60 turns without a capture or flip, are a draw.',
+  'leisure.hiddenIntro':
+    'The generals start face up. Each side shuffles its other pieces. Move a covered piece as the piece normally on that square, then reveal it.',
+  'leisure.after': 'After revealing',
+  'leisure.afterRule':
+    'Revealed pieces move as themselves. Advisors may leave the palace and elephants may cross the river. Both sides see the face of a captured hidden piece.',
+  'leisure.ending': 'Win, loss and draw',
+  'leisure.hiddenEnd':
+    'Generals may not face each other. Checkmate or having no legal move loses. Three occurrences of the same position with the same side to move, or 120 turns without a capture, are a draw.',
+  'leisure.return': 'Back to board',
+  'leisure.on': 'On',
+  'leisure.off': 'Off',
+  'leisure.restart': 'Start over?',
+  'leisure.start': 'Start over',
+  'leisure.restartBody':
+    'This game will end and the covered pieces will be shuffled again.',
+  'leisure.leave': 'Back to Fun?',
+  'leisure.leaveBody': 'This game will be lost if you leave.',
+  'leisure.resignBody': 'The computer will win this game.',
+  'leisure.change': 'Other games',
+  'leisure.empty': 'All pieces taken',
+  'leisure.blocked': 'No legal move',
+  'leisure.quietFlip': '60 turns without a capture or flip',
+  'leisure.quietHidden': '120 turns without a capture',
+  'leisure.resigned': 'You resigned',
+
   'practice.mates': 'Mate drills',
   'practice.setup': 'Set up a position or import a game',
   'practice.round': 'Puzzle {n} / {total}',

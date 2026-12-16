@@ -1,0 +1,172 @@
+// node tests/leisure-ui.test.mjs http://127.0.0.1:5173 [--shots]
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const url = new URL(process.argv[2] || 'http://127.0.0.1:5173');
+assert(['localhost', '127.0.0.1'].includes(url.hostname));
+const shots = process.argv.includes('--shots');
+if (shots) await mkdir('work/leisure', { recursive: true });
+const browser = await chromium.launch();
+const errors = [];
+try {
+  for (const [width, height, locale, motion] of [
+    [390, 844, 'zh-CN', 'no-preference'],
+    [1024, 768, 'en-US', 'reduce'],
+    [320, 568, 'vi-VN', 'reduce'],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      locale,
+      reducedMotion: motion,
+      hasTouch: width < 600,
+      isMobile: width < 600,
+    });
+    page.setDefaultTimeout(15000);
+    page.setDefaultNavigationTimeout(45000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    const writes = [];
+    page.on('request', (req) => {
+      if (
+        req.method() === 'POST' &&
+        /\/api\/(games|game|endgames)\b/.test(req.url())
+      )
+        writes.push(req.url());
+    });
+    const el = (selector) => page.locator(selector);
+    const tap = (selector) => el(selector).click();
+    const square = (n) => el('[data-square="' + n + '"]');
+    const covered = () => el('.leisure-point[data-down]').count();
+    const snap = async (name) => {
+      if (!shots) return;
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({
+        path: 'work/leisure/' + width + '-' + name + '.png',
+      });
+    };
+    const choose = async (n) => {
+      await el('.leisure-options button').nth(n).click();
+      await el('.leisure-board').waitFor();
+      await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll('.leisure-board img')).every(
+          (i) => i.complete && i.naturalWidth > 0,
+        ),
+      );
+    };
+    const tools = async () => {
+      await tap('.leisure-gear');
+      await el('.leisure-settings').waitFor();
+    };
+    const menu = () => el('.leisure-settings [role=menuitem]');
+    const checkDialog = async () => {
+      const dialog = el('.leisure-dialog-body');
+      await dialog.waitFor();
+      const box = await dialog.boundingBox();
+      assert(box && Math.abs(box.x + box.width / 2 - width / 2) < 1);
+      assert(box.y >= -1 && box.y + box.height <= height + 1);
+    };
+    const confirm = async () => {
+      await checkDialog();
+      await tap('.leisure-actions button:last-child');
+    };
+    const ready = () => el('.leisure-point:enabled').first().waitFor();
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    try {
+      await page.goto(url.href);
+      await tap('.lobby-leisure');
+      await el('.leisure-options').waitFor();
+      await sleep(650);
+      await snap('menu');
+      await choose(0);
+      assert.equal(await covered(), 32);
+      assert.equal(await el('.leisure-face').count(), 0);
+      assert.equal(await el('.mobile-dock,.game-record').count(), 0);
+      await snap('flip');
+      await tools();
+      assert.equal(await menu().count(), 2);
+      await menu().nth(1).click();
+      await menu().nth(0).click();
+      await el('.leisure-rules').waitFor();
+      await checkDialog();
+      await tap('.leisure-actions button');
+      await square(13).click();
+      await square(14).dispatchEvent('click');
+      assert.equal(await covered(), 31);
+      await tools();
+      assert.equal(await menu().count(), 4);
+      await menu().nth(2).click();
+      await confirm();
+      await sleep(1250);
+      assert.equal(await covered(), 32);
+      await square(14).click();
+      await ready();
+      assert.equal(await covered(), 30);
+      assert.equal(await el('.leisure-face').count(), 2);
+      await snap('reply');
+      await page.setViewportSize({ width: height, height: width });
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.leisure-table').hasAttribute('data-wide') ===
+          innerWidth > innerHeight,
+      );
+      assert.equal(await covered(), 30);
+      assert.equal(await square(14).locator('.leisure-face').count(), 1);
+      await snap('rotated');
+      await page.setViewportSize({ width, height });
+      await el('.leisure-point[data-down]').first().click();
+      await tap('.leisure-back');
+      await confirm();
+      await choose(1);
+      await sleep(1250);
+      assert.equal(await covered(), 30);
+      assert.equal(await el('.leisure-face').count(), 2);
+      await square(82).click();
+      assert.equal(await el('[data-target]').count(), 2);
+      assert.equal(await covered(), 30);
+      await square(82).click();
+      assert.equal(await el('[data-target]').count(), 0);
+      await square(82).click();
+      await snap('horse');
+      await square(65).click();
+      assert.equal(await covered(), 29);
+      await ready();
+      assert((await covered()) < 30);
+      await snap('hidden');
+      const before = await covered();
+      await page.goBack();
+      await el('.leisure-actions').waitFor();
+      await tap('.leisure-actions button:first-child');
+      assert.equal(await covered(), before);
+      await tools();
+      await menu().last().click();
+      await confirm();
+      await el('.leisure-verdict').waitFor();
+      assert.deepEqual(await el('.leisure-seat small').allTextContents(), [
+        '',
+        '',
+      ]);
+      await snap('result');
+      await confirm();
+      assert.equal(await covered(), 30);
+      await tap('.leisure-back');
+      await tap('.leisure-dialog .dialog-x');
+      await el('.leisure-options').waitFor({ state: 'hidden' });
+      assert.deepEqual(writes, []);
+      console.log(
+        '✓',
+        locale,
+        width,
+        'flip, restart, reply, rotate, swap, covered move, back, resign, rematch, no game sync',
+      );
+    } catch (err) {
+      console.error(errors);
+      await snap('failure');
+      throw err;
+    } finally {
+      await page.close();
+    }
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

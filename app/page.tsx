@@ -35,6 +35,7 @@ import {
   steamControl,
 } from '@/lib/mobile-game';
 import { useGameViewport } from '@/lib/use-game-viewport';
+import type { LeisureMode } from '@/lib/leisure';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { archiveGame } from '@/lib/archive';
 import { gameArchive } from '@/lib/archive-storage';
@@ -148,6 +149,7 @@ const MobileDock = fromRoomUi('MobileDock');
 const GameTopBar = fromRoomUi('GameTopBar');
 const ClubDialogContent = fromRoomUi('ClubDialogContent');
 const LeisureOptions = fromRoomUi('LeisureOptions');
+const LeisureTable = fromRoomUi('LeisureTable');
 const LobbyAiSetup = fromRoomUi('LobbyAiSetup');
 const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
@@ -290,6 +292,8 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     >(null),
     [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null);
   const cardSource = useRef<HTMLElement>(null);
+  const leisureSource = useRef<HTMLButtonElement>(null);
+  const [leisure, setLeisure] = useState<LeisureMode | null>(null);
   // The dialog keeps the last one's content while it fades out, so closing 建房 does not
   // flash the 对局规则 title on its way out.
   const [shown, setShown] = useState(modal);
@@ -739,7 +743,11 @@ export default function Home({ returning = false }: { returning?: boolean }) {
       // A room owns its socket, seat and clock. Crossing that boundary in
       // browser history must open the destination just like following its link.
       if (currentRoom() !== roomId) return location.reload();
-      if (roomId) return;
+      // A local table handles Back itself so it can confirm an unfinished game.
+      if (roomId || leisure) return;
+      const mode = history.state?.leisure;
+      if ((mode === 'flip' || mode === 'hidden') && !locked.current)
+        setLeisure(mode);
       setAnalysis(null);
       setSelected(null);
       setModal(null);
@@ -747,7 +755,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     };
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
-  }, [roomId]);
+  }, [roomId, leisure]);
   function openTab(next: ClubTab, view: ClubDetail | null = null) {
     if (next === tab && view === detail) return;
     if (detail && !view && next === tab && history.state?.clubParent === tab) {
@@ -1239,6 +1247,21 @@ export default function Home({ returning = false }: { returning?: boolean }) {
   );
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
+  if (lobby && leisure)
+    return (
+      <LeisureTable
+        key={leisure}
+        mode={leisure}
+        sound={sound}
+        onSound={toggleSound}
+        unlock={unlockSound}
+        play={playSound}
+        onExit={() => {
+          setLeisure(null);
+          setModal('leisure');
+        }}
+      />
+    );
   return (
     <main
       className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
@@ -1504,6 +1527,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
         <GameLobby
           signedIn={!!account.user}
           friendDisabled={busy}
+          leisureRef={leisureSource}
           openCard={modal ? card : null}
           onOpen={(mode, tile) => {
             cardSource.current = tile;
@@ -1795,11 +1819,21 @@ export default function Home({ returning = false }: { returning?: boolean }) {
       >
         <ClubDialogContent
           card={card}
-          source={cardSource}
+          source={card === 'leisure' ? leisureSource : cardSource}
           className={`chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`}
         >
           {dialogHeading}
-          {shown === 'leisure' && <LeisureOptions />}
+          {shown === 'leisure' && (
+            <LeisureOptions
+              onPlay={(mode) => {
+                if (locked.current) return;
+                unlockSound();
+                history.pushState({ leisure: mode }, '');
+                setModal(null);
+                setLeisure(mode);
+              }}
+            />
+          )}
           {shown === 'ai' && <LobbyAiSetup />}
           {(shown === 'invite' || shown === 'rules') && (
             <DialogDescription>
