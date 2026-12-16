@@ -1740,6 +1740,11 @@ html:not(:lang(zh)) .leisure-origin strong {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* Override the shared button press as well as the card-specific motion. */
+  .lobby-choices > :not(:disabled):active,
+  .is-lobby .club-nav button:active {
+    transform: none;
+  }
   body:has(.club-dialog) [data-slot='dialog-overlay'] {
     animation: none !important;
   }

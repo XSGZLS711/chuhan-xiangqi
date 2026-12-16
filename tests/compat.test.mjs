@@ -242,19 +242,25 @@ try {
         !errors.length,
       errors.join('；'),
     );
-    const ai = page.locator('.lobby-mode-ai');
-    await ai.hover();
-    await page.mouse.down();
+    const entries = await page
+      .locator('.lobby-choices > *, .club-nav button')
+      .all();
+    const moved = [];
+    for (const entry of entries) {
+      await entry.hover();
+      await page.mouse.down();
+      if (
+        await entry.evaluate((el) => getComputedStyle(el).transform !== 'none')
+      )
+        moved.push(await entry.getAttribute('class'));
+      await page.mouse.move(2, 2);
+      await page.mouse.up();
+    }
     check(
-      '减少动态效果时按住人机入口，卡片保持原尺寸',
-      await ai.evaluate(
-        (tile) =>
-          tile.matches(':active') &&
-          getComputedStyle(tile).transform === 'none',
-      ),
+      '减少动态效果时按住五个入口和三个底栏按钮，位置和尺寸保持不变',
+      entries.length === 8 && !moved.length,
+      moved.join(', '),
     );
-    await page.mouse.move(2, 2);
-    await page.mouse.up();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       document.querySelector('.club-me').click();
