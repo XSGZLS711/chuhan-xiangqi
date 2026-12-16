@@ -1,5 +1,5 @@
 'use client';
-/* oxlint-disable next/no-html-link-for-pages -- AI, the level map and daily puzzles are isolated documents. */
+/* oxlint-disable next/no-html-link-for-pages -- Keep real links for new tabs and browsers without isolation. */
 import { Fragment, useState, useEffect } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
@@ -55,11 +55,13 @@ function Welcome() {
 }
 
 export function Challenge({
+  onDaily,
   day,
   days,
 }: {
   day: number;
   days: ReturnType<typeof trainingDays>;
+  onDaily?: () => void;
 }) {
   const { t } = useLocale();
   const n = streak(days, day);
@@ -68,6 +70,19 @@ export function Challenge({
     <a
       href="./ai/?daily"
       className="lobby-daily"
+      onClick={(event) => {
+        if (
+          !onDaily ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        onDaily();
+      }}
       data-complete={solved ? '' : undefined}
       aria-label={[
         t('growth.daily'),
@@ -128,11 +143,13 @@ export function CardFace({ card }: { card: LobbyCard }) {
 export default function GameLobby({
   signedIn,
   friendDisabled,
+  onDaily,
   openCard,
   onOpen,
 }: {
   signedIn: boolean;
   friendDisabled: boolean;
+  onDaily?: () => void;
   openCard: LobbyCard | null;
   onOpen: (card: LobbyCard, tile: HTMLElement) => void;
 }) {
@@ -225,7 +242,7 @@ export default function GameLobby({
             </a>
           )}
         </div>
-        <Challenge day={day} days={days} />
+        <Challenge day={day} days={days} onDaily={onDaily} />
         <button
           className="lobby-leisure"
           aria-haspopup="dialog"

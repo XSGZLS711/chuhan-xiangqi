@@ -1,6 +1,42 @@
 import '../app/puzzle-transition.css';
 
-// The engine has its own document. Keep the real links, and pair only
+let moving: ViewTransition | undefined;
+export function changeDaily(opening: boolean, draw: () => void) {
+  const root = document.documentElement;
+  const clear = () => {
+    delete root.dataset.puzzleTile;
+    delete root.dataset.puzzlePage;
+    moving = undefined;
+  };
+  if (moving) {
+    const previous = moving;
+    clear();
+    previous.skipTransition();
+  }
+  if (
+    !document.startViewTransition ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    return draw();
+
+  const from = opening ? 'puzzleTile' : 'puzzlePage';
+  const to = opening ? 'puzzlePage' : 'puzzleTile';
+  root.dataset[from] = 'daily';
+  const turn = document.startViewTransition(() => {
+    if (moving !== turn) return;
+    delete root.dataset[from];
+    root.dataset[to] = 'daily';
+    draw();
+  });
+  moving = turn;
+  void turn.ready.catch(() => {});
+  const finish = () => {
+    if (moving === turn) clear();
+  };
+  void turn.finished.then(finish, finish);
+}
+
+// Direct visits still have their own document. Keep the real links, and pair only
 // the lobby and the puzzle that the player is entering or leaving.
 function card(href?: string | null) {
   if (!href) return;

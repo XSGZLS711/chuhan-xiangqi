@@ -258,7 +258,13 @@ function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
 const currentRoom = () =>
   new URLSearchParams(location.search).get('room') || '';
 
-export default function Home({ returning = false }: { returning?: boolean }) {
+export default function Home({
+  returning = false,
+  onDaily,
+}: {
+  returning?: boolean;
+  onDaily?: () => void;
+}) {
   const { locale, t, tn, notation } = useLocale();
   const { settings, setSetting } = useEffectSettings();
   const account = useAccount();
@@ -586,6 +592,10 @@ export default function Home({ returning = false }: { returning?: boolean }) {
               extra.undo as UndoRule,
             )
           : await sync!.send(kind, extra);
+      // Leaving for the daily board unmounts the lobby without unloading
+      // the document. A late room response must not rewrite the new URL.
+      if (!alive.current || (kind === 'create' && location.pathname === '/ai/'))
+        return false;
       update(data);
       if (kind !== 'chat' && kind !== 'name') setSelected(null);
       if (kind === 'create') {
@@ -1527,6 +1537,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
         />
       ) : lobby ? (
         <GameLobby
+          onDaily={onDaily}
           signedIn={!!account.user}
           friendDisabled={busy}
           openCard={modal ? card : null}

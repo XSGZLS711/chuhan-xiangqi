@@ -32,7 +32,8 @@ const aiIsolationHeaders = {
     };
   }) {
     server.middlewares.use((req, res, next) => {
-      if (req.url?.startsWith('/ai')) {
+      const path = req.url?.split('?')[0];
+      if (path === '/' || path === '/index.html' || path?.startsWith('/ai')) {
         res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       }
