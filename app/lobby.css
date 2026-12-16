@@ -1769,3 +1769,17 @@ html:not(:lang(zh)) .leisure-origin strong {
     transition: none !important;
   }
 }
+
+.daily-loading {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.daily-loading .game-top-back {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 16px;
+}

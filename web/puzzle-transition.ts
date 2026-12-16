@@ -4,6 +4,12 @@ import '../app/puzzle-transition.css';
 // snapshots here, using the same card and viewport as a real page change.
 let moving: ViewTransition | undefined;
 export function changeMap(from: boolean, to: boolean, draw: () => void) {
+  return changePuzzle('endgames', from, to, draw);
+}
+export function changeDaily(opening: boolean, draw: () => void) {
+  return changePuzzle('daily', !opening, opening, draw);
+}
+function changePuzzle(kind: 'daily' | 'endgames', from: boolean, to: boolean, draw: () => void) {
   const root = document.documentElement;
   const clear = () => {
     delete root.dataset.puzzleTile;
@@ -24,12 +30,12 @@ export function changeMap(from: boolean, to: boolean, draw: () => void) {
     return;
   }
   const name = (map: boolean) => (map ? 'puzzlePage' : 'puzzleTile');
-  root.dataset[name(from)] = 'endgames';
+  root.dataset[name(from)] = kind;
   const transition = document.startViewTransition(() => {
     // A rapid back/forward can supersede even a pending snapshot.
     if (moving !== transition) return;
     delete root.dataset[name(from)];
-    root.dataset[name(to)] = 'endgames';
+    root.dataset[name(to)] = kind;
     draw();
   });
   moving = transition;
@@ -37,10 +43,10 @@ export function changeMap(from: boolean, to: boolean, draw: () => void) {
   const finish = () => {
     if (moving === transition) clear();
   };
-  void transition.finished.then(finish, finish);
+  return transition.finished.then(finish, finish);
 }
 
-// The engine has its own document. Keep the real links, and pair only
+// Direct visits still have their own document. Keep the real links, and pair only
 // the lobby and the puzzle that the player is entering or leaving.
 function card(href?: string | null) {
   if (!href) return;

@@ -264,7 +264,13 @@ function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
 const currentRoom = () =>
   new URLSearchParams(location.search).get('room') || '';
 
-export default function Home({ returning = false }: { returning?: boolean }) {
+export default function Home({
+  returning = false,
+  onDaily,
+}: {
+  returning?: boolean;
+  onDaily?: () => void;
+}) {
   const { locale, t, tn, notation } = useLocale();
   const { settings, setSetting } = useEffectSettings();
   const account = useAccount();
@@ -601,6 +607,10 @@ export default function Home({ returning = false }: { returning?: boolean }) {
             )
           : await sync!.send(kind, extra);
       if (pendingAction.current !== request) return false;
+      // Leaving for the daily board unmounts the lobby without unloading
+      // the document. A late room response must not rewrite the new URL.
+      if (!alive.current || (kind === 'create' && location.pathname === '/ai/'))
+        return false;
       update(data);
       if (kind !== 'chat' && kind !== 'name') setSelected(null);
       if (kind === 'create') {
@@ -773,6 +783,8 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     // browser history must open the destination just like following its link.
     if (currentRoom() !== roomId) return location.reload();
     if (roomId) return;
+    // The parent owns the daily board's history and transition.
+    if (location.pathname === '/ai/' && new URLSearchParams(location.search).has('daily')) return;
     const next = clubPage();
     // Entering the map used to unload this page. A late create response
     // must not put a friend room under /ai/ or unlock a newer request.
@@ -1582,6 +1594,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
         />
       ) : lobby ? (
         <GameLobby
+          onDaily={onDaily}
           signedIn={!!account.user}
           friendDisabled={busy}
           openCard={modal ? card : null}

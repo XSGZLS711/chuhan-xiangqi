@@ -319,12 +319,12 @@ try {
     .flat()
     .filter(
       (file) =>
-        file.path.startsWith('/ai/') &&
+        (file.path === '/' || file.path.startsWith('/ai/')) &&
         (file.coop !== 'same-origin' || file.coep !== 'require-corp'),
     )
     .map((file) => file.path);
   check(
-    '存下的 /ai/ 页面和引擎带着 COOP / COEP',
+    '存下的大厅、/ai/ 页面和引擎带着 COOP / COEP',
     !unisolated.length,
     unisolated.join(' '),
   );
@@ -423,6 +423,19 @@ try {
     '断网时从大厅打开地图、选关，棋盘仍在隔离页',
     page.url().startsWith(base + '/ai/?endgame=') &&
       (await page.evaluate(() => crossOriginIsolated)),
+  );
+
+  await page.evaluate(() => {
+    window.offlineLobby = true;
+  });
+  await page.locator('.lobby-daily').click();
+  await page
+    .locator('.daily-head')
+    .waitFor({ state: 'attached', timeout: 15000 });
+  check(
+    '断网后能从大厅原页进入隔离的每日题',
+    (await page.evaluate(() => window.offlineLobby && crossOriginIsolated)) &&
+      (await page.locator('.chess-board').isVisible()),
   );
 
   await page.goto(`${base}/?room=${made.id}`);

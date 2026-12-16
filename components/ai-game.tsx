@@ -225,7 +225,19 @@ function withMove(text: string, move: string) {
   );
 }
 
-export default function AiGame() {
+function puzzleMatch(puzzle: Endgame) {
+  return createAiMatch('red', 'grandmaster', 1, parseFen(puzzle.fen));
+}
+function dailyHelp(day: number, puzzle: Endgame) {
+  const cap = dailyCap(trainingStorage(), day, puzzle.id);
+  return { hint: cap < 3, answer: cap === 1 };
+}
+
+export default function AiGame({
+  dailyEntry,
+}: {
+  dailyEntry?: { library: readonly Endgame[]; back: () => void };
+}) {
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -243,10 +255,20 @@ export default function AiGame() {
   const [launch] = useState(() =>
     location.search ? null : parseAiLaunch(location.hash),
   );
+  // A lobby entry already has the library. Include the position in the
+  // first render so the expanding card never swaps a loader for a board.
+  const [initialDaily] = useState(() => {
+    if (!dailyEntry) return null;
+    const day = dayNumber(new Date());
+    const puzzle = dailyPuzzle(dailyEntry.library, day);
+    return puzzle ? { puzzle, day } : null;
+  });
   const [match, setMatch] = useState(() =>
-    createAiMatch(launch?.human ?? 'red', launch?.level ?? 'medium'),
+    initialDaily
+      ? puzzleMatch(initialDaily.puzzle)
+      : createAiMatch(launch?.human ?? 'red', launch?.level ?? 'medium'),
   );
-  const [started, setStarted] = useState(!!launch);
+  const [started, setStarted] = useState(!!launch || !!initialDaily);
   // 摆棋 (`?edit`, optionally `?edit=<FEN>`) and a shared game (`?fen=…&moves=…`) open
   // without the setup dialog.
   const [editing, setEditing] = useState(() => search().has('edit'));
@@ -277,14 +299,22 @@ export default function AiGame() {
   // Opened at a level (the lobby's 继续): nothing shows until the library has it, rather
   // than the AI page for a moment.
   const [levelPending, setLevelPending] = useState(
-    () => search().has('endgame') || search().has('daily'),
+    () => !initialDaily && (search().has('endgame') || search().has('daily')),
   );
-  const [daily, setDaily] = useState<number | null>(null);
-  const [puzzle, setPuzzle] = useState<Endgame | null>(null);
+  const [daily, setDaily] = useState<number | null>(initialDaily?.day ?? null);
+  const [puzzle, setPuzzle] = useState<Endgame | null>(
+    initialDaily?.puzzle ?? null,
+  );
   /** The library, once a puzzle has loaded it: for the level's place and the next one. */
-  const [library, setLibrary] = useState<readonly Endgame[] | null>(null);
+  const [library, setLibrary] = useState<readonly Endgame[] | null>(
+    dailyEntry?.library ?? null,
+  );
   /** What this puzzle has been helped with, which sets its stars; a retry keeps it. */
-  const [help, setHelp] = useState({ hint: false, answer: false });
+  const [help, setHelp] = useState(() =>
+    initialDaily
+      ? dailyHelp(initialDaily.day, initialDaily.puzzle)
+      : { hint: false, answer: false },
+  );
   /** Help seen on this level before, until other levels are passed (`saveHelp`). */
   const [cooling, setCooling] = useState<Cooling | null>(null);
   /** The pass just made: the best stars before it and the level's record after it. */
@@ -298,11 +328,15 @@ export default function AiGame() {
   );
   /** The try whose end is showing (`puzzleEnd`), or null. */
   const [puzzleResult, setPuzzleResult] = useState<string | null>(null);
-  const [human, setHuman] = useState<Side>(
-    () => launch?.human ?? loadAiSetup(trainingStorage()).human,
+  const [human, setHuman] = useState<Side>(() =>
+    initialDaily
+      ? 'red'
+      : (launch?.human ?? loadAiSetup(trainingStorage()).human),
   );
-  const [level, setLevel] = useState<AiLevel>(
-    () => launch?.level ?? loadAiSetup(trainingStorage()).level,
+  const [level, setLevel] = useState<AiLevel>(() =>
+    initialDaily
+      ? 'grandmaster'
+      : (launch?.level ?? loadAiSetup(trainingStorage()).level),
   );
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'error'>(
     'loading',
@@ -314,7 +348,7 @@ export default function AiGame() {
   const [reviewResume, setReviewResume] = useState<ReviewResume | null>(null);
   const assisted = useRef(new Set<number>());
   const [branch, setBranch] = useState<Branch | null>(null);
-  const [analysisOn, setAnalysisOn] = useState(true);
+  const [analysisOn, setAnalysisOn] = useState(!initialDaily);
   const [evaluation, setEvaluation] = useState<AnalysisResult | null>(null);
   /** The engine's view of each position the player was to move in, for the 局势 button
    * and its curve; kept by position, so taking a move back keeps what is still true. */
@@ -618,7 +652,7 @@ export default function AiGame() {
 
   function onInteraction(event: SyntheticEvent) {
     if (
-      puzzle &&
+      (puzzle || dailyEntry) &&
       event.target instanceof Element &&
       event.target.closest('.game-top-back, .leave-tool, .brand')
     )
@@ -969,9 +1003,8 @@ export default function AiGame() {
     setDaily(day);
     const store = trainingStorage();
     if (day !== null) {
-      const cap = dailyCap(store, day, next.id);
       if (next.id !== puzzle?.id || day !== daily)
-        setHelp({ hint: cap < 3, answer: cap === 1 });
+        setHelp(dailyHelp(day, next));
       setCooling(null);
     } else {
       if (next.id !== puzzle?.id || daily !== null)
@@ -982,7 +1015,7 @@ export default function AiGame() {
     }
     void loadEndgames().then(setLibrary);
     setPuzzle(next);
-    setMatch(createAiMatch('red', 'grandmaster', 1, parseFen(next.fen)));
+    setMatch(puzzleMatch(next));
     setHuman('red');
     setLevel('grandmaster');
     setAnalysisOn(false);
@@ -1002,6 +1035,7 @@ export default function AiGame() {
     setEvals({});
     setHintAt(null);
     setSheet(null);
+    if (dailyEntry) return;
     window.history.replaceState(
       null,
       '',
@@ -1012,6 +1046,7 @@ export default function AiGame() {
   }
   // `?endgame=<id>` opens that puzzle; an id this version does not have opens the list.
   useEffect(() => {
+    if (initialDaily) return;
     const id = search().get('endgame');
     const day = search().has('daily') ? dayNumber(new Date()) : null;
     if (id === null && day === null) return;
@@ -1253,6 +1288,7 @@ export default function AiGame() {
   }
   /** The map, at this level. */
   function puzzleMap() {
+    if (dailyEntry) return dailyEntry.back();
     if (daily !== null) return window.location.assign('../');
     setPuzzleResult(null);
     setListing(true);
@@ -1734,7 +1770,23 @@ export default function AiGame() {
       onKeyDownCapture={onInteraction}
     >
       <header className="site-header">
-        <a className="brand" href="../">
+        <a
+          className="brand"
+          href="../"
+          onClick={(event) => {
+            if (
+              !dailyEntry ||
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            event.preventDefault();
+            dailyEntry.back();
+          }}
+        >
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
@@ -1824,7 +1876,9 @@ export default function AiGame() {
                   <ScrollText />
                   <span>{t('record.title')}</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => location.assign('../')}>
+                <DropdownMenuItem
+                  onClick={dailyEntry?.back ?? (() => location.assign('../'))}
+                >
                   <ArrowLeft />
                   <span>{t('ai.back')}</span>
                 </DropdownMenuItem>

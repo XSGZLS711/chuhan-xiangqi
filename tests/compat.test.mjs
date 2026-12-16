@@ -387,7 +387,7 @@ try {
   }
 
   // Both kinds of transition must use the same geometry. The map can draw
-  // here even with the AI entry delayed. Daily still crosses documents.
+  // here even with the AI entry delayed. Only daily starts the engine.
   {
     const viewport = { width: 440, height: 956 };
     const context = await browser.newContext({
@@ -450,6 +450,16 @@ try {
           window.audioOpens++;
         }
       };
+      const Worker = window.Worker;
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          if (String(args[0]).includes('engine-host.js'))
+            this.addEventListener('message', ({ data }) => {
+              if (data?.line === 'readyok') window.dailyEngine = true;
+            });
+        }
+      };
     });
     const full = [0, 0, viewport.width, viewport.height];
     const motion = () => page.evaluate(() => window.puzzleMotion);
@@ -470,6 +480,10 @@ try {
       );
       const box = await source.boundingBox();
       const origin = [box.x, box.y, box.width, box.height].map(Math.round);
+      if (tile === '.lobby-daily')
+        await page.evaluate(() => {
+          window.clubDocument = true;
+        });
       await source.tap();
       await page.locator(target).waitFor();
       const enter = await motion();
@@ -492,6 +506,15 @@ try {
               ]),
         );
         await page.evaluate(() => window.scrollTo(0, 650));
+      } else if (tile === '.lobby-daily') {
+        await page.waitForFunction(() => window.dailyEngine);
+        check(
+          '每日挑战原页运行隔离的真实引擎',
+          page.url() === base + '/ai/?daily' &&
+            (await page.evaluate(
+              () => window.clubDocument && crossOriginIsolated,
+            )),
+        );
       }
       await page.locator('.game-top-back').tap();
       await source.waitFor();
@@ -520,7 +543,26 @@ try {
         JSON.stringify({ origin, enter, back }),
       );
     }
+    await page.goForward();
+    await page.locator('.daily-head').waitFor();
+    const forward = await motion();
+    await page.goBack();
+    await page.locator('.lobby-daily').waitFor();
+    check(
+      '每日挑战前进后退均有过渡，回到原卡片且没有重载',
+      forward &&
+        (await motion()) &&
+        (await page.evaluate(
+          () =>
+            window.clubDocument &&
+            document.activeElement?.matches('.lobby-daily') &&
+            !scrollY,
+        )),
+    );
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => {
+      window.puzzleMotion = null;
+    });
     await page.locator('.lobby-daily').tap();
     await page.locator('.daily-head').waitFor();
     check('减少动态效果时每日挑战仍可直接进入，不播放缩放', !(await motion()));
@@ -632,6 +674,77 @@ try {
     await engine;
     check(
       '重试后选关才启用引擎',
+      await page.locator('.chess-board').isVisible(),
+    );
+    await context.close();
+  }
+
+  // Hold the daily board code indefinitely. Its absence must not hold
+  // the card or the back button, or start a game after the user leaves.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const navigations = [];
+    page.on('request', (r) => {
+      if (r.isNavigationRequest() || r.url().includes('engine-host.js'))
+        navigations.push(r.url());
+    });
+    let release;
+    const hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const chunk = '**/assets/daily-ui-*.js';
+    await page.route(chunk, async (route) => {
+      const response = await route.fetch();
+      await hold;
+      await route.fulfill({ response });
+    });
+    await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+    await page.locator('.lobby-daily').tap();
+    const close = page.locator('.daily-loading .game-top-back');
+    await close.waitFor();
+    await page.evaluate(async () => {
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.animationName === 'puzzle-round')
+          .map((a) => a.finished),
+      );
+      // Enlarge the gap between popstate and the return snapshot. A late
+      // module must not mount a board with the lobby URL as its engine base.
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) => {
+        window.returning = true;
+        return start(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          return update();
+        });
+      };
+    });
+    const loaded = page.waitForResponse(chunk);
+    await page.goBack();
+    await page.waitForFunction(() => window.returning, null, { polling: 10 });
+    release();
+    await loaded;
+    await page.locator('.lobby-daily').waitFor();
+    await sleep(450);
+    check(
+      '每日棋盘延迟到达时可立即返回，不重载也不偷启引擎',
+      page.url() === base + '/' &&
+        navigations.length === 1 &&
+        !(await page.locator('.daily-head, .daily-loading').count()),
+      navigations.join(', '),
+    );
+    await page.locator('.lobby-daily').tap();
+    await page.locator('.daily-head').waitFor();
+    check(
+      '延迟资源就绪后可重新进入每日题',
       await page.locator('.chess-board').isVisible(),
     );
     await context.close();
