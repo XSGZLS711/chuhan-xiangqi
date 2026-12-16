@@ -70,6 +70,22 @@ try {
       await tap('.leisure-actions button:last-child');
     };
     const ready = () => el('.leisure-point:enabled').first().waitFor();
+    // Read the first committed frame, before the clock can advance to
+    // impact or the computer's move. The seat must not spoil a reveal.
+    const turn = (n) =>
+      square(n).evaluate(async (button) => {
+        button.click();
+        await Promise.resolve();
+        return {
+          rolling: !!button.querySelector('.leisure-rim'),
+          victim: !!button.querySelector('.leisure-taken img'),
+          neutral: document.querySelectorAll('.leisure-avatar.neutral').length,
+          status: Array.from(
+            document.querySelectorAll('.leisure-seat small'),
+            (el) => el.textContent,
+          ),
+        };
+      });
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     try {
       await page.goto(url.href);
@@ -98,8 +114,12 @@ try {
       await confirm();
       await sleep(1250);
       assert.equal(await covered(), 32);
-      await square(14).click();
+      const animated = motion !== 'reduce';
+      const flipped = await turn(14);
+      assert.equal(flipped.rolling, animated);
+      assert.equal(flipped.neutral, animated ? 2 : 0);
       await ready();
+      assert.equal(await el('.leisure-avatar.neutral').count(), 0);
       assert.equal(await covered(), 30);
       assert.equal(await el('.leisure-face').count(), 2);
       await snap('reply');
@@ -148,7 +168,21 @@ try {
       await snap('result');
       await confirm();
       assert.equal(await covered(), 30);
+      await square(64).click();
+      assert.equal(await square(1).getAttribute('data-victim'), 'true');
+      await snap('attack');
+      const taken = await turn(1);
+      assert.equal(taken.victim, animated);
+      assert.equal(taken.rolling, animated);
+      if (animated) assert.deepEqual(taken.status, ['', '']);
+      assert.equal(await covered(), 28);
+      await page.waitForFunction(
+        () => !!document.querySelector('.leisure-seat.mine small').textContent,
+      );
+      assert.equal(await el('.leisure-taken, .leisure-roll').count(), 0);
+      await snap('captured');
       await tap('.leisure-back');
+      await confirm();
       await tap('.leisure-dialog .dialog-x');
       await el('.leisure-options').waitFor({ state: 'hidden' });
       assert.deepEqual(writes, []);
@@ -156,7 +190,7 @@ try {
         '✓',
         locale,
         width,
-        'flip, restart, reply, rotate, swap, covered move, back, resign, rematch, no game sync',
+        'flip, restart, reply, rotate, swap, covered move, back, resign, rematch, covered capture, motion, no game sync',
       );
     } catch (err) {
       console.error(errors);

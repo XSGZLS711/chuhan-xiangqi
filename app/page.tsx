@@ -1252,6 +1252,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
       <LeisureTable
         key={leisure}
         mode={leisure}
+        moveEffects={settings.moveEffects}
         sound={sound}
         onSound={toggleSound}
         unlock={unlockSound}

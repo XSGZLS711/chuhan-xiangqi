@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { pieceName, sidePieceName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import type { LeisureGame } from '@/lib/leisure';
+import type { Piece, Side } from '@/lib/xiangqi';
 import { BoardLines } from './chess-board';
 import { leisureBack } from './lobby-art';
 
@@ -60,15 +61,41 @@ function point(i: number, flip: boolean, wide: boolean) {
   return wide ? { row: x, col: 7 - y } : { row: y, col: x };
 }
 
+// A capture lands at 85% of the flight. On a quiet reveal the knock
+// coincides with the end of the fall (82% of the roll, before the rebound).
+export function leisureMotion(
+  last: NonNullable<LeisureGame['last']>,
+  before: Side | null,
+) {
+  const travel = last.from === last.to ? 0 : last.captured ? 320 : 240;
+  const roll = last.revealed ? 500 : 0;
+  const impact = last.captured || !roll ? travel * 0.85 : travel + roll * 0.82;
+  return { travel, roll, impact, before };
+}
+
+function Face({ piece }: { piece: Piece }) {
+  return (
+    <span className={'leisure-face ' + piece.side}>
+      {pieceName('zh', piece)}
+    </span>
+  );
+}
+
+function Back() {
+  return <img src={leisureBack} alt="" draggable={false} />;
+}
+
 export default function LeisureBoard({
   position,
   last,
+  motion,
   wide,
   locked,
   selected,
   targets,
   onPoint,
 }: Pick<LeisureGame, 'position' | 'last'> & {
+  motion: ReturnType<typeof leisureMotion> | null;
   wide: boolean;
   locked: boolean;
   selected: number | null;
@@ -97,25 +124,28 @@ export default function LeisureBoard({
         const reachable = targets.includes(i);
         const canChoose = (flip && down[i]) || (piece && piece.side === turn);
         const landing = last?.to === i;
-        const moving = landing && source && last.from !== i;
+        const flight = landing ? motion : null;
         const hidden = down[i];
-        const what = piece
-          ? hidden
-            ? t('leisure.at', { piece: sidePieceName(locale, piece) })
-            : sidePieceName(locale, piece)
-          : t(hidden ? 'leisure.down' : 'board.empty');
+        const what = flight?.roll
+          ? t('leisure.down')
+          : piece
+            ? hidden
+              ? t('leisure.at', { piece: sidePieceName(locale, piece) })
+              : sidePieceName(locale, piece)
+            : t(hidden ? 'leisure.down' : 'board.empty');
         const style: CSSProperties = {
           left: ((x + col * step) / width) * 100 + '%',
           top: ((y + row * step) / height) * 100 + '%',
           width: (step / width) * 100 + '%',
           height: (step / height) * 100 + '%',
         };
-        const origin = moving
-          ? ({
-              '--travel-x': (source.col - col) * 100 + '%',
-              '--travel-y': (source.row - row) * 100 + '%',
-            } as CSSProperties)
-          : undefined;
+        if (flight && source)
+          Object.assign(style, {
+            '--travel-x': (source.col - col) * 100 + '%',
+            '--travel-y': (source.row - row) * 100 + '%',
+            '--travel-time': flight.travel + 'ms',
+            '--roll-time': flight.roll + 'ms',
+          });
         return (
           <button
             type="button"
@@ -125,6 +155,7 @@ export default function LeisureBoard({
             data-square={i}
             data-down={hidden || undefined}
             data-target={reachable || undefined}
+            data-victim={(reachable && !!piece) || undefined}
             data-landing={landing || undefined}
             data-origin={(last?.from === i && !landing) || undefined}
             aria-label={t('board.square', {
@@ -137,22 +168,34 @@ export default function LeisureBoard({
             disabled={locked || !(canChoose || reachable)}
             onClick={() => onPoint(i)}
           >
+            {flight && last?.captured && (
+              <span className="leisure-stone leisure-taken" aria-hidden="true">
+                {last.tookHidden ? <Back /> : <Face piece={last.captured} />}
+              </span>
+            )}
             {(hidden || piece) && (
               <span
                 key={landing ? last.from : -1}
                 className="leisure-stone"
-                data-travel={moving || undefined}
-                data-turn={(landing && last.revealed) || undefined}
-                style={origin}
+                data-travel={flight?.travel || undefined}
+                data-turn={flight?.roll || undefined}
                 aria-hidden="true"
               >
-                {(hidden || (landing && last.revealed)) && (
-                  <img src={leisureBack} alt="" draggable={false} />
-                )}
-                {!hidden && piece && (
-                  <span className={'leisure-face ' + piece.side}>
-                    {pieceName('zh', piece)}
-                  </span>
+                {hidden ? (
+                  <Back />
+                ) : (
+                  piece &&
+                  (flight?.roll ? (
+                    <span className="leisure-roll">
+                      <span className="leisure-rim" />
+                      <span className="leisure-wood">
+                        <Back />
+                      </span>
+                      <Face piece={piece} />
+                    </span>
+                  ) : (
+                    <Face piece={piece} />
+                  ))
                 )}
               </span>
             )}

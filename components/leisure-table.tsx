@@ -33,16 +33,17 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from './ui/dropdown-menu';
-import LeisureBoard, { useWideBoard } from './leisure-board';
+import LeisureBoard, { leisureMotion, useWideBoard } from './leisure-board';
 import LeisureDialog, { type LeisurePanel } from './leisure-dialog';
 import '@/app/leisure.css';
 
 type TableProps = {
   mode: LeisureMode;
   sound: boolean;
+  moveEffects: boolean;
   onSound: () => void;
   unlock: () => void;
-  play: (kind: SoundKind, delay?: number) => void;
+  play: (kind: SoundKind) => void;
   onExit: () => void;
 };
 
@@ -84,6 +85,7 @@ function Seat({
 export default function LeisureTable({
   mode,
   sound,
+  moveEffects,
   onSound,
   unlock,
   play,
@@ -94,12 +96,17 @@ export default function LeisureTable({
   const [selected, select] = useState<number | null>(null);
   const [panel, setPanel] = useState<LeisurePanel | null>(null);
   const [menu, setMenu] = useState(false);
-  const [moving, setMoving] = useState(false);
+  const [motion, setMotion] = useState<ReturnType<typeof leisureMotion> | null>(
+    null,
+  );
+  const moving = motion !== null;
   const leaving = useRef(false);
   const viewport = useGameViewport(true);
   const wide = useWideBoard() && mode === 'flip';
   const { position, human, last, result } = game;
   const thinking = !!human && position.turn !== human && !result;
+  // Keep the first flip a surprise until the piece has turned over.
+  const shownSide = motion ? motion.before : human;
   const checked = !!position.turn && leisureCheck(position, position.turn);
   const targets = selected !== null ? leisureTargets(position, selected) : [];
   const selectedMan =
@@ -109,14 +116,14 @@ export default function LeisureTable({
 
   function move(action: LeisureMove) {
     const next = playLeisure(game, action);
-    if (next === game) return;
+    if (next === game || !next.last) return;
     const reduced = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
     setGame(next);
     select(null);
-    setMoving(!reduced);
-    play(next.last?.captured ? 'capture' : 'move', reduced ? 0 : 0.22);
+    if (reduced || !moveEffects) play(next.last.captured ? 'capture' : 'move');
+    else setMotion(leisureMotion(next.last, human));
   }
   function choose(i: number) {
     if (thinking || moving || result || panel || leaving.current) return;
@@ -129,46 +136,49 @@ export default function LeisureTable({
     }
   }
 
+  const impact = useEffectEvent(() => {
+    play(last?.captured ? 'capture' : 'move');
+  });
   const landed = useEffectEvent(() => {
-    setMoving(false);
     if (result) play(result.reason === 'mate' ? 'mate' : 'result');
     else if (checked) play('check');
   });
   useEffect(() => {
-    if (!game.last) return;
-    const reduced = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
-    const timer = setTimeout(
-      landed,
-      reduced || game.result?.reason === 'resign' ? 0 : 450,
-    );
-    return () => clearTimeout(timer);
-  }, [game]);
+    if (!motion) return;
+    const knock = setTimeout(impact, motion.impact);
+    const end = setTimeout(() => setMotion(null), motion.travel + motion.roll);
+    return () => {
+      clearTimeout(knock);
+      clearTimeout(end);
+    };
+  }, [motion]);
+  useEffect(() => {
+    if (game.last && !moving) landed();
+  }, [game, moving]);
 
   // Parent clock ticks shouldn't postpone the reply. Cancel on a restart,
   // unmount or opening a dialog, and never hand the computer the secret deal.
   const reply = useEffectEvent(() => {
-    if (!thinking || menu || panel || leaving.current) return;
+    if (!thinking || moving || menu || panel || leaving.current) return;
     const choice = chooseLeisureMove(position, Math.random, game.history);
     if (choice) move(choice);
   });
   useEffect(() => {
-    if (!thinking || menu || panel) return;
-    const timer = setTimeout(reply, game.last?.tookHidden ? 1900 : 950);
+    if (!thinking || moving || menu || panel) return;
+    const timer = setTimeout(reply, game.last?.tookHidden ? 1500 : 680);
     return () => clearTimeout(timer);
-  }, [thinking, menu, panel, game]);
+  }, [thinking, moving, menu, panel, game]);
 
   function restart() {
     setPanel(null);
     select(null);
-    setMoving(false);
+    setMotion(null);
     setGame(newLeisure(mode));
   }
   function resign() {
     setPanel(null);
     select(null);
-    setMoving(false);
+    setMotion(null);
     setGame(resignLeisure(game));
   }
   function leave() {
@@ -267,19 +277,22 @@ export default function LeisureTable({
         <div className="leisure-set">
           <Seat
             mine={false}
-            side={human ? opposite(human) : null}
-            active={thinking}
+            side={shownSide ? opposite(shownSide) : null}
+            active={!moving && thinking}
             status={
-              thinking
-                ? t(checked ? 'room.pill.check' : 'leisure.thinking')
-                : position.turn === human
-                  ? capture
-                  : ''
+              moving
+                ? ''
+                : thinking
+                  ? t(checked ? 'room.pill.check' : 'leisure.thinking')
+                  : position.turn === human
+                    ? capture
+                    : ''
             }
           />
           <LeisureBoard
             position={position}
             last={last}
+            motion={motion}
             wide={wide}
             locked={moving || thinking || !!result}
             selected={selected}
@@ -288,9 +301,17 @@ export default function LeisureTable({
           />
           <Seat
             mine={true}
-            side={human}
-            active={!thinking && !result}
-            status={position.turn !== human ? capture : result ? '' : status}
+            side={shownSide}
+            active={!moving && !thinking && !result}
+            status={
+              moving
+                ? ''
+                : position.turn !== human
+                  ? capture
+                  : result
+                    ? ''
+                    : status
+            }
           />
         </div>
       </div>

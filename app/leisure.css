@@ -247,13 +247,14 @@
 .leisure-point[data-target] .leisure-stone {
   filter: brightness(0.86);
 }
-.leisure-point[data-target]:has(.leisure-stone):after {
-  width: 91%;
-  height: 91%;
+.leisure-point[data-victim]:after {
+  width: 93%;
+  height: 93%;
   background: transparent;
   box-shadow:
-    0 0 0 2px #ffe38a,
-    inset 0 0 0 2px #94321c;
+    0 0 0 2px #ffefb4,
+    0 0 0 3px #94321c,
+    inset 0 0 0 2px #aa3319;
 }
 .leisure-stone {
   display: grid;
@@ -312,7 +313,9 @@
     0 0.6px 0.55px #fff4d0,
     inset 0 0.65px 0.5px #fff9dc;
 }
-.leisure-point[data-landing] .leisure-face {
+.leisure-point[data-landing]
+  > .leisure-stone:not(.leisure-taken)
+  > .leisure-face {
   outline: 1.5px solid #fff0b3;
   outline-offset: 1.5px;
 }
@@ -331,35 +334,216 @@
   transform: scale(0.96);
 }
 .leisure-stone[data-travel] {
-  animation: leisure-slide 0.26s var(--ease-out) both;
-  --flip-time: 0.2s;
+  animation: leisure-slide var(--travel-time) both;
 }
-.leisure-stone[data-turn] img {
-  animation: leisure-turn-away 0.15s var(--flip-time, 0s) ease-in both;
-  opacity: 0;
-}
-.leisure-stone[data-turn] .leisure-face {
-  animation: leisure-reveal 0.18s calc(var(--flip-time, 0s) + 0.15s) ease-out
-    backwards;
+.leisure-taken {
+  animation: leisure-contact var(--travel-time) both;
 }
 @keyframes leisure-slide {
-  from {
-    transform: translate(var(--travel-x), var(--travel-y)) scale(1.06);
+  0% {
+    transform: translate(var(--travel-x), var(--travel-y)) translateY(-7%)
+      scale(1.1);
+    animation-timing-function: cubic-bezier(0.34, 0.06, 0.22, 1);
+  }
+  85% {
+    transform: translateY(1%) scale(0.99);
+  }
+  100% {
+    transform: none;
   }
 }
-@keyframes leisure-turn-away {
-  from {
-    transform: rotateY(0);
+@keyframes leisure-contact {
+  0%,
+  70% {
+    transform: none;
     opacity: 1;
   }
-  to {
-    transform: translateY(-9%) rotateY(90deg);
-    opacity: 1;
+  88%,
+  100% {
+    transform: translateY(5%) scale(0.76);
+    opacity: 0;
   }
 }
-@keyframes leisure-reveal {
-  from {
-    transform: translateY(-9%) rotateY(-90deg);
+
+/* The shadow stays on the table as the piece rises. Only the turning
+   piece needs a 3D model. Its two caps and a strip across the diameter
+   keep a continuous wooden edge even when both faces are edge on. */
+.leisure-stone[data-turn]::before {
+  content: '';
+  position: absolute;
+  inset: 6% 4% -4%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse closest-side,
+    #2c1309a6 2%,
+    #30180a80 57%,
+    #36150600
+  );
+  animation: leisure-shadow var(--roll-time) var(--travel-time) both;
+}
+.leisure-roll {
+  --depth: calc(var(--cell) * 0.05);
+  --half: calc(var(--cell) * 0.08);
+  --view: calc(var(--cell) * 7);
+  --side: linear-gradient(
+    #66341a,
+    #c47c3a 10%,
+    #efb36c 22%,
+    #b86c31 44%,
+    #8c4820 70%,
+    #592911 91%,
+    #3b1c10
+  );
+  position: absolute;
+  width: 84%;
+  height: 84%;
+  top: 5%;
+  left: 8%;
+  transform-style: preserve-3d;
+  animation: leisure-roll var(--roll-time) var(--travel-time) linear both;
+}
+.leisure-roll::before,
+.leisure-roll::after,
+.leisure-rim {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--side);
+}
+.leisure-roll::before {
+  transform: translateZ(var(--half));
+}
+.leisure-roll::after {
+  transform: translateZ(calc(-1 * var(--half)));
+}
+.leisure-rim {
+  left: calc(50% - var(--half));
+  width: calc(2 * var(--half));
+  border-radius: calc(var(--cell) * 0.022);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #ffe2a325 0,
+      transparent 1px,
+      #34150b16 1.5px,
+      transparent 2.5px
+    ),
+    var(--side);
+  transform: rotateY(-90deg);
+  box-shadow:
+    inset 1px 0 #ffdb9385,
+    inset -1px 0 #5427118f;
+}
+.leisure-wood,
+.leisure-roll .leisure-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.leisure-wood {
+  overflow: hidden;
+  transform: translateZ(calc(var(--half) + 0.35px));
+  box-shadow: 0 var(--depth) #67341d;
+}
+.leisure-wood img {
+  top: -4.55%;
+  left: -4.55%;
+  width: 109.1%;
+  max-width: none;
+  height: 114.55%;
+  filter: none;
+}
+.leisure-roll .leisure-face {
+  transform: rotateY(180deg) translateZ(calc(var(--half) + 0.35px));
+  outline: none;
+  box-shadow:
+    0 var(--depth) #9b5428,
+    inset 0 -0.7px 1.1px #9c5c26a8;
+}
+.leisure-wood::after,
+.leisure-roll .leisure-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    transparent 14%,
+    #ffedc367 42%,
+    transparent 58%
+  );
+  opacity: 0;
+  animation: leisure-polish var(--roll-time) var(--travel-time) linear both;
+}
+@keyframes leisure-polish {
+  0%,
+  11% {
+    opacity: 0;
+  }
+  36%,
+  51% {
+    opacity: 0.78;
+  }
+  77%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes leisure-shadow {
+  0%,
+  82%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  43% {
+    opacity: 0.62;
+    transform: translate(5%, 4%) scale(0.65, 1.08);
+  }
+  91% {
+    opacity: 0.87;
+    transform: scale(0.96, 1);
+  }
+}
+@keyframes leisure-roll {
+  0% {
+    transform: perspective(var(--view)) translateY(0) rotateZ(0) rotateY(0)
+      scale(0.99);
+    animation-timing-function: cubic-bezier(0.24, 0.16, 0.6, 0.58);
+  }
+  18% {
+    transform: perspective(var(--view)) translateY(-14%) rotateZ(-5deg)
+      rotateY(27deg) scale(1.075);
+    animation-timing-function: cubic-bezier(0.28, 0.21, 0.63, 0.59);
+  }
+  41% {
+    transform: perspective(var(--view)) translateY(-21%) rotateZ(-10deg)
+      rotateY(90deg) scale(1.14);
+    animation-timing-function: cubic-bezier(0.37, 0.41, 0.72, 0.79);
+  }
+  64% {
+    transform: perspective(var(--view)) translateY(-14%) rotateZ(-4deg)
+      rotateY(153deg) scale(1.075);
+    animation-timing-function: cubic-bezier(0.39, 0.42, 0.81, 0.77);
+  }
+  82% {
+    transform: perspective(var(--view)) translateY(1.2%) rotateZ(0)
+      rotateY(180deg) scale(0.976);
+    animation-timing-function: ease-out;
+  }
+  90% {
+    transform: perspective(var(--view)) translateY(-2.4%) rotateZ(0.8deg)
+      rotateY(183deg) scale(1.005);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: perspective(var(--view)) translateY(0) rotateZ(0) rotateY(180deg)
+      scale(0.99);
   }
 }
 
@@ -651,8 +835,17 @@ html:lang(zh) .leisure-verdict {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .leisure-taken,
+  .leisure-stone[data-turn]::before {
+    display: none;
+  }
+  .leisure-roll {
+    transform: rotateY(180deg);
+  }
   .leisure-stone,
-  .leisure-stone > * {
+  .leisure-stone > *,
+  .leisure-stone::before,
+  .leisure-roll *::after {
     animation: none !important;
     transition: none !important;
   }
