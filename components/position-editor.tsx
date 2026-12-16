@@ -161,6 +161,7 @@ export default function PositionEditor({
   const [copy, setCopy] = useState<'copied' | 'manual'>();
   const input = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const fileRead = useRef(0);
   const problem = positionProblem(board, turn);
   const fen = boardFen(board, turn);
   const left = (side: Side, kind: Kind) =>
@@ -276,9 +277,11 @@ export default function PositionEditor({
     field.scrollTop = scroll;
   }
   function openFile(selected: File) {
+    const readId = ++fileRead.current;
     const reader = new FileReader();
     // An earlier read may finish after a paste or another edit.
     function finish(contents?: string) {
+      if (readId !== fileRead.current) return;
       const value: Source =
         contents !== undefined &&
         !contents.includes('\0') &&

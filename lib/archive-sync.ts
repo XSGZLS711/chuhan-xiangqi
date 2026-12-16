@@ -145,6 +145,17 @@ export async function syncAccountArchive(
   return games;
 }
 
+/** The book is read-only. A session can expire without signing out here,
+ * so a signed-in flag alone cannot identify the owner of the cached list. */
+export async function verifiedAccountGames(): Promise<ArchivedGame[]> {
+  const copy = readAccountGames();
+  if (!copy?.owner) return [];
+  const page = await fetchAccountGames({ since: copy.cursor }).catch(
+    () => null,
+  );
+  return page?.owner === copy.owner ? copy.games : [];
+}
+
 /** Sends a finished game to the account, unless the copy here shows the account has it. */
 export async function uploadToAccount(game: ArchivedGame): Promise<void> {
   const copy = readAccountGames();
@@ -177,8 +188,7 @@ export async function findArchivedGame(id: string): Promise<ArchivedGame> {
   try {
     return await getArchivedGame(id);
   } catch (error) {
-    const cached = readAccountGames()?.games.find((game) => game.id === id);
-    if (cached) return cached;
+    // Ask with the current session even if an earlier account cached this id.
     const game = parseArchive(await fetchAccountGame(id).catch(() => null));
     if (game?.id === id) return game;
     throw error;

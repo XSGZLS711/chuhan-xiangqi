@@ -86,7 +86,84 @@ async function seed(count) {
   }
 }
 
+async function verifyBookOwner(owner) {
+  const probe = await browser.newPage({ locale: 'zh-CN' });
+  try {
+    await probe.goto(book);
+    await probe.locator('.book-empty').waitFor();
+    await probe.evaluate(seed, 2);
+    const cached = await probe.evaluate(async () => {
+      const { gameArchive } = await import('/lib/archive-storage.ts');
+      const [current, previous] = await gameArchive().list();
+      await gameArchive().clear();
+      await gameArchive().save(current);
+      localStorage.setItem(
+        'chuhan-account-games',
+        JSON.stringify({
+          owner: 'earlier',
+          cursor: 1,
+          read: Date.now(),
+          games: [previous],
+        }),
+      );
+      return previous;
+    });
+    await probe.route('**/api/me', (route) =>
+      route.fulfill({
+        json: {
+          google: true,
+          user: { name: 'Test', email: 'me@example.invalid' },
+        },
+      }),
+    );
+    const uploads = [];
+    await probe.route('**/api/games*', (route) => {
+      if (route.request().method() !== 'GET')
+        uploads.push(route.request().method());
+      if (!owner) return route.fulfill({ status: 503 });
+      const id = new URL(route.request().url()).searchParams.get('id');
+      if (id)
+        return owner === 'earlier' && cached.id === id
+          ? route.fulfill({ json: { game: cached } })
+          : route.fulfill({ status: 404 });
+      return route.fulfill({
+        json: { owner, cursor: 2, next: null, games: [] },
+      });
+    });
+    await probe.goto(
+      target.origin + '/ai/?game=ai%3Abook-1%3A1&back=book&drill=2',
+    );
+    const next = probe.locator('.review-nav button.primary:enabled');
+    await next.waitFor();
+    await next.click();
+    await next.waitFor();
+    await next.click();
+    await next.waitFor();
+    assert.equal(
+      new URL(probe.url()).searchParams.get('game'),
+      owner === 'earlier' ? 'ai:book-0:1' : 'ai:book-1:1',
+      'cached drill owner ' + owner,
+    );
+    assert.deepEqual(uploads, []);
+    if (owner !== 'earlier') {
+      const stale = await probe.evaluate(async () => {
+        const { findArchivedGame } = await import('/lib/archive-sync.ts');
+        return findArchivedGame('ai:book-0:1').then(
+          () => true,
+          () => false,
+        );
+      });
+      assert.equal(stale, false, 'cannot load a previous account’s game by id');
+    }
+    console.log('✓ Read-only drill queue with cache owner check', owner);
+  } finally {
+    await probe.close();
+  }
+}
+
 try {
+  for (const owner of ['different', null, 'earlier'])
+    await verifyBookOwner(owner);
   await page.goto(book);
   await at('.book-empty').waitFor();
   await at('.book-openings').click();

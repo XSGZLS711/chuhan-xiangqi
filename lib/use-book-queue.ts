@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { analysisCache } from './analysis-cache';
 import { syncArchives } from './archive';
 import { gameArchive } from './archive-storage';
-import { readAccountGames } from './archive-sync';
+import { verifiedAccountGames } from './archive-sync';
 import { priorities, recentPerformance, type Drill } from './growth';
 
 /** Rebuild the book's order in the isolated review document. Looking up the next
@@ -15,7 +15,7 @@ export function useBookQueue(active: boolean, signedIn: boolean) {
     async function load() {
       const local = await gameArchive().list();
       const games = signedIn
-        ? syncArchives(local, readAccountGames()?.games ?? []).games
+        ? syncArchives(local, await verifiedAccountGames()).games
         : local;
       const results = await recentPerformance(
         games,

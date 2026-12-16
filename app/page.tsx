@@ -796,12 +796,20 @@ export default function Home({
   }, [needMap, mapUi]);
   const [intro, setIntro] = useState(!returning && tab === 'home' && !roomId);
   if (intro && (tab !== 'home' || roomId)) setIntro(false);
+  const cancelCreation = useCallback(() => {
+    // Leaving the lobby also invalidates a pending create when only the query
+    // or history state changes. Its response cannot claim a newer request.
+    if (!pendingAction.current) return;
+    pendingAction.current = null;
+    setBusy(false);
+  }, []);
   const follow = useCallback(() => {
     // A room owns its socket, seat and clock. Crossing that boundary in
     // browser history must open the destination just like following its link.
     if (currentRoom() !== roomId) return location.reload();
     // The local table handles Back itself to confirm an unfinished game.
     if (roomId || leisure) return;
+    cancelCreation();
     // The parent owns the daily board's history and transition.
     if (
       location.pathname === '/ai/' &&
@@ -809,15 +817,8 @@ export default function Home({
     )
       return;
     const mode = history.state?.leisure;
-    if ((mode === 'flip' || mode === 'hidden') && !pendingAction.current)
-      setLeisure(mode);
+    if (mode === 'flip' || mode === 'hidden') setLeisure(mode);
     const next = clubPage();
-    // Entering the map used to unload this page. A late create response
-    // must not put a friend room under /ai/ or unlock a newer request.
-    if (next.tab === 'map') {
-      pendingAction.current = null;
-      setBusy(false);
-    }
     const draw = () => {
       setAnalysis(null);
       setSelected(null);
@@ -834,7 +835,7 @@ export default function Home({
           ?.focus({ preventScroll: true });
       }
     });
-  }, [roomId, leisure, tab, setTab]);
+  }, [roomId, leisure, tab, setTab, cancelCreation]);
   useEffect(() => {
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
@@ -848,6 +849,7 @@ export default function Home({
     // The URL changes before the browser paints the incoming page.
     const target = clubPage();
     if (next === target.tab && view === target.detail) return;
+    cancelCreation();
     if (detail && !view && next === tab && history.state?.clubParent === tab) {
       history.back();
       return;
