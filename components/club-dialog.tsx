@@ -23,21 +23,37 @@ function CardBody({ card, source, children }: CardProps) {
     const dialog = menu?.parentElement;
     const tile = source.current;
     if (!menu || !dialog || !tile) return;
+    const bounds = (kind: 'tile' | 'press', box: DOMRect) => {
+      const style = dialog.style;
+      style.setProperty(`--${kind}-x`, `${box.left + box.width / 2}px`);
+      style.setProperty(`--${kind}-y`, `${box.top + box.height / 2}px`);
+      style.setProperty(`--${kind}-width`, `${box.width}px`);
+      style.setProperty(`--${kind}-height`, `${box.height}px`);
+    };
     const measure = () => {
       const box = tile.getBoundingClientRect();
-      dialog.style.setProperty('--tile-x', `${box.left + box.width / 2}px`);
-      dialog.style.setProperty('--tile-y', `${box.top + box.height / 2}px`);
-      dialog.style.setProperty('--tile-width', `${box.width}px`);
-      dialog.style.setProperty('--tile-height', `${box.height}px`);
+      bounds('tile', box);
       const style = getComputedStyle(tile);
       dialog.style.setProperty('--tile-radius', style.borderTopLeftRadius);
       // The dialog is portalled outside the lobby's responsive grid.
       for (const prop of ['--unit', '--inset', '--arrow', '--club-time'])
         dialog.style.setProperty(prop, style.getPropertyValue(prop));
-      dialog.style.setProperty('--menu-height', `${menu.offsetHeight}px`);
+      const height = menu.offsetHeight;
+      dialog.style.setProperty('--menu-height', `${height}px`);
+      // Fit the whole menu inside the tile. With one easing for both sizes
+      // the heading stays inside the moving edge, even on short screens.
+      const fit = Math.min(
+        box.width / menu.offsetWidth,
+        box.height / height,
+        1,
+      );
+      dialog.style.setProperty('--menu-fit', String(fit));
     };
     // The dialog library may mount already open if its import finished
     // after the tap. Give even that first visit a frame at the tile's size.
+    // Pick up the actual press or unfinished rise. Always measure the
+    // return trip at rest, even after a resize.
+    bounds('press', tile.getBoundingClientRect());
     dialog.setAttribute('data-from-tile', '');
     tile.setAttribute('data-morphing', '');
     measure();

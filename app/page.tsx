@@ -31,7 +31,11 @@ import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
 import { House, UserRound, CircleCheck } from 'lucide-react';
 import GameLobby, { LobbyMap, type LobbyCard } from '@/components/game-lobby';
-import ProfilePage, { type ClubDetail } from '@/components/profile-page';
+import ProfilePage, {
+  useGrowthPanel,
+  type ClubDetail,
+} from '@/components/profile-page';
+import { useClubPages } from '@/web/club-motion';
 import {
   canPlayLive,
   rematchControl,
@@ -749,7 +753,8 @@ export default function Home({ returning = false }: { returning?: boolean }) {
   function toggleSound() {
     changeSetting('sound', !sound);
   }
-  const [{ tab, detail }, setTab] = useState(clubPage);
+  const growth = useGrowthPanel(!roomId);
+  const [{ tab, detail }, setTab] = useClubPages(clubPage);
   const [mapUi, setMapUi] = useState<typeof import('./map-ui') | null>();
   const needMap = !roomId && (tab === 'home' || tab === 'map');
   useEffect(() => {
@@ -791,7 +796,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
           ?.focus({ preventScroll: true });
       }
     });
-  }, [roomId, tab]);
+  }, [roomId, tab, setTab]);
   useEffect(() => {
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
@@ -802,7 +807,9 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     follow();
   }
   function openTab(next: ClubTab, view: ClubDetail | null = null) {
-    if (next === tab && view === detail) return;
+    // The URL changes before the browser paints the incoming page.
+    const target = clubPage();
+    if (next === target.tab && view === target.detail) return;
     if (detail && !view && next === tab && history.state?.clubParent === tab) {
       history.back();
       return;
@@ -1298,10 +1305,26 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     <main
       className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
       data-enter={lobby && intro ? '' : undefined}
+      data-club={lobby ? tab : undefined}
       data-detail={(lobby && detail) || undefined}
       style={viewportStyle}
-      onPointerDown={unlockSound}
-      onKeyDownCapture={unlockSound}
+      onPointerDown={lobby ? undefined : unlockSound}
+      onKeyDownCapture={lobby ? undefined : unlockSound}
+      onClickCapture={(event) => {
+        // Between pushState and the first snapshot, only the persistent
+        // bar may still act. Don't let an outgoing card reopen a dialog.
+        if (!lobby || !document.documentElement.dataset.clubTurn) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest('.club-nav')
+        )
+          return;
+        const target = clubPage();
+        if (target.tab !== tab || target.detail !== detail) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
     >
       <header className="site-header">
         <a href="./" className="brand">
@@ -1369,6 +1392,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
       </header>
       {lobby && !detail && (
         <nav className="club-nav" aria-label={t('brand.name')}>
+          <span aria-hidden="true" className="club-cursor" />
           {(
             [
               ['home', 'club.home', House, 'club-start'],
@@ -1550,6 +1574,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
         <ProfilePage
           account={account}
           name={name}
+          growth={growth}
           practice={tab === 'practice'}
           detail={detail}
           onDetail={(next) => openTab(tab, next)}
@@ -1563,7 +1588,6 @@ export default function Home({ returning = false }: { returning?: boolean }) {
           onMap={openMap}
           onOpen={(mode, tile) => {
             cardSource.current = tile;
-            setIntro(false);
             setModal(mode);
           }}
         />
@@ -1870,6 +1894,9 @@ export default function Home({ returning = false }: { returning?: boolean }) {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                // Only the room needs sound. Opening the audio device on a
+                // silent card or tab press can stall its first frame.
+                unlockSound();
                 // The name saved last time, or the default; 改名 in the room changes it.
                 await action('create', {
                   name,

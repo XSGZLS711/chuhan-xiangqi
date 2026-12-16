@@ -45,7 +45,7 @@ function Welcome() {
           {parts.map((part, i) => (
             <Fragment key={i}>
               {locale === 'zh' ? i === 3 && <br /> : i > 0 && ' '}
-              <b style={{ animationDelay: `${330 + i * 40}ms` }}>{part}</b>
+              <b style={{ animationDelay: `${120 + i * 32}ms` }}>{part}</b>
             </Fragment>
           ))}
         </span>
