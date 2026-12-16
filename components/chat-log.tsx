@@ -12,10 +12,12 @@ export default function ChatLog({
   messages,
   you,
   names,
+  authors,
 }: {
   messages: PublicRoom['chat'];
   you: Side | null;
   names?: PublicRoom['players'];
+  authors?: Record<Side, string>;
 }) {
   const { locale, t } = useLocale();
   const list = useRef<HTMLDivElement>(null);
@@ -42,10 +44,11 @@ export default function ChatLog({
               className={`chat-message ${m.side === you ? 'mine' : ''}`}
             >
               <small>
-                {t('chat.author', {
-                  name: playerName(locale, names?.[m.side]?.name ?? ''),
-                  side: sideName(locale, m.side),
-                })}
+                {authors?.[m.side] ??
+                  t('chat.author', {
+                    name: playerName(locale, names?.[m.side]?.name ?? ''),
+                    side: sideName(locale, m.side),
+                  })}
               </small>
               {emote ? (
                 <p>
@@ -65,7 +68,7 @@ export default function ChatLog({
         <div className="chat-empty">
           {t('chat.empty')}
           <br />
-          <small>{t('chat.empty.small')}</small>
+          {!authors && <small>{t('chat.empty.small')}</small>}
         </div>
       )}
     </div>

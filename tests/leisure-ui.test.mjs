@@ -22,6 +22,10 @@ try {
       hasTouch: width < 600,
       isMobile: width < 600,
     });
+    // In this deal the lower left elephant hides a black chariot.
+    await page.addInitScript(() => {
+      Math.random = () => 0.039;
+    });
     page.setDefaultTimeout(15000);
     page.setDefaultNavigationTimeout(45000);
     page.on('pageerror', (error) => errors.push(error.message));
@@ -81,7 +85,7 @@ try {
           victim: !!button.querySelector('.leisure-taken img'),
           neutral: document.querySelectorAll('.leisure-avatar.neutral').length,
           status: Array.from(
-            document.querySelectorAll('.leisure-seat small'),
+            document.querySelectorAll('.leisure-name small'),
             (el) => el.textContent,
           ),
         };
@@ -97,9 +101,21 @@ try {
       assert.equal(await covered(), 32);
       assert.equal(await el('.leisure-face').count(), 0);
       assert.equal(await el('.mobile-dock,.game-record').count(), 0);
+      assert.equal(await el('.leisure-table .game-action').count(), 4);
+      assert(await el('.leisure-undo').isDisabled());
+      await tap('.leisure-say');
+      await el('.leisure-chat .phrase-list button').first().click();
+      await el('.leisure-seat.mine .avatar-bubble').waitFor();
+      await el('.leisure-seat.theirs .avatar-bubble').waitFor();
+      await tap('.leisure-say');
+      await el('.leisure-chat [role=tab]').nth(1).click();
+      await el('.leisure-chat .emote-grid button').first().click();
+      await el('.leisure-seat.mine .avatar-emote').waitFor();
+      await el('.leisure-seat.theirs .avatar-emote').waitFor();
       await snap('flip');
       await tools();
       assert.equal(await menu().count(), 2);
+      await menu().nth(1).click();
       await menu().nth(1).click();
       await menu().nth(0).click();
       await el('.leisure-rules').waitFor();
@@ -108,9 +124,7 @@ try {
       await square(13).click();
       await square(14).dispatchEvent('click');
       assert.equal(await covered(), 31);
-      await tools();
-      assert.equal(await menu().count(), 4);
-      await menu().nth(2).click();
+      await tap('.leisure-restart');
       await confirm();
       await sleep(1250);
       assert.equal(await covered(), 32);
@@ -133,6 +147,9 @@ try {
       assert.equal(await square(14).locator('.leisure-face').count(), 1);
       await snap('rotated');
       await page.setViewportSize({ width, height });
+      await tap('.leisure-undo');
+      assert.equal(await covered(), 32);
+      assert.equal(await el('.leisure-avatar.neutral').count(), 2);
       await el('.leisure-point[data-down]').first().click();
       await tap('.leisure-back');
       await confirm();
@@ -140,6 +157,32 @@ try {
       await sleep(1250);
       assert.equal(await covered(), 30);
       assert.equal(await el('.leisure-face').count(), 2);
+      for (const to of [84, 86]) {
+        await square(85).click();
+        assert.equal(await square(to).getAttribute('data-victim'), 'true');
+        await square(to).click();
+        assert.equal(await covered(), 29);
+        await el('.leisure-seat .capture-chip').first().waitFor();
+        assert.equal(await square(to).locator('.leisure-face.red').count(), 1);
+        await tap('.leisure-undo');
+        assert.equal(await el('.leisure-seat .capture-chip').count(), 0);
+        assert.equal(await covered(), 30);
+        assert(await el('.leisure-undo').isDisabled());
+      }
+      await sleep(1600);
+      assert.equal(await covered(), 30);
+      await tap('.leisure-say');
+      const sheet = el('.leisure-chat');
+      await sheet.locator('input').fill('Nice move!');
+      await sheet.locator('.chat-form button').click();
+      await el('.leisure-seat.mine .avatar-bubble')
+        .filter({ hasText: 'Nice move!' })
+        .waitFor();
+      await el('.leisure-seat.theirs .avatar-emote').waitFor();
+      await tap('.leisure-say');
+      await sheet.locator('[role=tab]').nth(2).click();
+      assert.equal(await sheet.locator('.chat-message').count(), 2);
+      await sheet.locator('.sheet-close-button').click();
       await square(82).click();
       assert.equal(await el('[data-target]').count(), 2);
       assert.equal(await covered(), 30);
@@ -157,11 +200,10 @@ try {
       await el('.leisure-actions').waitFor();
       await tap('.leisure-actions button:first-child');
       assert.equal(await covered(), before);
-      await tools();
-      await menu().last().click();
+      await tap('.leisure-resign');
       await confirm();
       await el('.leisure-verdict').waitFor();
-      assert.deepEqual(await el('.leisure-seat small').allTextContents(), [
+      assert.deepEqual(await el('.leisure-name small').allTextContents(), [
         '',
         '',
       ]);
@@ -177,10 +219,32 @@ try {
       if (animated) assert.deepEqual(taken.status, ['', '']);
       assert.equal(await covered(), 28);
       await page.waitForFunction(
-        () => !!document.querySelector('.leisure-seat.mine small').textContent,
+        () =>
+          !!document.querySelector('.leisure-seat.mine .leisure-name small')
+            .textContent,
       );
       assert.equal(await el('.leisure-taken, .leisure-roll').count(), 0);
       await snap('captured');
+      await ready();
+      await tap('.leisure-undo');
+      assert.equal(await covered(), 30);
+      await tap('.leisure-say');
+      await el('.leisure-chat .phrase-list button').first().click();
+      await square(83).click();
+      await square(67).click();
+      await el('[data-square="85"][data-danger]').waitFor();
+      assert.equal(await square(67).locator('.leisure-face.black').count(), 1);
+      assert.equal(await el('.leisure-verdict').count(), 0);
+      await page.waitForFunction(
+        () => !document.querySelector('.leisure-seat .avatar-bubble'),
+      );
+      await snap('exposed');
+      await el('.leisure-verdict').waitFor();
+      assert.equal(await square(85).locator('.leisure-face.black').count(), 1);
+      assert.equal(await square(85).getAttribute('data-landing'), 'true');
+      await confirm();
+      await square(85).click();
+      await square(86).click();
       await tap('.leisure-back');
       await confirm();
       await tap('.leisure-dialog .dialog-x');
@@ -190,7 +254,7 @@ try {
         '✓',
         locale,
         width,
-        'flip, restart, reply, rotate, swap, covered move, back, resign, rematch, covered capture, motion, no game sync',
+        'flip, restart, reply, rotate, swap, covered move, back, resign, rematch, covered capture, chat, undo, exposed general, motion, no game sync',
       );
     } catch (err) {
       console.error(errors);

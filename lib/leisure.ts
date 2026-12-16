@@ -21,10 +21,20 @@ export type LeisurePosition = {
   board: Board;
   down: boolean[];
   turn: Side | null;
+  // A newly uncovered enemy that checks the player who moved it can take
+  // that player's general on the very next turn.
+  takeGeneralFrom: number | null;
   // Public inventory, in opening order, less every face seen (including captures).
   unseen: Piece[];
 };
-type Ending = 'empty' | 'blocked' | 'mate' | 'repeat' | 'quiet' | 'resign';
+type Ending =
+  | 'empty'
+  | 'blocked'
+  | 'mate'
+  | 'general'
+  | 'repeat'
+  | 'quiet'
+  | 'resign';
 export type LeisureGame = {
   position: LeisurePosition;
   secrets: Board;
@@ -61,22 +71,20 @@ export function newLeisure(
   const board: Board = flip ? Array(32).fill(null) : opening;
   const down = board.map((p) => flip || (!!p && p.kind !== 'k'));
   const secrets: Board = Array(board.length).fill(null);
-  if (flip)
-    shuffle([...unseen], random).forEach((piece, i) => {
-      secrets[i] = piece;
-    });
-  else
-    for (const side of ['black', 'red'] as const) {
-      const bag = shuffle(
-        unseen.filter((p) => p.side === side),
-        random,
-      );
-      board.forEach((piece, i) => {
-        if (down[i] && piece?.side === side) secrets[i] = bag.pop()!;
-      });
-    }
+  const bag = shuffle([...unseen], random);
+  let index = 0;
+  down.forEach((covered, i) => {
+    if (covered) secrets[i] = bag[index++];
+  });
   const human = flip ? null : 'red';
-  const position: LeisurePosition = { mode, board, down, turn: human, unseen };
+  const position: LeisurePosition = {
+    mode,
+    board,
+    down,
+    turn: human,
+    unseen,
+    takeGeneralFrom: null,
+  };
   return {
     position,
     secrets,
@@ -129,13 +137,22 @@ function banqiTargets(
 // Only revealed advisors and elephants can leave their usual boundaries.
 function attacks({ board, down }: LeisurePosition, from: number, to: number) {
   const piece = board[from];
-  if (!piece || board[to]?.side === piece.side) return false;
+  const target = board[to];
+  if (!piece || from === to) return false;
+  if (target?.side === piece.side && !down[to]) return false;
   if (!down[from] && (piece.kind === 'a' || piece.kind === 'e')) {
     const dx = Math.abs((from % 9) - (to % 9)),
       dy = Math.abs(Math.floor(from / 9) - Math.floor(to / 9));
     return piece.kind === 'a'
       ? dx === 1 && dy === 1
       : dx === 2 && dy === 2 && !board[(from + to) / 2];
+  }
+  // In this variant either side can take a covered piece. Give the standard
+  // movement rules an occupied, capturable target (a cannon needs its screen).
+  if (target?.side === piece.side) {
+    const view = board.slice();
+    view[to] = { ...target, side: opposite(piece.side) };
+    return pseudoLegal(view, from, to);
   }
   return pseudoLegal(board, from, to);
 }
@@ -144,9 +161,18 @@ export function leisureCheck(pos: LeisurePosition, side: Side) {
   if (pos.mode === 'flip') return false;
   const king = pos.board.findIndex((p) => p?.side === side && p.kind === 'k');
   return (
-    king < 0 ||
+    king >= 0 &&
     pos.board.some((p, i) => p && p.side !== side && attacks(pos, i, king))
   );
+}
+
+function safeLanding(
+  pos: LeisurePosition,
+  from: number,
+  to: number,
+  side: Side,
+) {
+  return !leisureCheck({ ...pos, board: moveBoard(pos.board, from, to) }, side);
 }
 
 export function leisureTargets(pos: LeisurePosition, from: number): number[] {
@@ -158,13 +184,14 @@ export function leisureTargets(pos: LeisurePosition, from: number): number[] {
   if (mode === 'flip') return banqiTargets(pos, from, piece);
   const moves: number[] = [];
   board.forEach((target, to) => {
-    if (target?.kind === 'k' || !attacks(pos, from, to)) return;
-    // Only opposing pieces attack our king. The identity we reveal at the
-    // destination cannot affect whether our king is left in check.
-    if (
-      !leisureCheck({ ...pos, board: moveBoard(board, from, to) }, piece.side)
-    )
-      moves.push(to);
+    if (!attacks(pos, from, to)) return;
+    if (target?.kind === 'k') {
+      if (from === pos.takeGeneralFrom) moves.push(to);
+      return;
+    }
+    // Judge the move before looking under the piece. A known check or
+    // facing generals still forbids the move, regardless of the hidden face.
+    if (safeLanding(pos, from, to, piece.side)) moves.push(to);
   });
   return moves;
 }
@@ -172,8 +199,9 @@ export function leisureTargets(pos: LeisurePosition, from: number): number[] {
 // A face-down tile may be all that remains of a side, but the final
 // capture still ends the game if every remaining tile is the victor's.
 function eliminated({ mode, turn, board, unseen }: LeisurePosition) {
+  if (mode === 'hidden')
+    return !board.some((p) => p?.side === turn && p.kind === 'k');
   return (
-    mode === 'flip' &&
     turn !== null &&
     !board.some((p) => p?.side === turn) &&
     !unseen.some((p) => p.side === turn)
@@ -189,11 +217,18 @@ export function leisureMoves(pos: LeisurePosition) {
   return moves;
 }
 
+// Starting roles are placeholders. Count each real piece still in play
+// exactly once, without disclosing where any unseen piece is lying.
+export function leisureRemaining(pos: LeisurePosition): Board {
+  return [...pos.unseen, ...pos.board.filter((p, i) => p && !pos.down[i])];
+}
+
 export function leisureKey(pos: LeisurePosition) {
   return (
     (pos.turn ? positionKey(pos.board, pos.turn) : 'start') +
     ':' +
-    pos.down.map(Number).join('')
+    pos.down.map(Number).join('') +
+    (pos.takeGeneralFrom === null ? '' : ':' + pos.takeGeneralFrom)
   );
 }
 
@@ -208,13 +243,25 @@ export function leisureAfter(
   const down = pos.down.slice();
   down[from] = down[to] = false;
   const unseen = face ? pos.unseen.filter((p) => p.id !== face.id) : pos.unseen;
-  return {
+  const next = {
     ...pos,
     board,
     down,
     unseen,
     turn: opposite(pos.turn ?? board[to]!.side),
+    takeGeneralFrom: null as number | null,
   };
+  if (pos.mode === 'hidden' && face && face.side !== pos.turn) {
+    const king = board.findIndex((p) => p?.kind === 'k' && p.side === pos.turn);
+    // The uncovered attacker may itself be pinned in front of its general.
+    if (
+      king >= 0 &&
+      attacks(next, to, king) &&
+      safeLanding(next, to, king, face.side)
+    )
+      next.takeGeneralFrom = to;
+  }
+  return next;
 }
 
 export function playLeisure(game: LeisureGame, move: LeisureMove): LeisureGame {
@@ -233,15 +280,15 @@ export function playLeisure(game: LeisureGame, move: LeisureMove): LeisureGame {
   const key = leisureKey(next);
   const history = quiet === 0 ? [key] : [...game.history, key];
   let result: LeisureGame['result'] = null;
-  const empty = eliminated(next);
-  if (empty || !next.board.some((_, i) => leisureTargets(next, i).length)) {
+  if (eliminated(next)) {
     result = {
       winner: opposite(next.turn),
-      reason: empty
-        ? 'empty'
-        : leisureCheck(next, next.turn)
-          ? 'mate'
-          : 'blocked',
+      reason: pos.mode === 'flip' ? 'empty' : 'general',
+    };
+  } else if (!next.board.some((_, i) => leisureTargets(next, i).length)) {
+    result = {
+      winner: opposite(next.turn),
+      reason: leisureCheck(next, next.turn) ? 'mate' : 'blocked',
     };
   } else if (history.filter((k) => k === key).length >= 3) {
     result = { winner: 'draw', reason: 'repeat' };

@@ -2,6 +2,7 @@
    reserving both safe areas even when the browser bars slide back in. */
 .leisure-table {
   --bar: 50px;
+  --dock: 60px;
   --top: env(safe-area-inset-top, 0px);
   --bottom: env(safe-area-inset-bottom, 0px);
   --pad: max(
@@ -10,10 +11,11 @@
     env(safe-area-inset-right, 0px)
   );
   --room: calc(
-    var(--game-height, 100vh) - var(--bar) - var(--top) - var(--bottom)
+    var(--game-height, 100vh) - var(--bar) - var(--dock) - var(--top) -
+      var(--bottom)
   );
   --span: calc(100vw - 2 * var(--pad));
-  --height: calc(var(--room) - 138px);
+  --height: calc(var(--room) - 130px);
   --span-board: min(var(--span), calc(var(--height) * 0.53), 400px);
   --board-height: calc(var(--span-board) / 0.53);
   --cell: calc(var(--span-board) * 0.22264);
@@ -163,6 +165,11 @@
   position: absolute;
   inset: 0;
   isolation: isolate;
+  container-type: inline-size;
+  --piece-rest: 0 0 0 transparent;
+  --piece-lift: 0.055em 0.27em 0.4em #3a200a55;
+  --piece-tip: 0.045em 0.12em 0.19em #3a200a50;
+  --piece-soar: 0.32em 1.1em 0.72em #3a200a40;
   color: #493120;
   border-radius: 2px;
   background: repeating-linear-gradient(
@@ -206,6 +213,7 @@
 }
 .leisure-point {
   position: absolute;
+  z-index: 1;
   /* A press animates the stone only. Keep the hit area centred through
      pointerup, even when the global button transition is disabled. */
   transform: translate(-50%, -50%) !important;
@@ -262,7 +270,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transition: transform 0.17s;
+  transition: transform 90ms var(--ease-out);
 }
 .leisure-stone img {
   position: absolute;
@@ -315,12 +323,13 @@
 }
 .leisure-point[data-landing]
   > .leisure-stone:not(.leisure-taken)
+  > .leisure-disc
   > .leisure-face {
   outline: 1.5px solid #fff0b3;
   outline-offset: 1.5px;
 }
 .leisure-point[aria-pressed='true'] .leisure-stone {
-  transform: translateY(-7%) scale(1.1);
+  transform: translateY(-3%) scale(1.28);
   filter: drop-shadow(0 3px 3px #804313);
 }
 .leisure-point[aria-pressed='true'] .leisure-stone:after {
@@ -333,41 +342,102 @@
 .leisure-point:enabled:active .leisure-stone {
   transform: scale(0.96);
 }
+.leisure-point[data-danger]::before {
+  content: '';
+  position: absolute;
+  inset: 2%;
+  border: 2px solid #b32014;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #fff2b0,
+    0 0 11px 3px #9e120f99;
+}
+.leisure-table[data-effects] .leisure-point[data-target]::after {
+  animation: target-in 160ms var(--ease-spring) backwards;
+}
+.leisure-board .board-ink,
+.leisure-board .move-trail {
+  z-index: 0;
+}
+.leisure-table[data-effects] .leisure-point[data-deal] .leisure-disc {
+  animation: piece-deal 460ms var(--deal) backwards;
+}
+.leisure-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
 .leisure-stone[data-travel] {
-  animation: leisure-slide var(--travel-time) both;
+  perspective: calc(var(--cell) * 2.4);
+  animation: leisure-slide var(--slide) var(--ease-slide) both;
+}
+.leisure-stone[data-travel='charge'] {
+  animation-timing-function: cubic-bezier(0.55, 0, 0.12, 1);
+}
+.leisure-stone[data-travel='leap'] {
+  --air: piece-leap;
+  animation-timing-function: cubic-bezier(0.4, 0.05, 0.55, 1);
+}
+.leisure-stone[data-travel='gallop'] {
+  --air: piece-gallop;
+  animation: leisure-gallop var(--slide) cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+/* The main board's lift, flight and landing. A covered piece rolls over
+   on contact instead of settling twice. */
+.leisure-stone[data-travel] .leisure-disc {
+  animation:
+    piece-hop var(--drop) linear var(--hover) backwards,
+    var(--finish, piece-settle) var(--settle) ease-out var(--travel-time),
+    var(--air, none) var(--slide) linear;
+}
+.leisure-stone[data-turn] {
+  --finish: none;
+}
+.leisure-point[data-vaulted] .leisure-disc {
+  animation: screen-duck 340ms ease-out 160ms both;
+}
+.leisure-burst {
+  position: absolute;
+  inset: 3%;
+  pointer-events: none;
+}
+.leisure-point .land-ripple {
+  animation-delay: calc(var(--impact-delay) - 10ms);
+  animation-duration: 310ms;
+}
+.leisure-burst .capture-impact,
+.leisure-burst .capture-shard {
+  animation-duration: 310ms;
 }
 .leisure-taken {
-  animation: leisure-contact var(--travel-time) both;
+  animation: leisure-contact 155ms ease-out var(--impact-delay) forwards;
 }
 @keyframes leisure-slide {
-  0% {
-    transform: translate(var(--travel-x), var(--travel-y)) translateY(-7%)
-      scale(1.1);
-    animation-timing-function: cubic-bezier(0.34, 0.06, 0.22, 1);
+  from {
+    transform: translate(var(--travel-x), var(--travel-y));
   }
-  85% {
-    transform: translateY(1%) scale(0.99);
+  to {
+    transform: none;
   }
-  100% {
+}
+@keyframes leisure-gallop {
+  from {
+    transform: translate(var(--travel-x), var(--travel-y));
+  }
+  50% {
+    transform: translate(var(--leg-x), var(--leg-y));
+  }
+  to {
     transform: none;
   }
 }
 @keyframes leisure-contact {
-  0%,
-  70% {
-    transform: none;
-    opacity: 1;
-  }
-  88%,
-  100% {
-    transform: translateY(5%) scale(0.76);
+  to {
+    transform: translateY(7%) scale(0.68);
     opacity: 0;
   }
 }
 
-/* The shadow stays on the table as the piece rises. Only the turning
-   piece needs a 3D model. Its two caps and a strip across the diameter
-   keep a continuous wooden edge even when both faces are edge on. */
 .leisure-stone[data-turn]::before {
   content: '';
   position: absolute;
@@ -402,38 +472,20 @@
   transform-style: preserve-3d;
   animation: leisure-roll var(--roll-time) var(--travel-time) linear both;
 }
-.leisure-roll::before,
-.leisure-roll::after,
 .leisure-rim {
-  content: '';
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  transform-style: preserve-3d;
+}
+.leisure-rim i {
+  position: absolute;
+  left: 43%;
+  width: 14%;
+  top: calc(50% - var(--half));
+  height: calc(var(--half) * 2);
   background: var(--side);
-}
-.leisure-roll::before {
-  transform: translateZ(var(--half));
-}
-.leisure-roll::after {
-  transform: translateZ(calc(-1 * var(--half)));
-}
-.leisure-rim {
-  left: calc(50% - var(--half));
-  width: calc(2 * var(--half));
-  border-radius: calc(var(--cell) * 0.022);
-  background:
-    repeating-linear-gradient(
-      90deg,
-      #ffe2a325 0,
-      transparent 1px,
-      #34150b16 1.5px,
-      transparent 2.5px
-    ),
-    var(--side);
-  transform: rotateY(-90deg);
-  box-shadow:
-    inset 1px 0 #ffdb9385,
-    inset -1px 0 #5427118f;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 .leisure-wood,
 .leisure-roll .leisure-face {
@@ -447,7 +499,7 @@
 }
 .leisure-wood {
   overflow: hidden;
-  transform: translateZ(calc(var(--half) + 0.35px));
+  transform: translateZ(var(--half));
   box-shadow: 0 var(--depth) #67341d;
 }
 .leisure-wood img {
@@ -459,7 +511,7 @@
   filter: none;
 }
 .leisure-roll .leisure-face {
-  transform: rotateY(180deg) translateZ(calc(var(--half) + 0.35px));
+  transform: rotateY(180deg) translateZ(var(--half));
   outline: none;
   box-shadow:
     0 var(--depth) #9b5428,
@@ -510,39 +562,53 @@
     transform: scale(0.96, 1);
   }
 }
-@keyframes leisure-roll {
+/* The lift and the rotation follow different curves: the disc spins
+   fastest right at the top of its arc. */
+.leisure-stone[data-turn] .leisure-disc {
+  animation: leisure-rise var(--roll-time) var(--travel-time) both;
+}
+.leisure-stone[data-turn][data-travel] .leisure-disc {
+  animation:
+    piece-hop var(--drop) linear var(--hover) backwards,
+    var(--air, none) var(--slide) linear,
+    leisure-rise var(--roll-time) var(--travel-time) both;
+}
+@keyframes leisure-rise {
   0% {
-    transform: perspective(var(--view)) translateY(0) rotateZ(0) rotateY(0)
-      scale(0.99);
-    animation-timing-function: cubic-bezier(0.24, 0.16, 0.6, 0.58);
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.62, 0.5, 1);
   }
-  18% {
-    transform: perspective(var(--view)) translateY(-14%) rotateZ(-5deg)
-      rotateY(27deg) scale(1.075);
-    animation-timing-function: cubic-bezier(0.28, 0.21, 0.63, 0.59);
+  40% {
+    transform: translateY(-22%) scale(1.16);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.82, 0.48);
   }
-  41% {
-    transform: perspective(var(--view)) translateY(-21%) rotateZ(-10deg)
-      rotateY(90deg) scale(1.14);
-    animation-timing-function: cubic-bezier(0.37, 0.41, 0.72, 0.79);
-  }
-  64% {
-    transform: perspective(var(--view)) translateY(-14%) rotateZ(-4deg)
-      rotateY(153deg) scale(1.075);
-    animation-timing-function: cubic-bezier(0.39, 0.42, 0.81, 0.77);
-  }
-  82% {
-    transform: perspective(var(--view)) translateY(1.2%) rotateZ(0)
-      rotateY(180deg) scale(0.976);
+  80% {
+    transform: translateY(1%) scale(0.973);
     animation-timing-function: ease-out;
   }
-  90% {
-    transform: perspective(var(--view)) translateY(-2.4%) rotateZ(0.8deg)
-      rotateY(183deg) scale(1.005);
-    animation-timing-function: ease-in;
+  89% {
+    transform: translateY(-2%) scale(1.015);
   }
   100% {
-    transform: perspective(var(--view)) translateY(0) rotateZ(0) rotateY(180deg)
+    transform: none;
+  }
+}
+@keyframes leisure-roll {
+  0% {
+    transform: perspective(var(--view)) rotateZ(0) rotateX(0) rotateY(0)
+      scale(0.99);
+    animation-timing-function: cubic-bezier(0.44, 0, 0.56, 1);
+  }
+  80% {
+    transform: perspective(var(--view)) rotateZ(0) rotateX(0) rotateY(180deg)
+      scale(0.99);
+  }
+  90% {
+    transform: perspective(var(--view)) rotateZ(0.5deg) rotateX(-4deg)
+      rotateY(183deg) scale(0.99);
+  }
+  100% {
+    transform: perspective(var(--view)) rotateZ(0) rotateX(0) rotateY(180deg)
       scale(0.99);
   }
 }
@@ -834,6 +900,179 @@ html:lang(zh) .leisure-verdict {
     font-size: 12px;
   }
 }
+.leisure-table .game-action-bar {
+  margin: auto;
+  max-width: 680px;
+  height: var(--dock);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid #464a40;
+  gap: 3px;
+  padding-top: 3px;
+}
+.leisure-table .game-action {
+  border: 0;
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border-radius: 10px;
+  color: #eadbc3;
+  font-size: 13px;
+  line-height: 1.15;
+  touch-action: manipulation;
+}
+.leisure-table .game-action > span {
+  font-size: inherit;
+}
+.leisure-table .game-action:disabled {
+  opacity: 0.4;
+}
+.leisure-table .game-action:enabled:is(:active, :hover, .active) {
+  background: #383d33;
+  color: #ffe2b3;
+}
+.leisure-chat[data-slot='sheet-content'] {
+  max-height: min(calc(var(--game-visible-height, 100vh) - 6px), 500px);
+  bottom: var(--game-keyboard-inset, 0px);
+  overflow-y: auto;
+}
+.leisure-chat [data-slot='sheet-description'] {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: 0 0 4px;
+}
+.leisure-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.leisure-seat.mine .leisure-details {
+  align-items: flex-end;
+}
+.leisure-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.leisure-seat.mine .leisure-name {
+  flex-direction: row-reverse;
+}
+.leisure-seat .captured-tray {
+  flex: 0 0 auto;
+  gap: 5px;
+  padding: 0;
+  min-height: 0;
+}
+.leisure-seat .captured-tray:empty {
+  display: none;
+}
+.leisure-seat .mini-piece {
+  width: 18px;
+  height: 18px;
+  font:
+    15px/1 'Chuhan Pieces',
+    serif;
+  background: #efd5a5;
+  border: 1px solid #ccaa73;
+  color: #222820;
+}
+.leisure-seat .capture-chip.red .mini-piece {
+  color: #a22216;
+}
+.leisure-seat .capture-chip small {
+  font-size: 10px;
+  color: #e2c698;
+}
+.leisure-seat .player-avatar {
+  height: auto;
+  width: auto;
+  display: grid;
+  place-items: center;
+}
+.leisure-seat .avatar-bubble {
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 13px;
+  line-height: 1.25;
+  padding: 7px 10px;
+  color: #372e21;
+  background: #ffefcf;
+  pointer-events: none;
+}
+.leisure-seat.mine .avatar-bubble {
+  left: auto;
+  right: calc(100% + 12px);
+  border-radius: 12px 12px 2px;
+}
+@media (max-height: 650px) {
+  .leisure-table {
+    --bar: 44px;
+    --dock: 52px;
+    --height: calc(var(--room) - 116px);
+  }
+  .leisure-seat.theirs {
+    bottom: calc(100% + 6px);
+  }
+  .leisure-seat.mine {
+    top: calc(100% + 6px);
+  }
+  .leisure-table .game-action {
+    min-height: 44px;
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .leisure-table {
+    --bar: 40px;
+    --dock: 46px;
+    --height: calc(var(--room) - 12px);
+  }
+  .leisure-table .game-action {
+    min-height: 40px;
+    flex-direction: row;
+    gap: 7px;
+  }
+  .leisure-seat.mine,
+  .leisure-seat.theirs {
+    top: 50%;
+    bottom: auto;
+  }
+  .leisure-seat.mine .leisure-details,
+  .leisure-details {
+    align-items: center;
+  }
+  .leisure-seat .leisure-name,
+  .leisure-seat.mine .leisure-name {
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .leisure-seat .captured-tray {
+    justify-content: center;
+    gap: 3px;
+  }
+  .leisure-seat .mini-piece {
+    width: 15px;
+    height: 15px;
+    font-size: 13px;
+  }
+  .leisure-seat .avatar-bubble,
+  .leisure-seat.mine .avatar-bubble {
+    top: 105%;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    max-width: calc(var(--rail) - 4px);
+    padding-inline: 5px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .leisure-taken,
   .leisure-stone[data-turn]::before {

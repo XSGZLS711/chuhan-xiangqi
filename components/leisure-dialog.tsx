@@ -90,6 +90,7 @@ export default function LeisureDialog({
       empty: 'leisure.empty',
       blocked: 'leisure.blocked',
       mate: 'reason.mate',
+      general: 'leisure.took',
       repeat: 'reason.repetition',
       quiet: mode === 'flip' ? 'leisure.quietFlip' : 'leisure.quietHidden',
       resign: 'leisure.resigned',
@@ -107,7 +108,9 @@ export default function LeisureDialog({
           {t(verdict)}
         </strong>
         <DialogDescription>
-          {t(reasons[result.reason])}
+          {t(reasons[result.reason], {
+            piece: last?.captured ? sidePieceName(locale, last.captured) : '',
+          })}
           {last?.tookHidden &&
             last.captured &&
             result.reason !== 'resign' &&

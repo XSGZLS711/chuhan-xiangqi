@@ -121,6 +121,7 @@ export class GameAudio {
   private buzz = new Set<ReturnType<typeof setTimeout>>();
   private clips = new Map<string, Promise<AudioBuffer>>();
   private talking: AudioBufferSourceNode | null = null;
+  private phrases = 0;
   private calling: AudioBufferSourceNode | null = null;
   private calls = 0;
   unlock(): void {
@@ -150,6 +151,8 @@ export class GameAudio {
     this.buzz.clear();
     this.calls++;
     this.calling = null;
+    this.phrases++;
+    this.talking = null;
   }
   private load(c: AudioContext) {
     if (this.loading || typeof location === 'undefined') return;
@@ -199,9 +202,15 @@ export class GameAudio {
   clip(url: string, pan = 0): void {
     const c = this.context;
     if (!c || c.state !== 'running' || typeof location === 'undefined') return;
+    const phrase = ++this.phrases;
     void this.buffer(c, url)
       .then((buffer) => {
-        if (this.context !== c || c.state !== 'running') return;
+        if (
+          phrase !== this.phrases ||
+          this.context !== c ||
+          c.state !== 'running'
+        )
+          return;
         try {
           this.talking?.stop();
         } catch {}
@@ -604,8 +613,10 @@ export class GameAudio {
         if (style === 'leap') {
           // The cannon's flight: air rising to the top of the arc and falling onto the
           // target, then the blast of its landing.
-          noise(500, 2600, lead * 0.55, 0.22, 0, true);
-          noise(2600, 700, lead * 0.45, 0.26, lead * 0.55, true);
+          if (lead) {
+            noise(500, 2600, lead * 0.55, 0.22, 0, true);
+            noise(2600, 700, lead * 0.45, 0.26, lead * 0.55, true);
+          }
           tone(58, 0.7, 0.24, lead, 34, 0.2);
           noise(260, 80, 0.4, 0.55, lead, false, 0.12);
         } else if (style === 'charge') rush(300, 2400, 0.3);

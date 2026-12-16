@@ -208,13 +208,17 @@ const messages: Record<MessageKey, string> = {
   'leisure.flipEnd':
     'You lose if you have no pieces left or cannot move or flip. Three occurrences of the same position with the same side to move, or 60 turns without a capture or flip, are a draw.',
   'leisure.hiddenIntro':
-    'The generals start face up. Each side shuffles its other pieces. Move a covered piece as the piece normally on that square, then reveal it.',
+    'The generals start face up. Shuffle all 30 other pieces together. Move a covered piece by its starting square, then reveal it. Its colour decides who controls it.',
   'leisure.after': 'After revealing',
   'leisure.afterRule':
-    'Revealed pieces move as themselves. Advisors may leave the palace and elephants may cross the river. Both sides see the face of a captured hidden piece.',
+    'Revealed pieces move as themselves. Advisors may leave the palace and elephants may cross the river. Either side can take any covered piece, even their own. Both see what it was.',
   'leisure.ending': 'Win, loss and draw',
   'leisure.hiddenEnd':
-    'Generals may not face each other. Checkmate or having no legal move loses. Three occurrences of the same position with the same side to move, or 120 turns without a capture, are a draw.',
+    'Generals may not face each other. If you reveal an enemy piece that checks you, your opponent must take your general on the next move to win that way. Otherwise, checkmate or no legal moves loses. Three repeats with the same side to move or 120 turns without a capture draw the game.',
+  'leisure.canTake': 'Take the {piece}',
+  'leisure.losses': 'Pieces lost by {side} · {n}',
+  'leisure.chat': 'Chat with the computer',
+  'leisure.localChat': 'This game only. The computer uses preset replies.',
   'leisure.return': 'Back to board',
   'leisure.on': 'On',
   'leisure.off': 'Off',

@@ -4,6 +4,7 @@ import {
   leisureCheck,
   leisureKey,
   leisureMoves,
+  leisureRemaining,
   leisureTargets,
   newLeisure,
   playLeisure,
@@ -175,18 +176,22 @@ test('翻翻棋吃光、困毙、三次重复、60 手边界，终局不可再�
   assert.equal(step({ ...newLeisure('flip'), quiet: 59 }, 0).quiet, 0);
 });
 
-test('揭棋分色洗子，明将帅，首手按马走，落子揭车后立即按车走', () => {
+test('揭棋红黑混洗，明将帅，首手按马走，落子揭车后立即按车走', () => {
   const g = newLeisure('hidden', seeded(7));
   assert.equal(g.human, 'red');
-  assert.equal(leisureMoves(g.position).length, 44);
+  assert.equal(leisureMoves(g.position).length, 50);
   assert.equal(g.position.down.filter(Boolean).length, 30);
   assert.equal(g.secrets[4], null);
   assert.equal(g.secrets[85], null);
-  for (const [i, p] of g.secrets.entries())
-    if (p) {
-      assert.equal(p.side, g.position.board[i]?.side);
-      assert.notEqual(p.kind, 'k');
-    }
+  for (const side of ['red', 'black'] as const) {
+    assert.equal(g.secrets.filter((p) => p?.side === side).length, 15);
+    assert(
+      g.secrets.some(
+        (p, i) => p?.side === side && g.position.board[i]?.side !== side,
+      ),
+    );
+  }
+  assert(!g.secrets.some((p) => p?.kind === 'k'));
   const r = g.secrets.findIndex((p) => p?.side === 'red' && p.kind === 'r');
   [g.secrets[82], g.secrets[r]] = [g.secrets[r], g.secrets[82]];
   assert.deepEqual(targets(g, 82), [63, 65]);
@@ -198,6 +203,103 @@ test('揭棋分色洗子，明将帅，首手按马走，落子揭车后立即�
   const reply = step(n, 27, 36);
   assert(targets(reply, 65).includes(66));
   assert(!targets(reply, 65).includes(82));
+});
+
+function putUnder(g: LeisureGame, at: number, side: Side, kind: Kind) {
+  const where = g.secrets.findIndex((p) => p?.side === side && p.kind === kind);
+  assert(where >= 0 && g.position.down[at]);
+  [g.secrets[at], g.secrets[where]] = [g.secrets[where], g.secrets[at]];
+}
+
+test('将帅都能吃左右暗子，不能吃己方明子，折损只按真实身份计算', () => {
+  for (const [king, side] of [
+    [85, 'red'],
+    [4, 'black'],
+  ] as const) {
+    const g = newLeisure('hidden', seeded(3));
+    g.position.turn = side;
+    for (const to of [king - 1, king + 1]) {
+      for (const owner of ['red', 'black'] as const) {
+        putUnder(g, to, owner, 'r');
+        const n = step(g, king, to);
+        assert.equal(n.position.board[to], g.position.board[king]);
+        assert.equal(n.last?.captured, g.secrets[to]);
+        assert.equal(n.last?.tookHidden, true);
+        assert.equal(n.position.turn, opposite(side));
+        assert.equal(n.position.unseen.length, 29);
+        assert.equal(n.position.down[to], false);
+        const before = leisureRemaining(g.position);
+        const after = leisureRemaining(n.position);
+        assert.equal(new Set(before).size, 32);
+        assert.deepEqual(
+          new Set(after),
+          new Set(before.filter((p) => p !== g.secrets[to])),
+        );
+      }
+      const faceUp = structuredClone(g);
+      faceUp.position.down[to] = false;
+      assert.equal(step(faceUp, king, to), faceUp);
+    }
+  }
+});
+
+test('揭出敌车反将自己，下一手吃将才结束，红黑双方对称', () => {
+  for (const [side, from, to, king] of [
+    ['red', 83, 67, 85],
+    ['black', 2, 22, 4],
+  ] as const) {
+    const g = newLeisure('hidden', seeded(9));
+    g.position.turn = side;
+    const other = opposite(side);
+    putUnder(g, from, other, 'r');
+    const n = step(g, from, to);
+    assert.equal(n.result, null);
+    assert.equal(n.position.turn, other);
+    assert.equal(n.position.board[to]?.side, other);
+    assert.equal(n.position.takeGeneralFrom, to);
+    assert(leisureCheck(n.position, side));
+    assert(targets(n, to).includes(king));
+    assert.deepEqual(chooseLeisureMove(n.position, seeded(99)), {
+      from: to,
+      to: king,
+    });
+    const win = step(n, to, king);
+    assert.deepEqual(win.result, { winner: other, reason: 'general' });
+    assert.equal(win.last?.captured?.kind, 'k');
+    assert.equal(win.position.board[king]?.kind, 'r');
+    assert.equal(chooseLeisureMove(win.position), null);
+    const passed = step(n, to, to + 1);
+    assert.notEqual(passed, n);
+    assert.equal(passed.position.takeGeneralFrom, null);
+    assert.equal(passed.result, null);
+    assert.notEqual(
+      leisureKey(n.position),
+      leisureKey({ ...n.position, takeGeneralFrom: null }),
+    );
+    putUnder(g, from, other, 'h');
+    const safe = step(g, from, to);
+    assert.equal(safe.position.takeGeneralFrom, null);
+    assert.equal(safe.position.board[to]?.side, other);
+    assert(targets(safe, to).length > 0);
+  }
+});
+
+test('揭出的炮若被牵制，不能吃帅后让自己的将被将军', () => {
+  const g = newLeisure('hidden', seeded(50));
+  const red = step(g, 70, 67);
+  const black = step(red, 25, 79);
+  const n = step(black, 58, 49);
+  // Removing the black cannon would leave one screen between red's
+  // cannon on 67 and black's general on 4.
+  assert.equal(n.position.board[49]?.kind, 'c');
+  assert.equal(n.position.board[67]?.kind, 'c');
+  assert.equal(n.position.takeGeneralFrom, null);
+  assert(!targets(n, 49).includes(85));
+  assert.equal(step(n, 49, 85), n);
+  assert.notDeepEqual(chooseLeisureMove(n.position, seeded(1)), {
+    from: 49,
+    to: 85,
+  });
 });
 
 test('揭棋吃暗子同时公开双方身份，旧棋盘与未见库存保持一致', () => {
@@ -228,6 +330,7 @@ test('揭棋士出宫、象过河、马腿与象眼、将帅照面与应将', ()
   assert(targets(g, 47).includes(31));
   assert(targets(g, 82).includes(63));
   assert(!targets(g, 49).includes(50));
+  assert.equal(step(g, 49, 50), g);
   g.position.down[66] = true;
   g.position.down[47] = true;
   assert(!targets(g, 66).includes(56));
@@ -344,6 +447,12 @@ test('两种玩法连续走子和应手时，手数、库存、阵营和终局�
       const secrets = next.secrets.filter((p): p is Piece => !!p);
       assert.equal(secrets.length, next.position.down.filter(Boolean).length);
       assert.deepEqual(new Set(secrets), new Set(next.position.unseen));
+      const remaining = leisureRemaining(next.position);
+      assert.equal(new Set(remaining).size, remaining.length);
+      assert.equal(
+        remaining.length,
+        leisureRemaining(game.position).length - (next.last?.captured ? 1 : 0),
+      );
       game = next;
     }
   }

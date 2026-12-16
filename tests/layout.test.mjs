@@ -933,7 +933,6 @@ async function session(task, base, rooms, states) {
           }
           await page.locator('.leisure-point[data-landing]').waitFor();
           await page.locator('.leisure-point:enabled').first().waitFor();
-          await page.locator('.leisure-gear').click();
           await page.locator('.leisure-resign').click();
           await page.locator('.leisure-actions button').last().click();
           await page.locator('.leisure-verdict').waitFor();

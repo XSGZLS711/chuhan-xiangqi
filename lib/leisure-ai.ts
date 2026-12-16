@@ -15,14 +15,19 @@ const values = {
   hidden: { k: 500, a: 23, e: 26, r: 95, h: 47, c: 51, p: 15 },
 };
 
-// Estimate an unopened victim from the pieces still missing on that side.
-function value(pos: LeisurePosition, i: number) {
+// A starting square tells us how a covered piece moves, never its colour.
+// Losing our own piece costs just as much as taking theirs gains.
+function gain(pos: LeisurePosition, i: number) {
   const piece = pos.board[i];
   if (!piece) return 0;
   const worth = values[pos.mode];
   if (!pos.down[i]) return worth[piece.kind];
-  const pool = pos.unseen.filter((p) => p.side === piece.side);
-  return pool.reduce((v, p) => v + worth[p.kind], 0) / Math.max(pool.length, 1);
+  return (
+    pos.unseen.reduce(
+      (v, p) => v + (p.side === pos.turn ? -1 : 1) * worth[p.kind],
+      0,
+    ) / Math.max(pos.unseen.length, 1)
+  );
 }
 
 function distance(from: number, to: number, cols: number) {
@@ -64,12 +69,13 @@ function replyScore(
   history: readonly string[],
 ) {
   const next = leisureAfter(pos, move, face);
+  if (next.takeGeneralFrom !== null) return -values.hidden.k;
   const replies = leisureMoves(next);
   if (!replies.length) return 10000;
   let loss = 0;
   for (const reply of replies) {
     if (reply.from !== reply.to && next.board[reply.to]) {
-      loss = Math.max(loss, value(next, reply.to));
+      loss = Math.max(loss, gain(next, reply.to));
     }
   }
   const check = leisureCheck(next, next.turn);
@@ -90,9 +96,11 @@ export function chooseLeisureMove(
   const moves = leisureMoves(pos);
   if (!pos.turn || !moves.length) return null;
   const flip = pos.mode === 'flip';
-  const pool = flip
-    ? pos.unseen
-    : pos.unseen.filter((p) => p.side === pos.turn);
+  if (pos.takeGeneralFrom !== null) {
+    const win = moves.find(({ to }) => pos.board[to]?.kind === 'k');
+    if (win) return win;
+  }
+  const pool = pos.unseen;
   const samples =
     flip || pool.length <= 3
       ? pool
@@ -104,7 +112,7 @@ export function chooseLeisureMove(
   let high = -Infinity;
   for (const move of moves) {
     const { from, to } = move;
-    let score = value(pos, to) + pursuit(pos, move) + random() * 2.4;
+    let score = gain(pos, to) + pursuit(pos, move) + random() * 2.4;
     if (pos.down[from]) {
       score += flip ? 9 : 1;
       score +=

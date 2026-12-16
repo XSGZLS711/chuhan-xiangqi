@@ -204,13 +204,17 @@ const messages: Record<MessageKey, string> = {
   'leisure.flipEnd':
     'Hết quân hoặc không thể đi hay lật là thua. Hòa nếu thế cờ lặp ba lần với cùng bên đến lượt, hoặc sau 60 lượt không ăn và không lật.',
   'leisure.hiddenIntro':
-    'Hai Tướng được lật ngửa. Các quân còn lại của mỗi bên được trộn riêng và úp xuống. Nước đầu đi theo vị trí ban đầu, sau đó lật quân.',
+    'Hai Tướng lật ngửa. Trộn chung 30 quân còn lại của hai bên. Quân úp đi theo vị trí ban đầu rồi mới mở. Quân mở thuộc bên có màu tương ứng.',
   'leisure.after': 'Sau khi mở',
   'leisure.afterRule':
-    'Quân đã mở đi theo đúng loại quân. Sĩ được ra khỏi cung, Tượng được qua sông. Cả hai bên đều thấy quân úp bị ăn.',
+    'Quân mở đi đúng loại quân. Sĩ được ra khỏi cung, Tượng được qua sông. Có thể ăn bất kỳ quân úp nào, kể cả quân mình. Cả hai bên cùng thấy quân bị ăn.',
   'leisure.ending': 'Thắng, thua và hòa',
   'leisure.hiddenEnd':
-    'Hai Tướng không được đối mặt. Bị chiếu bí hoặc hết nước đi là thua. Hòa nếu thế cờ lặp ba lần với cùng bên đến lượt, hoặc sau 120 lượt không ăn quân.',
+    'Hai Tướng không được đối mặt. Nếu mở ra quân địch chiếu mình, đối thủ phải ăn Tướng ngay nước sau mới thắng theo cách này. Các trường hợp khác, bị chiếu bí hoặc hết nước đi là thua. Hòa nếu thế cờ lặp ba lần với cùng bên đến lượt hoặc sau 120 lượt không ăn quân.',
+  'leisure.canTake': 'Ăn {piece}',
+  'leisure.losses': '{side} mất {n} quân',
+  'leisure.chat': 'Trò chuyện với máy',
+  'leisure.localChat': 'Chỉ trong ván này. Máy dùng câu trả lời có sẵn.',
   'leisure.return': 'Về bàn cờ',
   'leisure.on': 'Bật',
   'leisure.off': 'Tắt',

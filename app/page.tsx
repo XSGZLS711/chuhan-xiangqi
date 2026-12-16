@@ -1254,6 +1254,10 @@ export default function Home({ returning = false }: { returning?: boolean }) {
         mode={leisure}
         moveEffects={settings.moveEffects}
         sound={sound}
+        silence={() => audioRef.current?.silence()}
+        clip={(src) => {
+          if (soundRef.current) audioRef.current?.clip(src);
+        }}
         onSound={toggleSound}
         unlock={unlockSound}
         play={playSound}
