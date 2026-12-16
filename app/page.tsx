@@ -13,7 +13,9 @@ import { flushSync } from 'react-dom';
 import { changeMap } from '@/web/puzzle-transition';
 import { apiError, invitationUrl, type ApiError } from '@/lib/client-api';
 import {
+  createLeisureRoom,
   createRoom,
+  type SyncedRoom as PublicRoom,
   openSession,
   startRoomSync,
   type RoomSync,
@@ -43,6 +45,7 @@ import {
   steamControl,
 } from '@/lib/mobile-game';
 import { useGameViewport } from '@/lib/use-game-viewport';
+import type { LeisureMode } from '@/lib/leisure';
 import { useAutoArchive } from '@/lib/use-auto-archive';
 import { archiveGame } from '@/lib/archive';
 import { gameArchive } from '@/lib/archive-storage';
@@ -80,7 +83,6 @@ import {
   started,
   TIME_OPTIONS,
   UNDO_RULES,
-  type PublicRoom,
   type TimeControl,
   type UndoRule,
 } from '@/lib/game';
@@ -156,6 +158,7 @@ const MobileDock = fromRoomUi('MobileDock');
 const GameTopBar = fromRoomUi('GameTopBar');
 const ClubDialogContent = fromRoomUi('ClubDialogContent');
 const LeisureOptions = fromRoomUi('LeisureOptions');
+const LeisureTable = fromRoomUi('LeisureTable');
 const LobbyAiSetup = fromRoomUi('LobbyAiSetup');
 const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
@@ -306,6 +309,9 @@ export default function Home({
     >(null),
     [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null);
   const cardSource = useRef<HTMLElement>(null);
+  const leisureSource = useRef<HTMLButtonElement>(null);
+  const [returnToAI, setReturnToAI] = useState(false);
+  const [leisure, setLeisure] = useState<LeisureMode | null>(null);
   // The dialog keeps the last one's content while it fades out, so closing 建房 does not
   // flash the 对局规则 title on its way out.
   const [shown, setShown] = useState(modal);
@@ -324,13 +330,13 @@ export default function Home({
     [boardEffect, setBoardEffect] = useState<BoardEffect | null>(null),
     [sheet, setSheet] = useState<'record' | null>(null);
   const archiveFailed = useAutoArchive(
-    room,
+    room?.leisure ? null : room,
     room ? `friend:${room.id}:${room.round}` : null,
     { kind: 'friend' },
     room?.you ?? null,
     !!account.user,
   );
-  const viewportStyle = useGameViewport(!!room);
+  const viewportStyle = useGameViewport(!!room && !room.leisure);
   const roomRef = useRef<PublicRoom | null>(null),
     nameRef = useRef(name),
     localeRef = useRef(locale),
@@ -415,12 +421,13 @@ export default function Home({
       setMessage(note('msg.restored'));
     } else setMessage((m) => (m?.connection ? null : m));
     if (prev?.id === r.id && prev.version !== r.version) {
-      const feedback = updateFeedback(prev, r);
-      feedbackSounds(
-        endSounds(feedback.sounds, viewModeRef.current === 'live'),
-        r.history.at(-1),
-        flippedRef.current,
-      ).forEach((sound) => playSound(...sound));
+      const feedback = r.leisure ? null : updateFeedback(prev, r);
+      if (feedback)
+        feedbackSounds(
+          endSounds(feedback.sounds, viewModeRef.current === 'live'),
+          r.history.at(-1),
+          flippedRef.current,
+        ).forEach((sound) => playSound(...sound));
       // A quick phrase is read aloud, in the viewer's language where we have a voice.
       const said = newPhrase(prev.chat, r.chat),
         voice = said && phraseSound(localeRef.current, said);
@@ -432,8 +439,8 @@ export default function Home({
         setMessage({
           text: { room: { note: told, board: r.board, history: r.history } },
         });
-      if (feedback.reset) setBoardEffect(null);
-      if (feedback.effect && viewModeRef.current === 'live')
+      if (feedback?.reset) setBoardEffect(null);
+      if (feedback?.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
       // Chat, renaming and offers also advance the version. Only a changed
       // position or seat should put down the piece the player is holding.
@@ -484,28 +491,35 @@ export default function Home({
   // The room's own socket, or held polls where it cannot get through (`lib/room-sync.ts`).
   useEffect(() => {
     if (!roomId || !ready) return;
-    const sync = startRoomSync(roomId, {
-      onRoom(r) {
-        update(r);
-        if (
-          !r.you &&
-          !seated(r) &&
-          autoJoin.current !== roomId &&
-          new URLSearchParams(location.search).get('spectate') !== '1'
-        ) {
-          autoJoin.current = roomId;
-          sync.send('join', { name: nameRef.current }).catch((e: ApiError) => {
-            autoJoin.current = '';
-            if (e.status !== 409) setMessage(problem(e, 'join-failed'));
-          });
-        }
+    const sync = startRoomSync(
+      roomId,
+      {
+        onRoom(r) {
+          update(r);
+          if (
+            !r.you &&
+            !seated(r) &&
+            autoJoin.current !== roomId &&
+            new URLSearchParams(location.search).get('spectate') !== '1'
+          ) {
+            autoJoin.current = roomId;
+            sync
+              .send('join', { name: nameRef.current })
+              .catch((e: ApiError) => {
+                autoJoin.current = '';
+                if (e.status !== 409) setMessage(problem(e, 'join-failed'));
+              });
+          }
+        },
+        onLost(e) {
+          interrupted.current = !!roomRef.current;
+          setConnection('offline');
+          setMessage(problem(e, 'connection-lost'));
+        },
       },
-      onLost(e) {
-        interrupted.current = !!roomRef.current;
-        setConnection('offline');
-        setMessage(problem(e, 'connection-lost'));
-      },
-    });
+      undefined,
+      roomRef.current?.leisure ? roomRef.current : undefined,
+    );
     syncRef.current = sync;
     return () => {
       sync.stop();
@@ -592,37 +606,42 @@ export default function Home({
     setBusy(true);
     // A new room notice can arrive before this action's acknowledgement.
     setMessage(null);
+    const creating = kind === 'create' || kind === 'create-leisure';
+    const sync = syncRef.current;
+    const currentRequest = () =>
+      alive.current &&
+      pendingAction.current === request &&
+      (creating ? location.pathname !== '/ai/' : sync === syncRef.current);
     try {
-      const sync = syncRef.current;
-      if (kind !== 'create' && !sync)
-        throw apiError(null, 0, 'network-unstable');
+      if (!creating && !sync) throw apiError(null, 0, 'network-unstable');
       const data =
-        kind === 'create'
-          ? await createRoom(
-              String(extra.name),
-              extra.clock as TimeControl,
-              extra.side === 'black' ? 'black' : 'red',
-              undefined,
-              extra.undo as UndoRule,
-            )
-          : await sync!.send(kind, extra);
-      if (pendingAction.current !== request) return false;
-      // Leaving for the daily board unmounts the lobby without unloading
-      // the document. A late room response must not rewrite the new URL.
-      if (!alive.current || (kind === 'create' && location.pathname === '/ai/'))
-        return false;
+        kind === 'create-leisure'
+          ? await createLeisureRoom(name, extra.mode as LeisureMode)
+          : kind === 'create'
+            ? await createRoom(
+                String(extra.name),
+                extra.clock as TimeControl,
+                extra.side === 'black' ? 'black' : 'red',
+                undefined,
+                extra.undo as UndoRule,
+              )
+            : await sync!.send(kind, extra);
+      // The map and daily challenge keep the document. A late response
+      // cannot take back the URL or act on a newer room.
+      if (!currentRequest()) return false;
       update(data);
       if (kind !== 'chat' && kind !== 'name') setSelected(null);
-      if (kind === 'create') {
+      if (creating) {
         setReady(true);
         setRoomId(data.id);
-        history.replaceState(null, '', '?room=' + data.id);
+        if (data.leisure) history.pushState(null, '', '?room=' + data.id);
+        else history.replaceState(null, '', '?room=' + data.id);
         // Straight to the table: its 邀请 copies the link.
         setModal(null);
       }
       return true;
     } catch (e) {
-      if (pendingAction.current === request)
+      if (currentRequest())
         setMessage(problem(e, 'network-unstable'));
       return false;
     } finally {
@@ -782,9 +801,13 @@ export default function Home({
     // A room owns its socket, seat and clock. Crossing that boundary in
     // browser history must open the destination just like following its link.
     if (currentRoom() !== roomId) return location.reload();
-    if (roomId) return;
+    // The local table handles Back itself to confirm an unfinished game.
+    if (roomId || leisure) return;
     // The parent owns the daily board's history and transition.
     if (location.pathname === '/ai/' && new URLSearchParams(location.search).has('daily')) return;
+    const mode = history.state?.leisure;
+    if ((mode === 'flip' || mode === 'hidden') && !pendingAction.current)
+      setLeisure(mode);
     const next = clubPage();
     // Entering the map used to unload this page. A late create response
     // must not put a friend room under /ai/ or unlock a newer request.
@@ -808,7 +831,7 @@ export default function Home({
           ?.focus({ preventScroll: true });
       }
     });
-  }, [roomId, tab, setTab]);
+  }, [roomId, leisure, tab, setTab]);
   useEffect(() => {
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
@@ -891,17 +914,30 @@ export default function Home({
   /** Phones and tablets get the system share sheet (WeChat, WhatsApp, a contact); elsewhere,
    * or where it is refused (WeChat's own browser), the link is copied. */
   async function copyInvite() {
-    if (navigator.share && matchMedia('(pointer: coarse)').matches)
+    const variant = room?.leisure?.position.mode;
+    if (navigator.share && (variant || matchMedia('(pointer: coarse)').matches))
       try {
-        await navigator.share({ text: t('msg.inviteShare'), url: inviteUrl });
+        const title = variant
+          ? t('brand.name') +
+            ' · ' +
+            t(variant === 'flip' ? 'lobby.flip' : 'lobby.hidden')
+          : undefined;
+        await navigator.share({
+          title,
+          text: t('msg.inviteShare'),
+          url: inviteUrl,
+        });
         return;
       } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') return;
+        if ((e as { name?: string } | null)?.name === 'AbortError') return;
+        if (room?.id !== roomRef.current?.id) return;
       }
     try {
       await navigator.clipboard.writeText(inviteUrl);
-      setMessage(note('msg.inviteCopied'));
+      if (room?.id === roomRef.current?.id)
+        setMessage(note('msg.inviteCopied'));
     } catch {
+      if (room?.id !== roomRef.current?.id) return;
       setModal('invite');
       setMessage(note('msg.copyManually'));
     }
@@ -1290,6 +1326,7 @@ export default function Home({
       <button
         className="dialog-x"
         aria-label={t('dialog.close')}
+        disabled={modal === 'leisure' && busy}
         onClick={() => setModal(null)}
       >
         <X size={19} />
@@ -1313,6 +1350,83 @@ export default function Home({
   );
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
+  const notice = !message
+    ? ''
+    : 'key' in message.text
+      ? t(message.text.key)
+      : 'error' in message.text
+        ? errorText(locale, message.text.error)
+        : room?.leisure &&
+            typeof message.text.room.note !== 'string' &&
+            message.text.room.note.key === 'declined'
+          ? t(
+              message.text.room.note.offer === 'undo'
+                ? 'note.declinedUndo'
+                : 'note.declinedDraw',
+              {
+                side: playerName(
+                  locale,
+                  room.players[message.text.room.note.side]?.name ??
+                    NAME.player,
+                ),
+              },
+            )
+          : noteText(locale, message.text.room, notation);
+  const mode = room?.leisure?.position.mode ?? (lobby && leisure);
+  if (mode)
+    return (
+      <LeisureTable
+        key={room ? room.id + ':' + room.round : mode}
+        mode={mode}
+        friend={
+          room?.leisure
+            ? {
+                room,
+                view: room.leisure,
+                preparing,
+                busy,
+                action,
+                invite: copyInvite,
+                manual: modal === 'invite' ? inviteUrl : '',
+                closeInvite: () => setModal(null),
+                notice,
+                reconnect: connection === 'offline' ? reconnect : undefined,
+                now: tick + clockOffset,
+              }
+            : undefined
+        }
+        moveEffects={settings.moveEffects}
+        resultEffects={settings.resultEffects}
+        sound={sound}
+        silence={() => audioRef.current?.silence()}
+        clip={(src) => {
+          if (soundRef.current) audioRef.current?.clip(src);
+        }}
+        onSound={toggleSound}
+        unlock={unlockSound}
+        play={playSound}
+        onExit={() => {
+          if (room) {
+            syncRef.current?.stop();
+            syncRef.current = null;
+            roomRef.current = null;
+            pendingAction.current = null;
+            setBusy(false);
+            autoJoin.current = '';
+            interrupted.current = false;
+            setMessage(null);
+            setRoom(null);
+            setRoomId('');
+            setReadyUntil(0);
+            setFlipped(false);
+            history.replaceState(null, '', location.pathname);
+          }
+          setReturnToAI(!room);
+          setLeisure(null);
+          setModal('leisure');
+        }}
+      />
+    );
   return (
     <main
       className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
@@ -1567,13 +1681,7 @@ export default function Home({
       )}
       {message && !restored && !(room && message.connection) && (
         <output className="notice">
-          <span>
-            {'key' in message.text
-              ? t(message.text.key)
-              : 'error' in message.text
-                ? errorText(locale, message.text.error)
-                : noteText(locale, message.text.room, notation)}
-          </span>
+          <span>{notice}</span>
           <button
             aria-label={t('notice.dismiss')}
             onClick={() => setMessage(null)}
@@ -1597,9 +1705,11 @@ export default function Home({
           onDaily={onDaily}
           signedIn={!!account.user}
           friendDisabled={busy}
+          leisureRef={leisureSource}
           openCard={modal ? card : null}
           onMap={openMap}
           onOpen={(mode, tile) => {
+            setReturnToAI(false);
             cardSource.current = tile;
             setModal(mode);
           }}
@@ -1883,16 +1993,38 @@ export default function Home({
         key={lobby ? 'lobby' : 'room'}
         open={modal !== null}
         onOpenChange={(open) => {
-          if (!open) setModal(null);
+          if (!open && !(modal === 'leisure' && busy)) setModal(null);
         }}
       >
         <ClubDialogContent
           card={card}
-          source={cardSource}
+          source={card === 'leisure' ? leisureSource : cardSource}
           className={`chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`}
         >
           {dialogHeading}
-          {shown === 'leisure' && <LeisureOptions />}
+          {shown === 'leisure' && (
+            <>
+              <LeisureOptions
+                busy={busy}
+                initialAI={returnToAI}
+                connecting={!ready && connection === 'loading'}
+                onPlay={(mode, ai) => {
+                  if (pendingAction.current) return;
+                  unlockSound();
+                  if (!ai) {
+                    void action('create-leisure', { mode });
+                    return;
+                  }
+                  history.pushState({ leisure: mode }, '');
+                  setModal(null);
+                  setLeisure(mode);
+                }}
+              />
+              {message && 'error' in message.text && (
+                <p role="alert">{notice}</p>
+              )}
+            </>
+          )}
           {shown === 'ai' && <LobbyAiSetup />}
           {(shown === 'invite' || shown === 'rules') && (
             <DialogDescription>

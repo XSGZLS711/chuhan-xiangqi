@@ -425,6 +425,7 @@ try {
       (await page.evaluate(() => crossOriginIsolated)),
   );
 
+  await page.goto(base + '/');
   await page.evaluate(() => {
     window.offlineLobby = true;
   });
@@ -436,6 +437,23 @@ try {
     '断网后能从大厅原页进入隔离的每日题',
     (await page.evaluate(() => window.offlineLobby && crossOriginIsolated)) &&
       (await page.locator('.chess-board').isVisible()),
+  );
+
+  await page.goto(base + '/');
+  await page.locator('.lobby-leisure').click();
+  await page.locator('.leisure-pick button').last().click();
+  await page.locator('.leisure-options button').first().click();
+  await page.locator('.leisure-point[data-down]').first().click();
+  await page.locator('.leisure-point:enabled').first().waitFor();
+  check(
+    '断网后翻翻棋棋背可见，电脑完成首个应手',
+    await page
+      .locator('.leisure-point[data-down] img')
+      .evaluateAll(
+        (images) =>
+          images.length === 30 &&
+          images.every((image) => image.naturalWidth > 0),
+      ),
   );
 
   await page.goto(`${base}/?room=${made.id}`);

@@ -70,6 +70,7 @@ class AudioContextStub {
     return { ...connection, frequency: param(), Q: { value: 0 } };
   }
   createBuffer(_channels: number, length: number) {
+    assert(length > 0, '音频缓冲区至少需要一帧');
     return { getChannelData: () => new Float32Array(length) };
   }
   createDynamicsCompressor() {
@@ -215,6 +216,7 @@ try {
   flight.play('capture', vault[0][1], 0, 'leap');
   assert(sources.every((source) => source.start >= 10));
   assert(sources.some((source) => source.start < 10 + vault[0][1] - 0.1));
+  flight.play('capture', 0, 0, 'leap');
   // The deal knocks once for each of the 32 pieces (synthesized: two voices each).
   sources.length = 0;
   flight.play('deal');
@@ -302,6 +304,15 @@ try {
     ].filter((source) => source.start >= 0 && !source.stops.length);
     assert.equal(both.length, 1);
     near(both[0].start, 10.48);
+    sources.length = nodes.length = 0;
+    const greeting = '/sounds/phrases/zh-greet.mp3';
+    caller.clip(greeting);
+    caller.silence();
+    await settle();
+    assert.equal(call(greeting).length, 0, '离开时仍在加载的语音不能迟到');
+    caller.clip(greeting);
+    await settle();
+    assert.equal(call(greeting).length, 1, '下一局仍可使用已加载的语音');
     caller.close();
   } finally {
     globalThis.fetch = originalFetch;

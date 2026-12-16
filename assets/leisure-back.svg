@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 60 63" width="60" height="63">
+ <defs>
+  <linearGradient id="woodside" x1="0" y1=".1" x2="1" y2=".12">
+   <stop stop-color="#4b2415"/><stop offset=".11" stop-color="#67341d"/>
+   <stop offset=".26" stop-color="#995734"/><stop offset=".45" stop-color="#67341d"/>
+   <stop offset=".84" stop-color="#36190e"/><stop offset=".95" stop-color="#4b2415"/><stop offset="1" stop-color="#67341d"/>
+  </linearGradient>
+  <radialGradient id="heart" cx=".22" cy=".12" r="1.03">
+   <stop stop-color="#b57d4d"/><stop offset=".5" stop-color="#94552f"/>
+   <stop offset=".92" stop-color="#67351e"/><stop offset="1" stop-color="#4d291c"/>
+  </radialGradient>
+  <linearGradient id="bevel" x1=".28" y1="0" x2=".68" y2="1">
+   <stop stop-color="#f1bc80"/><stop offset=".18" stop-color="#b57d4d"/><stop offset=".55" stop-color="#94552f"/>
+   <stop offset=".87" stop-color="#4b2415"/><stop offset="1" stop-color="#36190e"/>
+  </linearGradient>
+  <linearGradient id="gloss" x1=".35" y1=".05" x2=".6" y2=".97">
+   <stop stop-color="#fff6cb" stop-opacity=".52"/><stop offset=".16" stop-color="#fff0bd" stop-opacity=".08"/>
+   <stop offset=".58" stop-color="#fff0bd" stop-opacity="0"/><stop offset="1" stop-color="#2c1309" stop-opacity=".36"/>
+  </linearGradient>
+  <linearGradient id="cutlight" x1=".15" y1=".1" x2=".82" y2=".96">
+   <stop stop-color="#482516" stop-opacity=".93"/><stop offset=".46" stop-color="#482516" stop-opacity=".51"/>
+   <stop offset=".6" stop-color="#f1bc80" stop-opacity=".34"/><stop offset="1" stop-color="#f1bc80" stop-opacity=".52"/>
+  </linearGradient>
+  <clipPath id="circle"><circle cx="0" cy="0" r="25.5"/></clipPath>
+  <g id="fibre" fill="none" stroke-linecap="round">
+   <path stroke="#2c1309" stroke-width=".68" opacity=".32" d="M-30 -23Q-19 -22 -10 -24T32 -21M-29 -19Q-10 -22 -4 -21T22 -18M-31 -14C-8 -15 -20 -22 14 -16L32 -15M-30 -10C-3 -13 -22 -22 11 -14S28 -13 36 -11M-30 -9C-14 -10 -12 -12 -5 -12S7 -11 12 -10 24 -11 31 -9M-29 -4Q-19 -6 -7 -6C6 -6 6 -3 22 -6L32 -7M-35 -.8C-5 -7 -5 -1 11 -3S23 -4 33 -3M-35 .3C-8 -4 -8 3 3 -1S24 -5 38 0M-29 5C-17 4 -17 .3 5 2S16 .2 32 1M-29 10C-11 5 10 11 20 7Q23 6 32 6M-29 14C-5 6 -3 17 11 12S26 9 32 10M-32 15Q-18 14 -13 13T9 15 35 13M-32 18C-18 14 -9 14 8 17S21 14 31 14M-28 20Q-12 16 -4 18T25 21M-27 23Q-14 21 -1 22T26 25"/>
+   <path fill="#2c1309" opacity=".24" d="M-25 -13C-15 -11 2 -22 18 -14Q-5 -18 -25 -13M-27 -6C1 -10 2 -4 30 -9C-1 -1 -2 -10 -27 -6M-31 6Q-19 3 -8 4C9 5 14 3 30 0C10 7 0 4 -7 5C-16 4 -20 6 -31 6M-26 12C-4 6 -2 13 6 11S18 7 29 8C10 9 13 16 1 13S-15 11 -26 12M-26 21Q-6 15 24 24Q-5 17 -26 21"/>
+   <path stroke="#ffc990" stroke-width=".62" opacity=".33" d="M-26 -18Q-9 -23 7 -19L26 -17M-24 -12C-6 -15 -5 -17 4 -14S15 -12 25 -12M-21 -6C-4 -12 -5 -5 26 -9M-31 -2C-12 -5 -4 1 10 -3T27 -2M-25 2C-16 0 -5 3 5 .8M-29 7C-4 3 8 12 30 2M-25 14C-5 8 -4 16 6 14S17 10 25 11M-30 17Q-18 15 -10 16T24 18M-19 23Q-13 21 -2 21"/>
+   <path stroke="#ffc990" stroke-width="1.65" opacity=".115" d="M-25 -15Q-7 -22 17 -14M-28 -2C-4 -9 4 -1 29 -7M-31 8Q-14 6 3 7T30 5M-27 17Q-13 12 3 16T22 15"/>
+  </g>
+  </defs>
+ <g>
+   <ellipse rx="27.5" ry="27.8" cy="4.8" fill="#160c06" opacity=".44"/>
+   <path d="M-27.5 0v4a27.5 27 0 0 0 55 0V0Z" fill="url(#woodside)" stroke="#36190e" stroke-width=".75"/>
+   <path d="M-26 10A27.25 26.7 0 0 0 26.2 10" stroke="#f1bc80" stroke-opacity=".33" fill="none" stroke-width=".65"/>
+   <circle r="27.5" fill="url(#bevel)" stroke="#4b2415" stroke-width=".55"/>
+   <circle r="25.9" fill="url(#heart)"/>
+   <g clip-path="url(#circle)"><use href="#fibre" opacity=".64" transform="rotate(-17)"/></g>
+   <circle r="25.8" fill="url(#gloss)" opacity=".59"/>
+   <g fill="none">
+    <circle r="21.85" stroke="#482516" stroke-opacity=".6" stroke-width="1.25"/>
+    <circle r="21.22" stroke="url(#cutlight)" stroke-width=".93"/>
+    <path d="M-19.9 -8.9A21.7 21.7 0 0 1 9 -19.75" stroke="#f1bc80" stroke-opacity=".55" stroke-width=".62"/>
+    <path d="M-12.5 19A22.65 22.65 0 0 0 22.5 .75" stroke="#f1bc80" stroke-opacity=".44" stroke-width=".64"/>
+   </g>
+   <path d="M-26.95 -3A27.08 27.08 0 0 1 8.4 -25.6" fill="none" stroke="#fff6d5" stroke-width=".95" stroke-linecap="round" opacity=".64"/>
+   <path d="M16.2 21.7A27.05 27.05 0 0 0 26.98 1.3" fill="none" stroke="#b57d4d" stroke-width=".74" opacity=".6"/>
+  </g>
+</svg>

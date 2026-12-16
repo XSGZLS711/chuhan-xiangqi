@@ -36,6 +36,146 @@ export type ResultAction = {
 };
 type Seat = { name: string; tag?: string };
 
+type StageProps = {
+  viewer: Side | null;
+  winner: Result['winner'];
+  from: () => Element | null;
+  effect: BoardEffect | null;
+  animate: boolean;
+  onStamp?: (kind: 'mate' | 'result', delay: number) => void;
+};
+
+/** One handover and one blow for all boards. Keep the end effect even if a
+ * later room update arrives before the stamp lands. */
+export function useResultStage({
+  viewer,
+  winner,
+  from,
+  effect,
+  animate,
+  onStamp,
+}: StageProps) {
+  const { locale, t } = useLocale();
+  const boardRef = useRef<HTMLDivElement>(null);
+  // The page clears its effect after a while; the screen keeps the one it opened with.
+  const [stamp] = useState(() => (isEndEffect(effect) ? effect : null));
+  const motion = animate && !reducedMotion();
+  const [landed, setLanded] = useState(false);
+  const me: Side = viewer ?? 'red';
+  const outcome =
+    winner === 'draw'
+      ? 'draw'
+      : viewer === null
+        ? winner
+        : winner === viewer
+          ? 'won'
+          : 'lost';
+  const seal =
+    outcome === 'draw'
+      ? t('result.tally.drawn')
+      : outcome === 'won'
+        ? t('result.won')
+        : outcome === 'lost'
+          ? t('result.lost')
+          : t('result.sideWon', {
+              side: sideShort(locale, winner as Side),
+            });
+
+  // The page's board hands over to this one: it starts where that board stood and settles
+  // into its place on the card, while everything around it changes.
+  const handedOver = useRef(false);
+  useLayoutEffect(() => {
+    if (handedOver.current) return;
+    handedOver.current = true;
+    const node = boardRef.current,
+      source = from()?.getBoundingClientRect();
+    if (!motion || !node?.animate || !source?.width) return;
+    // Board onto board: the frame's wood scales with it, so the two line up exactly.
+    const target = node.getBoundingClientRect(),
+      inner =
+        node
+          .querySelector('.chess-board, .leisure-board')
+          ?.getBoundingClientRect() ?? target;
+    if (!inner.width) return;
+    const scale = source.width / inner.width,
+      x = source.left - target.left - (inner.left - target.left) * scale,
+      y = source.top - target.top - (inner.top - target.top) * scale;
+    node.animate(
+      [
+        {
+          transformOrigin: '0 0',
+          transform: `translate(${x}px, ${y}px) scale(${scale})`,
+        },
+        { transformOrigin: '0 0', transform: 'none' },
+      ],
+      {
+        duration: 720,
+        delay: 40,
+        easing: 'cubic-bezier(.33,.75,.25,1)',
+        fill: 'backwards',
+      },
+    );
+  }, [from, motion]);
+
+  // The stamp waits for the board to settle into the card (760 ms), and its sound for the
+  // stamp.
+  const sound = useEffectEvent((kind: 'mate' | 'result') =>
+    onStamp?.(kind, motion ? STAMP_TIMING.delayMs / 1000 : 0),
+  );
+  useEffect(() => {
+    if (!stamp || landed) return;
+    const timer = setTimeout(
+      () => {
+        setLanded(true);
+        sound(stamp.kind as 'mate' | 'result');
+      },
+      motion ? 820 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [stamp, motion, landed]);
+
+  return { boardRef, motion, stamp, landed, me, outcome, seal };
+}
+
+export function ResultPlayers({
+  me,
+  players,
+  outcome,
+  seal,
+  badgeClass = '',
+}: {
+  me: Side;
+  players: Record<Side, Seat>;
+  outcome: string;
+  seal: string;
+  badgeClass?: string;
+}) {
+  const { locale } = useLocale();
+  const seat = (side: Side) => (
+    <div className={`result-player ${side === me ? 'me' : 'them'}`}>
+      <span className={`avatar ${side}`} aria-hidden="true">
+        {side === 'red' ? '帅' : '将'}
+      </span>
+      <span className="result-player-name">
+        <strong>{players[side].name}</strong>
+        <small>{players[side].tag ?? sideName(locale, side)}</small>
+      </span>
+    </div>
+  );
+  return (
+    <div className="result-players">
+      {seat(me)}
+      <span
+        className={`result-badge ${outcome} ${badgeClass}`.trim()}
+        style={{ '--seal-length': seal.length } as CSSProperties}
+      >
+        {seal}
+      </span>
+      {seat(me === 'red' ? 'black' : 'red')}
+    </div>
+  );
+}
+
 /** The screen after a game, on the lines of the big xiangqi apps: the controls of the game
  * step back and the final position shrinks a little into the middle of the card, where the
  * end's stamp (绝杀, 认输, ...) then lands; the two players slide in from the sides with a
@@ -87,37 +227,22 @@ export default function ResultScreen({
 }) {
   const { locale, t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const boardRef = useRef<HTMLDivElement>(null);
-  // The page clears its effect after a while; the screen keeps the one it opened with.
-  const [stamp] = useState(() => (isEndEffect(effect) ? effect : null));
-  const motion = animate && !reducedMotion();
-  const [landed, setLanded] = useState(false);
+  const { boardRef, motion, stamp, landed, me, outcome, seal } = useResultStage(
+    {
+      viewer,
+      winner: result.winner,
+      from,
+      effect,
+      animate,
+      onStamp,
+    },
+  );
   const [cardError, setCardError] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tally, setTally] = useState<Tally | null>(null);
   // The record shows its old total first; this game is added once the card has settled.
   const [counted, setCounted] = useState(!motion);
-  const me: Side = viewer ?? 'red';
-  const outcome =
-    result.winner === 'draw'
-      ? 'draw'
-      : viewer === null
-        ? result.winner
-        : result.winner === viewer
-          ? 'won'
-          : 'lost';
-  const seal =
-    outcome === 'draw'
-      ? t('result.tally.drawn')
-      : outcome === 'won'
-        ? t('result.won')
-        : outcome === 'lost'
-          ? t('result.lost')
-          : t('result.sideWon', {
-              side: sideShort(locale, result.winner as Side),
-            });
-
   const recordId = record?.id,
     scope = record?.scope,
     { winner, reason } = result;
@@ -143,57 +268,6 @@ export default function ResultScreen({
       clearTimeout(timer);
     };
   }, [recordId, scope, viewer, winner, reason, motion]);
-
-  // The page's board hands over to this one: it starts where that board stood and settles
-  // into its place on the card, while everything around it changes.
-  const handedOver = useRef(false);
-  useLayoutEffect(() => {
-    if (handedOver.current) return;
-    handedOver.current = true;
-    const node = boardRef.current,
-      source = from()?.getBoundingClientRect();
-    if (!motion || !node || !source?.width) return;
-    // Board onto board: the frame's wood scales with it, so the two line up exactly.
-    const target = node.getBoundingClientRect(),
-      inner =
-        node.querySelector('.chess-board')?.getBoundingClientRect() ?? target;
-    if (!inner.width) return;
-    const scale = source.width / inner.width,
-      x = source.left - target.left - (inner.left - target.left) * scale,
-      y = source.top - target.top - (inner.top - target.top) * scale;
-    node.animate(
-      [
-        {
-          transformOrigin: '0 0',
-          transform: `translate(${x}px, ${y}px) scale(${scale})`,
-        },
-        { transformOrigin: '0 0', transform: 'none' },
-      ],
-      {
-        duration: 720,
-        delay: 40,
-        easing: 'cubic-bezier(.33,.75,.25,1)',
-        fill: 'backwards',
-      },
-    );
-  }, [from, motion]);
-
-  // The stamp waits for the board to settle into the card (760 ms), and its sound for the
-  // stamp.
-  const sound = useEffectEvent((kind: 'mate' | 'result') =>
-    onStamp?.(kind, motion ? STAMP_TIMING.delayMs / 1000 : 0),
-  );
-  useEffect(() => {
-    if (!stamp || landed) return;
-    const timer = setTimeout(
-      () => {
-        setLanded(true);
-        sound(stamp.kind as 'mate' | 'result');
-      },
-      motion ? 820 : 0,
-    );
-    return () => clearTimeout(timer);
-  }, [stamp, motion, landed]);
 
   // The table stays mounted behind this screen. Keep Tab on the result
   // actions, but let a friend's take-back dialog above it own its keys.
@@ -303,17 +377,6 @@ export default function ResultScreen({
     },
     { ...review, label: review.label ?? t('review.title') },
   ];
-  const seat = (side: Side) => (
-    <div className={`result-player ${side === me ? 'me' : 'them'}`}>
-      <span className={`avatar ${side}`} aria-hidden="true">
-        {side === 'red' ? '帅' : '将'}
-      </span>
-      <span className="result-player-name">
-        <strong>{players[side].name}</strong>
-        <small>{players[side].tag ?? sideName(locale, side)}</small>
-      </span>
-    </div>
-  );
   return (
     <dialog
       open
@@ -345,16 +408,12 @@ export default function ResultScreen({
         {cardError && (
           <output className="card-error">{t('growth.cardError')}</output>
         )}
-        <div className="result-players">
-          {seat(me)}
-          <span
-            className={`result-badge ${outcome}`}
-            style={{ '--seal-length': seal.length } as CSSProperties}
-          >
-            {seal}
-          </span>
-          {seat(me === 'red' ? 'black' : 'red')}
-        </div>
+        <ResultPlayers
+          me={me}
+          players={players}
+          outcome={outcome}
+          seal={seal}
+        />
         <p className="result-how">{how}</p>
         {/* Laid out before the archive answers, so the board does not move when it does. */}
         {record && (

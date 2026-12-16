@@ -456,7 +456,7 @@ for (const locale of LOCALES) {
         onOpen={() => {}}
         onMap={() => {}}
       />
-      <LeisureOptions />
+      <LeisureOptions onPlay={() => {}} />
       <GrowthPanel games={[game]} practice detail={null} onDetail={() => {}} />
       <GrowthPanel
         games={[game]}
@@ -480,7 +480,11 @@ for (const locale of LOCALES) {
     markup.includes(t(locale, 'lobby.flip')) &&
       markup.includes(t(locale, 'lobby.hidden')),
   );
-  assert.equal(markup.split(t(locale, 'lobby.soon')).length - 1, 2);
+  assert(!markup.includes(t(locale, 'lobby.soon')));
+  assert(
+    markup.includes(t(locale, 'leisure.firstFlip')) &&
+      markup.includes(t(locale, 'leisure.firstMove')),
+  );
   assert(markup.includes(t(locale, 'practice.mates')));
   assert(markup.includes(t(locale, 'growth.title')));
   assert(markup.includes(t(locale, 'growth.daily')));

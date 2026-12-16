@@ -1,8 +1,12 @@
 import { ApiError, apiError, gameFetch } from './client-api';
 import type { ErrorCode } from './errors';
-import type { PublicRoom, TimeControl, UndoRule } from './game';
+import type { PublicRoom as StandardRoom, TimeControl, UndoRule } from './game';
+import type { LeisureMode, LeisureView } from './leisure';
 import type { Side } from './xiangqi';
 import { unpack, type Wire } from './room-wire';
+
+export type SyncedRoom = StandardRoom & { leisure?: LeisureView };
+type PublicRoom = SyncedRoom;
 
 /** Rooms made since the move to Durable Objects have 24-character ids and a socket; the
  * server answers an older 20-character one (once a row in D1) that it is not found. */
@@ -81,6 +85,14 @@ async function post(transport: Transport, body: Record<string, unknown>) {
   return read(data);
 }
 
+export function createLeisureRoom(
+  name: string,
+  mode: LeisureMode,
+  transport = browser,
+) {
+  return post(transport, { action: 'create-leisure', name, mode });
+}
+
 /** A new room with its maker on `side`; the friend who opens the link takes the other. A
  * number is game time alone, as pages before the other rules sent it. `undo` is how its moves
  * are taken back. */
@@ -111,6 +123,7 @@ export function startRoomSync(
   roomId: string,
   handlers: RoomSyncHandlers,
   transport = browser,
+  initial?: SyncedRoom,
 ): RoomSync {
   type Pending = {
     body: Record<string, unknown>;
@@ -120,7 +133,7 @@ export function startRoomSync(
     timer: ReturnType<typeof setTimeout>;
   };
   const pending = new Map<string, Pending>();
-  let latest: PublicRoom | null = null,
+  let latest: PublicRoom | null = initial?.id === roomId ? initial : null,
     stopped = false,
     mode: 'socket' | 'poll' = isLiveRoom(roomId) ? 'socket' : 'poll',
     socket: WebSocket | null = null,
@@ -378,7 +391,11 @@ export function startRoomSync(
   return {
     async send(action, extra) {
       const before = latest;
-      if (action !== 'ready' || !before?.you || !before.ready)
+      const joining = action === 'join' && before?.leisure && !before.you;
+      if (
+        !before ||
+        (!joining && (action !== 'ready' || !before.you || !before.ready))
+      )
         return submit(action, extra);
       try {
         return await submit(action, extra);
@@ -398,7 +415,13 @@ export function startRoomSync(
           latest.version <= before.version
         )
           throw error;
-        if (!latest.ready || latest.ready[before.you]) return latest;
+        // The host can get ready just as a guest follows the invitation.
+        if (joining) {
+          if (latest.players.red && latest.players.black) return latest;
+          return submit('join', extra);
+        }
+        if (!latest.ready || !before.you || latest.ready[before.you])
+          return latest;
         return submit('ready');
       }
     },

@@ -16,6 +16,13 @@ import {
 } from '../lib/game';
 import { pack, unpack, type Wire } from '../lib/room-wire';
 import { opposite, type Side } from '../lib/xiangqi';
+import type { LeisureMode } from '../lib/leisure';
+import {
+  applyLeisure,
+  dealLeisure,
+  publicLeisure,
+  type LeisureMatch,
+} from './leisure-room';
 import { HOLD_MS, ONLINE_MS } from './room-poll';
 import { usage } from './usage';
 
@@ -73,6 +80,7 @@ function nextCheck(room: Room, now: number): number | null {
  * alarm. Rules stay in `lib/game.ts`. */
 export class GameRoom extends DurableObject {
   private room: Room | null = null;
+  private leisure: LeisureMatch | null = null;
   private version = 0;
   private done: string[] = [];
   /** The room as stored, until the next change; sockets get it with their own `you`. */
@@ -105,10 +113,22 @@ export class GameRoom extends DurableObject {
       }>('SELECT state, version, done FROM room WHERE id = 1')
       .toArray()[0];
     if (!row) return;
-    this.packed = JSON.parse(row.state) as Wire<Room>;
+    const saved = JSON.parse(row.state) as
+      | Wire<Room>
+      | { room: Wire<Room>; match: LeisureMatch };
+    if ('match' in saved) {
+      this.leisure = saved.match;
+      this.packed = saved.room;
+    } else this.packed = saved;
     this.room = unpack(this.packed);
     this.version = row.version;
     this.done = JSON.parse(row.done) as string[];
+  }
+
+  private stored() {
+    return JSON.stringify(
+      this.leisure ? { room: this.packed, match: this.leisure } : this.packed,
+    );
   }
 
   async create(
@@ -117,11 +137,13 @@ export class GameRoom extends DurableObject {
     clock: number | TimeControl,
     side: Side = 'red',
     undo: UndoRule = 'free',
+    leisure?: LeisureMode,
   ): Promise<Outcome> {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
     this.room = newFriendRoom(id, seat, clock, now, side, undo);
+    if (leisure) this.leisure = dealLeisure(leisure);
     this.packed = pack(this.room);
     const sql = this.ctx.storage.sql;
     for (const cursor of [
@@ -130,7 +152,7 @@ export class GameRoom extends DurableObject {
       ),
       sql.exec(
         "INSERT INTO room (id, state, version, done) VALUES (1, ?, 0, '[]')",
-        JSON.stringify(this.packed),
+        this.stored(),
       ),
     ]) {
       cursor.toArray();
@@ -306,7 +328,9 @@ export class GameRoom extends DurableObject {
       return { status: 200 };
     const next = structuredClone(room);
     try {
-      applyAction(next, player, action, now);
+      if (this.leisure)
+        this.leisure = applyLeisure(next, this.leisure, player, action, now);
+      else applyAction(next, player, action, now);
     } catch (error) {
       if (error instanceof GameError)
         return { status: error.status, code: error.code };
@@ -327,7 +351,7 @@ export class GameRoom extends DurableObject {
     this.packed = pack(this.room!);
     const cursor = this.ctx.storage.sql.exec(
       'UPDATE room SET state = ?, version = ?, done = ? WHERE id = 1',
-      JSON.stringify(this.packed),
+      this.stored(),
       this.version,
       JSON.stringify(this.done),
     );
@@ -418,6 +442,7 @@ export class GameRoom extends DurableObject {
 
   private personal(player: string, now: number) {
     return {
+      ...(this.leisure ? { leisure: publicLeisure(this.leisure) } : {}),
       players: this.players(now),
       you: player ? playerSide(this.room!, player) : null,
       version: this.version,
