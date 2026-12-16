@@ -242,6 +242,19 @@ try {
         !errors.length,
       errors.join('；'),
     );
+    const ai = page.locator('.lobby-mode-ai');
+    await ai.hover();
+    await page.mouse.down();
+    check(
+      '减少动态效果时按住人机入口，卡片保持原尺寸',
+      await ai.evaluate(
+        (tile) =>
+          tile.matches(':active') &&
+          getComputedStyle(tile).transform === 'none',
+      ),
+    );
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       document.querySelector('.club-me').click();

@@ -674,10 +674,7 @@ html:lang(vi) .club-dialog {
   text-shadow: 0 1px 0 #fff5ce;
   box-shadow: 0 0 1px 1px #ffeea959;
 }
-.lobby-leisure:active .club-front {
-  transform: translateY(2px) rotate(-5deg) scaleY(0.76);
-}
-@media (hover: hover) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .lobby-choices > :not(:disabled):hover {
     filter: brightness(1.055);
     transform: translateY(-2px);
@@ -694,12 +691,20 @@ html:lang(vi) .club-dialog {
   }
 }
 .lobby-choices > :not(:disabled):active {
-  transition-duration: 95ms;
-  transform: scale(0.982);
   filter: brightness(1.075);
 }
-.lobby-endgames-go:active {
-  transform: translateX(-50%) scale(0.96);
+/* A touch link can stay :active for a moment after a fast dismissal. */
+@media (prefers-reduced-motion: no-preference) {
+  .lobby-choices > :not(:disabled):active {
+    transition-duration: 95ms;
+    transform: scale(0.982);
+  }
+  .lobby-leisure:active .club-front {
+    transform: translateY(2px) rotate(-5deg) scaleY(0.76);
+  }
+  .lobby-endgames-go:active {
+    transform: translateX(-50%) scale(0.96);
+  }
 }
 
 /* The art is painted at 257 × 199 (tower 125 × 409). Scale the
