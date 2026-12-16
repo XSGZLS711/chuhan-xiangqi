@@ -230,6 +230,7 @@ html:not(:lang(zh)) .practice-mates {
 .gallery-tabs small {
   margin-left: 8px;
   font: 400 12px/1.4 var(--font-sans);
+  white-space: nowrap;
 }
 .growth-body .gallery-tabs button[aria-pressed='true'] {
   background: transparent;
@@ -287,7 +288,8 @@ html:not(:lang(zh)) .practice-mates {
 }
 .gallery-list button {
   justify-content: center;
-  gap: 4px;
+  align-content: center;
+  gap: 0 4px;
   flex-wrap: wrap;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -359,9 +361,10 @@ html:not(:lang(zh)) .practice-mates {
   }
 }
 @media (max-width: 480px) {
-  html:lang(en) .gallery-list button {
+  html:not(:lang(zh)) .gallery-list button {
     font-size: 13px;
-    padding: 5px 3px;
+    line-height: 1.2;
+    padding: 3px;
   }
 }
 @media (max-height: 640px) {
@@ -382,8 +385,13 @@ html:not(:lang(zh)) .practice-mates {
     padding-block: 3px;
     min-height: 36px;
   }
-  html:lang(en) .gallery-list button {
-    padding: 3px;
+  html:not(:lang(zh)) .gallery-list button {
+    padding: 2px 1px;
+    line-height: 1.15;
+    font-size: 12px;
+  }
+  .gallery-practice {
+    padding-block: 9px;
   }
   .gallery-list:not([hidden]) {
     gap: 5px;
@@ -438,9 +446,6 @@ html:not(:lang(zh)) .practice-mates {
     font-size: 14px;
     line-height: 1.15;
   }
-  .gallery-practice {
-    padding-block: 9px;
-  }
   .gallery-demo .position-diagram {
     width: calc(29 * var(--unit));
   }
@@ -450,12 +455,8 @@ html:not(:lang(zh)) .practice-mates {
   }
   .gallery-line button,
   .gallery-list button,
-  html:lang(en) .gallery-list button,
   .gallery-demo p {
     font-size: 12px;
-  }
-  html:lang(en) .gallery-list button {
-    padding: 2px 1px;
   }
   .gallery-line button {
     padding: 1px;
