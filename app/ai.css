@@ -734,3 +734,30 @@ body:has(.seat-analysis) [data-slot='dialog-overlay'] {
 .seat-analysis .eval-chart-area {
   height: 96px;
 }
+
+/* An earned practice light stays distinct from both the lock and passed stars. */
+.endgame-node.practised:not(.current) .endgame-disc {
+  color: #ffe2a1;
+  border-color: #ebbc68;
+  background: radial-gradient(circle at 50% 34%, #695339, #3e3326 82%);
+  box-shadow:
+    0 0 16px #e2ad535c,
+    inset 0 1px 2px #ffdc9f70;
+}
+.practice-check {
+  color: #ffe19f;
+}
+.endgame-node.locked .endgame-node-heart {
+  left: -4px;
+  right: auto;
+}
+.mate-result [data-slot='dialog-title'].passed svg {
+  display: inline-block;
+  margin-right: 7px;
+  color: #b6d79f;
+  vertical-align: middle;
+}
+.mate-result small {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}

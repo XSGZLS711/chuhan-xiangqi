@@ -641,8 +641,7 @@ export default function Home({
       }
       return true;
     } catch (e) {
-      if (currentRequest())
-        setMessage(problem(e, 'network-unstable'));
+      if (currentRequest()) setMessage(problem(e, 'network-unstable'));
       return false;
     } finally {
       if (pendingAction.current === request) {
@@ -804,7 +803,11 @@ export default function Home({
     // The local table handles Back itself to confirm an unfinished game.
     if (roomId || leisure) return;
     // The parent owns the daily board's history and transition.
-    if (location.pathname === '/ai/' && new URLSearchParams(location.search).has('daily')) return;
+    if (
+      location.pathname === '/ai/' &&
+      new URLSearchParams(location.search).has('daily')
+    )
+      return;
     const mode = history.state?.leisure;
     if ((mode === 'flip' || mode === 'hidden') && !pendingAction.current)
       setLeisure(mode);

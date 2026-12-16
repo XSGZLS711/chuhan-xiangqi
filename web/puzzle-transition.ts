@@ -4,12 +4,17 @@ import '../app/puzzle-transition.css';
 // snapshots here, using the same card and viewport as a real page change.
 let moving: ViewTransition | undefined;
 export function changeMap(from: boolean, to: boolean, draw: () => void) {
-  return changePuzzle('endgames', from, to, draw);
+  void changePuzzle('endgames', from, to, draw);
 }
 export function changeDaily(opening: boolean, draw: () => void) {
   return changePuzzle('daily', !opening, opening, draw);
 }
-function changePuzzle(kind: 'daily' | 'endgames', from: boolean, to: boolean, draw: () => void) {
+function changePuzzle(
+  kind: 'daily' | 'endgames',
+  from: boolean,
+  to: boolean,
+  draw: () => void,
+) {
   const root = document.documentElement;
   const clear = () => {
     delete root.dataset.puzzleTile;

@@ -282,13 +282,10 @@ export default function PuzzleResult({
             ? `${t('endgames.passed')} · ${level} · ${t(capped ? `endgames.stars.capped.${stars as 1 | 2}` : `endgames.stars.${stars}`)}`
             : verdict}
         </DialogDescription>
-        {daily &&
-          solved &&
-          (saved ? (
-            <Streak days={streakDays} />
-          ) : (
-            <p className="puzzle-result-cooling">{t('growth.noSave')}</p>
-          ))}
+        {daily && solved && saved && <Streak days={streakDays} />}
+        {solved && !saved && (
+          <p className="puzzle-result-cooling">{t('growth.noSave')}</p>
+        )}
         {solved && cooling && stars < 3 && (
           <p className="puzzle-result-cooling">
             {tn('endgames.cooling.again', cooling.left)}

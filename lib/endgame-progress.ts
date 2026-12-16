@@ -19,6 +19,8 @@ export type LikedProgress = { on: boolean; t: number };
 export type CoolingProgress = { s: 1 | 2; l: number; t: number };
 export type EndgameProgress = {
   levels: Record<string, LevelProgress>;
+  /** Recognised finishes in practice. Never part of the track's pass counts. */
+  practised: string[];
   liked: Record<string, LikedProgress>;
   cooling: Record<string, CoolingProgress>;
   last: { id: string; t: number } | null;
@@ -26,6 +28,7 @@ export type EndgameProgress = {
 
 export const emptyProgress = (): EndgameProgress => ({
   levels: {},
+  practised: [],
   liked: {},
   cooling: {},
   last: null,
@@ -44,6 +47,16 @@ const DEVICE_ID = /^[0-9a-z]{8,16}$/;
 const MAX_LEVELS = 3000;
 const MAX_DEVICES = 1000;
 export const PROGRESS_MAX_LENGTH = 512 * 1024;
+
+/** Monotone set. Use the same stable cut for old clients, repeated uploads and merges. */
+export function practisedIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter(
+    (id): id is string =>
+      typeof id === 'string' && /^[bc]-[0-9a-f]{6}$/.test(id),
+  );
+  return [...new Set(ids)].sort().slice(0, MAX_LEVELS);
+}
 
 export function newDevice(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) =>
@@ -81,6 +94,7 @@ export function parseProgress(value: unknown): EndgameProgress | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   const progress = emptyProgress();
+  progress.practised = practisedIds(raw.practised);
   for (const [id, level] of entries(raw.levels).slice(0, MAX_LEVELS)) {
     const { s, f, t, p } = (level ?? {}) as Partial<LevelProgress>;
     if (!isStars(s) || !isStars(f) || !isTime(t)) continue;
@@ -142,6 +156,7 @@ export function mergeProgress(
   b: EndgameProgress,
 ): EndgameProgress {
   return {
+    practised: practisedIds([...a.practised, ...b.practised]),
     levels: mergeRecords(a.levels, b.levels, (x, y) =>
       x && y ? mergeLevel(x, y) : (x ?? y)!,
     ),
@@ -173,6 +188,7 @@ export function progressKey(progress: EndgameProgress): string {
         .map((id) => [id, record[id]]),
     );
   return JSON.stringify({
+    practised: practisedIds(progress.practised),
     levels: sorted(
       Object.fromEntries(
         Object.entries(progress.levels).map(([id, l]) => [

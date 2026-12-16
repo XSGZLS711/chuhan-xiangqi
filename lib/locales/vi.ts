@@ -293,6 +293,12 @@ const messages: Record<MessageKey, string> = {
     'Đã lưu vào mục tiến bộ. Tiến độ vượt ải không thay đổi.',
   'growth.noSave': 'Trình duyệt này không lưu được tiến độ.',
   'growth.book': 'Sổ nước sai',
+  'book.noGames':
+    'Chơi hết một ván từ thế xuất phát, rồi xem lại các nước của bạn.',
+  'book.clear': 'Bạn đã sửa hết các nước sai.',
+  'book.review': 'Xem lại ván',
+  'book.back': 'Về sổ nước sai',
+  'book.noErrors': 'Không có nước sai cần luyện trong các ván đã phân tích.',
   'growth.next': 'Ưu tiên luyện nước này',
   'growth.needed': 'Cần luyện · {n}',
   'growth.done': 'Đã sửa · {n}',
@@ -320,8 +326,10 @@ const messages: Record<MessageKey, string> = {
   'growth.noOpenings':
     'Chưa nhận ra khai cuộc kinh điển nào trong các ván của bạn.',
   'growth.gallery': 'Bộ thế cờ',
-  'growth.galleryNote':
-    'Thực hiện khai cuộc hoặc chiếu bí trong ván tiêu chuẩn để ghi dấu. Chọn thế cờ để xem từng nước.',
+  'openingPractice.title': 'Luyện khai cuộc',
+  'openingPractice.play': 'Luyện khai cuộc này',
+  'openingPractice.retry': 'Luyện lại khai cuộc',
+  'openingPractice.back': 'Về bộ thế cờ',
   'growth.mates': 'Thế chiếu bí',
   'growth.local':
     'Kết quả hằng ngày và lỗi đã sửa chỉ lưu trên thiết bị này, bị xóa khi đăng xuất. Xu hướng và lỗi lấy từ các ván phân tích trên máy.',
@@ -924,6 +932,16 @@ const messages: Record<MessageKey, string> = {
   'ai.setup.blackPlain': 'Cầm quân Đen',
   'ai.setup.toMove': '{side} đi trước',
   'editor.title': 'Xếp thế cờ',
+  'editor.facing':
+    'Hai Tướng đang đối mặt. Hãy dời một Tướng hoặc đặt quân ở giữa.',
+  'editor.example': 'Thử ví dụ',
+  'editor.openFile': 'Mở tệp biên bản',
+  'editor.fileError': 'Chọn tệp biên bản dạng văn bản thuần túy, tối đa 1 MB.',
+  'editor.locate': 'Tìm nước sai',
+  'editor.preview': 'Xem trước thế cờ',
+  'editor.usePosition': 'Chỉnh thế cờ',
+  'editor.format.chinese': 'Ký hiệu Trung Quốc',
+  'editor.format.vietnamese': 'Ký hiệu Việt Nam',
   'editor.pieces': 'Quân cờ',
   'editor.piece.label': '{piece}, còn {n}',
   'editor.erase': 'Xoá quân',

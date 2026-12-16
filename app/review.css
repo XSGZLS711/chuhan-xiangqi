@@ -1071,3 +1071,109 @@
     justify-self: center;
   }
 }
+
+/* A move selected from the book opens directly on its position. Review and
+   analysis stay one tap away, leaving the board and the attempt in focus. */
+.review-screen[data-book] .review-header {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+.review-screen[data-book] .review-players {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.book-position,
+.book-position strong,
+.book-position button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.book-position {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 5px;
+}
+.book-position strong > span:not(.side-stone) {
+  color: var(--muted-foreground);
+}
+.book-position button {
+  color: var(--emphasis);
+  min-height: 40px;
+  gap: 2px;
+}
+.review-screen[data-book] .review-body .review-nav {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+.review-screen[data-book] .review-nav button {
+  min-width: 0;
+  min-height: 46px;
+  padding: 6px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.review-screen[data-book] .practice-message {
+  margin-inline: 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.review-screen[data-book] .practice-message.solved {
+  color: #b9dfab;
+}
+.review-screen[data-book] .practice-message.wrong {
+  color: #ffac88;
+}
+.review-screen[data-book] .practice-saved {
+  line-height: 1.5;
+  text-align: start;
+}
+.practice-saved:not([data-status='growth.corrected']) {
+  color: var(--emphasis);
+}
+@media (max-aspect-ratio: 23/20), (max-width: 759px) {
+  .review-screen[data-book] .review-stage {
+    width: min(94vw, calc((100dvh - 275px) * 0.9), 575px);
+  }
+}
+@media (max-width: 370px) {
+  .review-screen[data-book] .review-nav button {
+    flex-direction: column;
+  }
+  .book-position,
+  .book-position button,
+  .book-position strong {
+    font-size: 13px;
+  }
+}
+@media (max-height: 600px) {
+  .review-screen[data-book] .review-panel {
+    padding-block: 4px;
+  }
+  .review-screen[data-book] .review-practice {
+    gap: 5px;
+  }
+  .review-screen[data-book] .practice-message {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 759px) {
+  .review-screen[data-book] {
+    display: grid;
+    grid-template-columns: minmax(0, 43%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .review-screen[data-book] .review-header {
+    grid-column: 1 / -1;
+    max-width: none;
+    padding-block: 4px;
+  }
+  .review-screen[data-book] .review-stage {
+    align-self: center;
+    min-width: 0;
+    width: 95%;
+    width: min(95%, calc((100dvh - 62px) * 0.9));
+  }
+}
