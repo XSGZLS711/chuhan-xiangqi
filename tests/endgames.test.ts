@@ -26,6 +26,8 @@ import {
   readStars,
   readCooling,
   readLiked,
+  readPractised,
+  savePractised,
   readRecords,
   saveSolved,
   saveHelp,
@@ -242,7 +244,7 @@ const some = new Map<string, Stars>([
 assert(isOpen(ENDGAMES, some, ENDGAMES[1].id));
 assert(!isOpen(ENDGAMES, some, ENDGAMES[2].id));
 assert(isOpen(ENDGAMES, some, ENDGAMES[5].id));
-assert(isOpen(ENDGAMES, some, ENDGAMES[6].id));
+assert(!isOpen(ENDGAMES, some, ENDGAMES[6].id));
 assert.equal(currentLevel(ENDGAMES, some), ENDGAMES[1]);
 assert.equal(nextLevel(ENDGAMES, ENDGAMES[0].id), ENDGAMES[1]);
 assert.equal(
@@ -251,6 +253,29 @@ assert.equal(
 );
 assert.equal(nextLevel(ENDGAMES, ENDGAMES.at(-1)!.id), null);
 // Stars keep the best try; a puzzle solved before stars counts as three.
+{
+  store.clear();
+  const target = ENDGAMES[6];
+  assert.equal(target.pattern, 'horse-cannon');
+  assert(!savePractised(null, target.id));
+  assert(!savePractised(storage, 'bad'));
+  for (let i = 0; i < 3; i++) {
+    assert(savePractised(storage, target.id));
+    assert.deepEqual([...readPractised(storage)], [target.id]);
+    assert(!isOpen(ENDGAMES, readStars(storage), ENDGAMES[7].id));
+    assert.equal(currentLevel(ENDGAMES, readStars(storage)), ENDGAMES[0]);
+  }
+  assert.deepEqual(localProgress(storage), {
+    ...emptyProgress(),
+    practised: [target.id],
+  });
+  for (const prior of ENDGAMES.slice(0, 6)) savePass(storage, prior.id, 3);
+  assert.equal(currentLevel(ENDGAMES, readStars(storage)), target);
+  assert(!isOpen(ENDGAMES, readStars(storage), ENDGAMES[7].id));
+  savePass(storage, target.id, 2);
+  assert(isOpen(ENDGAMES, readStars(storage), ENDGAMES[7].id));
+  assert.equal(readRecords(storage).get(target.id)?.passes, 1);
+}
 store.clear();
 saveSolved(storage, 'old');
 saveStars(storage, 'x', 2);
@@ -358,6 +383,8 @@ assert.equal(readLast(null), null);
   toggleLiked(phone, five, 1500);
   saveHelp(phone, four, 1, 2500);
   saveLast(phone, three, 2600);
+  savePractised(phone, four);
+  savePractised(desk, five);
   // The desk too, on its own.
   savePass(desk, two, 1, 500);
   savePass(desk, three, 3, 3000);
@@ -365,6 +392,7 @@ assert.equal(readLast(null), null);
   sync(desk);
   sync(phone);
   for (const storage of [phone, desk]) {
+    assert.deepEqual([...readPractised(storage)], [four, five]);
     assert.deepEqual(Object.fromEntries(readStars(storage)), {
       [one]: 3,
       [two]: 3,
@@ -416,8 +444,19 @@ assert.equal(readLast(null), null);
   assert.equal(progressKey(mergeProgress(a, a)), progressKey(a));
   // What the server keeps is checked: odd ids, devices and values are left out.
   assert.equal(parseProgress('x'), null);
+  assert.deepEqual(parseProgress({})?.practised, []);
+  const huge = Array.from(
+    { length: 3100 },
+    (_, n) => 'b-' + n.toString(16).padStart(6, '0'),
+  );
+  const aLit = parseProgress({ practised: [...huge].reverse() })!;
+  const bLit = parseProgress({ practised: huge.slice(0, 30) })!;
+  assert.deepEqual(aLit.practised, huge.slice(0, 3000));
+  assert.deepEqual(mergeProgress(aLit, bLit), mergeProgress(bLit, aLit));
+  assert.deepEqual(parseProgress(JSON.parse(progressKey(aLit))), aLit);
   assert.deepEqual(
     parseProgress({
+      practised: [four, four, '../x', 2, 'x-123456', 'b-1234567'],
       levels: {
         [one]: { s: 3, f: 2, t: 1, p: { abcdefgh12: 2, 'bad device': 1 } },
         'not-an-id': { s: 3, f: 3, t: 0, p: {} },
@@ -429,6 +468,7 @@ assert.equal(readLast(null), null);
     }),
     {
       levels: { [one]: { s: 3, f: 2, t: 1, p: { abcdefgh12: 2 } } },
+      practised: [four],
       liked: {},
       cooling: {},
       last: null,
@@ -501,6 +541,7 @@ assert.equal(readLast(null), null);
   sync(shared);
   assert(readStars(shared).size > 0);
   forgetEndgameProgress(shared);
+  assert.equal(readPractised(shared).size, 0);
   assert.equal(readStars(shared).size, 0);
   assert.deepEqual(readLiked(shared), []);
   assert.equal(readLast(shared), null);

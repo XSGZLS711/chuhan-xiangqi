@@ -95,7 +95,8 @@
           200 局，换台设备登录也能看到；登录时这个浏览器里已有的对局会一并存进账号。
         </li>
         <li>
-          残局闯关的进度（每关星数、首次过关和过关次数、收藏、看过提示或答案的关卡、上次玩到哪一关）不登录时只保存在你的浏览器里；登录后也保存在你的账号下，换台设备登录也能接着玩，登录时这个浏览器里已有的进度会一并存进账号。为了把几台设备的过关次数分开计数，每个浏览器会有一个随机编号，只存在这份进度里。
+          残局闯关的进度（每关星数、首次过关和过关次数、杀法专练点亮的关卡编号、收藏、看过提示或答案的关卡、上次玩到哪一关）不登录时只保存在你的浏览器里；登录后也保存在你的账号下，换台设备登录也能接着玩，登录时这个浏览器里已有的进度会一并存进账号。为了把几台设备的过关次数分开计数，每个浏览器会有一个随机编号，只存在这份进度里。
+          杀法专练只同步点亮的关卡编号，不上传练习棋谱。
         </li>
         <li>引擎分析结果只保存在你的浏览器里，不会上传。</li>
         <li>不投放广告，不使用第三方统计或追踪 Cookie。</li>
@@ -169,11 +170,13 @@
           your browser. Signed in, your finished games (moves, both names, result and date) are
           also stored on the server under your account, the latest 200, so you can see them on
           another device; games already in the browser when you sign in are added too. Endgame
-          progress (stars, first pass and number of passes, hearts, levels where you saw a hint or
+          progress (stars, first pass and number of passes, IDs of levels lit up in mate practice,
+          hearts, levels where you saw a hint or
           the answer, the level you were on) stays in your browser without an account; signed in,
           it is also stored under your account so you can go on from another device, and what the
           browser already has is added when you sign in. To count passes per device, each browser
-          gets a random number kept only in that progress. Engine
+          gets a random number kept only in that progress. For mate practice, only the IDs of
+          completed levels are synced. Practice moves stay on your device. Engine
           analysis stays in your browser. No ads, no third-party analytics or tracking cookies.
           The site is hosted on Cloudflare, which handles access logs under its own policy.
         </p>
