@@ -15,12 +15,7 @@ import {
 } from '@/lib/growth';
 import { formatDateTime } from '@/lib/i18n';
 import type { PatternId } from '@/lib/patterns';
-import {
-  trainingStorage,
-  trainingSession,
-  watchTrainingSession,
-  readDrills,
-} from '@/lib/training';
+import { trainingStorage, readDrills } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import { zhMessages } from '@/lib/locales/zh';
 import Gallery from './classic-gallery';
@@ -178,8 +173,6 @@ export default function GrowthPanel({
   onDetail,
 }: GrowthProps) {
   const { t, locale } = useLocale();
-  const [session] = useState(() => trainingSession(trainingStorage()));
-  useEffect(() => watchTrainingSession(session), [session]);
   const [loaded, setLoaded] = useState<{
     games: ArchivedGame[];
     revision: number;

@@ -79,6 +79,7 @@ npm run preview      # 本地预览构建结果
 - `npm run test:mobile`：再战邀请、终局悔棋、静默点击、聊天气泡与旧棋谱兼容。
 - `npm run test:growth` 覆盖每日题轮换与连续天数、复盘缓存、错题直达、开局识别、三语界面渲染和战报绘图。`npm run test:analysis` 也会运行它。
 - 启动本机开发服务后，`node tests/mistake-book.test.mjs http://127.0.0.1:5173` 用临时浏览器验证错题重练、跨局接续、回看与退出隔离。
+- `node tests/mate-practice.test.mjs http://127.0.0.1:5173` 验证专练点亮、双标签逐关解锁、禁用存储时继续闯关和账号同步晚于题库载入的情况。
 - `npm run test:ui`：吃子分组、走棋过渡、音效去重与终局提示判断。
 - `npm run test:ai`：坐标/FEN、红黑悔棋、评分视角、串行取消及真实 WASM 六步合法走棋与分析。
 - `npm run test:identity`：同源与 Cookie 身份规则、`/ai` 隔离响应头、Worker 只在 `/api/*` 运行的部署配置检查；Google 登录的 PKCE、回跳地址与令牌校验；在临时本地 D1 上验证建号、会话、座位转移、换号、过期（含每天的过期会话清理）、退出与删除账号，以及最近对局按游标增量同步。

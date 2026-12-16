@@ -1,6 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- The brand returns to the lobby, a separate document. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Bot,
@@ -76,10 +76,18 @@ type Draft = {
  * history carries only a marker, never the pasted text. */
 export function useEditorHistory(setEditing: (show: boolean) => void) {
   const [draft, setDraft] = useState<Draft>();
+  const edits = useRef<Draft | null>(null);
+  const remember = useCallback((next: Draft) => {
+    edits.current = next;
+  }, []);
   const [choosing, setChoosing] = useState(false);
   useEffect(() => {
     if (!draft) return;
     function navigate(event: PopStateEvent) {
+      if (edits.current) {
+        setDraft(edits.current);
+        edits.current = null;
+      }
       setChoosing(!!event.state?.editorSetup);
       setEditing(!!event.state?.editor);
     }
@@ -87,12 +95,13 @@ export function useEditorHistory(setEditing: (show: boolean) => void) {
     return () => window.removeEventListener('popstate', navigate);
   }, [draft, setEditing]);
   function leave(next: Draft, setup: boolean) {
+    edits.current = null;
     setDraft(next);
     setChoosing(setup);
     window.history.replaceState({ editor: true }, '');
     window.history.pushState({ editorSetup: setup }, '');
   }
-  return { draft, leave, choosing, play: () => setChoosing(false) };
+  return { draft, remember, leave, choosing, play: () => setChoosing(false) };
 }
 
 function preview(source: Source) {
@@ -118,6 +127,7 @@ export default function PositionEditor({
   error = null,
   text = '',
   draft,
+  onEdit,
   onLeave,
   onPlay,
   onAnalyse,
@@ -130,6 +140,7 @@ export default function PositionEditor({
   error?: ErrorInfo | null;
   text?: string;
   draft?: Draft;
+  onEdit: (draft: Draft) => void;
   onLeave: (draft: Draft, setup: boolean) => void;
   onPlay: (position: Position) => void;
   onAnalyse: (position: Position) => void;
@@ -163,6 +174,12 @@ export default function PositionEditor({
       text: room.history.map((m) => historyMoveText(m, notation)).join(' '),
     };
   }, [notation]);
+
+  useEffect(() => {
+    // After Back the browser can go Forward without another press of Play or
+    // Review. Keep edits for that trip without redrawing the game on each key.
+    if (draft) onEdit({ positions, flipped, source, importing });
+  }, [draft, onEdit, positions, flipped, source, importing]);
 
   function leave(setup: boolean) {
     onLeave({ positions, flipped, source, importing }, setup);

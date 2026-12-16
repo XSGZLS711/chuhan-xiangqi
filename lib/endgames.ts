@@ -205,22 +205,29 @@ export function isOpen(
 // Practice lights its own node. Replaying it from the map before the track
 // reaches it stays in practice, even after repeated wins.
 export const PRACTISED_KEY = 'chuhan-endgames-practised';
-export function readPractised(storage: Pick<Storage, 'getItem'> | null) {
-  try {
-    return new Set(
-      practisedIds(JSON.parse(storage?.getItem(PRACTISED_KEY) ?? '[]')),
-    );
-  } catch {
-    return new Set<string>();
-  }
+export function readPractised(
+  storage: Pick<Storage, 'getItem'> | null,
+  device = syncDevice(storage),
+) {
+  // Older tabs clear SYNC_KEY on sign-out but do not know PRACTISED_KEY.
+  // Their next user must never inherit or upload the previous user's marks.
+  const saved = readObject(storage, PRACTISED_KEY);
+  return new Set<string>(
+    device && saved.device === device ? practisedIds(saved.ids) : [],
+  );
 }
 export function savePractised(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
   id: string,
 ) {
-  const ids = readPractised(storage);
+  if (!storage) return false;
+  const device = deviceOf(storage, readMeta(storage));
+  const ids = readPractised(storage, device);
   if (ids.has(id)) return true;
-  writeObject(storage, PRACTISED_KEY, practisedIds([...ids, id]));
+  writeObject(storage, PRACTISED_KEY, {
+    device,
+    ids: practisedIds([...ids, id]),
+  });
   return readPractised(storage).has(id);
 }
 /** Where a track goes on: its first open level not yet passed, else its last. */
@@ -251,6 +258,7 @@ export function nextLevel(
 export const STARS_KEY = 'chuhan-endgames-stars';
 export function readStars(
   storage: Pick<Storage, 'getItem'> | null,
+  unsaved?: ReadonlyMap<string, Stars>,
 ): Map<string, Stars> {
   const stars = new Map<string, Stars>();
   for (const id of readSolved(storage)) stars.set(id, 3);
@@ -262,6 +270,10 @@ export function readStars(
   } catch {
     /* Unreadable: the solved list alone. */
   }
+  // A blocked or full browser store should not break a run in this tab.
+  unsaved?.forEach((n, id) => {
+    if ((stars.get(id) ?? 0) < n) stars.set(id, n);
+  });
   // A retired level is no longer there to count.
   for (const id of stars.keys()) if (id in RETIRED) stars.delete(id);
   return stars;
@@ -426,6 +438,14 @@ export function toggleLiked(
 // device's name, when each change was made, and the account's copy as last received, whose other
 // devices' passes are not this device's to send.
 export const SYNC_KEY = 'chuhan-endgames-sync';
+function deviceName(value: unknown) {
+  return typeof value === 'string' && /^[0-9a-z]{8,16}$/.test(value)
+    ? value
+    : '';
+}
+export function syncDevice(storage: Pick<Storage, 'getItem'> | null) {
+  return deviceName(readObject(storage, SYNC_KEY).device);
+}
 type SyncMeta = {
   device: string;
   first: Record<string, number>;
@@ -450,10 +470,7 @@ function readMeta(storage: Pick<Storage, 'getItem'> | null): SyncMeta {
     if (typeof on === 'boolean' && typeof t === 'number') liked[id] = { on, t };
   }
   return {
-    device:
-      typeof raw.device === 'string' && /^[0-9a-z]{8,16}$/.test(raw.device)
-        ? raw.device
-        : '',
+    device: deviceName(raw.device),
     first: times(raw.first),
     liked,
     cooling: times(raw.cooling),
@@ -494,7 +511,7 @@ export function localProgress(
   const device = deviceOf(storage, meta);
   const records = readRecords(storage);
   const progress = emptyProgress();
-  progress.practised = [...readPractised(storage)];
+  progress.practised = [...readPractised(storage, device)];
   for (const [id, s] of readStars(storage)) {
     const record = records.get(id);
     let others = 0;
@@ -545,7 +562,10 @@ export function applyProgress(
     if (level.t) meta.first[id] = level.t;
   }
   writeObject(storage, STARS_KEY, stars);
-  writeObject(storage, PRACTISED_KEY, progress.practised);
+  writeObject(storage, PRACTISED_KEY, {
+    device: meta.device,
+    ids: progress.practised,
+  });
   writeObject(storage, RECORD_KEY, records);
   const solved = readSolved(storage);
   for (const id of Object.keys(stars)) solved.add(id);

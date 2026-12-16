@@ -1321,6 +1321,15 @@ async function session(task, base, rooms, states) {
         await source.waitFor();
         if ((await source.inputValue()) !== '1. 炮二平五 炮8平5 2. 马二进三')
           throw new Error('复盘返回丢失原文');
+        if (locale === 'zh' && widths[0] === GROUPS[0][0]) {
+          await source.fill('炮二平五');
+          await page.goForward();
+          await page.locator('.ai-room.in-room').waitFor();
+          await page.goBack();
+          await source.waitFor();
+          if ((await source.inputValue()) !== '炮二平五')
+            throw new Error('前进再返回丢失新编辑的原文');
+        }
       });
       await step('打谱页', async () => {
         await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
@@ -1675,9 +1684,9 @@ try {
   ]);
   const states = { me: mine, friend: theirs };
   const queue = [];
-  // The heaviest first, so the last few finish together.
-  for (const part of ['ai', 'club'])
-    for (const signedIn of [true, false])
+  // Check the live rooms before their move clocks expire on a multi-language run.
+  for (const signedIn of [true, false])
+    for (const part of ['club', 'ai'])
       for (const locale of LOCALES)
         for (const widths of GROUPS)
           queue.push({ locale, widths, signedIn, part });

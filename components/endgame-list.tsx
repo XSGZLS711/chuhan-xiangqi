@@ -116,10 +116,12 @@ const across = (i: number) => [15, 43, 23, 56, 30, 48, 18, 45][i % 8];
  * it. */
 export default function EndgameList({
   focus,
+  unsaved,
   onPick,
   onClose,
 }: {
   focus?: string | null;
+  unsaved?: ReadonlyMap<string, Stars>;
   onPick: (puzzle: Endgame, list: readonly Endgame[]) => void;
   onClose?: () => void;
 }) {
@@ -127,7 +129,7 @@ export default function EndgameList({
   const chapterName = useChapterName();
   const title = usePuzzleTitle();
   const [stars, setStars] = useState<Map<string, Stars>>(() =>
-    readStars(trainingStorage()),
+    readStars(trainingStorage(), unsaved),
   );
   const [records, setRecords] = useState(() => readRecords(trainingStorage()));
   const [practised, setPractised] = useState(() =>
@@ -140,7 +142,7 @@ export default function EndgameList({
   useEffect(() => {
     function refresh() {
       const store = trainingStorage();
-      setStars(readStars(store));
+      setStars(readStars(store, unsaved));
       setRecords(readRecords(store));
       setLiked(readLiked(store));
       setPractised(readPractised(store));
@@ -153,7 +155,7 @@ export default function EndgameList({
       window.removeEventListener('storage', refresh);
       window.removeEventListener('pageshow', refresh);
     };
-  }, []);
+  }, [unsaved]);
   const like = (id: string) => {
     setLiked(toggleLiked(trainingStorage(), id));
     endgamesChanged();

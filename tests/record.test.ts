@@ -274,6 +274,8 @@ test('WXF, Vietnamese and square records read', () => {
   const vi = parseRecord('1. P2-5 M8.7 2. M2.3 X9-8');
   assert.equal(vi.style, 'vietnamese');
   assert.deepEqual(vi.moves, wxf.moves.slice(0, 4));
+  assert.deepEqual(parseRecord('C2=5H8+7H2+3R9=8').moves, vi.moves);
+  assert.deepEqual(parseRecord('P2-5M8.7M2.3X9-8'), vi);
   const iccs = parseRecord('h2e2 h9g7 h0g2 i9h9');
   assert.equal(iccs.style, 'iccs');
   assert.deepEqual(iccs.moves, wxf.moves.slice(0, 4));
@@ -381,6 +383,10 @@ test('a record that cannot be played says where', () => {
   assert.equal(
     code(() => parseRecord('https://chuhanxiangqi.com/ai/?moves=h3e3+h3e3')),
     'record-move',
+  );
+  assert.equal(
+    code(() => parseRecord('4k4/9/9/9/9/9/9/9/4A4/3AK1R2 x')),
+    'fen-invalid',
   );
   // A FEN alone is a position with no moves.
   const fen = parseRecord(`  ${boardFen(ENDGAME.board, 'red')}  `);

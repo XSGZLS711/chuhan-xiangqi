@@ -185,16 +185,22 @@ function engineMoveIn(token: string, style: 'uci' | 'iccs') {
     : null;
 }
 
-// A FEN anywhere in the text: ten ranks of pieces and digits, then the side to move.
+// A FEN anywhere in the text. Leave validation of a supplied side to parseFen
+// so a stray letter is not silently treated as red to move.
 const FEN_IN_TEXT =
-  /([rnbakcpehRNBAKCPEH1-9]{1,9}(?:\/[rnbakcpehRNBAKCPEH1-9]{1,9}){9})(?:\s+([wrbWRB])\b)?/;
+  /([rnbakcpehRNBAKCPEH1-9]{1,9}(?:\/[rnbakcpehRNBAKCPEH1-9]{1,9}){9})(?:\s+([A-Za-z])\b)?/;
 
 /** The moves of `text` in one style from `start`: as many as are legal in a row, and the
  * first one that is not. */
 function readMoves(start: Position, text: string, style: RecordStyle) {
   const moves: { from: number; to: number }[] = [];
   let { board, turn } = start;
-  for (const match of text.matchAll(PATTERN[style])) {
+  // A final digit can also be the boundary of the next move in a compact
+  // record (C2=5H8+7). Reuse that one character on a local pattern.
+  const pattern = new RegExp(PATTERN[style]);
+  let match;
+  while ((match = pattern.exec(text))) {
+    if (style === 'wxf' || style === 'vietnamese') pattern.lastIndex--;
     const token = match[1] ?? match[0];
     const move = readMove(board, turn, token, style);
     if (!move)

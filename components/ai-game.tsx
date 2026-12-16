@@ -312,6 +312,9 @@ export default function AiGame() {
   /** Help seen on this level before, until other levels are passed (`saveHelp`). */
   const [cooling, setCooling] = useState<Cooling | null>(null);
   const [priorBest, setPriorBest] = useState<Stars | null>(null);
+  const [unsaved, setUnsaved] = useState<ReadonlyMap<string, Stars>>(
+    () => new Map(),
+  );
   const inTraining = !!archiveId || !!puzzle || listing || levelPending;
   useEffect(() => {
     if (inTraining) return watchTrainingSession(drillSession);
@@ -625,19 +628,25 @@ export default function AiGame() {
     if (
       !library ||
       countedWin.current === room.result ||
-      !isOpen(library, readStars(storage), puzzle.id)
+      !isOpen(library, readStars(storage, unsaved), puzzle.id)
     )
       return;
     countedWin.current = room.result;
     savePass(storage, puzzle.id, puzzleStars);
+    const passed = readStars(storage, unsaved);
+    if ((passed.get(puzzle.id) ?? 0) < puzzleStars) {
+      passed.set(puzzle.id, puzzleStars);
+      // Keep this tab playable even if the browser rejected the write.
+      queueMicrotask(() =>
+        setUnsaved((earlier) => new Map(earlier).set(puzzle.id, puzzleStars)),
+      );
+    }
     // The lobby's 继续 goes on to the next level once this one is passed; the level's end,
     // which opens a second later, shows the pass.
     const next = nextLevel(library, puzzle.id);
     saveLast(
       storage,
-      next && isOpen(library, readStars(storage), next.id)
-        ? next.id
-        : puzzle.id,
+      next && isOpen(library, passed, next.id) ? next.id : puzzle.id,
     );
     endgamesChanged();
   }, [
@@ -650,6 +659,7 @@ export default function AiGame() {
     help.answer,
     drillSession,
     library,
+    unsaved,
     room.result,
   ]);
   // The level's end opens once its stamp has landed on the board; it belongs to that try.
@@ -689,6 +699,14 @@ export default function AiGame() {
   );
   const mateIndex = series.findIndex((item) => item.id === puzzle?.id);
   const nextMate = mateIndex < 0 ? null : series[mateIndex + 1];
+  const followingLevel =
+    puzzle &&
+    library &&
+    !mateDrill &&
+    daily === null &&
+    puzzleState === 'solved'
+      ? nextLevel(library, puzzle.id)
+      : null;
   const target =
     mateDrill && puzzle?.pattern ? t(`pattern.${puzzle.pattern}`) : null;
   const [answerOpen, setAnswerOpen] = useState(false);
@@ -1061,6 +1079,7 @@ export default function AiGame() {
     day: number | null = null,
     drill: MateDrill | null = null,
   ) {
+    countedWin.current = null;
     setPuzzleResult(null);
     setTipAt(null);
     setAnswerOpen(false);
@@ -1069,7 +1088,9 @@ export default function AiGame() {
     setMateDrill(drill);
     const store = trainingStorage();
     setPriorBest(
-      day === null && !drill ? (readStars(store).get(next.id) ?? null) : null,
+      day === null && !drill
+        ? (readStars(store, unsaved).get(next.id) ?? null)
+        : null,
     );
     if (drill) {
       setHelp({ hint: false, answer: false });
@@ -1080,7 +1101,8 @@ export default function AiGame() {
         setHelp({ hint: cap < 3, answer: cap === 1 });
       setCooling(null);
     } else {
-      if (next.id !== puzzle?.id || daily !== null)
+      // Sync can open this same level while its practice attempt is on the map.
+      if (next.id !== puzzle?.id || daily !== null || mateDrill !== null)
         setHelp({ hint: false, answer: false });
       setCooling(readCooling(store).get(next.id) ?? null);
       saveLast(store, next.id);
@@ -1122,19 +1144,20 @@ export default function AiGame() {
     const access = levelAccess(
       list,
       next,
-      readStars(store),
+      readStars(store, unsaved),
       readPractised(store),
     );
     setLibrary(list);
     if (access === 'locked') {
       setListing(true);
-      return;
+      return false;
     }
     startPuzzle(
       next,
       null,
       access === 'practice' ? { fromMap: true, length: 0 } : null,
     );
+    return true;
   }
   // A direct link grants exactly the same access as selecting the level on the map.
   useEffect(() => {
@@ -1143,6 +1166,7 @@ export default function AiGame() {
     const day = search().has('daily') ? dayNumber(new Date()) : null;
     if (id === null && day === null && mateId === null) return;
     let active = true;
+    let stopWaiting: (() => void) | undefined;
     void loadEndgames()
       .then((list) => {
         if (!active) return;
@@ -1153,8 +1177,25 @@ export default function AiGame() {
             : dailyPuzzle(list, day);
         if (!found) setListing(true);
         else if (day !== null) startPuzzle(found, day);
-        else if (mateId === null) enterLevel(found, list);
-        else if (isMatePuzzle(found)) {
+        else if (mateId === null) {
+          if (enterLevel(found, list)) return;
+          // On a fresh device the library can arrive before the first sync.
+          // Retry the link once, unless the player already started using the map.
+          const unsubscribe = onEndgamesSynced(() => {
+            stopWaiting?.();
+            enterLevel(found, list);
+          });
+          const stop = () => {
+            unsubscribe();
+            window.removeEventListener('pointerdown', stop);
+            window.removeEventListener('keydown', stop);
+            window.removeEventListener('wheel', stop);
+          };
+          stopWaiting = stop;
+          window.addEventListener('pointerdown', stop);
+          window.addEventListener('keydown', stop);
+          window.addEventListener('wheel', stop);
+        } else if (isMatePuzzle(found)) {
           const length = Number(search().get('length'));
           startPuzzle(found, null, {
             fromMap: false,
@@ -1170,6 +1211,7 @@ export default function AiGame() {
       });
     return () => {
       active = false;
+      stopWaiting?.();
     };
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1765,6 +1807,7 @@ export default function AiGame() {
     return (
       <EndgameList
         focus={puzzle?.id}
+        unsaved={unsaved}
         onPick={enterLevel}
         onClose={
           started || !mapFirst
@@ -1782,6 +1825,7 @@ export default function AiGame() {
         {...editorStart()}
         flipped={match.human === 'black'}
         draft={editor.draft}
+        onEdit={editor.remember}
         onLeave={editor.leave}
         onPlay={playFrom}
         onAnalyse={(position) =>
@@ -2584,9 +2628,11 @@ export default function AiGame() {
           animate={settings.resultEffects}
           daily={daily !== null}
           saved={
-            daily === null ||
-            (trainingDays(trainingStorage()).get(daily)?.stars ?? 0) >=
-              puzzleStars
+            daily === null
+              ? (readStars(trainingStorage()).get(puzzle.id) ?? 0) >=
+                puzzleStars
+              : (trainingDays(trainingStorage()).get(daily)?.stars ?? 0) >=
+                puzzleStars
           }
           open={!!puzzleEnd && puzzleResult === puzzleEnd}
           onOpenChange={(open) => setPuzzleResult(open ? puzzleEnd : null)}
@@ -2608,15 +2654,17 @@ export default function AiGame() {
           liked={puzzleLiked}
           onLike={likePuzzle}
           onAgain={() => startPuzzle(puzzle, daily)}
-          onNext={(() => {
-            const next =
-              daily === null && library && nextLevel(library, puzzle.id);
-            return next &&
-              library &&
-              isOpen(library, readStars(trainingStorage()), next.id)
-              ? () => enterLevel(next, library)
-              : null;
-          })()}
+          onNext={
+            library &&
+            followingLevel &&
+            isOpen(
+              library,
+              readStars(trainingStorage(), unsaved),
+              followingLevel.id,
+            )
+              ? () => enterLevel(followingLevel, library)
+              : null
+          }
           onMap={puzzleMap}
         />
       )}

@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Settings,
   BookOpen,
@@ -19,6 +19,11 @@ import SiteLinks from './site-links';
 import { initial } from './account-menu';
 import { gameRecord } from '@/lib/archive';
 import { useEndgameSync } from '@/lib/endgame-sync';
+import {
+  trainingSession,
+  trainingStorage,
+  watchTrainingSession,
+} from '@/lib/training';
 import { localeMeta, playerName } from '@/lib/i18n';
 import type { useAccount } from '@/lib/use-account';
 import { useLocale } from '@/lib/use-locale';
@@ -150,6 +155,9 @@ export default function ProfilePage({
   const { locale, t } = useLocale();
   const { user } = account;
   const name = playerName(locale, user?.name ?? localName);
+  // This tab owns the archive even while the settings screen hides it.
+  const [session] = useState(() => trainingSession(trainingStorage()));
+  useEffect(() => watchTrainingSession(session), [session]);
   const recent = useRecentGames(!!user);
   const record = gameRecord(recent.games);
   useEndgameSync(!!user);

@@ -28,6 +28,7 @@ import {
   readLiked,
   readPractised,
   savePractised,
+  SYNC_KEY,
   readRecords,
   saveSolved,
   saveHelp,
@@ -275,6 +276,9 @@ assert.equal(nextLevel(ENDGAMES, ENDGAMES.at(-1)!.id), null);
   savePass(storage, target.id, 2);
   assert(isOpen(ENDGAMES, readStars(storage), ENDGAMES[7].id));
   assert.equal(readRecords(storage).get(target.id)?.passes, 1);
+  const tab = readStars(null, new Map([[ENDGAMES[0].id, 1]]));
+  assert(isOpen(ENDGAMES, tab, ENDGAMES[1].id));
+  assert(!isOpen(ENDGAMES, tab, ENDGAMES[2].id));
 }
 store.clear();
 saveSolved(storage, 'old');
@@ -538,7 +542,9 @@ assert.equal(readLast(null), null);
   sync(shared);
   savePass(shared, five, 2, 7000);
   saveHelp(shared, three, 2, 7100);
+  savePractised(shared, four);
   sync(shared);
+  assert(readPractised(shared).has(four));
   assert(readStars(shared).size > 0);
   forgetEndgameProgress(shared);
   assert.equal(readPractised(shared).size, 0);
@@ -549,6 +555,13 @@ assert.equal(readLast(null), null);
     progressKey(mergeProgress(emptyProgress(), localProgress(shared))),
     progressKey(emptyProgress()),
   );
+  // Signing out from an older page leaves the unknown practice key behind.
+  assert(savePractised(shared, four));
+  shared.removeItem(SYNC_KEY);
+  assert.equal(readPractised(shared).size, 0);
+  assert.deepEqual(localProgress(shared).practised, []);
+  assert(savePractised(shared, five));
+  assert.deepEqual(localProgress(shared).practised, [five]);
 }
 
 // `go mate N` stops at the first forced mate it proves within N moves; a shorter one would

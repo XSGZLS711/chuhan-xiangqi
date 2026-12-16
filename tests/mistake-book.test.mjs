@@ -165,6 +165,10 @@ try {
   const peer = await context.newPage();
   await peer.goto(book);
   await peer.locator('.book-drill').first().waitFor();
+  const settings = await context.newPage();
+  await settings.goto(target.origin + '/?me=settings');
+  await settings.locator('.club-settings').waitFor();
+  const refreshed = settings.waitForEvent('load');
   const reloaded = page.waitForEvent('load');
   await peer.evaluate(async () => {
     const { clearTraining } = await import('/lib/training.ts');
@@ -172,7 +176,16 @@ try {
     await gameArchive().clear();
     clearTraining(localStorage);
   });
-  await reloaded;
+  await Promise.all([refreshed, reloaded]);
+  await settings.locator('.profile-back').click();
+  await settings.locator('.profile-stats').waitFor();
+  await settings
+    .locator('.recent-games p:not(.sr-only)')
+    .filter({
+      hasText: '还没有已结束的对局',
+    })
+    .waitFor();
+  assert.equal(await settings.locator('.recent-games li').count(), 0);
   await at('[role=alert]').waitFor();
   assert.equal(await page.locator('.review-screen').count(), 0);
   assert.equal(await marks(), 0);

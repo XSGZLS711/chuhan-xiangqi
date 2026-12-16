@@ -1,4 +1,4 @@
-import type { Endgame, Stars } from './endgames';
+import { SYNC_KEY, syncDevice, type Endgame, type Stars } from './endgames';
 
 /** Local calendar days. Consecutive midnights can be 23 or 25 hours apart. */
 export function dayNumber(date: Date) {
@@ -45,12 +45,24 @@ export function trainingSession(store: Store) {
 /** Other tabs may still be showing a player's archived games, including tabs
  * restored from the back/forward cache after that player left. */
 export function watchTrainingSession(session: string | null) {
+  let device = syncDevice(trainingStorage());
   function check() {
-    if (session !== null && session !== trainingSession(trainingStorage()))
+    const store = trainingStorage();
+    const current = syncDevice(store);
+    if (
+      (session !== null && session !== trainingSession(store)) ||
+      (device && device !== current)
+    )
       window.location.reload();
+    device = current;
   }
   function changed(event: StorageEvent) {
-    if (event.key === SESSION || event.key === null) check();
+    if (event.key === SYNC_KEY && event.newValue === null) {
+      window.location.reload();
+      return;
+    }
+    if (event.key === SESSION || event.key === SYNC_KEY || event.key === null)
+      check();
   }
   window.addEventListener('storage', changed);
   window.addEventListener('pageshow', check);
