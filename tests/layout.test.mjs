@@ -832,6 +832,15 @@ async function session(task, base, rooms, states) {
   }
 
   if (part === 'club') {
+    const verifyRecords = locale === 'zh' && widths.includes(390);
+    // Other layouts play levels on the same account. Each return to the
+    // lobby can bring their progress down, including between two games.
+    if (verifyRecords && signedIn)
+      await page.addInitScript(() => {
+        window.addEventListener('chuhan-endgames-synced', () => {
+          window.__lobbySynced = true;
+        });
+      });
     await step('大厅', async () => {
       await page.goto('/');
       await page.locator('.game-lobby').waitFor();
@@ -897,9 +906,10 @@ async function session(task, base, rooms, states) {
             .sort((a, b) => a.name.localeCompare(b.name)),
         ]);
       };
-      const snapshot =
-        locale === 'zh' && widths.includes(390) ? await records() : null;
       for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
+        if (verifyRecords && signedIn)
+          await page.waitForFunction(() => window.__lobbySynced);
+        const snapshot = verifyRecords ? await records() : null;
         await tap(options.nth(index));
         await page.locator('.leisure-board').waitFor();
         await check(name, null, true, true);
@@ -927,12 +937,18 @@ async function session(task, base, rooms, states) {
           await page.locator('.leisure-resign').click();
           await page.locator('.leisure-actions button').last().click();
           await page.locator('.leisure-verdict').waitFor();
+          // Check the actual ending before remounting the lobby and syncing.
+          await finish(page);
+          if ((await records()) !== snapshot)
+            throw new Error(name + ' 改动了普通棋局或练习记录');
+          if (signedIn)
+            await page.evaluate(() => {
+              window.__lobbySynced = false;
+            });
           await page.locator('.leisure-actions button').first().click();
         } else await tap(page.locator('.leisure-back'));
         await popup.waitFor();
         await finish(page);
-        if (snapshot && (await records()) !== snapshot)
-          throw new Error(name + ' 改动了普通棋局或练习记录');
       }
       if ((await tile.evaluate((el) => getComputedStyle(el).opacity)) !== '0')
         throw new Error('展开时不应同时显示原按钮');
