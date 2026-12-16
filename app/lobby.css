@@ -144,11 +144,21 @@ html:lang(vi) .club-dialog {
 /* Only the page moves. Keep the live bar above both snapshots, with its
    buttons available for another tap while the marker is travelling. */
 [data-club-turn] {
-  --club-distance: min(100vw, 1200px);
+  --club-width: 100vw;
+  --club-distance: var(--club-width);
   --club-turn: 330ms cubic-bezier(0.24, 0.78, 0.24, 1) both;
 }
 [data-club-turn='back'] {
-  --club-distance: max(-100vw, -1200px);
+  --club-distance: calc(-1 * var(--club-width));
+}
+/* On a wide screen the content is a narrow column in the middle. Slide
+   that short distance with a fade, without a long empty gap in between. */
+@media (min-width: 900px) {
+  [data-club-turn] {
+    --club-width: 72px;
+    --club-arrive: 0;
+    --club-leave: 0;
+  }
 }
 :root[data-club-tabs] {
   view-transition-name: none;
@@ -1148,13 +1158,14 @@ html:lang(vi) .club-dialog {
 }
 @keyframes club-in {
   from {
+    opacity: var(--club-arrive, 1);
     transform: translateX(var(--club-distance));
   }
 }
 @keyframes club-out {
   to {
     transform: translateX(calc(-1 * var(--club-distance)));
-    opacity: 0.68;
+    opacity: var(--club-leave, 0.68);
   }
 }
 @keyframes club-seal {

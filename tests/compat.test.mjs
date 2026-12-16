@@ -242,6 +242,16 @@ try {
         !errors.length,
       errors.join('；'),
     );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      document.querySelector('.club-me').click();
+      document.querySelector('.lobby-mode-friend').click();
+    });
+    await settled('.profile-stats');
+    check(
+      '同一帧切到「我的」再点旧卡片，不会带入建房弹窗',
+      !(await page.locator(DIALOG).count()),
+    );
     await context.close();
   }
 

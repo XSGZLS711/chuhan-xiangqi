@@ -1255,6 +1255,21 @@ export default function Home({ returning = false }: { returning?: boolean }) {
       style={viewportStyle}
       onPointerDown={lobby ? undefined : unlockSound}
       onKeyDownCapture={lobby ? undefined : unlockSound}
+      onClickCapture={(event) => {
+        // Between pushState and the first snapshot, only the persistent
+        // bar may still act. Don't let an outgoing card reopen a dialog.
+        if (!lobby || !document.documentElement.dataset.clubTurn) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest('.club-nav')
+        )
+          return;
+        const target = clubPage();
+        if (target.tab !== tab || target.detail !== detail) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
     >
       <header className="site-header">
         <a href="./" className="brand">
