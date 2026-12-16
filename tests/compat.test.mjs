@@ -298,8 +298,13 @@ try {
       };
       addEventListener('pagereveal', (event) => capture(event.viewTransition));
       const start = document.startViewTransition.bind(document);
+      window.mapSnapshots = [];
       document.startViewTransition = (update) => {
-        const transition = start(update);
+        const transition = start(() => {
+          if (document.querySelector('.endgame-shell'))
+            window.mapSnapshots.push(scrollY);
+          return update();
+        });
         capture(transition);
         return transition;
       };
@@ -365,6 +370,7 @@ try {
               () =>
                 !window.audioOpens &&
                 !scrollY &&
+                window.mapSnapshots.join(',') === '650,650' &&
                 document.activeElement?.matches('.lobby-endgames-map'),
             )),
           visits.join(', '),
@@ -420,7 +426,42 @@ try {
       page.url() === base + '/' &&
         !(await page.locator('.endgame-shell').count()),
     );
+    // Close a pending room dialog, then leave for the map. An earlier
+    // create must not replace /ai/?endgames with a broken /ai/?room link.
+    let deliver;
+    const held = new Promise((resolve) => {
+      deliver = resolve;
+    });
+    await page.route('**/api/game', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
+    await page.locator('.lobby-mode-friend').tap();
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().endsWith('/api/game') && request.method() === 'POST',
+    );
+    await page.locator('.friend-dialog .primary-button').tap();
+    await sent;
+    await page.locator('.friend-dialog .dialog-x').tap();
     await tower.tap();
+    await page.locator('.endgame-node.current').waitFor();
+    const received = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/game') &&
+        response.request().method() === 'POST',
+    );
+    deliver();
+    const created = await received;
+    await page.waitForLoadState('networkidle');
+    check(
+      '关掉建房弹窗后进图，迟到的建房响应不会把地图切到好友房',
+      created.ok() &&
+        page.url() === base + '/ai/?endgames' &&
+        (await page.locator('.endgame-shell').isVisible()),
+    );
     await page.locator('.map-continue button').tap();
     await page.locator('.chess-board').waitFor();
     const level = page.url();
@@ -441,9 +482,23 @@ try {
     const retry = page.locator('.endgame-shell .puzzle-loading button');
     await retry.waitFor();
     await page.unroute(library);
+    const engines = [];
+    page.on('worker', (worker) => engines.push(worker.url()));
     await retry.tap();
     await page.locator('.endgame-node.current').waitFor();
-    check('题库加载失败后在原地图重试', page.url() === base + '/ai/?endgames');
+    check(
+      '题库加载失败后在原地图重试，尚未启用引擎',
+      page.url() === base + '/ai/?endgames' && !engines.length,
+    );
+    const engine = page.waitForEvent('worker', (worker) =>
+      worker.url().endsWith('/engine-host.js'),
+    );
+    await page.locator('.map-continue button').tap();
+    await engine;
+    check(
+      '重试后选关才启用引擎',
+      await page.locator('.chess-board').isVisible(),
+    );
     await context.close();
   }
 

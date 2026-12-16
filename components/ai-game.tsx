@@ -695,7 +695,11 @@ export default function AiGame() {
       setBoardEffect(feedback.effect);
   }, [match]);
 
+  // A direct map link (including a reload to retry a missing chunk) has
+  // no board to play on yet. Keep the engine once a level has started.
+  const waitingForLevel = mapFirst && !started;
   useEffect(() => {
+    if (waitingForLevel) return;
     let disposed = false;
     let engine: BrowserEngine | undefined;
     void (async () => {
@@ -723,7 +727,7 @@ export default function AiGame() {
       engine?.dispose();
       if (engineRef.current === engine) engineRef.current = null;
     };
-  }, [engineAttempt]);
+  }, [engineAttempt, waitingForLevel]);
 
   useEffect(() => {
     const update = () => setVisible(!document.hidden);

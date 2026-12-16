@@ -329,7 +329,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     audioRef = useRef<GameAudio | null>(null),
     viewModeRef = useRef<'live' | 'review' | 'analysis'>('live'),
     flippedRef = useRef(flipped),
-    locked = useRef(false),
+    pendingAction = useRef<symbol | null>(null),
     orientationRoom = useRef(''),
     syncRef = useRef<RoomSync | null>(null),
     alive = useRef(true);
@@ -576,8 +576,9 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     kind: string,
     extra: Record<string, unknown> = {},
   ): Promise<boolean> {
-    if (locked.current) return false;
-    locked.current = true;
+    if (pendingAction.current) return false;
+    const request = Symbol(kind);
+    pendingAction.current = request;
     setBusy(true);
     // A new room notice can arrive before this action's acknowledgement.
     setMessage(null);
@@ -595,6 +596,7 @@ export default function Home({ returning = false }: { returning?: boolean }) {
               extra.undo as UndoRule,
             )
           : await sync!.send(kind, extra);
+      if (pendingAction.current !== request) return false;
       update(data);
       if (kind !== 'chat' && kind !== 'name') setSelected(null);
       if (kind === 'create') {
@@ -606,11 +608,14 @@ export default function Home({ returning = false }: { returning?: boolean }) {
       }
       return true;
     } catch (e) {
-      setMessage(problem(e, 'network-unstable'));
+      if (pendingAction.current === request)
+        setMessage(problem(e, 'network-unstable'));
       return false;
     } finally {
-      locked.current = false;
-      setBusy(false);
+      if (pendingAction.current === request) {
+        pendingAction.current = null;
+        setBusy(false);
+      }
     }
   }
   function rememberName() {
@@ -748,6 +753,11 @@ export default function Home({ returning = false }: { returning?: boolean }) {
   const [mapUi, setMapUi] = useState<typeof import('./map-ui') | null>();
   const needMap = !roomId && (tab === 'home' || tab === 'map');
   useEffect(() => {
+    // Keep both entries manual, including on a later forward/back. Otherwise
+    // the browser scrolls the map to the top before capturing the return trip.
+    history.scrollRestoration = needMap ? 'manual' : 'auto';
+  }, [needMap]);
+  useEffect(() => {
     if (needMap && mapUi === undefined)
       void import('./map-ui').then(setMapUi, () => setMapUi(null));
   }, [needMap, mapUi]);
@@ -759,6 +769,12 @@ export default function Home({ returning = false }: { returning?: boolean }) {
     if (currentRoom() !== roomId) return location.reload();
     if (roomId) return;
     const next = clubPage();
+    // Entering the map used to unload this page. A late create response
+    // must not put a friend room under /ai/ or unlock a newer request.
+    if (next.tab === 'map') {
+      pendingAction.current = null;
+      setBusy(false);
+    }
     const draw = () => {
       setAnalysis(null);
       setSelected(null);
@@ -774,7 +790,6 @@ export default function Home({ returning = false }: { returning?: boolean }) {
           .querySelector<HTMLElement>('.lobby-endgames-map')
           ?.focus({ preventScroll: true });
       }
-      if (next.tab !== 'map') history.scrollRestoration = 'auto';
     });
   }, [roomId, tab]);
   useEffect(() => {
@@ -783,8 +798,6 @@ export default function Home({ returning = false }: { returning?: boolean }) {
   }, [follow]);
   function openMap() {
     if (location.pathname === '/ai/') return;
-    // The previous scroll position must survive until its snapshot is taken.
-    history.scrollRestoration = 'manual';
     history.pushState(null, '', '/ai/?endgames');
     follow();
   }

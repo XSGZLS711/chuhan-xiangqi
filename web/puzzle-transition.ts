@@ -11,8 +11,9 @@ export function changeMap(from: boolean, to: boolean, draw: () => void) {
     moving = undefined;
   };
   if (moving) {
-    moving.skipTransition();
+    const previous = moving;
     clear();
+    previous.skipTransition();
   }
   if (
     from === to ||
