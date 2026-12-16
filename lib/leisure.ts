@@ -34,6 +34,7 @@ type Ending =
   | 'general'
   | 'repeat'
   | 'quiet'
+  | 'agreed'
   | 'resign';
 export type LeisureGame = {
   position: LeisurePosition;
@@ -50,6 +51,22 @@ export type LeisureGame = {
     | null;
   result: { winner: Side | 'draw'; reason: Ending } | null;
 };
+
+/** Network seats are stable even when the first player flips black.
+ * The human in the local rules is the first player in a friend game. */
+export type LeisureView = Pick<LeisureGame, 'position' | 'last' | 'result'> & {
+  first: Side | null;
+  ply: number;
+};
+
+export function leisureSide(first: Side | null, seat: Side) {
+  return first && seat === 'black' ? opposite(first) : first;
+}
+
+export function undoPlies(ply: number, seat: Side) {
+  const count = (ply % 2 === 1) === (seat === 'red') ? 1 : 2;
+  return ply >= count ? count : 0;
+}
 
 function shuffle(pieces: Piece[], random: () => number) {
   for (let i = pieces.length - 1; i > 0; i--) {

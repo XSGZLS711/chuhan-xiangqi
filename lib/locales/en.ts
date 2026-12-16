@@ -186,6 +186,19 @@ const messages: Record<MessageKey, string> = {
   'lobby.soon': 'Coming soon',
 
   // Leisure tables
+  'leisure.friend': 'Play a friend',
+  'leisure.ai': 'Play AI',
+  'leisure.both': 'Both ready to start',
+  'leisure.waiting': 'Waiting for your friend',
+  'leisure.joined': 'Seated',
+  'leisure.theirTurn': 'Their turn',
+  'leisure.askUndo': 'Request a takeback?',
+  'leisure.undoBody':
+    'If your friend agrees, your last move and any reply are undone. Revealed pieces go back face down in their original places.',
+  'leisure.request': 'Send request',
+  'leisure.askDraw': 'Offer a draw?',
+  'leisure.drawBody': 'The game ends in a draw if your friend agrees.',
+  'leisure.friendResign': 'Your friend will win this game.',
   'leisure.firstFlip': 'First flip sets sides',
   'leisure.firstMove': 'Move to reveal',
   'leisure.opponent': 'Computer',

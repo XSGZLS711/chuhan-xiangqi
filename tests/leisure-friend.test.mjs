@@ -1,0 +1,419 @@
+// node tests/leisure-friend.test.mjs http://127.0.0.1:5173 [--shots]
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const url = new URL(process.argv[2] || 'http://127.0.0.1:5173');
+assert(['localhost', '127.0.0.1'].includes(url.hostname));
+const shots = process.argv.includes('--shots');
+const dir = 'work/leisure-97';
+if (shots) await mkdir(dir, { recursive: true });
+const browser = await chromium.launch();
+const errors = [];
+const square = (page, n) => page.locator('[data-square="' + n + '"]');
+const hit = (page, selector) => page.locator(selector).click();
+const confirm = (page) =>
+  hit(page, '.leisure-dialog-body .leisure-actions button:last-child');
+const waitTurn = (page) =>
+  page.locator('.leisure-point:enabled').first().waitFor();
+const gone = (page, selector) =>
+  page.locator(selector).waitFor({ state: 'hidden' });
+
+function checkPublic(data) {
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /"(?:secrets?|seed|deal|match|random|private)"\s*:/i,
+  );
+  if (!data.leisure) return;
+  const { position, last } = data.leisure;
+  assert.deepEqual(Object.keys(data.leisure).sort(), [
+    'first',
+    'last',
+    'ply',
+    'position',
+    'result',
+  ]);
+  assert.deepEqual(Object.keys(position).sort(), [
+    'board',
+    'down',
+    'mode',
+    'takeGeneralFrom',
+    'turn',
+    'unseen',
+  ]);
+  assert.equal(position.unseen.length, position.down.filter(Boolean).length);
+  if (data.moves) assert.deepEqual(data.moves, []);
+  if (data.history) assert.deepEqual(data.history, []);
+  for (const seat of Object.values(data.players))
+    if (seat) assert(!('id' in seat));
+  if (last?.tookHidden) assert(last.captured);
+  for (const [i, down] of position.down.entries()) {
+    if (!down) continue;
+    if (position.mode === 'flip') assert.equal(position.board[i], null);
+    else if (data.board) assert.deepEqual(position.board[i], data.board[i]);
+  }
+}
+
+async function player(locale, width, height, name) {
+  const page = await browser.newPage({
+    locale,
+    viewport: { width, height },
+    isMobile: width < 600,
+    hasTouch: width < 600,
+    reducedMotion: locale === 'zh-CN' ? 'no-preference' : 'reduce',
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  page.setDefaultTimeout(18000);
+  page.setDefaultNavigationTimeout(45000);
+  const frames = [];
+  const requests = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('websocket', (socket) => {
+    if (!socket.url().includes('/api/game/ws')) return;
+    socket.on('framereceived', ({ payload }) =>
+      frames.push(JSON.parse(String(payload))),
+    );
+    socket.on('framesent', ({ payload }) =>
+      requests.push(JSON.parse(String(payload))),
+    );
+  });
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && /\/api\/(games|endgames)\b/.test(req.url()))
+      errors.push(req.url());
+  });
+  await page.addInitScript((name) => {
+    localStorage.setItem('chuhan-name', name);
+    const Original = window.WebSocket;
+    window.WebSocket = class extends Original {
+      constructor(address, ...args) {
+        if (
+          String(address).includes('/api/game/ws') &&
+          sessionStorage.getItem('poll')
+        )
+          throw new Error('poll test');
+        super(address, ...args);
+        if (String(address).includes('/api/game/ws')) window.roomSocket = this;
+      }
+    };
+  }, name);
+  return { page, frames, requests };
+}
+
+async function exercise(mode, locale, width, height) {
+  const flip = mode === 'flip';
+  const {
+    page: a,
+    frames: fa,
+    requests,
+  } = await player(locale, width, height, 'Lin');
+  const { page: b, frames: fb } = await player(locale, width, height, 'An');
+  const watcher = await browser.newContext();
+  const shot = async (page, label) => {
+    if (!shots) return;
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: dir + '/' + width + '-' + mode + '-' + label + '.png',
+    });
+  };
+  try {
+    await a.goto(url.href);
+    await hit(a, '.lobby-leisure');
+    assert.equal(
+      await a
+        .locator('.leisure-pick button')
+        .first()
+        .getAttribute('aria-pressed'),
+      'true',
+    );
+    await a.waitForTimeout(700);
+    await shot(a, 'menu');
+    const created = a.waitForResponse(
+      (r) => r.url().endsWith('/api/game') && r.request().method() === 'POST',
+    );
+    await a
+      .locator('.leisure-options button')
+      .nth(flip ? 0 : 1)
+      .click();
+    const initial = await (await created).json();
+    checkPublic(initial);
+    assert.equal(initial.leisure.position.mode, mode);
+    await a.locator('.leisure-invite').waitFor();
+    const link = a.url();
+    const room = new URL(link).searchParams.get('room');
+    assert.equal(room, initial.id);
+    const read = async (page, wire = false) => {
+      const data = await (
+        await page.request.get(
+          url.origin + '/api/game?room=' + room + (wire ? '&wire=1' : ''),
+        )
+      ).json();
+      checkPublic(data);
+      return data;
+    };
+    const post = async (client, body, status) => {
+      const response = await client.request.post(url.origin + '/api/game', {
+        headers: { Origin: url.origin },
+        data: { room, ...body },
+      });
+      const data = await response.json();
+      assert.equal(response.status(), status, JSON.stringify(data.code));
+      checkPublic(data);
+      return data;
+    };
+    assert.equal(await a.locator('.leisure-point').count(), 0);
+    assert.equal(await a.locator('.game-action').count(), 1);
+    assert(await a.locator('.leisure-say').isDisabled());
+    const checkBoard = async (page) => {
+      const box = await page.locator('.leisure-board').boundingBox();
+      const card = (await page.locator('.leisure-card').count())
+        ? await page.locator('.leisure-card').boundingBox()
+        : null;
+      const viewport = page.viewportSize();
+      assert(
+        box && box.x >= 0 && box.x + box.width <= viewport.width + 1,
+        JSON.stringify(box),
+      );
+      assert(Math.abs(box.x + box.width / 2 - viewport.width / 2) < 1);
+      if (card)
+        assert(Math.abs(card.x + card.width / 2 - viewport.width / 2) < 1);
+    };
+    await checkBoard(a);
+    await shot(a, 'waiting');
+    await post(a, { action: 'leisure-move', version: 0, from: 0, to: 0 }, 400);
+    if (flip) await hit(a, '.leisure-prepare');
+    // Simulate only the OS share boundary. A cancellation must not copy
+    // the link, display a success notice or cause anyone to sit down.
+    await a.evaluate(() => {
+      window.shares = [];
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: async (data) => {
+          window.shares.push(data);
+          if (window.shares.length === 1)
+            throw new DOMException('Cancel', 'AbortError');
+        },
+      });
+    });
+    await hit(a, '.leisure-invite');
+    await a.waitForFunction(() => window.shares.length === 1);
+    assert.equal(await a.locator('.leisure-notice,.invite-url').count(), 0);
+    await hit(a, '.leisure-invite');
+    const shared = await a.evaluate(() => window.shares[1]);
+    assert.equal(shared.url, link);
+    assert(shared.title && shared.text);
+    assert.equal(await a.locator('.leisure-dialog-body').count(), 0);
+    assert.equal((await read(a)).players.black, null);
+    await a.evaluate(() =>
+      Object.defineProperty(navigator, 'share', {
+        value: undefined,
+        configurable: true,
+      }),
+    );
+    await hit(a, '.leisure-invite');
+    await a.locator('.leisure-notice').waitFor();
+    assert.equal(await a.evaluate(() => navigator.clipboard.readText()), link);
+    await a.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: undefined,
+      }),
+    );
+    await hit(a, '.leisure-invite');
+    assert.equal(await a.locator('.invite-url').inputValue(), link);
+    await hit(a, '.leisure-dialog-body .dialog-x');
+    await b.goto(shared.url);
+    await b.locator('.leisure-prepare:enabled').waitFor();
+    await a.locator('.leisure-say:enabled').waitFor();
+    assert(await a.locator('.leisure-invite').isDisabled());
+    assert.equal((await read(b)).you, 'black');
+    assert.equal((await read(watcher, true)).you, null);
+    assert.equal(await b.locator('.leisure-seat.theirs b').innerText(), 'Lin');
+    assert.equal(await a.locator('.leisure-seat.theirs b').innerText(), 'An');
+    await shot(b, 'joined');
+    await hit(b, '.leisure-say');
+    await b.locator('.leisure-chat input').fill('Hello!');
+    await hit(b, '.leisure-chat .chat-form button');
+    await a
+      .locator('.theirs .avatar-bubble')
+      .filter({ hasText: 'Hello!' })
+      .waitFor();
+    await hit(a, '.leisure-say');
+    await a.locator('.leisure-chat .phrase-list button').first().click();
+    await b.locator('.theirs .avatar-bubble').waitFor();
+    await gone(a, '.leisure-chat');
+    if (!flip) await hit(b, '.leisure-prepare');
+    const lastReady = flip ? b : a;
+    await lastReady.locator('.leisure-seal:not(.mine)').waitFor();
+    assert.equal(await lastReady.locator('.leisure-point').count(), 0);
+    await shot(lastReady, 'ready');
+    await hit(lastReady, '.leisure-prepare');
+    await waitTurn(a);
+    await gone(b, '.leisure-ready');
+    assert.equal(await b.locator('.leisure-point:enabled').count(), 0);
+    assert.equal(await a.locator('.game-action').count(), 4);
+    assert.equal(await a.locator('.leisure-restart').count(), 0);
+    const start = await read(a);
+    assert.equal(start.chat.length, 2);
+    assert.equal(await a.locator('[data-down]').count(), flip ? 32 : 30);
+    const first = async () => {
+      if (!flip) await square(a, 85).click();
+      await square(a, flip ? 14 : 84).click();
+      await waitTurn(b);
+    };
+    const attempt = {
+      version: start.version,
+      action: 'leisure-move',
+      from: flip ? 14 : 85,
+      to: flip ? 14 : 84,
+    };
+    await post(watcher, attempt, 403);
+    await post(b, attempt, 400);
+    await post(a, { ...attempt, from: -2 }, 400);
+    await post(a, { ...attempt, action: 'move' }, 400);
+    await first();
+    const after = await read(a);
+    assert.equal(after.leisure.ply, 1);
+    assert.deepEqual((await read(b, true)).leisure, after.leisure);
+    const sent = requests.find((q) => q.action === 'leisure-move');
+    assert(sent?.request);
+    assert.equal((await post(a, sent, 200)).version, after.version);
+    await post(a, attempt, 409);
+    if (flip) {
+      const color = after.leisure.position.board[14].side;
+      assert.equal(after.leisure.first, color);
+      await a.locator('.mine .leisure-avatar.' + color).waitFor();
+      await b.locator('.theirs .leisure-avatar.' + color).waitFor();
+    } else {
+      const captured = after.leisure.last.captured;
+      for (const p of [a, b])
+        await p.locator('.capture-chip.' + captured.side).waitFor();
+      assert.equal(
+        await a.locator('.capture-chip').innerText(),
+        await b.locator('.capture-chip').innerText(),
+      );
+      assert.equal(after.leisure.position.down[84], false);
+    }
+    await shot(b, 'first');
+    if (width < 600) {
+      await b.setViewportSize({ width: height, height: width });
+      await b.waitForFunction(() => innerWidth > innerHeight);
+      await b.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      await checkBoard(b);
+      await shot(b, 'landscape');
+      await b.setViewportSize({ width, height });
+      await b.waitForFunction(() => innerWidth < innerHeight);
+    }
+    // Reconnect the initiating page while the opponent replies.
+    await a.evaluate(() => window.roomSocket.close());
+    if (!flip) await square(b, 4).click();
+    await square(b, flip ? 15 : 5).click();
+    await waitTurn(a);
+    const second = await read(a);
+    assert.equal(second.leisure.ply, 2);
+    await a.reload();
+    await waitTurn(a);
+    assert.deepEqual((await read(a)).leisure, second.leisure);
+    assert.equal((await read(a)).you, 'red');
+    const offer = async (selector, accept) => {
+      await hit(a, selector);
+      await confirm(a);
+      await b.locator('.leisure-offer').waitFor();
+      await shot(b, selector.slice(9));
+      await hit(
+        b,
+        '.leisure-offer button:' + (accept ? 'last' : 'first') + '-child',
+      );
+      await gone(a, '.leisure-offer');
+      await gone(b, '.leisure-offer');
+    };
+    await offer('.leisure-undo', false);
+    assert.deepEqual((await read(b)).leisure, second.leisure);
+    await offer('.leisure-undo', true);
+    await waitTurn(a);
+    assert.deepEqual((await read(a)).leisure, start.leisure);
+    assert.equal((await read(b)).chat.length, 2);
+    await first();
+    assert.deepEqual((await read(b)).leisure, after.leisure);
+    await b.evaluate(() => sessionStorage.setItem('poll', '1'));
+    await b.reload();
+    await waitTurn(b);
+    await offer('.leisure-draw', true);
+    await Promise.all(
+      [a, b].map((p) => p.locator('.leisure-verdict').waitFor()),
+    );
+    assert.equal((await read(b)).leisure.result.reason, 'agreed');
+    await confirm(a);
+    await b.locator('.leisure-offer').waitFor();
+    await confirm(b);
+    await waitTurn(b);
+    await gone(a, '.leisure-dialog-body');
+    assert.equal((await read(b)).you, 'red');
+    if (!flip) await square(b, 85).click();
+    await square(b, flip ? 12 : 86).click();
+    await waitTurn(a);
+    await hit(a, '.leisure-resign');
+    await confirm(a);
+    await Promise.all(
+      [a, b].map((p) => p.locator('.leisure-verdict').waitFor()),
+    );
+    assert.equal((await read(a)).leisure.result.reason, 'resign');
+    assert.notEqual(
+      await a.locator('.leisure-verdict').innerText(),
+      await b.locator('.leisure-verdict').innerText(),
+    );
+    await shot(a, 'result');
+    await hit(a, '.leisure-dialog-body .leisure-actions button:first-child');
+    await a.locator('.leisure-options').waitFor();
+    assert.equal(new URL(a.url()).search, '');
+    for (const frames of [fa, fb]) {
+      assert(frames.some((frame) => frame.t === 'room'));
+      for (const frame of frames) checkPublic(frame.room ?? frame);
+    }
+    for (const p of [a, b]) {
+      const storage = await p.context().storageState({ indexedDB: true });
+      for (const origin of storage.origins) {
+        const games = origin.indexedDB
+          ?.find((db) => db.name === 'chuhan-archive')
+          ?.stores.find((store) => store.name === 'games');
+        assert(!games?.records.length);
+      }
+    }
+    assert.deepEqual(errors, []);
+    console.log(
+      '✓',
+      locale,
+      width,
+      mode,
+      'share/cancel/copy/manual, join, chat, ready, seats, moves, privacy, deduplication, reconnect, undo ×2, poll, draw, rematch, resign, isolation',
+    );
+  } catch (error) {
+    await shot(a, 'failure-a');
+    await shot(b, 'failure-b');
+    console.error(mode, locale, errors);
+    throw error;
+  } finally {
+    await Promise.all([
+      a.context().close(),
+      b.context().close(),
+      watcher.close(),
+    ]);
+  }
+}
+
+try {
+  for (const [locale, width, height] of [
+    ['zh-CN', 360, 672],
+    ['vi-VN', 320, 568],
+    ['en-US', 1024, 768],
+  ]) {
+    for (const mode of ['flip', 'hidden'])
+      await exercise(mode, locale, width, height);
+  }
+} finally {
+  await browser.close();
+}

@@ -1,6 +1,9 @@
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
-import { CHAT_BUBBLE_MS } from '@/lib/mobile-game';
+import type { LeisureFriend } from './leisure-friend';
+import { opposite, type Side } from '@/lib/xiangqi';
+import { playerName } from '@/lib/i18n';
+import { CHAT_BUBBLE_MS, recentChat } from '@/lib/mobile-game';
 import {
   chatContent,
   chatText,
@@ -62,15 +65,29 @@ export function LeisureBubble({ message }: { message: ChatMessage }) {
 export function useLeisureChat(
   clip: (src: string) => void,
   viewport?: CSSProperties,
+  friend?: LeisureFriend,
 ) {
   const { t, locale } = useLocale();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   // Stable keys for the two seats, independent of Banqi's first reveal or
   // undoing it. Show only the seat names in the log.
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [local, setMessages] = useState<ChatMessage[]>([]);
+  const messages = friend ? friend.room.chat : local;
+  const seat = friend?.room.you ?? 'red';
+  const author = (s: Side) => {
+    if (s === (friend ? friend.room.you : 'red')) return t('name.me');
+    if (!friend) return t('leisure.opponent');
+    const player = friend.room.players[s];
+    return player ? playerName(locale, player.name) : t('room.status.waiting');
+  };
+  function bubble(side: Side) {
+    if (!friend) return;
+    const item = recentChat(friend.room, side, friend.now);
+    return item && item.at > dismissed ? item : undefined;
+  }
   const [dismissed, setDismissed] = useState(0);
-  const last = messages.at(-1);
+  const last = local.at(-1);
   const speak = useEffectEvent((message: ChatMessage) => {
     const voice = phraseSound(locale, message);
     if (voice) clip(voice);
@@ -88,6 +105,12 @@ export function useLeisureChat(
   }, [last]);
 
   async function send(say: QuickSay | { text: string }) {
+    if (friend) {
+      if (!(await friend.action('chat', say))) return false;
+      if ('text' in say) setDraft('');
+      setOpen(false);
+      return true;
+    }
     const content = chatContent(say);
     if (!content || last?.side === 'red') return false;
     const at = Date.now();
@@ -102,14 +125,18 @@ export function useLeisureChat(
   return {
     open,
     setOpen,
-    mine: messages.findLast((m) => m.side === 'red' && m.at > dismissed),
+    mine: friend
+      ? bubble(seat)
+      : messages.findLast((m) => m.side === 'red' && m.at > dismissed),
     // A late reply to a dismissed message belongs in the log. It must
     // not cover the new move's capture or exposed-general warning.
-    theirs: messages.findLast(
-      (m, i) => m.side === 'black' && messages[i - 1]?.at > dismissed,
-    ),
+    theirs: friend
+      ? bubble(opposite(seat))
+      : messages.findLast(
+          (m, i) => m.side === 'black' && messages[i - 1]?.at > dismissed,
+        ),
     dismiss() {
-      setDismissed(Date.now());
+      setDismissed(friend ? (friend.room.chat.at(-1)?.at ?? 0) : Date.now());
     },
     reset() {
       setMessages([]);
@@ -127,7 +154,7 @@ export function useLeisureChat(
         >
           <div className="sheet-grip" aria-hidden="true" />
           <div className="game-sheet-heading">
-            <SheetTitle>{t('leisure.chat')}</SheetTitle>
+            <SheetTitle>{t(friend ? 'chat.title' : 'leisure.chat')}</SheetTitle>
             <SheetClose
               className="sheet-close-button"
               aria-label={t('dock.chat.close')}
@@ -135,14 +162,17 @@ export function useLeisureChat(
               <X size={21} />
             </SheetClose>
           </div>
-          <SheetDescription>{t('leisure.localChat')}</SheetDescription>
+          <SheetDescription>
+            {t(friend ? 'dock.chat.description' : 'leisure.localChat')}
+          </SheetDescription>
+          {friend?.notice && <p role="alert">{friend.notice}</p>}
           <QuickChat
             layout="sheet"
             messages={messages}
-            you="red"
-            authors={{ red: t('name.me'), black: t('leisure.opponent') }}
-            participant
-            busy={last?.side === 'red'}
+            you={friend ? friend.room.you : 'red'}
+            authors={{ red: author('red'), black: author('black') }}
+            participant={!friend || !!friend.room.you}
+            busy={friend ? friend.busy : last?.side === 'red'}
             chat={draft}
             setChat={setDraft}
             onSend={() => send({ text: draft })}

@@ -416,6 +416,7 @@ try {
     !!response?.fromServiceWorker(),
   );
   await page.locator('.lobby-leisure').click();
+  await page.locator('.leisure-pick button').last().click();
   await page.locator('.leisure-options button').first().click();
   await page.locator('.leisure-point[data-down]').first().click();
   await page.locator('.leisure-point:enabled').first().waitFor();

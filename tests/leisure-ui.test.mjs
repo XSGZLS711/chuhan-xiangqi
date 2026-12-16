@@ -49,6 +49,7 @@ try {
       });
     };
     const choose = async (n) => {
+      await tap('.leisure-pick button:last-child');
       await el('.leisure-options button').nth(n).click();
       await el('.leisure-board').waitFor();
       await page.waitForFunction(() =>

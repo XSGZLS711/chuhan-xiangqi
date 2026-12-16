@@ -142,6 +142,8 @@ export default function LeisureBoard({
   motion,
   wide,
   locked,
+  preparing,
+  reverse,
   selected,
   targets,
   onPoint,
@@ -149,12 +151,15 @@ export default function LeisureBoard({
   motion: ReturnType<typeof leisureMotion> | null;
   wide: boolean;
   locked: boolean;
+  preparing?: boolean;
+  reverse?: boolean;
   selected: number | null;
   targets: number[];
   onPoint: (index: number) => void;
 }) {
   const { t, locale } = useLocale();
   const { mode, turn, board, down } = position;
+  const squares = preparing ? [] : board;
   const flip = mode === 'flip';
   const step = flip ? 118 : 97;
   const [width, height, x, y] = !flip
@@ -162,9 +167,11 @@ export default function LeisureBoard({
     : wide
       ? [1000, 530, 87, 88]
       : [530, 1000, 88, 87];
-  const source = last && point(last.from, flip, wide);
-  const end = last && point(last.to, flip, wide);
-  const leg = motion?.leg != null ? point(motion.leg, flip, wide) : null;
+  const project = (square: number) =>
+    point(reverse && !flip ? 89 - square : square, flip, wide);
+  const source = last && project(last.from);
+  const end = last && project(last.to);
+  const leg = motion?.leg != null ? project(motion.leg) : null;
   const coords = (p: { col: number; row: number }) =>
     `${x + p.col * step} ${y + p.row * step}`;
   const ink =
@@ -205,8 +212,8 @@ export default function LeisureBoard({
         </svg>
       ) : null}
       {last && <BoardFx ink={ink} celebrate={null} />}
-      {board.map((piece, i) => {
-        const { row, col } = point(i, flip, wide);
+      {squares.map((piece, i) => {
+        const { row, col } = project(i);
         const active = selected === i;
         const reachable = targets.includes(i);
         const canChoose = (flip && down[i]) || (piece && piece.side === turn);

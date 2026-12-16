@@ -175,6 +175,19 @@ export const zhMessages = {
   'lobby.soon': '筹备中',
 
   // Leisure tables
+  'leisure.friend': '与好友玩',
+  'leisure.ai': '与 AI 玩',
+  'leisure.both': '双方准备后开局',
+  'leisure.waiting': '等待好友准备',
+  'leisure.joined': '已入座',
+  'leisure.theirTurn': '轮到对方',
+  'leisure.askUndo': '请求悔棋？',
+  'leisure.undoBody':
+    '好友同意后，棋局退回你上一手之前。揭开的暗子会原样扣回。',
+  'leisure.request': '发送请求',
+  'leisure.askDraw': '向好友提和？',
+  'leisure.drawBody': '对方同意后，本局记为和棋。',
+  'leisure.friendResign': '本局将判对方获胜。',
   'leisure.firstFlip': '首翻定色',
   'leisure.firstMove': '先走后揭',
   'leisure.opponent': '电脑棋手',

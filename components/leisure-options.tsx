@@ -1,4 +1,5 @@
-import { ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { Bot, Users } from 'lucide-react';
 import { zhMessages } from '@/lib/locales/zh';
 import { useLocale } from '@/lib/use-locale';
 import type { LeisureMode } from '@/lib/leisure';
@@ -6,13 +7,58 @@ import { leisureBack } from './lobby-art';
 
 export default function LeisureOptions({
   onPlay,
+  busy,
+  connecting,
+  initialAI = false,
 }: {
+  busy?: boolean;
+  connecting?: boolean;
+  initialAI?: boolean;
+  onPlay: (mode: LeisureMode, ai: boolean) => void;
+}) {
+  const { t } = useLocale();
+  const [ai, setAI] = useState(initialAI);
+  return (
+    <>
+      <div className="leisure-pick">
+        <button
+          type="button"
+          aria-pressed={!ai}
+          disabled={busy}
+          onClick={() => setAI(false)}
+        >
+          <Users size={18} />
+          {t('leisure.friend')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={ai}
+          disabled={busy}
+          onClick={() => setAI(true)}
+        >
+          <Bot size={18} />
+          {t('leisure.ai')}
+        </button>
+      </div>
+      <LeisureCards
+        disabled={busy || (!ai && connecting)}
+        onPlay={(mode) => onPlay(mode, ai)}
+      />
+    </>
+  );
+}
+
+function LeisureCards({
+  disabled,
+  onPlay,
+}: {
+  disabled?: boolean;
   onPlay: (mode: LeisureMode) => void;
 }) {
   const { t } = useLocale();
   return (
     <div className="leisure-options">
-      <button type="button" onClick={() => onPlay('flip')}>
+      <button type="button" disabled={disabled} onClick={() => onPlay('flip')}>
         <svg className="leisure-art" viewBox="0 0 164 112" aria-hidden="true">
           <defs>
             <linearGradient id="leisure-edge">
@@ -212,12 +258,13 @@ export default function LeisureOptions({
           <use href="#leisure-spark" transform="translate(143 43) scale(.8)" />
         </svg>
         <strong>{t('lobby.flip')}</strong>
-        <small>
-          {t('leisure.firstFlip')}
-          <ArrowRight size={15} />
-        </small>
+        <small>{t('leisure.firstFlip')}</small>
       </button>
-      <button type="button" onClick={() => onPlay('hidden')}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => onPlay('hidden')}
+      >
         <svg className="leisure-art" viewBox="0 0 164 112" aria-hidden="true">
           <ellipse
             cx="82"
@@ -299,10 +346,7 @@ export default function LeisureOptions({
           <use href="#leisure-spark" transform="translate(142 31) scale(.68)" />
         </svg>
         <strong>{t('lobby.hidden')}</strong>
-        <small>
-          {t('leisure.firstMove')}
-          <ArrowRight size={15} />
-        </small>
+        <small>{t('leisure.firstMove')}</small>
       </button>
     </div>
   );

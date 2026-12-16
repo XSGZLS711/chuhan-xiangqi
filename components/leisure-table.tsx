@@ -1,9 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowLeft,
   BookOpen,
   Bot,
   Flag,
+  Handshake,
   MessageCircle,
   Undo2,
   RotateCcw,
@@ -15,6 +22,8 @@ import {
 import { opposite, type Board, type Side } from '@/lib/xiangqi';
 import {
   leisureCheck,
+  leisureSide,
+  undoPlies,
   leisureRemaining,
   leisureTargets,
   newLeisure,
@@ -25,7 +34,14 @@ import {
   type LeisureMove,
 } from '@/lib/leisure';
 import { chooseLeisureMove } from '@/lib/leisure-ai';
-import { pieceName, sidePieceName } from '@/lib/i18n';
+import { seated } from '@/lib/game';
+import {
+  FriendNotices,
+  LeisureOffer,
+  ReadyTable,
+  type LeisureFriend,
+} from './leisure-friend';
+import { pieceName, playerName, sidePieceName } from '@/lib/i18n';
 import { GameActionBar } from './game-bars';
 import CapturedTray from './captured-tray';
 import { LeisureBubble, useLeisureChat } from './leisure-chat';
@@ -47,6 +63,7 @@ import '@/app/leisure.css';
 
 type TableProps = {
   mode: LeisureMode;
+  friend?: LeisureFriend;
   sound: boolean;
   moveEffects: boolean;
   onSound: () => void;
@@ -64,6 +81,7 @@ type TableProps = {
 
 function Seat({
   mine,
+  name,
   side,
   active,
   status,
@@ -71,6 +89,7 @@ function Seat({
   message,
 }: {
   mine: boolean;
+  name?: string;
   side: Side | null;
   active: boolean;
   status: string;
@@ -90,7 +109,7 @@ function Seat({
         >
           {side ? (
             zhMessages[`piece.${side}.k`]
-          ) : mine ? (
+          ) : mine || name ? (
             <UserRound size={22} />
           ) : (
             <Bot size={23} />
@@ -100,7 +119,7 @@ function Seat({
       </div>
       <div className="leisure-details">
         <div className="leisure-name">
-          <b>{t(mine ? 'name.me' : 'leisure.opponent')}</b>
+          <b title={name}>{name ?? t(mine ? 'name.me' : 'leisure.opponent')}</b>
           <small aria-live="polite">{status}</small>
         </div>
         {side && <CapturedTray board={remaining} side={side} losses />}
@@ -111,6 +130,7 @@ function Seat({
 
 export default function LeisureTable({
   mode,
+  friend,
   sound,
   moveEffects,
   onSound,
@@ -121,7 +141,25 @@ export default function LeisureTable({
   onExit,
 }: TableProps) {
   const { t, locale } = useLocale();
-  const [game, setGame] = useState(() => newLeisure(mode));
+  const [local, setGame] = useState(() => (friend ? null : newLeisure(mode)));
+  const [snapshot, setSnapshot] = useState(
+    () => friend && { view: friend.view, version: friend.room.version },
+  );
+  const displayed = snapshot?.view;
+  const version = friend?.room.version;
+  const game = displayed ?? local!;
+  const room = friend?.room;
+  const seat = room?.you ?? 'red';
+  const human = displayed ? leisureSide(displayed.first, seat) : local!.human;
+  const preparing = friend?.preparing;
+  const offer = room?.you && room.offer;
+  const reverse = mode === 'hidden' && seat === 'black';
+  const name = (side: Side) => {
+    if (!room) return;
+    if (room.you === side) return t('name.me');
+    const player = room.players[side];
+    return player ? playerName(locale, player.name) : t('room.status.waiting');
+  };
   // Save the whole public and private position before each human turn.
   // Taking back also removes a reply and never redeals a hidden square.
   const [turns, setTurns] = useState<LeisureGame[]>([]);
@@ -134,12 +172,21 @@ export default function LeisureTable({
   const moving = motion !== null;
   const leaving = useRef(false);
   const viewport = useGameViewport(true);
-  const chat = useLeisureChat(clip, viewport);
+  const chat = useLeisureChat(clip, viewport, friend);
   const wide = useWideBoard() && mode === 'flip';
-  const { position, human, last, result } = game;
-  const thinking = !!human && position.turn !== human && !result;
+  const { position, last, result } = game;
+  const thinking = !!local && !!human && position.turn !== human && !result;
+  const theirs = room ? room.turn !== seat : thinking;
+  const locked =
+    moving ||
+    theirs ||
+    snapshot?.version !== version ||
+    !!result ||
+    !!preparing ||
+    !!offer ||
+    (!!friend && (!room?.you || friend.busy || !!friend.reconnect));
   // Keep the first flip a surprise until the piece has turned over.
-  const shownSide = motion ? motion.before : human;
+  const shownSide = preparing ? null : motion ? motion.before : human;
   const remaining = leisureRemaining(motion?.previous ?? position);
   const checked = !!position.turn && leisureCheck(position, position.turn);
   const targets = selected !== null ? leisureTargets(position, selected) : [];
@@ -149,30 +196,51 @@ export default function LeisureTable({
       : null;
 
   function move(action: LeisureMove) {
-    const next = playLeisure(game, action);
-    if (next === game || !next.last) return;
-    const reduced = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
-    if (!thinking) setTurns((past) => [...past, game]);
+    if (friend) {
+      void friend.action('leisure-move', {
+        ...action,
+        version: friend.room.version,
+      });
+      return;
+    }
+    if (!local) return;
+    const next = playLeisure(local, action);
+    if (next === local || !next.last) return;
+    if (!thinking) setTurns((past) => [...past, local]);
     setGame(next);
     select(null);
     chat.dismiss();
+    animate(position, human, next);
+  }
+
+  function animate(
+    previous: LeisureGame['position'],
+    before: Side | null,
+    next: Pick<LeisureGame, 'position' | 'last' | 'result'>,
+  ) {
+    if (!next.last) return;
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
     const sound = next.last.captured ? 'capture' : 'move';
     if (reduced || !moveEffects) {
       play(sound);
       announce(next);
     } else {
-      const animation = leisureMotion(position, next.last, human);
+      const animation = leisureMotion(previous, next.last, before);
       // The sound engine needs the flight time up front for the cannon's
       // rush and the horse's two hoofbeats.
-      play(sound, animation.impact / 1000, animation.pan, animation.style);
+      play(
+        sound,
+        animation.impact / 1000,
+        reverse ? -animation.pan : animation.pan,
+        animation.style,
+      );
       setMotion(animation);
     }
   }
   function choose(i: number) {
-    if (thinking || moving || result || panel || chat.open || leaving.current)
-      return;
+    if (locked || panel || chat.open || leaving.current) return;
     if (selected !== null && targets.includes(i))
       move({ from: selected, to: i });
     else if (mode === 'flip' && position.down[i]) move({ from: i, to: i });
@@ -182,7 +250,10 @@ export default function LeisureTable({
     }
   }
 
-  function announce({ result, position }: LeisureGame) {
+  function announce({
+    result,
+    position,
+  }: Pick<LeisureGame, 'result' | 'position'>) {
     if (result)
       play(
         result.reason === 'mate' || result.reason === 'general'
@@ -195,6 +266,46 @@ export default function LeisureTable({
     )
       play('check');
   }
+  // Acknowledgements, chat and presence can all repeat the same board.
+  // Animate just one new ply. A reconnect across a gap snaps to the latest.
+  const syncBoard = useEffectEvent(() => {
+    const previous = displayed;
+    if (!friend || !previous || !snapshot) return;
+    const next = friend.view;
+    const current = friend.room.version;
+    if (current === snapshot.version) return;
+    // An undo followed by different moves can also advance the ply by
+    // one. Only consecutive versions guarantee the right source board.
+    const consecutive = current === snapshot.version + 1;
+    setSnapshot({ view: next, version: current });
+    if (offer || next.result) {
+      setPanel(null);
+      setMenu(false);
+      chat.setOpen(false);
+    }
+    if (
+      consecutive &&
+      previous.ply === next.ply &&
+      !!previous.result === !!next.result
+    )
+      return;
+    select(null);
+    setMotion(null);
+    chat.dismiss();
+    if (consecutive && next.ply === previous.ply + 1 && !preparing)
+      animate(previous.position, leisureSide(previous.first, seat), next);
+    else {
+      silence();
+      if (next.ply < previous.ply) play('undo');
+      if (next.result) announce(next);
+    }
+  });
+  useLayoutEffect(() => {
+    if (version === undefined) return;
+    const frame = requestAnimationFrame(syncBoard);
+    return () => cancelAnimationFrame(frame);
+  }, [version]);
+
   const landed = useEffectEvent(() => {
     setMotion(null);
     announce(game);
@@ -211,8 +322,8 @@ export default function LeisureTable({
   // unmount or opening a dialog, and never hand the computer the secret deal.
   const paused = !!panel || menu || chat.open;
   const reply = useEffectEvent(() => {
-    if (!thinking || moving || paused || leaving.current) return;
-    const choice = chooseLeisureMove(position, Math.random, game.history);
+    if (!local || !thinking || moving || paused || leaving.current) return;
+    const choice = chooseLeisureMove(position, Math.random, local.history);
     if (choice) move(choice);
   });
   useEffect(() => {
@@ -252,12 +363,12 @@ export default function LeisureTable({
     setPanel(null);
     select(null);
     setMotion(null);
-    setGame(resignLeisure(game));
+    if (local) setGame(resignLeisure(local));
   }
   function leave() {
     if (leaving.current) return;
     leaving.current = true;
-    if (history.state?.leisure === mode) history.back();
+    if (!friend && history.state?.leisure === mode) history.back();
     else onExit();
   }
   const browserBack = useEffectEvent(() => {
@@ -271,10 +382,11 @@ export default function LeisureTable({
     else setPanel(panel ? null : 'leave');
   });
   useEffect(() => {
+    if (room) return;
     const back = () => browserBack();
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
-  }, []);
+  }, [room]);
 
   const capture =
     result?.reason !== 'resign' && last?.tookHidden && last.captured
@@ -301,6 +413,7 @@ export default function LeisureTable({
       onPointerDown={unlock}
       onKeyDownCapture={unlock}
       data-mode={mode}
+      data-friend={!!friend || undefined}
       data-wide={wide || undefined}
       data-effects={moveEffects || undefined}
     >
@@ -312,12 +425,25 @@ export default function LeisureTable({
         <button
           className="leisure-back"
           aria-label={t('leisure.back')}
-          onClick={() => (last && !result ? setPanel('leave') : leave())}
+          onClick={() =>
+            !friend && last && !result ? setPanel('leave') : leave()
+          }
         >
           <ArrowLeft size={21} />
           <span>{t('leisure.back')}</span>
         </button>
-        <h1>{t(mode === 'flip' ? 'lobby.flip' : 'lobby.hidden')}</h1>
+        <h1>
+          {t(mode === 'flip' ? 'lobby.flip' : 'lobby.hidden')}
+          <small>
+            {t(
+              room && !room.you
+                ? 'room.status.watching'
+                : room
+                  ? 'room.friendGame'
+                  : 'lobby.ai',
+            )}
+          </small>
+        </h1>
         <DropdownMenu open={menu} onOpenChange={setMenu}>
           <DropdownMenuTrigger
             className="leisure-gear"
@@ -342,19 +468,30 @@ export default function LeisureTable({
         <div className="leisure-set">
           <Seat
             mine={false}
+            name={name(opposite(seat))}
             remaining={remaining}
             message={chat.theirs}
             side={shownSide ? opposite(shownSide) : null}
-            active={!moving && thinking}
+            active={!moving && !preparing && !result && theirs}
             status={
-              moving
-                ? ''
-                : thinking
-                  ? opportunity ||
-                    t(checked ? 'room.pill.check' : 'leisure.thinking')
-                  : position.turn === human
-                    ? capture
-                    : ''
+              preparing && room
+                ? seated(room) && room.ready && !room.ready[opposite(seat)]
+                  ? t('leisure.joined')
+                  : ''
+                : moving
+                  ? ''
+                  : !result && theirs
+                    ? opportunity ||
+                      t(
+                        checked
+                          ? 'room.pill.check'
+                          : friend
+                            ? 'leisure.theirTurn'
+                            : 'leisure.thinking',
+                      )
+                    : position.turn === human
+                      ? capture
+                      : ''
             }
           />
           <LeisureBoard
@@ -362,25 +499,31 @@ export default function LeisureTable({
             last={last}
             motion={motion}
             wide={wide}
-            locked={moving || thinking || !!result}
+            locked={locked}
+            reverse={reverse}
+            preparing={preparing}
             selected={selected}
             targets={targets}
             onPoint={choose}
           />
+          {friend && preparing && <ReadyTable friend={friend} />}
           <Seat
             mine={true}
+            name={name(seat)}
             remaining={remaining}
             message={chat.mine}
             side={shownSide}
-            active={!moving && !thinking && !result}
+            active={!moving && !preparing && !theirs && !result}
             status={
-              moving
+              moving || preparing
                 ? ''
-                : position.turn !== human
+                : theirs
                   ? capture
                   : result
                     ? ''
-                    : status
+                    : room && !room.you
+                      ? t('room.status.watching')
+                      : status
             }
           />
         </div>
@@ -394,7 +537,7 @@ export default function LeisureTable({
             icon: <MessageCircle size={21} />,
             label: t('dock.chat'),
             active: chat.open,
-            disabled: !!result,
+            disabled: !!result || (!!room && (!room.you || !seated(room))),
             onClick: () => chat.setOpen(true),
           },
           {
@@ -402,37 +545,58 @@ export default function LeisureTable({
             className: 'leisure-undo',
             icon: <Undo2 size={21} />,
             label: t('play.undo'),
-            disabled: !turns.length || !!result,
-            onClick: undo,
+            disabled: friend
+              ? !room?.you ||
+                !undoPlies(friend.view.ply, seat) ||
+                !!result ||
+                friend.busy
+              : !turns.length || !!result,
+            onClick: () => (friend ? setPanel('undo') : undo()),
           },
-          {
-            key: 'restart',
-            className: 'leisure-restart',
-            icon: <RotateCcw size={21} />,
-            label: t('endgames.retry'),
-            disabled: !last || !!result,
-            onClick: () => setPanel('restart'),
-          },
+          friend
+            ? {
+                key: 'draw',
+                className: 'leisure-draw',
+                icon: <Handshake size={21} />,
+                label: t('play.draw'),
+                disabled: !room?.you || !last || !!result || friend.busy,
+                onClick: () => setPanel('draw'),
+              }
+            : {
+                key: 'restart',
+                className: 'leisure-restart',
+                icon: <RotateCcw size={21} />,
+                label: t('endgames.retry'),
+                disabled: !last || !!result,
+                onClick: () => setPanel('restart'),
+              },
           {
             key: 'resign',
             className: 'leisure-resign',
             icon: <Flag size={21} />,
             label: t('play.resign'),
-            disabled: !last || !!result,
+            disabled:
+              !last || !!result || (!!friend && (!room?.you || friend.busy)),
             onClick: () => setPanel('resign'),
           },
-        ]}
+        ].slice(0, preparing ? 1 : 4)}
       />
       {chat.sheet}
-      {(!moving || panel) && (
-        <LeisureDialog
-          panel={panel}
-          game={game}
-          close={() => setPanel(null)}
-          leave={leave}
-          restart={restart}
-          resign={resign}
-        />
+      {friend && !offer && <FriendNotices friend={friend} />}
+      {friend && offer ? (
+        <LeisureOffer friend={friend} />
+      ) : (
+        (!moving || panel) && (
+          <LeisureDialog
+            panel={panel}
+            friend={friend}
+            game={{ position, last, result, human }}
+            close={() => setPanel(null)}
+            leave={leave}
+            restart={restart}
+            resign={resign}
+          />
+        )
       )}
     </main>
   );

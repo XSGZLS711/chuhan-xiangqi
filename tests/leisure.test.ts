@@ -1,4 +1,10 @@
 import assert from 'node:assert/strict';
+import { newFriendRoom, GameError } from '../lib/game';
+import {
+  dealLeisure,
+  publicLeisure,
+  applyLeisure,
+} from '../worker/leisure-room';
 import { chooseLeisureMove } from '../lib/leisure-ai';
 import {
   leisureCheck,
@@ -457,3 +463,130 @@ test('两种玩法连续走子和应手时，手数、库存、阵营和终局�
     }
   }
 });
+
+function table(mode: LeisureMode) {
+  const room = newFriendRoom('test', { id: 'host', name: 'A' }, 0, 1000);
+  let match = dealLeisure(mode, seeded(105));
+  const send = (
+    who: string,
+    action: string,
+    params: Record<string, unknown> = {},
+  ) => {
+    match = applyLeisure(room, match, who, { action, ...params }, 2000);
+    return publicLeisure(match);
+  };
+  const play = (who: string, from: number, to = from) =>
+    send(who, 'leisure-move', { from, to });
+  return {
+    room,
+    send,
+    play,
+    view: () => publicLeisure(match),
+    privateMatch: () => match,
+  };
+}
+
+for (const mode of ['flip', 'hidden'] as const) {
+  test(
+    mode + ' 好友局只公开固定原位及未翻库存，整副暗子换序后公开内容不变',
+    () => {
+      const a = dealLeisure(mode, seeded(4));
+      const b = dealLeisure(mode, seeded(15));
+      assert.notDeepEqual(a.deal, b.deal);
+      assert.deepEqual(publicLeisure(a), publicLeisure(b));
+      const move = mode === 'flip' ? { from: 14, to: 14 } : { from: 64, to: 1 };
+      a.game = playLeisure(a.game, move);
+      const before = structuredClone(publicLeisure(a));
+      const hidden = a.game.secrets.flatMap((piece, i) => (piece ? [i] : []));
+      const secrets = a.game.secrets;
+      const [x, y] = hidden;
+      [secrets[x], secrets[y]] = [secrets[y], secrets[x]];
+      assert.deepEqual(publicLeisure(a), before);
+      assert.deepEqual(Object.keys(before).sort(), [
+        'first',
+        'last',
+        'ply',
+        'position',
+        'result',
+      ]);
+      assert.equal(before.last?.tookHidden, mode === 'hidden');
+      assert.equal(before.position.unseen.length, mode === 'hidden' ? 28 : 31);
+    },
+  );
+  test(mode + ' 好友局须双准备，拒绝越权、普通走子、非法落点和伪造身份', () => {
+    const { room, send, play, view } = table(mode);
+    send('host', 'ready');
+    assert.throws(() => play('host', 2), GameError);
+    send('guest', 'join');
+    assert.throws(() => play('host', 2), GameError);
+    assert.throws(() => send('watch', 'ready', { side: 'black' }), GameError);
+    send('guest', 'ready');
+    assert(!room.ready);
+    const snapshot = structuredClone(view());
+    assert.throws(() => play('guest', 2), GameError);
+    assert.throws(() => send('host', 'move', { from: 54, to: 45 }), GameError);
+    assert.throws(
+      () => send('host', 'leisure-move', { from: '0', to: '0' }),
+      GameError,
+    );
+    assert.throws(() => play('host', 85, 1), GameError);
+    assert.throws(
+      () => send('watch', 'leisure-move', { from: 0, to: 0, player: 'host' }),
+      GameError,
+    );
+    assert.throws(() => send('host', 'offer-rematch'), GameError);
+    assert.deepEqual(view(), snapshot);
+  });
+  test(
+    mode + ' 同意悔棋退回本人上手及应着，拒绝不改局面，重翻原子，重赛交换先手',
+    () => {
+      const { room, send, play, view, privateMatch } = table(mode);
+      send('guest', 'join');
+      send('guest', 'chat', { text: 'Hello' });
+      send('guest', 'ready');
+      send('host', 'ready');
+      const first =
+        mode === 'flip'
+          ? privateMatch().deal.findIndex((p) => p?.side === 'black')
+          : 85;
+      const opening = structuredClone(view());
+      const move = () => play('host', first, mode === 'flip' ? first : 84);
+      const played = move();
+      assert.equal(played.first, mode === 'flip' ? 'black' : 'red');
+      if (mode === 'hidden')
+        assert.deepEqual(played.last?.captured, privateMatch().deal[84]);
+      assert.throws(() => send('guest', 'undo'), GameError);
+      const second =
+        mode === 'flip'
+          ? play('guest', first === 1 ? 2 : 1)
+          : play('guest', 4, 5);
+      send('host', 'undo');
+      assert.throws(() => send('host', 'respond', { accept: true }), GameError);
+      assert.throws(
+        () => send('watch', 'respond', { accept: true }),
+        GameError,
+      );
+      assert.deepEqual(send('guest', 'respond', { accept: false }), second);
+      send('host', 'undo');
+      assert.deepEqual(send('guest', 'respond', { accept: true }), opening);
+      assert.deepEqual(move(), played);
+      assert.equal(room.chat.length, 1);
+      send('guest', 'offer-draw');
+      send('host', 'respond', { accept: true });
+      assert.deepEqual(view().result, { winner: 'draw', reason: 'agreed' });
+      assert.throws(() => send('host', 'undo'), GameError);
+      send('guest', 'offer-rematch');
+      send('host', 'respond', { accept: true });
+      assert.equal(room.round, 2);
+      assert.equal(room.players.red?.id, 'guest');
+      assert.deepEqual(view(), opening);
+      if (mode === 'flip') play('guest', 2);
+      else play('guest', 85, 86);
+      const winner = view().first;
+      assert.deepEqual(send('host', 'resign').result, {
+        winner,
+        reason: 'resign',
+      });
+    },
+  );
+}

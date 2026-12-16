@@ -110,6 +110,9 @@ test('每种棋子各有走法：马踏日、炮翻山、车冲锋，其余滑�
   // The red cannon on file 7 takes the black horse over the black cannon.
   assert.equal(moveStyle(initial, 70, 7), 'leap');
   assert.equal(cannonScreen(initial, 70, 7), 25);
+  // An old snapshot can have a cannon where a horse moved after a takeback.
+  assert.equal(cannonScreen(moveBoard(initial, 82, 63), 64, 81), null);
+  assert.equal(cannonScreen(initial, 64, 100), null);
   // A cannon that only moves glides; so do short chariot moves.
   assert.equal(moveStyle(initial, 70, 67), 'glide');
   assert.equal(moveStyle(initial, 81, 72), 'glide');

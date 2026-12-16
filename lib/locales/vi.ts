@@ -182,6 +182,19 @@ const messages: Record<MessageKey, string> = {
   'lobby.soon': 'Sắp ra mắt',
 
   // Leisure tables
+  'leisure.friend': 'Chơi với bạn',
+  'leisure.ai': 'Chơi với máy',
+  'leisure.both': 'Cả hai sẵn sàng để bắt đầu',
+  'leisure.waiting': 'Chờ bạn sẵn sàng',
+  'leisure.joined': 'Đã vào bàn',
+  'leisure.theirTurn': 'Lượt đối thủ',
+  'leisure.askUndo': 'Xin đi lại?',
+  'leisure.undoBody':
+    'Nếu bạn chơi đồng ý, nước vừa đi của bạn và nước đáp lại sẽ được rút lại. Các quân đã mở sẽ úp lại đúng chỗ cũ.',
+  'leisure.request': 'Gửi yêu cầu',
+  'leisure.askDraw': 'Đề nghị hòa?',
+  'leisure.drawBody': 'Ván cờ sẽ hòa nếu bạn chơi đồng ý.',
+  'leisure.friendResign': 'Bạn chơi sẽ thắng ván này.',
   'leisure.firstFlip': 'Lật để chọn màu',
   'leisure.firstMove': 'Đi rồi mở',
   'leisure.opponent': 'Máy',

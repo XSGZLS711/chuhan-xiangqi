@@ -910,6 +910,7 @@ async function session(task, base, rooms, states) {
         if (verifyRecords && signedIn)
           await page.waitForFunction(() => window.__lobbySynced);
         const snapshot = verifyRecords ? await records() : null;
+        await tap(popup.locator('.leisure-pick button').last());
         await tap(options.nth(index));
         await page.locator('.leisure-board').waitFor();
         await check(name, null, true, true);
@@ -928,8 +929,10 @@ async function session(task, base, rooms, states) {
           const square = (i) => page.locator(`[data-square="${i}"]`);
           if (index === 0) await square(13).click();
           else {
-            await square(82).click();
-            await square(65).click();
+            // Move the open general. Revealing a black elephant on 65 can
+            // let the computer take the general before the resignation.
+            await square(85).click();
+            await square(84).click();
           }
           await page.locator('.leisure-point[data-landing]').waitFor();
           await page.locator('.leisure-point:enabled').first().waitFor();
@@ -945,6 +948,58 @@ async function session(task, base, rooms, states) {
               window.__lobbySynced = false;
             });
           await page.locator('.leisure-actions button').first().click();
+        } else await tap(page.locator('.leisure-back'));
+        await popup.waitFor();
+        await finish(page);
+      }
+      for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
+        await tap(popup.locator('.leisure-pick button').first());
+        await tap(options.nth(index));
+        await page.locator('.leisure-card').waitFor();
+        if (await page.locator('.leisure-point').count())
+          throw new Error(name + ' 准备前不应发子');
+        await check(name + '好友待局', '.leisure-card', true, true);
+        if (verifyRecords) {
+          if (signedIn) await page.waitForFunction(() => window.__lobbySynced);
+          const room = new URL(page.url()).searchParams.get('room');
+          const guest = player(base);
+          const joined = await guest.request('POST', '/api/game', {
+            room,
+            action: 'join',
+            name: 'Lan Anh',
+            version: 0,
+          });
+          await guest.request('POST', '/api/game', {
+            room,
+            action: 'ready',
+            version: joined.version,
+          });
+          await page.locator('.leisure-seal').waitFor();
+          await tap(page.locator('.leisure-prepare'));
+          await page.locator('.leisure-point:enabled').first().waitFor();
+          const before = await records();
+          if (index === 0) await page.locator('[data-square="14"]').click();
+          else {
+            await page.locator('[data-square="85"]').click();
+            await page.locator('[data-square="84"]').click();
+          }
+          await page.locator('.leisure-resign').click();
+          await page
+            .locator('.leisure-dialog-body .leisure-actions button')
+            .last()
+            .click();
+          await page.locator('.leisure-verdict').waitFor();
+          await finish(page);
+          if ((await records()) !== before)
+            throw new Error(name + ' 好友局改动了普通棋局或练习记录');
+          if (signedIn)
+            await page.evaluate(() => {
+              window.__lobbySynced = false;
+            });
+          await page
+            .locator('.leisure-dialog-body .leisure-actions button')
+            .first()
+            .click();
         } else await tap(page.locator('.leisure-back'));
         await popup.waitFor();
         await finish(page);
