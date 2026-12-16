@@ -735,6 +735,8 @@ async function session(task, base, rooms, states) {
       const { height, visible } = DEVICES[width];
       const sizes = [{ width, height }];
       if (oneScreen && visible) sizes.unshift({ width, height: visible });
+      if (oneScreen && width === 375)
+        sizes.unshift({ width: 374, height: 674 });
       if (oneScreen && [320, 375, 440].includes(width))
         sizes.unshift({ width: height, height: width });
       if (oneScreen && width === 320)
@@ -752,6 +754,9 @@ async function session(task, base, rooms, states) {
           const nav = document.querySelector('.club-nav');
           const end = nav?.getBoundingClientRect().top ?? innerHeight;
           const cards = document.querySelector('.lobby-choices');
+          const gallery = document.querySelector(
+            "[data-detail='gallery'] .growth-body",
+          );
           const covered = cards
             ? document.querySelector('.site-header').getBoundingClientRect()
                 .bottom - cards.getBoundingClientRect().top
@@ -770,6 +775,7 @@ async function session(task, base, rooms, states) {
               ),
             overflow: Math.max(
               document.scrollingElement.scrollHeight - innerHeight,
+              gallery ? gallery.scrollHeight - gallery.clientHeight : 0,
               covered,
               ...rects,
             ),
@@ -1020,26 +1026,40 @@ async function session(task, base, rooms, states) {
       await tap(page.locator('.profile-back'));
       await tap(page.locator('.practice-gallery'));
       await tap(page.locator('.gallery-steps button').first());
-      await check('棋形图鉴');
-      const galleryStart = page.locator('.gallery-practice .primary-button');
+      await check('棋形图鉴', null, true, true);
+      const galleryStart = page.locator('.gallery-practice');
+      const setup = page.locator('.gallery-setup');
+      const launch = setup.locator('.primary-button');
       const galleryStep = page.locator('.gallery-steps output');
       const patterns = page.locator('.gallery-list:not([hidden]) button');
+      if (await page.locator('.ai-level').count())
+        throw new Error('图鉴应在点击开始练习后再显示难度');
+      await tap(galleryStart);
+      await setup.getByRole('slider').waitFor();
       if (
         (await galleryStep.textContent()) !== '0/1' ||
         (await patterns.count()) !== 9 ||
-        !(await galleryStart.getAttribute('href'))?.startsWith(
+        (await setup.locator('.ai-level-record, .ai-choice-row').count()) ||
+        !(await launch.getAttribute('href'))?.startsWith(
           './ai/?opening=central-cannon&level=',
         )
       )
         throw new Error('当头炮回退演示后仍应能开始开局对练');
+      await page.keyboard.press('Escape');
+      await setup.waitFor({ state: 'detached' });
       await tap(patterns.last());
-      await page.locator('.opening-level select').selectOption('starter');
+      await check('图鉴屏风马', null, true, true);
+      await tap(galleryStart);
+      await setup.getByRole('slider').press('Home');
       if (
         (await galleryStep.textContent()) !== '4/4' ||
-        (await galleryStart.getAttribute('href')) !==
+        (await launch.getAttribute('href')) !==
           './ai/?opening=screen-horses&level=starter'
       )
         throw new Error('屏风马未带上指定开局和难度');
+      await check('图鉴开局设置', '.gallery-setup');
+      await tap(setup.locator('.ai-setup-close'));
+      await setup.waitFor({ state: 'detached' });
       await tap(page.locator('.gallery-line button').first());
       if ((await galleryStep.textContent()) !== '1/4')
         throw new Error('屏风马未跳回第一着');
@@ -1050,6 +1070,7 @@ async function session(task, base, rooms, states) {
         (await galleryStep.textContent()) !== '3/3'
       )
         throw new Error('经典杀法应仅展示棋形和走法');
+      await check('图鉴杀法', null, true, true);
       await tap(page.locator('.profile-back'));
       await page.locator('.practice-mates').waitFor();
       await page.goBack();

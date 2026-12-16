@@ -108,10 +108,17 @@ try {
       },
     ],
     [
-      '图鉴指定当头炮开局',
-      '/ai/?opening=central-cannon&level=medium',
-      (page) =>
-        page.locator('.ai-room .chess-board .intersection.last-to').waitFor(),
+      '图鉴选择难度并指定当头炮开局',
+      '/?practice=gallery',
+      async (page) => {
+        await page.getByRole('button', { name: '开始练习' }).click();
+        await page.getByRole('slider').press('Home');
+        await page.locator('.gallery-setup .primary-button').click();
+        await page.waitForURL('**/ai/?opening=central-cannon&level=starter');
+        await page
+          .locator('.ai-room .chess-board .intersection.last-to')
+          .waitFor();
+      },
     ],
     [
       '人机页「开始对弈」',

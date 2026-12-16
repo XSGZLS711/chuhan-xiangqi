@@ -594,7 +594,9 @@ for (const locale of LOCALES) {
     </LocaleProvider>,
   );
   assert(markup.includes('class="lobby-choices"'));
-  assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 3);
+  assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 4);
+  assert(markup.includes(t(locale, 'practice.start')));
+  assert(!markup.includes('class="ai-level"'));
   assert(markup.includes('href="./ai/"'));
   assert(markup.includes('class="lobby-endgames-map"'));
   assert(markup.includes('class="lobby-daily"'));

@@ -32,7 +32,7 @@ import { useGameAnalysis } from '@/lib/use-game-analysis';
 import { ratingReviewSelection } from '@/lib/analysis-review';
 import GameSheet from './game-sheet';
 import { AiSetupFields, EngineCredit } from './ai-setup';
-import OpeningLevel from './opening-level';
+import AiLevelPicker from './ai-level-picker';
 import {
   Dialog,
   DialogContent,
@@ -2712,7 +2712,7 @@ export default function AiGame() {
             </fieldset>
           )}
           {opening ? (
-            <OpeningLevel level={level} onChange={setLevel} />
+            <AiLevelPicker level={level} onChange={setLevel} practice />
           ) : (
             <AiSetupFields
               human={human}

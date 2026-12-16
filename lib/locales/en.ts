@@ -265,16 +265,9 @@ const messages: Record<MessageKey, string> = {
   'growth.noOpenings': 'No classic opening recognised in your games yet.',
   'growth.gallery': 'Pattern collection',
   'openingPractice.title': 'Opening practice',
-  'openingPractice.first':
-    'The computer opens with {move}. You reply as Black.',
-  'openingPractice.preset':
-    'After move {n} of the preset line, the computer plays {move}. You reply as Red.',
   'openingPractice.play': 'Play this opening',
   'openingPractice.retry': 'Replay opening',
   'openingPractice.back': 'Back to collection',
-  'openingPractice.note': 'Practice games don’t count towards your record.',
-  'growth.galleryNote':
-    'Play an opening or deliver a mate in a standard game to earn its mark. Pick a pattern to step through it.',
   'growth.mates': 'Mating patterns',
   'growth.local':
     'Daily results and corrections stay on this device and clear on sign-out. Trends and mistakes come from local reviews.',

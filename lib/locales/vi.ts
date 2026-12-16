@@ -263,15 +263,9 @@ const messages: Record<MessageKey, string> = {
     'Chưa nhận ra khai cuộc kinh điển nào trong các ván của bạn.',
   'growth.gallery': 'Bộ thế cờ',
   'openingPractice.title': 'Luyện khai cuộc',
-  'openingPractice.first': 'Máy đi {move} trước. Bạn cầm quân Đen đáp lại.',
-  'openingPractice.preset':
-    'Sau {n} nước đặt sẵn, máy đi {move}. Bạn cầm quân Đỏ đáp lại.',
   'openingPractice.play': 'Luyện khai cuộc này',
   'openingPractice.retry': 'Luyện lại khai cuộc',
   'openingPractice.back': 'Về bộ thế cờ',
-  'openingPractice.note': 'Ván luyện tập không tính vào thành tích.',
-  'growth.galleryNote':
-    'Thực hiện khai cuộc hoặc chiếu bí trong ván tiêu chuẩn để ghi dấu. Chọn thế cờ để xem từng nước.',
   'growth.mates': 'Thế chiếu bí',
   'growth.local':
     'Kết quả hằng ngày và lỗi đã sửa chỉ lưu trên thiết bị này, bị xóa khi đăng xuất. Xu hướng và lỗi lấy từ các ván phân tích trên máy.',

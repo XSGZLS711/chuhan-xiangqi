@@ -249,14 +249,9 @@ export const zhMessages = {
   'growth.noOpenings': '尚未从你的实战中识别出经典布局。',
   'growth.gallery': '经典棋形图鉴',
   'openingPractice.title': '开局专练',
-  'openingPractice.first': 'AI 先走{move}，你执黑应对。',
-  'openingPractice.preset': '预置前 {n} 着，AI 走{move}后，你执红应对。',
   'openingPractice.play': '开始对练',
   'openingPractice.retry': '重练开局',
   'openingPractice.back': '返回图鉴',
-  'openingPractice.note': '专练不计入实战战绩。',
-  'growth.galleryNote':
-    '在标准对局中亲自走出布局或杀法即可点亮。选择棋形，逐步查看走法。',
   'growth.mates': '杀法',
   'growth.local':
     '挑战与纠错记录只保存在本机，退出账号时清除。趋势与错题根据本机复盘生成。',

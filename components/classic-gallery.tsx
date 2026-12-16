@@ -1,6 +1,13 @@
 /* oxlint-disable next/no-html-link-for-pages -- Open the isolated AI page for play. */
 import { useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  X,
+} from 'lucide-react';
 import { loadAiSetup } from '@/lib/ai-game';
 import { CLASSICS } from '@/lib/classics';
 import { moveText } from '@/lib/notation';
@@ -17,8 +24,16 @@ import {
 import { trainingStorage } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import { moveBoard } from '@/lib/xiangqi';
-import OpeningLevel from './opening-level';
+import AiLevelPicker from './ai-level-picker';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';
 import PositionDiagram from './position-diagram';
+import '@/app/ai-setup.css';
 
 const groups = [OPENING_PATTERNS, MATE_PATTERNS] as const;
 const classic = (id: PatternId) => CLASSICS.find((c) => c.id === id)!;
@@ -47,7 +62,7 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
     return moveText(boards[i], from, to, notation);
   });
   const name = t(`pattern.${picked}`);
-  const last = moves.length - 1;
+  const launch = opening && openingQuery(opening, level);
   function select(id: PatternId) {
     setPicked(id);
     setStep(classic(id).moves.length);
@@ -121,11 +136,7 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
             </button>
           </div>
         </div>
-        <fieldset
-          className="gallery-line"
-          aria-label={t('record.title')}
-          data-single={!!opening && !last ? true : undefined}
-        >
+        <fieldset className="gallery-line" aria-label={t('record.title')}>
           {moves.map((move, i) => (
             <button
               key={i}
@@ -138,33 +149,46 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
           ))}
         </fieldset>
       </div>
-      {opening && (
-        <section className="gallery-practice">
-          <h2>{t('openingPractice.title')}</h2>
-          <p>
-            {last
-              ? t('openingPractice.preset', { n: last, move: moves[last] })
-              : t('openingPractice.first', { move: moves[last] })}
-          </p>
-          <OpeningLevel level={level} onChange={setLevel} />
-          <a
-            className="primary-button"
-            href={'./ai/?' + openingQuery(opening, level)}
-            onClick={() => {
-              history.replaceState(
-                history.state,
-                '',
-                '?practice=gallery&' + openingQuery(opening, level),
-              );
-            }}
-          >
-            {t('openingPractice.play')}
+      {launch && (
+        <Dialog>
+          <DialogTrigger className="gallery-practice primary-button">
+            {t('practice.start')}
             <ArrowRight size={18} />
-          </a>
-          <small>{t('openingPractice.note')}</small>
-        </section>
+          </DialogTrigger>
+          <DialogContent
+            className="ai-setup gallery-setup"
+            showCloseButton={false}
+          >
+            <DialogClose
+              className="ai-setup-close"
+              aria-label={t('dialog.close')}
+            >
+              <X size={20} />
+            </DialogClose>
+            <DialogTitle>
+              {t('openingPractice.title')} · {name}
+            </DialogTitle>
+            <AiLevelPicker level={level} onChange={setLevel} practice />
+            <DialogClose
+              className="primary-button"
+              nativeButton={false}
+              render={
+                <a href={'./ai/?' + launch}>
+                  <Bot size={18} />
+                  {t('openingPractice.play')}
+                </a>
+              }
+              onClick={() => {
+                history.replaceState(
+                  history.state,
+                  '',
+                  '?practice=gallery&' + launch,
+                );
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
-      <p>{t('growth.galleryNote')}</p>
     </div>
   );
 }

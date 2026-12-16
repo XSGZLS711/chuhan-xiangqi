@@ -337,57 +337,56 @@ html:not(:lang(zh)) .practice-mates {
   background: #46382e;
   color: #ffdb9d;
 }
-.gallery-practice {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 0;
+.gallery-setup [data-slot='dialog-title'] {
+  font-size: 22px;
+  font-weight: 600;
 }
-.gallery-practice h2 {
-  font: 600 18px/1.35 var(--club-serif);
-}
-.gallery-practice p {
-  margin: 0;
-  grid-column: 1 / -1;
-  font-size: 14px;
-  color: var(--foreground);
-}
-.gallery-practice .opening-level {
-  grid-area: 1 / 2;
-}
-.gallery-practice .primary-button,
-.gallery-practice small {
-  grid-column: 1 / -1;
-}
-.gallery-practice small {
-  font-size: 12px;
-  color: var(--club-muted);
-  text-align: center;
+/* Give the diagram and tap targets more of a tall phone's available height. */
+@media (max-width: 600px) and (min-height: 641px) {
+  .gallery {
+    row-gap: calc(2.25 * var(--unit));
+  }
+  .gallery-list button {
+    min-height: clamp(42px, calc(6.2 * var(--unit)), 52px);
+  }
+  .gallery-demo {
+    grid-template-columns: minmax(0, 1.15fr) minmax(128px, 1fr);
+    row-gap: calc(2 * var(--unit));
+  }
+  .gallery-steps button {
+    min-width: 42px;
+    min-height: 42px;
+  }
 }
 @media (max-width: 480px) {
   html:lang(en) .gallery-list button {
     font-size: 13px;
     padding: 5px 3px;
   }
-  html:not(:lang(zh)) .gallery-practice .opening-level {
-    grid-area: auto / 1 / auto / -1;
-  }
-  html:not(:lang(zh)) .gallery-practice h2 {
-    grid-column: 1 / -1;
-  }
 }
-/* On a short phone, the first move is already named beside the start button. */
-@media (max-height: 660px) and (max-width: 500px) {
+@media (max-height: 640px) {
   [data-detail='gallery'] .growth-body {
-    padding-top: 6px;
+    padding-block: 6px;
   }
-  .gallery-line[data-single] {
-    display: none;
+  .gallery-tabs button {
+    padding-block: 3px 5px;
   }
-  .gallery-practice {
-    padding: 0;
-    gap: 6px;
+  .gallery-demo strong {
+    font-size: 16px;
+  }
+  .gallery-demo p {
+    margin-block: 3px;
+    line-height: 1.35;
+  }
+  .gallery-list button {
+    padding-block: 3px;
+    min-height: 36px;
+  }
+  html:lang(en) .gallery-list button {
+    padding: 3px;
+  }
+  .gallery-list:not([hidden]) {
+    gap: 5px;
   }
 }
 @media (max-width: 370px) {
@@ -395,11 +394,8 @@ html:not(:lang(zh)) .practice-mates {
     font-size: 12px;
     padding-inline: 1px;
   }
-  .gallery-practice .opening-level {
-    font-size: 13px;
-  }
 }
-@media (min-width: 900px), (orientation: landscape) and (min-width: 660px) {
+@media (min-width: 900px), (orientation: landscape) {
   [data-detail='gallery'] .profile-page {
     max-width: 900px;
   }
@@ -411,6 +407,12 @@ html:not(:lang(zh)) .practice-mates {
   }
   .gallery-demo {
     grid-area: 1 / 1 / 5 / 2;
+  }
+}
+@media (min-width: 900px) and (min-height: 541px),
+  (orientation: landscape) and (min-height: 541px),
+  (orientation: landscape) and (max-width: 659px) {
+  .gallery-demo {
     grid-template-columns: minmax(0, 1fr);
   }
   .gallery-demo .position-diagram {
@@ -429,6 +431,39 @@ html:not(:lang(zh)) .practice-mates {
   .gallery-steps {
     grid-area: 1 / 2;
     gap: 10px;
+  }
+}
+@media (orientation: landscape) and (max-width: 659px) {
+  .gallery-tabs button {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .gallery-practice {
+    padding-block: 9px;
+  }
+  .gallery-demo .position-diagram {
+    width: calc(29 * var(--unit));
+  }
+  .gallery-steps,
+  .gallery-line {
+    gap: 2px;
+  }
+  .gallery-line button,
+  .gallery-list button,
+  html:lang(en) .gallery-list button,
+  .gallery-demo p {
+    font-size: 12px;
+  }
+  html:lang(en) .gallery-list button {
+    padding: 2px 1px;
+  }
+  .gallery-line button {
+    padding: 1px;
+    min-height: 30px;
+  }
+  .gallery-steps button {
+    min-width: 31px;
+    min-height: 31px;
   }
 }
 .growth-body button[aria-pressed='true'] {
