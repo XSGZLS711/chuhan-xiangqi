@@ -231,6 +231,9 @@ export default function ProfilePage({
         <Suspense fallback={<p>{t('recent.loading')}</p>}>
           <GrowthPanel
             games={recent.games}
+            archiveLoading={recent.loading}
+            archiveError={recent.error}
+            syncError={recent.syncError}
             practice={practice}
             detail={detail}
             onDetail={onDetail}

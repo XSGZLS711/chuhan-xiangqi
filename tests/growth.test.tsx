@@ -39,6 +39,7 @@ import {
   streak,
   readDrills,
   rememberDrill,
+  trainingSession,
   clearTraining,
 } from '../lib/training';
 import {
@@ -49,18 +50,26 @@ import {
   recentPerformance,
   playedGames,
   drillKey,
+  nextDrill,
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
 import type { useGameAnalysis } from '../lib/use-game-analysis';
 import ReviewScreen, { type ReviewResume } from '../components/review-screen';
 import GrowthPanel, { Trend } from '../components/growth-panel';
+import MistakeBook from '../components/mistake-book';
 import { EvalChart } from '../components/eval-chart';
 import GameLobby, { Challenge } from '../components/game-lobby';
 import LeisureOptions from '../components/leisure-options';
-import { MATE_SETS } from '../components/mate-practice';
+import {
+  mateGroups,
+  mateReply,
+  mateSeries,
+  levelAccess,
+  targetMate,
+} from '../lib/mate-drills';
 import { parseFen } from '../lib/position';
 import { hasLegalMove, inCheck, legalMove, moveBoard } from '../lib/xiangqi';
-import { matePattern } from '../lib/patterns';
+import { MATE_PATTERNS, matePattern } from '../lib/patterns';
 
 const memory = new Map<string, string>();
 const storage = {
@@ -87,21 +96,60 @@ assert.equal(
   1,
 );
 const library = await loadEndgames();
-for (const { pattern, ids: lessons } of MATE_SETS) {
-  assert.equal(new Set(lessons).size, 3);
-  for (const id of lessons) {
-    const entry = library.find((item) => item.id === id)!;
-    assert.equal(entry.mate, 1);
-    const { board } = parseFen(entry.fen);
-    const { from, to } = engineMove(entry.solution[0])!;
-    assert(legalMove(board, from, to, 'red'));
-    const final = moveBoard(board, from, to);
-    assert(inCheck(final, 'black') && !hasLegalMove(final, 'black'));
-    assert.equal(matePattern(final, 'black')?.id, pattern);
+const groups = mateGroups(library);
+assert.deepEqual(new Set(groups.map((g) => g.pattern)), new Set(MATE_PATTERNS));
+assert.deepEqual(mateGroups([]), []);
+assert.deepEqual(mateSeries(library, 'other', 0), []);
+const tagged = groups.flatMap((g) => g.puzzles);
+assert.equal(
+  new Set(tagged.map((p) => p.id)).size,
+  library.filter((p) => p.pattern).length,
+);
+assert.equal(mateSeries(library, 'horse-cannon', 2)[0].id, 'b-bafa34');
+assert.equal(mateSeries(library, 'smothered', 1).length, 0);
+for (const { pattern, puzzles } of groups) {
+  assert.deepEqual(mateSeries(library, pattern, 0), puzzles);
+  for (const entry of puzzles) {
+    let { board, turn } = parseFen(entry.fen);
+    const history: { from: number; to: number }[] = [];
+    for (const token of entry.solution) {
+      const { from, to } = engineMove(token)!;
+      assert(legalMove(board, from, to, turn));
+      assert.deepEqual(
+        mateReply(entry, history),
+        turn === 'black' ? [from, to] : null,
+      );
+      history.push({ from, to });
+      board = moveBoard(board, from, to);
+      turn = turn === 'red' ? 'black' : 'red';
+    }
+    assert.equal(history.length, entry.mate * 2 - 1);
+    assert(inCheck(board, 'black') && !hasLegalMove(board, 'black'));
+    assert.equal(matePattern(board, 'black')?.id, pattern);
+    assert(targetMate(entry, board));
+    assert(!targetMate({ ...entry, pattern: undefined }, board));
+    assert(
+      !targetMate(
+        {
+          ...entry,
+          pattern: pattern === 'iron-bolt' ? 'double-cannon' : 'iron-bolt',
+        },
+        board,
+      ),
+    );
+    assert.equal(mateReply(entry, [{ from: 0, to: 0 }]), null);
   }
 }
+const isolated = library[6];
+const lights = new Set([isolated.id]);
+assert.equal(levelAccess(library, isolated, new Map(), lights), 'practice');
+for (const neighbour of [library[5], library[7]])
+  assert.equal(levelAccess(library, neighbour, new Map(), lights), 'locked');
+const cleared = new Map(library.slice(0, 6).map((p) => [p.id, 3 as const]));
+assert.equal(levelAccess(library, isolated, cleared, lights), 'level');
+assert.equal(levelAccess(library, library[7], cleared, lights), 'locked');
 console.log(
-  '✓ All nine mate drills use legal one-move finishes of the requested kind',
+  `✓ ${tagged.length} tagged puzzles, ${tagged.filter((p) => p.mate > 1).length} multi-move, ${groups.length} verified patterns. Practice and chapter access stay separate.`,
 );
 const pool = library.filter((p) => p.mate >= 1 && p.mate <= 3);
 const ids = new Set(pool.map((_, i) => dailyPuzzle(library, day + i)?.id));
@@ -284,7 +332,11 @@ rememberDrill(storage, drill.key);
 rememberDrill(storage, drill.key);
 assert.deepEqual([...readDrills(storage)], [drill.key]);
 assert(![...memory.values()].join('').includes('Private'));
+const beforeSignOut = trainingSession(storage);
 clearTraining(storage);
+assert.notEqual(trainingSession(storage), beforeSignOut);
+assert(!rememberDrill(storage, drill.key, beforeSignOut));
+assert(!rememberDrill({ ...storage, setItem() {} }, drill.key));
 assert.equal(trainingDays(storage).size, 0);
 assert.equal(readDrills(storage).size, 0);
 assert.equal(dailyCap(storage, day, puzzle.id), 3);
@@ -311,6 +363,8 @@ const denied = {
 };
 assert.equal(saveDaily(denied, day, puzzle.id, 3), false);
 assert.equal(rememberDrill(denied, drill.key), false);
+assert.equal(trainingSession(denied), null);
+assert.equal(trainingSession(null), null);
 assert.equal(saveDaily(null, day, 'id', 3), false);
 clearTraining(denied);
 console.log(
@@ -367,6 +421,20 @@ await recentPerformance(
   () => true,
 );
 assert.equal(reads, 40);
+let cancelled = false;
+const late = await recentPerformance(
+  [game],
+  async () => {
+    cancelled = true;
+    return quick;
+  },
+  () => cancelled,
+);
+assert.equal(
+  late.length,
+  0,
+  'A cancelled archive read cannot populate a new book',
+);
 console.log(
   '✓ Validated cache, stale game rejection, cancellation and bounded reads',
 );
@@ -377,6 +445,7 @@ const screen = (
   data = quick,
   ply = 1,
   resume?: ReviewResume,
+  book = false,
 ) =>
   renderToStaticMarkup(
     <ReviewScreen
@@ -389,7 +458,7 @@ const screen = (
       onPly={() => {}}
       onExplore={() => {}}
       onExit={() => {}}
-      exitTo="profile"
+      exitTo={book ? 'book' : 'profile'}
       flipped
       analysis={
         {
@@ -422,6 +491,64 @@ const twoDrills = completeMoveAnalysis(
   score(400, moves[3]),
 );
 assert.equal(performanceFor(game, twoDrills, null)?.drills.length, 2);
+const questions = performanceFor(game, twoDrills, null)!.drills;
+const second = questions[1];
+assert.equal(second.ply, 4);
+assert.deepEqual(second.before, room.history[3].before);
+assert.equal(nextDrill(questions, drill.key, new Set()), second);
+assert.equal(nextDrill(questions, second.key, new Set()), questions[0]);
+assert.equal(nextDrill(questions, second.key, new Set([drill.key])), null);
+assert.equal(nextDrill(questions, 'stale', new Set()), null);
+const updatedDrill = completeMoveAnalysis(
+  first,
+  2,
+  score(-450, 'b8e8'),
+  score(450, moves[2]),
+  score(450, moves[1]),
+);
+assert.notEqual(
+  performanceFor(game, quick, updatedDrill)?.drills[0]?.key,
+  drill.key,
+);
+const bookScreen = screen(4, game, twoDrills, 3, undefined, true);
+assert.match(bookScreen, /data-book="true"/);
+assert.match(bookScreen, /第 4 步/);
+assert.match(bookScreen, /轮到黑方走/);
+assert(!bookScreen.includes('practice-picker'));
+assert(!bookScreen.includes('board-arrow best'));
+assert(!bookScreen.includes('commentary-card'));
+assert(!screen(4, setup, twoDrills, 3, undefined, true).includes('data-book'));
+const book = (
+  pending: typeof questions,
+  done: typeof questions,
+  reviewed = 1,
+  unreviewed?: ArchivedGame,
+) =>
+  renderToStaticMarkup(
+    <MistakeBook
+      pending={pending}
+      done={done}
+      reviewed={reviewed}
+      unreviewed={unreviewed}
+      syncError={false}
+      onOpenings={() => {}}
+    />,
+  );
+const list = book(questions, []);
+assert.match(list, /第 4 步/);
+assert.match(list, /黑方/);
+assert.match(list, /Opponent-Private/);
+assert.match(list, /back=book&amp;drill=4/);
+assert.match(list, /开局专练/);
+assert(!list.includes('b8e8'));
+assert(!list.includes('h8e8'));
+assert.match(book([], [], 0), /先下完一盘标准对局/);
+assert.match(book([], [], 0, game), /复盘最近一局未分析的棋/);
+assert.match(book([], []), /已复盘的对局中没有待练错着/);
+assert.match(book([], questions), /错题已全部纠正/);
+console.log(
+  '✓ Book source positions, next pending move, fresh analysis, assisted feedback and session isolation',
+);
 assert.match(
   screen(4, game, twoDrills, 3),
   /value="4" selected/,

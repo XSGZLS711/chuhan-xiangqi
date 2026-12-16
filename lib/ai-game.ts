@@ -136,6 +136,8 @@ export type AiMatch = {
   human: Side;
   level: AiLevel;
   revision: number;
+  /** Prescribed opening plies. The first human decision comes after them. */
+  preset?: number;
   /** How many moves had been played when the AI last offered a draw. */
   drawOfferedAt?: number;
 };
@@ -190,13 +192,21 @@ export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
   return { ...match, room, revision: match.revision + 1 };
 }
 
+export function canUndoAiTurn({ room, human, preset }: AiMatch) {
+  if (preset) return room.history.length > preset;
+  return !!room.result || room.history.some((m) => m.side === human);
+}
+
 /** Undo to the human's previous decision, including a pending AI reply. */
 export function undoAiTurn(match: AiMatch): AiMatch {
-  if (!match.room.history.length && !match.room.result) return match;
+  if (!canUndoAiTurn(match)) return match;
   const room = copyRoom(match.room);
   do {
     applyAction(room, match.human, { action: 'undo' }, Date.now());
-  } while (room.history.length && room.turn !== match.human);
+  } while (
+    room.history.length > (match.preset ?? 0) &&
+    room.turn !== match.human
+  );
   return { ...match, room, revision: match.revision + 1 };
 }
 export function resignAiMatch(match: AiMatch): AiMatch {

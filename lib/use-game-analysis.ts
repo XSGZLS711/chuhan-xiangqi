@@ -6,6 +6,7 @@ import { analysisCache } from './analysis-cache';
 import type { ArchivedGame } from './archive';
 import type { Room } from './game';
 import { createGameAnalysis, type GameAnalysis } from './game-analysis';
+import { trainingSession, trainingStorage } from './training';
 
 type Status =
   | 'loading'
@@ -60,6 +61,7 @@ export function useGameAnalysis(
   enabled: boolean,
 ) {
   const [state, setState] = useState<State>(initial);
+  const [session] = useState(() => trainingSession(trainingStorage()));
   const generation = useRef(0);
   const running = useRef<AbortController | null>(null);
   const current = state.gameId === game?.id ? state : initial;
@@ -140,6 +142,9 @@ export function useGameAnalysis(
       async onProgress(analysis) {
         if (!belongs()) return;
         setState((state) => ({ ...state, [mode]: analysis }));
+        // A search may finish while this tab is suspended across sign-out.
+        if (session !== null && session !== trainingSession(trainingStorage()))
+          return;
         try {
           await analysisCache().save(game, analysis);
           if (belongs())

@@ -5,6 +5,7 @@ import {
   legalMove,
   moveBoard,
   opposite,
+  type Board,
   type Side,
 } from './xiangqi';
 import { REASON } from './tokens';
@@ -77,6 +78,7 @@ export type Drill = {
   key: string;
   ply: number;
   game: ArchivedGame;
+  before: Board;
   rating: NonNullable<MoveRating>;
 };
 export type Performance = {
@@ -117,6 +119,22 @@ export function priorities<T extends { rating: NonNullable<MoveRating> }>(
   return [...items].sort((a, b) => impact(b.rating) - impact(a.rating));
 }
 
+/** Pick up where the player started, including when they chose the last item.
+ * A skipped question stays in the book. Never hand the same one straight back. */
+export function nextDrill(
+  ordered: readonly Drill[],
+  current: string,
+  corrected: ReadonlySet<string>,
+) {
+  const index = ordered.findIndex((item) => item.key === current);
+  if (index < 0) return null;
+  for (let i = 1; i < ordered.length; i++) {
+    const item = ordered[(index + i) % ordered.length];
+    if (!corrected.has(item.key)) return item;
+  }
+  return null;
+}
+
 export function performanceFor(
   game: ArchivedGame,
   quick: GameAnalysis | null,
@@ -154,6 +172,7 @@ export function performanceFor(
         drills.push({
           key: drillKey(game, entry.ply, token),
           game,
+          before: board,
           ply: entry.ply,
           rating: result.rating,
         });
@@ -180,6 +199,7 @@ export async function recentPerformance(
       load(game, 'quick'),
       load(game, 'deep'),
     ]);
+    if (cancelled()) break;
     if (!quick && !deep) continue;
     const item = performanceFor(game, quick, deep);
     if (item) results.push(item);

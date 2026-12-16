@@ -999,24 +999,20 @@ async function session(task, base, rooms, states) {
       )
         throw new Error('练习入口不正确');
       await tap(page.locator('.practice-mates'));
-      const squares = page.locator('.mate-squares button');
-      await squares.first().waitFor();
+      const themes = page.locator('.mate-themes button');
+      await themes.first().waitFor();
       await check('杀法专练', null, true, true);
-      await tap(squares.nth(41));
-      await tap(squares.nth(40));
-      await page.locator('.mate-feedback[data-result=ok]').waitFor();
-      await tap(page.locator('.mate-actions button'));
-      await tap(page.locator('.mate-actions button').first());
-      const hint = page.locator('.mate-squares [data-hint]');
-      await hint.waitFor();
+      if ((await themes.count()) !== 7) throw new Error('杀法分类不全');
+      await tap(page.locator('.mate-themes [data-pattern="smothered"]'));
+      if ((await page.locator('.mate-switch option').count()) !== 10)
+        throw new Error('多步闷杀选题不全');
+      await tap(page.locator('.mate-themes [data-pattern="horse-cannon"]'));
+      await page.locator('.mate-themes select').selectOption('2');
       if (
-        !(await page.locator('.mate-feedback').textContent()).includes(
-          await hint.getAttribute('aria-label'),
-        )
+        (await page.locator('.mate-start').getAttribute('href')) !==
+        './ai/?mate=b-bafa34&length=2'
       )
-        throw new Error('杀法提示没有读出棋子和位置');
-      await tap(page.locator('.mate-actions button').last());
-      await page.locator('.mate-feedback[data-result=ok]').waitFor();
+        throw new Error('马后炮两步题未选中真实关卡');
       await tap(page.locator('.profile-back'));
       await tap(page.locator('.practice-book'));
       await page.locator('.growth-filters').waitFor();
@@ -1025,6 +1021,35 @@ async function session(task, base, rooms, states) {
       await tap(page.locator('.practice-gallery'));
       await tap(page.locator('.gallery-steps button').first());
       await check('棋形图鉴');
+      const galleryStart = page.locator('.gallery-practice .primary-button');
+      const galleryStep = page.locator('.gallery-steps output');
+      const patterns = page.locator('.gallery-list:not([hidden]) button');
+      if (
+        (await galleryStep.textContent()) !== '0/1' ||
+        (await patterns.count()) !== 9 ||
+        !(await galleryStart.getAttribute('href'))?.startsWith(
+          './ai/?opening=central-cannon&level=',
+        )
+      )
+        throw new Error('当头炮回退演示后仍应能开始开局对练');
+      await tap(patterns.last());
+      await page.locator('.opening-level select').selectOption('starter');
+      if (
+        (await galleryStep.textContent()) !== '4/4' ||
+        (await galleryStart.getAttribute('href')) !==
+          './ai/?opening=screen-horses&level=starter'
+      )
+        throw new Error('屏风马未带上指定开局和难度');
+      await tap(page.locator('.gallery-line button').first());
+      if ((await galleryStep.textContent()) !== '1/4')
+        throw new Error('屏风马未跳回第一着');
+      await tap(page.locator('.gallery-tabs button').last());
+      if (
+        (await patterns.count()) !== 7 ||
+        (await galleryStart.count()) ||
+        (await galleryStep.textContent()) !== '3/3'
+      )
+        throw new Error('经典杀法应仅展示棋形和走法');
       await tap(page.locator('.profile-back'));
       await page.locator('.practice-mates').waitFor();
       await page.goBack();
@@ -1269,6 +1294,33 @@ async function session(task, base, rooms, states) {
         await page.goto('/ai/?edit');
         await page.locator('.editor-shell .chess-board').waitFor();
         await check('摆棋页');
+        await tap(page.locator('.editor-modes button').last());
+        const source = page.locator('#editor-source');
+        await source.waitFor();
+        await check('导入棋谱');
+        const broken = '1. 炮二平五 炮8平5 2. 炮二平五';
+        await source.fill(broken);
+        await tap(page.locator('.editor-source > .primary-button'));
+        await page.locator('#editor-error button').waitFor();
+        await check('导入错着');
+        await tap(page.locator('#editor-error button'));
+        const selected = await source.evaluate((field) => field.selectionStart);
+        if (selected !== broken.lastIndexOf('炮二平五'))
+          throw new Error('没有选中第三着');
+        await page.keyboard.insertText('马二进三');
+        await tap(page.locator('.editor-source > .primary-button'));
+        await page.locator('.editor-source .editor-actions').waitFor();
+        await check('导入预览');
+        await tap(
+          page.locator('.editor-source .editor-actions .primary-button'),
+        );
+        await page.locator('.ai-room.in-room').waitFor();
+        if (new URL(page.url()).searchParams.get('moves') !== 'h3e3 h8e8 h1g3')
+          throw new Error('改正后的棋谱未完整导入');
+        await page.goBack();
+        await source.waitFor();
+        if ((await source.inputValue()) !== '1. 炮二平五 炮8平5 2. 马二进三')
+          throw new Error('复盘返回丢失原文');
       });
       await step('打谱页', async () => {
         await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
@@ -1378,11 +1430,62 @@ async function session(task, base, rooms, states) {
         await page.locator('.daily-answer').waitFor({ state: 'detached' });
       });
       await step('残局题', async () => {
-        await page.goto('/ai/?endgame=c-3fb650');
+        await page.goto('/ai/?endgame=c-e9e432');
         await page
           .locator('.ai-room .puzzle-banner')
           .waitFor({ state: 'attached' });
         await check('残局题');
+      });
+      await step('杀法实练', async () => {
+        await page.goto('/ai/?mate=c-3fb650');
+        await page
+          .locator('.ai-room .puzzle-banner')
+          .waitFor({ state: 'attached' });
+        await check('杀法实练');
+        await page.goto('/ai/?mate=b-8752d9');
+        const points = page.locator('.ai-room .chess-board .intersection');
+        await tap(
+          page
+            .locator(
+              '.puzzle-hint:visible, .puzzle-actions button:first-child:visible',
+            )
+            .first(),
+        );
+        await points.nth(28).waitFor();
+        await page.waitForFunction(() =>
+          document.querySelector(
+            '.ai-room .chess-board .intersection.selected',
+          ),
+        );
+        await points.nth(10).dispatchEvent('click');
+        await page.locator('.mate-result').waitFor();
+        await check('专练解题', '.mate-result');
+        await page.goto('/ai/?endgames');
+        const levels = page.locator('.endgame-node');
+        // Practice must leave the last chapter (the classic track above) unchanged.
+        await tap(page.locator('.endgame-parts button').first());
+        await levels.nth(6).waitFor();
+        if (
+          !(await levels.nth(6).locator('.practice-check').count()) ||
+          !(await levels.nth(5).isDisabled()) ||
+          !(await levels.nth(7).isDisabled())
+        )
+          throw new Error('专练只点亮本题，前后两关都应锁住');
+        await levels
+          .nth(6)
+          .evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await tap(levels.nth(6));
+        await tap(page.locator('.puzzle-answer:visible'));
+        await page.locator('.mate-result').waitFor();
+        if (await page.locator('.mate-result .puzzle-result-map').count())
+          throw new Error('地图重练不能跳到下一题');
+        await page.goto('/ai/?endgame=b-8752d9');
+        await page.locator('.puzzle-answer:visible').waitFor();
+        await page.goto('/ai/?endgames');
+        await tap(page.locator('.endgame-parts button').first());
+        await levels.nth(6).waitFor();
+        if (!(await levels.nth(7).isDisabled()))
+          throw new Error('重练意外解锁了下一关');
       });
       await step('残局过关', async () => {
         const noEffects = locale === 'zh' && widths[0] === GROUPS[0][0];

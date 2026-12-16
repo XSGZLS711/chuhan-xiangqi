@@ -1,10 +1,10 @@
 /* oxlint-disable next/no-html-link-for-pages -- Reviews and the position editor run in the isolated AI document. */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import { analysisCache } from '@/lib/analysis-cache';
-import { replayArchive, archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { archiveLabel, type ArchivedGame } from '@/lib/archive';
 import { CLASSICS } from '@/lib/classics';
-import { ratingLabel } from '@/lib/game-analysis';
+import MistakeBook from './mistake-book';
 import {
   openings,
   matingPatterns,
@@ -12,18 +12,18 @@ import {
   recentPerformance,
   priorities,
   type Performance,
-  type Drill,
 } from '@/lib/growth';
 import { formatDateTime } from '@/lib/i18n';
+import type { PatternId } from '@/lib/patterns';
 import {
-  MATE_PATTERNS,
-  OPENING_PATTERNS,
-  type PatternId,
-} from '@/lib/patterns';
-import { trainingStorage, readDrills } from '@/lib/training';
+  trainingStorage,
+  trainingSession,
+  watchTrainingSession,
+  readDrills,
+} from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import { zhMessages } from '@/lib/locales/zh';
-import { moveBoard } from '@/lib/xiangqi';
+import Gallery from './classic-gallery';
 import PositionDiagram from './position-diagram';
 import {
   MatesArt,
@@ -31,12 +31,9 @@ import {
   CollectionArt,
   EditorArt,
 } from './practice-art';
-import MatePractice, { MATE_SETS } from './mate-practice';
+import MatePractice from './mate-practice';
 import type { ClubDetail } from './profile-page';
 import '../app/growth.css';
-
-const reviewPath = (game: ArchivedGame, ply?: number, back = 'practice') =>
-  `./ai/?game=${encodeURIComponent(game.id)}&back=${back}${ply ? '&drill=' + ply : ''}`;
 
 export function Trend({ results }: { results: Performance[] }) {
   const { t, locale } = useLocale();
@@ -99,7 +96,7 @@ export function Trend({ results }: { results: Performance[] }) {
           <a
             className="growth-match"
             key={game.id}
-            href={reviewPath(game, undefined, 'me')}
+            href={`./ai/?game=${encodeURIComponent(game.id)}&back=me`}
           >
             <span>
               {archiveLabel(game, locale).opponent}
@@ -109,128 +106,6 @@ export function Trend({ results }: { results: Performance[] }) {
             <ChevronRight size={15} />
           </a>
         ))}
-    </>
-  );
-}
-
-function DrillLink({ item }: { item: Drill }) {
-  const { t, locale } = useLocale();
-  return (
-    <a className="growth-match" href={reviewPath(item.game, item.ply)}>
-      <span>
-        {t('growth.move', { n: item.ply })} ·{' '}
-        {ratingLabel(locale, item.rating, true)}
-        <small>
-          {formatDateTime(locale, item.game.date)} ·{' '}
-          {archiveLabel(item.game, locale).opponent}
-        </small>
-      </span>
-      <b>{t('review.tab.practice')}</b>
-      <ChevronRight size={15} />
-    </a>
-  );
-}
-
-function DrillBook({ pending, done }: { pending: Drill[]; done: Drill[] }) {
-  const { t } = useLocale();
-  const [showDone, setShowDone] = useState(false);
-  const [limit, setLimit] = useState(5);
-  const list = showDone ? done : pending;
-  return (
-    <>
-      <div className="growth-filters">
-        {[false, true].map((completed) => (
-          <button
-            key={String(completed)}
-            aria-pressed={showDone === completed}
-            onClick={() => {
-              setShowDone(completed);
-              setLimit(5);
-            }}
-          >
-            {t(completed ? 'growth.done' : 'growth.needed', {
-              n: completed ? done.length : pending.length,
-            })}
-          </button>
-        ))}
-      </div>
-      <p>{t('growth.drillNote')}</p>
-      {list.slice(0, limit).map((item) => (
-        <DrillLink key={item.key} item={item} />
-      ))}
-      {!list.length && (
-        <p>{t(showDone ? 'growth.noDone' : 'growth.noMistakes')}</p>
-      )}
-      {list.length > limit && (
-        <button className="growth-more" onClick={() => setLimit(limit + 5)}>
-          {t('growth.more')}
-        </button>
-      )}
-    </>
-  );
-}
-
-function Gallery({ stats }: { stats: Map<PatternId, number> }) {
-  const { t } = useLocale();
-  const [picked, setPicked] = useState<PatternId>('iron-bolt');
-  const entry = CLASSICS.find((c) => c.id === picked)!;
-  const [step, setStep] = useState(entry.moves.length);
-  const board = entry.moves
-    .slice(0, step)
-    .reduce((b, [from, to]) => moveBoard(b, from, to), entry.board);
-  const name = t(`pattern.${picked}`);
-  return (
-    <>
-      <p>{t('growth.galleryNote')}</p>
-      <div className="gallery-demo">
-        <PositionDiagram
-          board={board}
-          last={entry.moves[step - 1]}
-          title={name}
-        />
-        <div>
-          <strong>{name}</strong>
-          <p>{t(`pattern.${picked}.gloss`)}</p>
-          <div className="gallery-steps">
-            <button
-              aria-label={t('review.nav.prev')}
-              disabled={!step}
-              onClick={() => setStep(step - 1)}
-            >
-              <ChevronLeft size={17} />
-            </button>
-            <output>
-              {step}/{entry.moves.length}
-            </output>
-            <button
-              aria-label={t('review.nav.next')}
-              disabled={step === entry.moves.length}
-              onClick={() => setStep(step + 1)}
-            >
-              <ChevronRight size={17} />
-            </button>
-          </div>
-        </div>
-      </div>
-      {[MATE_PATTERNS, OPENING_PATTERNS].map((ids, i) => (
-        <div className="gallery-list" key={ids[0]}>
-          <h4>{t(i ? 'classics.openings' : 'growth.mates')}</h4>
-          {ids.map((id) => (
-            <button
-              key={id}
-              aria-pressed={picked === id}
-              onClick={() => {
-                setPicked(id);
-                setStep(CLASSICS.find((c) => c.id === id)!.moves.length);
-              }}
-            >
-              {stats.has(id) && <Check size={13} />}
-              {t(`pattern.${id}`)}
-              {stats.has(id) && <small>×{stats.get(id)}</small>}
-            </button>
-          ))}
-        </div>
-      ))}
     </>
   );
 }
@@ -285,18 +160,26 @@ function Sparkline({ results }: { results: Performance[] }) {
 }
 
 type GrowthProps = {
+  archiveLoading?: boolean;
+  archiveError?: boolean;
+  syncError?: boolean;
   games: ArchivedGame[];
   practice: boolean;
   detail: Exclude<ClubDetail, 'settings'> | null;
   onDetail: (next: ClubDetail) => void;
 };
 export default function GrowthPanel({
+  archiveLoading = false,
+  archiveError = false,
+  syncError = false,
   games,
   practice,
   detail,
   onDetail,
 }: GrowthProps) {
   const { t, locale } = useLocale();
+  const [session] = useState(() => trainingSession(trainingStorage()));
+  useEffect(() => watchTrainingSession(session), [session]);
   const [loaded, setLoaded] = useState<{
     games: ArchivedGame[];
     revision: number;
@@ -360,13 +243,37 @@ export default function GrowthPanel({
     () => new Map(practice ? [...choices, ...matingPatterns(played)] : []),
     [practice, choices, played],
   );
-  const status = failed
-    ? t('recent.readError')
-    : !results
-      ? t('recent.loading')
-      : null;
+  const status =
+    failed || archiveError
+      ? t('recent.readError')
+      : archiveLoading || !results
+        ? t('recent.loading')
+        : null;
   const opening = choices[0]?.[0];
   if (detail === 'mates') return <MatePractice />;
+  if (detail === 'book') {
+    if (failed || archiveError || archiveLoading || !results)
+      return (
+        <div className="growth-body">
+          <output>{status}</output>{' '}
+          {(failed || archiveError) && (
+            <button className="text-button" onClick={() => location.reload()}>
+              {t('review.retry')}
+            </button>
+          )}
+        </div>
+      );
+    return (
+      <MistakeBook
+        pending={pending}
+        done={done}
+        reviewed={results.length}
+        unreviewed={unreviewed}
+        syncError={syncError}
+        onOpenings={() => onDetail('gallery')}
+      />
+    );
+  }
   if (detail)
     return (
       <section className="growth-body">
@@ -385,21 +292,9 @@ export default function GrowthPanel({
         )}
         {detail === 'trend' &&
           (results ? <Trend results={results} /> : <output>{status}</output>)}
-        {detail === 'book' &&
-          (results ? (
-            <>
-              <DrillBook pending={pending} done={done} />
-              {unreviewed && (
-                <a className="growth-match" href={reviewPath(unreviewed)}>
-                  {t('growth.reviewLast')}
-                  <ChevronRight size={16} />
-                </a>
-              )}
-            </>
-          ) : (
-            <output>{status}</output>
-          ))}
-        <p className="growth-foot">{t('growth.local')}</p>
+        {detail !== 'gallery' && (
+          <p className="growth-foot">{t('growth.local')}</p>
+        )}
       </section>
     );
   if (!practice)
@@ -437,7 +332,9 @@ export default function GrowthPanel({
     );
   const first = pending[0];
   const board =
-    first && replayArchive(first.game)?.history[first.ply - 1]?.before;
+    first?.game.viewerSide === 'black'
+      ? first.before.slice().reverse()
+      : first?.before;
   return (
     <section className="practice-lessons" aria-label={t('growth.title')}>
       <button className="practice-mates" onClick={() => onDetail('mates')}>
@@ -445,9 +342,9 @@ export default function GrowthPanel({
         <span className="lesson-copy">
           <strong>{t('practice.mates')}</strong>
           <small>
-            {MATE_SETS.map(({ pattern }) => t(`pattern.${pattern}`)).join(
-              ' · ',
-            )}
+            {(['horse-cannon', 'double-cannon', 'double-chariot'] as const)
+              .map((pattern) => t(`pattern.${pattern}`))
+              .join(' · ')}
           </small>
           <span className="lesson-start">
             {t('lobby.endgames.begin')}
@@ -483,7 +380,7 @@ export default function GrowthPanel({
         <span className="lesson-copy">
           <strong>{t('growth.gallery')}</strong>
           <small>
-            {stats.size} / {CLASSICS.length}
+            {t('openingPractice.title')} · {stats.size} / {CLASSICS.length}
           </small>
         </span>
         <ChevronRight size={16} />
