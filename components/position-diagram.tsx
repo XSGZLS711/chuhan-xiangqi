@@ -13,6 +13,7 @@ export default function PositionDiagram({
   title: string;
 }) {
   const finish = useId();
+  const disc = (side: string) => `${finish}-${side}`;
   const x = (n: number) => 20 + (n % 9) * 32;
   const y = (n: number) => 20 + Math.floor(n / 9) * 32;
   return (
@@ -20,10 +21,17 @@ export default function PositionDiagram({
       <title>{title}</title>
       <defs>
         <radialGradient id={finish} cx="36%" cy="28%" r="84%">
-          <stop stopColor="var(--board-center)" />
-          <stop offset="0.75" stopColor="var(--board-start)" />
-          <stop offset="1" stopColor="var(--board-end)" />
+          <stop stopColor="var(--table-light)" />
+          <stop offset="0.75" stopColor="var(--table-base)" />
+          <stop offset="1" stopColor="var(--table-shade)" />
         </radialGradient>
+        {(['red', 'black'] as const).map((side) => (
+          <linearGradient key={side} id={disc(side)} x2="0.82" y2="1">
+            <stop stopColor={`var(--disc-${side}-light)`} />
+            <stop offset=".58" stopColor={`var(--disc-${side}-mid)`} />
+            <stop offset="1" stopColor={`var(--disc-${side}-shade)`} />
+          </linearGradient>
+        ))}
       </defs>
       <rect
         x="1"
@@ -32,11 +40,16 @@ export default function PositionDiagram({
         height="326"
         rx="7"
         fill={`url(#${finish})`}
-        stroke="var(--board-ink)"
+        stroke="var(--table-ink)"
         strokeWidth="2"
       />
-      <path d="M6 6h284v316H6Z" stroke="#fff1bc" opacity=".46" fill="none" />
-      <g stroke="var(--board-ink)" fill="none" strokeWidth="1.4" opacity=".78">
+      <path
+        d="M6 6h284v316H6Z"
+        stroke="var(--table-trim)"
+        opacity=".85"
+        fill="none"
+      />
+      <g stroke="var(--table-ink)" fill="none" strokeWidth="1.4" opacity=".78">
         {Array.from({ length: 10 }, (_, i) => (
           <path key={i} d={`M20 ${y(i * 9)}h256`} />
         ))}
@@ -46,7 +59,7 @@ export default function PositionDiagram({
         <path d="M20 148v32M276 148v32M116 20l64 64M180 20l-64 64M116 244l64 64M180 244l-64 64" />
       </g>
       {last && (
-        <g fill="none" stroke="var(--piece-red)" strokeWidth="2">
+        <g fill="none" stroke="var(--diagram-mark)" strokeWidth="2">
           <circle cx={x(last[0])} cy={y(last[0])} r="5" />
           <path
             d={`M${x(last[0])} ${y(last[0])}L${x(last[1])} ${y(last[1])}`}
@@ -61,15 +74,16 @@ export default function PositionDiagram({
             <g
               key={piece.id}
               transform={`translate(${x(n)} ${y(n)})`}
-              fill={`var(--piece-${piece.side})`}
+              fill="currentColor"
+              color={`var(--piece-letter-${piece.side})`}
             >
               <circle cy="2" r="14" fill="#2618099e" />
-              <circle r="14" fill="var(--piece-start)" stroke="#fff5da" />
               <circle
-                r="12"
-                stroke={`var(--piece-${piece.side})`}
-                fill="none"
+                r="14"
+                fill={`url(#${disc(piece.side)})`}
+                stroke="var(--diagram-rim)"
               />
+              <circle r="12" stroke="var(--diagram-ring)" fill="none" />
               <text
                 y="6.8"
                 textAnchor="middle"

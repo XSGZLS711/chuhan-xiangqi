@@ -95,8 +95,12 @@ function ClubSettings({ account, onRules }: SettingsProps) {
               }}
             >
               <span className="profile-swatch" aria-hidden="true">
-                <span>{zhMessages['piece.red.k']}</span>
-                <span>{zhMessages['piece.black.k']}</span>
+                <span className="swatch-piece red">
+                  <span>{zhMessages['piece.red.k']}</span>
+                </span>
+                <span className="swatch-piece">
+                  <span>{zhMessages['piece.black.k']}</span>
+                </span>
               </span>
               {theme === id && (
                 <span className="theme-check">

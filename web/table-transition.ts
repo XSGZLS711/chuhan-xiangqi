@@ -1,0 +1,82 @@
+import { flushSync } from 'react-dom';
+
+// The dialog is a portal. Match its surface to the whole incoming table,
+// keeping the lobby underneath instead of zooming a screenshot of the lobby.
+let moving: ViewTransition | undefined;
+
+export function stopTableTurn() {
+  moving?.skipTransition();
+  moving = undefined;
+  delete document.documentElement.dataset.tableTurn;
+  delete document.documentElement.dataset.tableView;
+}
+
+export function afterTableTurn(run: () => void) {
+  let cancelled = false;
+  let frame = 0;
+  let timer = 0;
+  const schedule = () => {
+    if (cancelled) return;
+    frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(run, 0);
+    });
+  };
+  if (moving) void moving.finished.then(schedule, schedule);
+  else schedule();
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}
+
+export function changeTable(open: boolean, draw: () => void) {
+  const root = document.documentElement;
+  // Two clicks before the outgoing snapshot must not start two games.
+  if (
+    open &&
+    root.dataset.tableTurn === 'open' &&
+    root.dataset.tableView === 'dialog'
+  )
+    return;
+  stopTableTurn();
+  const view = open ? 'table' : 'dialog';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    draw();
+    return;
+  }
+  if (!document.startViewTransition) {
+    root.dataset.tableTurn = open ? 'open' : 'close';
+    flushSync(draw);
+    stopTableTurn();
+    document
+      .querySelector(
+        open ? '.leisure-table, .entry-pending, .table-view' : '.club-dialog',
+      )
+      ?.animate?.(
+        [
+          { opacity: 0.35, clipPath: 'inset(9% 5% round 24px)' },
+          { opacity: 1, clipPath: 'inset(0 round 0px)' },
+        ],
+        { duration: 245, easing: 'ease-out' },
+      );
+    return;
+  }
+  root.dataset.tableTurn = open ? 'open' : 'close';
+  root.dataset.tableView = open ? 'dialog' : 'table';
+  const turn = document.startViewTransition(() => {
+    if (moving !== turn) return;
+    root.dataset.tableView = view;
+    flushSync(draw);
+  });
+  moving = turn;
+  void turn.ready.catch(() => {});
+  const finish = () => {
+    if (moving === turn) {
+      moving = undefined;
+      stopTableTurn();
+    }
+  };
+  void turn.finished.then(finish, finish);
+  return turn.updateCallbackDone;
+}

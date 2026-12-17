@@ -238,114 +238,83 @@ html:lang(vi) .club-dialog {
   top: 0;
   bottom: 0;
   margin-block: auto;
-  width: min(51.24vw, calc(26.22 * var(--unit)));
+  --pair-width: min(51.24vw, calc(26.22 * var(--unit)));
+  width: var(--pair-width);
   height: min(42vw, calc(21.5 * var(--unit)));
   z-index: -1;
   pointer-events: none;
 }
 .club-piece {
-  --stoneColor: #201e18;
   position: absolute;
+  width: var(--diameter);
   height: 42%;
+  color: #26211c;
 }
 .club-piece:before {
   content: '';
   position: absolute;
-  inset: 16% -12% -40% -10%;
-  border-radius: 50%;
+  inset: 6% -20% -46% -12%;
   background: radial-gradient(
     ellipse closest-side,
-    #050300eb 18%,
-    #050402b5 59%,
-    #0d080252 79%,
+    #080400ed 44%,
+    #080400bb 67%,
+    #11090054 79%,
     transparent
   );
 }
-.club-lift {
-  position: absolute;
-  inset: 0;
-}
+.club-lift,
 .club-man {
   position: absolute;
   inset: 0;
-  isolation: isolate;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--stoneColor);
-  container-type: inline-size;
 }
-.club-man:after,
-.club-man:before {
+/* The face occupies the top 156 of 184 units. Keep the turned rim
+   and the painted line concentric when the calligraphy rotates. */
+.club-lift:before {
   content: '';
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  z-index: -1;
+  inset: 0 0 -18%;
+  background: url('../assets/club/boxwood.svg') center / 100% 100% no-repeat;
 }
-.club-man:before {
-  transform: translateY(16%);
-  background: linear-gradient(
-    90deg,
-    #7a411d,
-    #c58b49 15%,
-    #dda357 33%,
-    #bd772e 63%,
-    #6d3715 94%
-  );
-  box-shadow:
-    inset 0 -2px 2px #481e0a80,
-    0 2px 4px #130b0547;
-}
-.club-man:after {
+.club-man {
   background: radial-gradient(
-    ellipse at center,
-    #f6dfad 12%,
-    #ecc98c 59%,
-    #f8e2ae 63%,
-    #fff1c9 65%,
-    #ca8c4b 72%
+    ellipse closest-side,
+    transparent calc(78% - 0.5px),
+    currentColor calc(78% + 0.5px) calc(82% - 0.5px),
+    transparent calc(82% + 0.5px)
   );
-  box-shadow:
-    inset 1px 2px 1px #fff9ea,
-    inset -1px -2px 1px #9a5d36b0;
 }
 .club-man > div {
-  width: 83%;
-  height: 83%;
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  position: relative;
   font:
-    400 min(14vw, calc(7.4 * var(--unit)))/0.95 'Chuhan Pieces',
+    400 calc(0.65 * var(--diameter))/1 'Chuhan Pieces',
     var(--club-serif);
-  border-radius: 50%;
-  border: 1.8px solid;
-  box-shadow:
-    0 -1px 0 #ffd,
-    0 1px 0 #ffeacb,
-    inset 0 1px 2px #71350a55;
-  transform: rotate(-10deg);
-  text-shadow: 0 1px 0 #fff0c6;
+  transform: scaleY(0.78) rotate(var(--angle));
+  text-shadow:
+    0 -0.014em 0 #451e15,
+    0 0.018em 0 #fff0c1;
 }
 .club-black {
-  width: 44%;
+  --diameter: calc(0.44 * var(--pair-width));
   right: 0;
   top: 18%;
   z-index: 1;
+  --angle: -14deg;
+  --drop: 0.08s;
+  --sun: 1.27s;
 }
 .club-red {
-  width: 49%;
+  --diameter: calc(0.49 * var(--pair-width));
   height: 46.7%;
   left: 7%;
   top: 40%;
   z-index: 2;
-  --stoneColor: #951e19;
-}
-@supports (font-size: 1cqw) {
-  .club-man > div {
-    font-size: 61cqw;
-  }
+  color: #912218;
+  --angle: -10deg;
+  --drop: 0.22s;
+  --sun: 1.05s;
 }
 .lobby-choices {
   display: grid;
@@ -795,49 +764,15 @@ html:lang(vi) .club-dialog {
   transform: translateX(-92%);
   animation: club-ray var(--club-light) ease-in-out 1.05s infinite;
 }
-.club-piece.club-black {
-  --drop: 0.08s;
-  --loop: 7.1s;
-  --lift: -5.4px;
-  --sway: 1.2px;
-  --turn: -1.9deg;
-  --lead: -2.15s;
-}
-.club-piece.club-red {
-  --drop: 0.19s;
-  --loop: 5.55s;
-  --lift: -7.6px;
-  --sway: -1.6px;
-  --turn: 2.45deg;
-  --lead: -0.08s;
-}
-.club-lift {
-  transform-origin: 50% 65%;
-  animation: club-breathe var(--loop) ease-in-out var(--lead) infinite;
-}
-.club-piece:before {
-  animation: club-ground var(--loop) ease-in-out var(--lead) infinite;
-}
-.club-man > div:after {
+/* A soft change of light as the same ray crosses both pieces. */
+.club-man:after {
   content: '';
   position: absolute;
-  inset: -10%;
+  inset: 0;
   border-radius: 50%;
-  pointer-events: none;
-  background: linear-gradient(
-      112deg,
-      transparent 28%,
-      #fffded18 40%,
-      #fffbe248 49%,
-      #fffbe223 55%,
-      transparent 70%
-    )
-    97% 50%/320% 100% no-repeat;
+  background: radial-gradient(ellipse at 29% 25%, #fff0bd55, #ffe8a300 79%);
   opacity: 0;
-  animation: club-gild var(--club-light) ease-in-out 2.45s infinite;
-}
-.club-black .club-man > div:after {
-  animation-delay: 2.9s;
+  animation: club-sun var(--club-light) ease-in-out var(--sun) infinite;
 }
 [data-enter] .brand-seal {
   animation: club-seal 0.48s cubic-bezier(0.22, 1.25, 0.35, 1) 0.045s backwards;
@@ -846,11 +781,14 @@ html:lang(vi) .club-dialog {
   animation: club-table 0.74s var(--ease-out) 0.06s backwards;
 }
 [data-enter] .club-piece {
-  animation: club-appear 0.22s ease-out var(--drop) backwards;
+  animation: club-appear 0.19s ease-out var(--drop) backwards;
 }
-[data-enter] .club-man {
-  animation: club-land 0.54s cubic-bezier(0.22, 0.72, 0.38, 1) var(--drop)
-    backwards;
+[data-enter] .club-lift {
+  transform-origin: 50% 68%;
+  animation: club-land 0.44s var(--drop) backwards;
+}
+[data-enter] .club-piece:before {
+  animation: club-ground 0.32s ease-in var(--drop) backwards;
 }
 [data-enter] .lobby-welcome b {
   animation: club-ink 0.445s ease-out backwards;
@@ -872,13 +810,11 @@ html:lang(vi) .club-dialog {
 }
 @keyframes club-land {
   0% {
-    transform: translateY(-22px) scale(1.31) rotate(-7deg);
+    transform: translateY(-34%) scale(1.09) rotate(-3deg);
+    animation-timing-function: cubic-bezier(0.32, 0, 0.63, 1);
   }
-  51% {
-    transform: translateY(1.8px) scale(0.974) rotate(0.75deg);
-  }
-  73% {
-    transform: translateY(-1.4px) scale(1.016) rotate(-0.24deg);
+  72% {
+    transform: translateY(0) scale(1) rotate(0.55deg);
   }
   100% {
     transform: none;
@@ -902,24 +838,10 @@ html:lang(vi) .club-dialog {
     opacity: 0.99;
   }
 }
-@keyframes club-breathe {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate(var(--sway), var(--lift)) rotate(var(--turn));
-  }
-}
 @keyframes club-ground {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.99;
-  }
-  50% {
-    transform: translate(2px, 1px) scale(1.075, 1.035);
-    opacity: 0.61;
+  from {
+    transform: translate(4%, 4%) scale(1.22);
+    opacity: 0.24;
   }
 }
 @keyframes club-ray {
@@ -931,18 +853,13 @@ html:lang(vi) .club-dialog {
     transform: translateX(93%);
   }
 }
-@keyframes club-gild {
-  0% {
-    background-position: 97% 50%;
+@keyframes club-sun {
+  9%,
+  23% {
     opacity: 0;
   }
-  4% {
-    opacity: 0.86;
-  }
-  10%,
-  100% {
-    background-position: 3% 50%;
-    opacity: 0;
+  16% {
+    opacity: 0.76;
   }
 }
 .club-flock {
@@ -1653,7 +1570,7 @@ html:not(:lang(zh)) .leisure-origin strong {
     inset-inline: -26px;
   }
   .club-pair {
-    width: 255px;
+    --pair-width: 255px;
     height: 209px;
   }
   .club-red {
@@ -1696,7 +1613,7 @@ html:not(:lang(zh)) .leisure-origin strong {
       linear-gradient(to bottom, transparent, #000 30% 75%, transparent);
   }
   .club-pair {
-    width: min(30vw, 360px);
+    --pair-width: min(30vw, 360px);
     height: min(24.6vw, 295px);
     top: 29%;
     right: 12%;
@@ -1744,7 +1661,7 @@ html:not(:lang(zh)) .leisure-origin strong {
     font-size: min(3.6vw, calc(6.8 * var(--unit)));
   }
   .club-pair {
-    width: min(31vw, calc(54 * var(--unit)));
+    --pair-width: min(31vw, calc(54 * var(--unit)));
     height: min(25.42vw, calc(44.28 * var(--unit)));
     right: 8%;
   }
@@ -1832,4 +1749,46 @@ html:not(:lang(zh)) .leisure-origin strong {
   position: absolute;
   top: calc(16px + env(safe-area-inset-top));
   left: 16px;
+}
+
+/* The dialog library can still be in flight on the first tap. */
+.lobby-choices > [aria-expanded='true']:not([data-morphing])::after {
+  content: '';
+  position: absolute;
+  height: 23px;
+  width: 23px;
+  left: calc(50% - 11.5px);
+  top: calc(50% - 11.5px);
+  border-radius: 50%;
+  border: 3px solid #fff0cc66;
+  border-top-color: #fff0cc;
+  background: #242824bd;
+  box-shadow: 0 0 0 6px #242824bd;
+  pointer-events: none;
+  animation: lobby-ready 0.8s linear infinite;
+}
+@keyframes lobby-ready {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai-dialog .primary-button[aria-busy] svg,
+.lobby-endgames-go[aria-busy] svg {
+  display: none;
+}
+.ai-dialog .primary-button[aria-busy]::before,
+.lobby-endgames-go[aria-busy]::after {
+  content: '';
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: lobby-ready 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-dialog .primary-button[aria-busy]::before {
+    animation: none;
+  }
 }

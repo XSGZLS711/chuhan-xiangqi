@@ -119,7 +119,8 @@ import {
 } from '@/lib/endgame-sync';
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
-import type { MoveStyle } from '@/lib/motion';
+import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
+import { aiTableReady } from '@/web/puzzle-transition';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -406,6 +407,7 @@ export default function AiGame({
   );
   const [ratedPly, setRatedPly] = useState<number | null>(null);
   const audioRef = useRef<GameAudio | null>(null);
+  const pendingDeal = useRef<number | null>(null);
   const soundRef = useRef(sound);
   const feedbackRef = useRef<FeedbackRoom | null>(null);
   const viewRef = useRef({ live: true, branch: false, results: true });
@@ -783,9 +785,28 @@ export default function AiGame({
   useLayoutEffect(() => {
     if (!launch) return;
     if (!opening) window.history.replaceState(null, '', location.pathname);
-    // The tap was on the previous page. Try before the deal, then let
-    // the first interaction here resume audio if the browser requires it.
-    unlockSound();
+    if (opening || !aiTableReady) {
+      unlockSound();
+      return;
+    }
+    // Opening the audio device can block the entire cross-page animation.
+    // The pieces are already moving, so subtract the elapsed deal time,
+    // capped at the first landing (the central soldier on square 31).
+    let active = true;
+    const start = () => {
+      if (!active) return;
+      unlockSound();
+      if (pendingDeal.current !== null) {
+        const elapsed = performance.now() - pendingDeal.current;
+        pendingDeal.current = null;
+        const first = dealDelay(31) + DEAL.durationMs * DEAL.knockAt;
+        playSound('deal', -Math.min(elapsed, first) / 1000);
+      }
+    };
+    void aiTableReady.then(start, start);
+    return () => {
+      active = false;
+    };
   }, [launch, opening]);
   function playSound(
     kind: SoundKind,
@@ -2025,6 +2046,7 @@ export default function AiGame({
       className={`app-shell table-view ai-room ${started ? 'in-room' : ''} ${ended ? 'game-ended' : ''}`}
       style={viewport}
       onPointerDown={onInteraction}
+      onPointerUpCapture={launch && !opening ? onInteraction : undefined}
       onKeyDownCapture={onInteraction}
     >
       <header className="site-header">
@@ -2311,7 +2333,11 @@ export default function AiGame({
           <div className="board-stage">
             <ChessBoard
               board={board}
-              onDeal={() => playSound('deal')}
+              onDeal={() => {
+                if (aiTableReady && !audioRef.current && soundRef.current)
+                  pendingDeal.current = performance.now();
+                else playSound('deal');
+              }}
               onPattern={(_, delay) => playSound('pattern', delay / 1000)}
               flipped={match.human === 'black'}
               selected={selected}

@@ -491,11 +491,6 @@ export default function ChessBoard({
         })}
       >
         <BoardLines />
-        {/* Light on the wood: the river runs, and the lamp's glow drifts slowly. */}
-        <div className="board-ambient" aria-hidden="true">
-          <i className="river-flow" />
-          <i className="lamp-sheen" />
-        </div>
         {mated && <i className="mate-dusk" aria-hidden="true" />}
         {Array.from({ length: 90 }, (_, n) => {
           const p = board[n],

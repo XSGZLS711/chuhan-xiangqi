@@ -65,7 +65,6 @@
   --ease-out: cubic-bezier(0.22, 0.8, 0.26, 1);
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
   --ease-slide: cubic-bezier(0.25, 0.8, 0.3, 1);
-  --pt: 3px;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .55' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .24 0 0 0 0 .08 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 .avatar.black {
@@ -330,20 +329,7 @@ button:not(:disabled):active {
 .board-frame {
   padding: 17px;
   position: relative;
-  background:
-    linear-gradient(135deg, #ffffff26 0%, transparent 38%, #00000030 100%),
-    var(--grain), linear-gradient(125deg, #7b5537, #4e3525 58%, #7e583a);
-  background-blend-mode: soft-light, multiply, normal;
-  border: 1px solid #3a2619;
-  border-radius: 9px;
-  box-shadow:
-    0 26px 44px -14px #3b250f55,
-    0 10px 18px -8px #3b250f40,
-    0 3px 0 #3d2b1d,
-    inset 0 1px 0 #e0b883aa,
-    inset 0 0 0 4px #9c754b,
-    inset 0 0 0 5px #3e2a1b,
-    inset 0 0 0 6px #5b3f29;
+  border: 1px solid transparent;
 }
 .chess-board {
   margin: 0;
@@ -353,49 +339,10 @@ button:not(:disabled):active {
   position: relative;
   aspect-ratio: 9/10;
   width: 100%;
-  background:
-    radial-gradient(
-      120% 92% at 50% 46%,
-      transparent 58%,
-      color-mix(in srgb, var(--board-ink) 28%, transparent) 100%
-    ),
-    var(--grain),
-    repeating-linear-gradient(
-      1.6deg,
-      transparent 0,
-      transparent 17px,
-      #8c51140a 18px,
-      transparent 20px
-    ),
-    linear-gradient(
-      105deg,
-      var(--board-start),
-      var(--board-center) 48%,
-      var(--board-end)
-    );
-  box-shadow:
-    inset 0 0 0 1px #6b421a40,
-    inset 0 0 26px #86501438,
-    inset 0 3px 8px #5a360f2e;
   color: var(--board-ink);
   container-type: inline-size;
   user-select: none;
   -webkit-user-select: none;
-  --piece-rest:
-    inset 0 1.5px 1px #fffbe6, inset 0 -3px 4px #9c6a3059,
-    0 var(--pt) 0 #9a6c3a, 0 calc(var(--pt) + 1px) 0 #6f4622,
-    0 calc(var(--pt) + 3px) 7px #4a2c0f70;
-  /* Held above the board: the edge thins and a soft shadow falls down-right,
-     scaled with the board so phones and desktops look the same. */
-  /* Tipping down: the shadow has almost caught up with the piece. */
-  --piece-tip:
-    inset 0 1.5px 1px #fffbe6, inset 0 -3px 4px #9c6a3059,
-    0 var(--pt) 0 #9a6c3a, 0 calc(var(--pt) + 1px) 0 #6f4622,
-    0.4cqw 1cqw 1.2cqw #3a200a52;
-  --piece-lift:
-    inset 0 1.5px 1px #fffbe6, inset 0 -3px 4px #9c6a3059,
-    0 calc(var(--pt) * 0.6) 0 #9a6c3a, 0 calc(var(--pt) * 0.6 + 1px) 0 #6f4622,
-    1.1cqw 2.2cqw 1.8cqw #3a200a5c;
 }
 .board-lines {
   width: 100%;
@@ -476,17 +423,6 @@ button:not(:disabled):active {
   width: 86%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 31% 24%, #fffdf0 0, #fff3cd 16%, transparent 46%),
-    radial-gradient(circle at 72% 82%, #c0884a50, transparent 58%),
-    linear-gradient(
-      145deg,
-      var(--piece-start),
-      var(--piece-center) 58%,
-      var(--piece-end)
-    );
-  box-shadow: var(--piece-rest);
-  border: 1px solid #a8763f;
   font-family: 'STKaiti', 'KaiTi', 'Songti SC', 'SimSun', serif;
   font-size: 6.1cqw;
   font-weight: 700;
@@ -496,27 +432,6 @@ button:not(:disabled):active {
     translate 0.24s var(--ease-out),
     box-shadow 0.24s var(--ease-out),
     outline-color 0.2s;
-}
-.piece > span {
-  border: 1.5px solid currentColor;
-  width: 82%;
-  height: 82%;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  padding-bottom: 0.02em;
-  text-shadow:
-    0 1px 0 #ffffff8c,
-    0 -1px 0 #00000012;
-  box-shadow:
-    inset 0 0 0 1px #ffffff40,
-    0 0 0 1px #ffffff2e;
-}
-.piece.red {
-  color: var(--piece-red);
-}
-.piece.black {
-  color: var(--piece-black);
 }
 /* Where the lifted piece may go: a jade bead on an empty point, a vermilion ring around a
    piece it can take. They open outwards from the piece, nearest first (--reach). */
@@ -2223,12 +2138,7 @@ p {
 @keyframes piece-float {
   to {
     transform: translateY(-2.5%);
-    box-shadow:
-      inset 0 1.5px 1px #fffbe6,
-      inset 0 -3px 4px #9c6a3059,
-      0 calc(var(--pt) * 0.6) 0 #9a6c3a,
-      0 calc(var(--pt) * 0.6 + 1px) 0 #6f4622,
-      1.4cqw 2.8cqw 2.3cqw #3a200a4d;
+    box-shadow: var(--piece-float);
   }
 }
 /* A new game: the set is laid out rank by rank, each piece set down with a small knock. */
@@ -2312,12 +2222,6 @@ p {
     piece-hop var(--drop) linear var(--hover) backwards,
     piece-settle var(--settle) ease-out calc(var(--hover) + var(--drop)),
     piece-leap var(--slide) linear;
-}
-.chess-board {
-  --piece-soar:
-    inset 0 1.5px 1px #fffbe6, inset 0 -3px 4px #9c6a3059,
-    0 calc(var(--pt) * 0.4) 0 #9a6c3a, 0 calc(var(--pt) * 0.4 + 1px) 0 #6f4622,
-    3.2cqw 6.5cqw 3.6cqw #3a200a33;
 }
 /* The horse touches down on its leg point between two bounds. */
 @keyframes piece-gallop {
@@ -2557,78 +2461,6 @@ p {
     translate: 0 9%;
     rotate: 1 0.3 0 62deg;
     filter: brightness(0.76) saturate(0.55);
-  }
-}
-
-/* Light on the wood. The river between the camps runs with a slow shimmer, and the glow
-   of a lamp drifts across the board as if the room's air moved it. */
-.board-ambient {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.river-flow {
-  position: absolute;
-  left: 5.6%;
-  width: 88.8%;
-  top: 45.5%;
-  height: 9%;
-  overflow: hidden;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
-  mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
-  opacity: 0.7;
-}
-.river-flow::before,
-.river-flow::after {
-  content: '';
-  position: absolute;
-  inset: 0 -40cqw 0 0;
-  /* Glints on moving water: long, thin flecks of light, tiled and drifting downstream. */
-  background:
-    radial-gradient(ellipse 2.6cqw 0.32cqw at 22% 28%, #fff8e4c0, transparent),
-    radial-gradient(ellipse 3.6cqw 0.36cqw at 70% 66%, #fff8e4a0, transparent),
-    radial-gradient(ellipse 1.6cqw 0.26cqw at 46% 82%, #fff8e490, transparent);
-  background-size: 14cqw 100%;
-  animation: river-run 18s linear infinite;
-}
-.river-flow::after {
-  background:
-    radial-gradient(ellipse 3cqw 0.3cqw at 35% 50%, #fff4d6a0, transparent),
-    radial-gradient(ellipse 2cqw 0.24cqw at 80% 20%, #fff4d680, transparent);
-  background-size: 19cqw 100%;
-  animation-name: river-run-slow;
-  animation-duration: 33s;
-}
-@keyframes river-run {
-  to {
-    transform: translateX(-28cqw);
-  }
-}
-@keyframes river-run-slow {
-  to {
-    transform: translateX(-38cqw);
-  }
-}
-.lamp-sheen {
-  position: absolute;
-  left: -30%;
-  top: -30%;
-  width: 90%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff8e2 0, #fff1d000 62%);
-  opacity: 0.32;
-  mix-blend-mode: soft-light;
-  animation: lamp-drift 38s ease-in-out infinite alternate;
-}
-@keyframes lamp-drift {
-  50% {
-    transform: translate(45%, 40%);
-  }
-  to {
-    transform: translate(80%, 90%);
   }
 }
 
@@ -3282,15 +3114,6 @@ html {
   }
   .board-frame {
     padding: 8px;
-    border-radius: 6px;
-    box-shadow:
-      0 7px 15px #32200e22,
-      0 2px 0 #3d2b1d,
-      inset 0 0 0 2px #9c754b,
-      inset 0 0 0 4px #503827;
-  }
-  .board-frame {
-    --pt: 2px;
   }
   .piece-position.selected .piece {
     outline-offset: 2px;
@@ -3427,9 +3250,6 @@ html {
   font-family: 'Chuhan Pieces', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
   font-weight: 400;
   font-synthesis: none;
-}
-.piece > span {
-  padding-bottom: 0;
 }
 .mobile-offer-bar,
 .game-top-bar,
@@ -3790,11 +3610,6 @@ html {
   }
   .in-room .piece {
     font-size: 6.65cqw;
-  }
-  .in-room .piece > span {
-    width: 84%;
-    height: 84%;
-    border-width: 1px;
   }
   .in-room .player-seat {
     flex: 0 0 auto;
@@ -5101,68 +4916,286 @@ html:not(:lang(zh)) .header-tools .text-button {
   }
 }
 
-/* Swatches and full-size boards use the same paints. */
+/* Palette for the lobby illustration. */
 :root,
 [data-board-theme='wood'] {
-  --board-start: #9c7c50;
-  --board-center: #b79a69;
-  --board-end: #997447;
-  --board-ink: #493822;
   --piece-start: #e8cf9b;
   --piece-center: #d9b87f;
   --piece-end: #bd9054;
-  --piece-red: #831d18;
-  --piece-black: #242e27;
 }
 [data-board-theme='jade'] {
-  --board-start: #aac8ae;
-  --board-center: #e4edce;
-  --board-end: #97b39c;
-  --board-ink: #355a50;
   --piece-start: #ffffef;
   --piece-center: #e4ead5;
   --piece-end: #b5c5aa;
-  --piece-red: #9e3026;
-  --piece-black: #123d36;
 }
 [data-board-theme='ink'] {
-  --board-start: #374e48;
-  --board-center: #4f655b;
-  --board-end: #2c433f;
-  --board-ink: #ebd4a5;
   --piece-start: #fff5df;
   --piece-center: #f2ddba;
   --piece-end: #c9ac7b;
-  --piece-red: #9d2a22;
-  --piece-black: #202d29;
 }
-.chess-board {
+/* The playing surfaces and their settings previews share these material colors.
+   The lobby illustrations keep their own palette above. */
+:root,
+[data-board-theme='wood'] {
+  --table-frame: repeating-linear-gradient(
+    0deg,
+    #4b2d1d 0,
+    #583923 4px,
+    #65422b 6px,
+    #472812 10px
+  );
+  --table-frame-shadow:
+    0 1px 0 #171108, 0 4px 14px #07050359, inset 0 0 0 2px #bd8d56,
+    inset 0 0 0 4px #58331f, inset 0 0 0 5px #ae7b41, inset 0 0 0 6px #3e2317;
+  --table-light: #bea06e;
+  --table-base: #a9875d;
+  --table-shade: #a87e50;
+  --table-trim: #b18756;
+  --table-surface:
+    var(--grain),
+    radial-gradient(ellipse at 20% 10%, #f4d7a074, transparent 58%),
+    linear-gradient(
+      116deg,
+      var(--table-base),
+      var(--table-light) 55%,
+      var(--table-shade)
+    );
+  --table-surface-shadow: inset 0 0 13px #68381699, 0 0 0 1px var(--table-trim);
+  --table-ink: #493120;
+  --disc-black-light: #ffebbf;
+  --disc-black-mid: #efcc92;
+  --disc-black-shade: #dcac71;
+  --piece-paint-black: linear-gradient(
+    152deg,
+    var(--disc-black-light),
+    var(--disc-black-mid) 62%,
+    var(--disc-black-shade)
+  );
+  --diagram-mark: #852718;
+  --diagram-ring: currentColor;
+  --diagram-rim: #fff4cd;
+  --disc-red-light: var(--disc-black-light);
+  --disc-red-mid: var(--disc-black-mid);
+  --disc-red-shade: var(--disc-black-shade);
+  --piece-paint-red: var(--piece-paint-black);
+  --piece-letter-red: #9f2519;
+  --piece-letter-black: #222721;
+  --piece-wall-black: #ab713f;
+  --piece-wall-red: var(--piece-wall-black);
+  --piece-wall-depth: 0.066em;
+  --piece-bevel:
+    inset 0 0.035em 0.021em #fff4cdcf, inset 0 -0.045em 0.05em #9253214d,
+    inset 0 0 0 0.018em #9e622755;
+  --piece-ring: inset 0 0 0 0.029em currentColor, 0 0.017em 0.008em #fff0bbba;
+  --piece-engraving: 0 0.018em #fff3cdad;
+  --piece-grain: var(--grain);
+  --piece-grain-content: '';
+}
+[data-board-theme='jade'] {
+  --table-frame: linear-gradient(145deg, #536f63, #274842 52%, #314f47);
+  --table-frame-shadow:
+    0 1px 0 #152720, 0 4px 14px #070d0b65, inset 0 0 0 1px #b3c5a975,
+    inset 0 0 0 3px #38594f, inset 0 0 0 4px #8da58e, inset 0 0 0 6px #28483f;
+  --table-light: #87a791;
+  --table-base: #719482;
+  --table-shade: #608075;
+  --table-trim: #9cb29a;
+  --table-surface:
+    radial-gradient(ellipse at 16% 4%, #cfdbc64b, transparent 63%),
+    radial-gradient(ellipse at 78% 87%, #385b5959, transparent 60%),
+    linear-gradient(
+      148deg,
+      var(--table-base),
+      var(--table-light) 48%,
+      var(--table-shade)
+    );
+  --table-surface-shadow: inset 0 0 17px #264a4665, 0 0 0 1px var(--table-trim);
+  --table-ink: #23443d;
+  --disc-black-light: #fffdf0;
+  --disc-black-mid: #f2eedb;
+  --disc-black-shade: #e2d9bb;
+  --piece-paint-black: linear-gradient(
+    145deg,
+    var(--disc-black-light),
+    var(--disc-black-mid) 63%,
+    var(--disc-black-shade)
+  );
+  --diagram-mark: #822c25;
+  --diagram-ring: #9e9064;
+  --diagram-rim: #fffef2;
+  --disc-red-light: var(--disc-black-light);
+  --disc-red-mid: var(--disc-black-mid);
+  --disc-red-shade: var(--disc-black-shade);
+  --piece-paint-red: var(--piece-paint-black);
+  --piece-letter-red: #a92e24;
+  --piece-letter-black: #182d2c;
+  --piece-wall-black: #baa988;
+  --piece-wall-red: var(--piece-wall-black);
+  --piece-wall-depth: 0.045em;
+  --piece-bevel:
+    inset 0.015em 0.029em 0.039em #fffef2,
+    inset -0.02em -0.051em 0.087em #aca18180;
+  --piece-ring:
+    inset 0 0.021em 0.027em #8173534a, 0 0.018em 0.021em #fff,
+    inset 0 0 0 0.014em #9e906440;
+  --piece-engraving: none;
+  --piece-grain: none;
+  --piece-grain-content: none;
+}
+[data-board-theme='ink'] {
+  --table-frame: linear-gradient(150deg, #464842, #272b28 50%, #202421);
+  --table-frame-shadow:
+    0 1px 0 #121410, 0 4px 14px #08090673, inset 0 0 0 1px #bba87d,
+    inset 0 0 0 4px #292c27, inset 0 0 0 5px #8b7956, inset 0 0 0 6px #232824;
+  --table-light: #c0b79c;
+  --table-base: #a6a18a;
+  --table-shade: #969682;
+  --table-trim: #b3a076;
+  --table-surface:
+    radial-gradient(ellipse at 20% 7%, #e8d9b14d, transparent 62%),
+    repeating-linear-gradient(
+      0.4deg,
+      #4a503b17 0 1px,
+      transparent 1px 3px,
+      #f8eccc1e 4px,
+      transparent 6px 9px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 25px,
+      #4f56401c 26px,
+      #fff3d035 27px,
+      transparent 29px 42px
+    ),
+    linear-gradient(
+      122deg,
+      var(--table-base),
+      var(--table-light) 54%,
+      var(--table-shade)
+    );
+  --table-surface-shadow: inset 0 0 15px #34382b68, 0 0 0 1px var(--table-trim);
+  --table-ink: #424635;
+  --disc-black-light: #424849;
+  --disc-black-mid: #252a29;
+  --disc-black-shade: #1a1e1b;
+  --piece-paint-black: linear-gradient(
+    148deg,
+    var(--disc-black-light),
+    var(--disc-black-mid) 48%,
+    var(--disc-black-shade)
+  );
+  --diagram-mark: #8e271b;
+  --diagram-ring: #ffe5a5b0;
+  --diagram-rim: #78705e;
+  --disc-red-light: #bd4830;
+  --disc-red-mid: #9e281c;
+  --disc-red-shade: #7c1811;
+  --piece-paint-red: linear-gradient(
+    145deg,
+    var(--disc-red-light),
+    var(--disc-red-mid) 50%,
+    var(--disc-red-shade)
+  );
+  --piece-letter-red: #ffe8b1;
+  --piece-letter-black: var(--piece-letter-red);
+  --piece-wall-black: #131412;
+  --piece-wall-red: #59180e;
+  --piece-wall-depth: 0.072em;
+  --piece-bevel:
+    inset 0 0.029em 0.023em #ffffdc55, inset 0 -0.05em 0.066em #1606015c;
+  --piece-ring: inset 0 0 0 0.023em #ffe5a5b0, 0 0.018em 0.018em #1309027a;
+  --piece-engraving: 0 0.02em 0.018em #2a09094a;
+  --piece-grain: none;
+  --piece-grain-content: none;
+}
+.board-frame,
+.leisure-board,
+.profile-swatch {
+  isolation: isolate;
+  border-radius: 2px;
+  background: var(--table-frame);
+  box-shadow: var(--table-frame-shadow);
+  --board-ink: var(--table-ink);
+  color: var(--board-ink);
+}
+.board-frame::before,
+.leisure-board::before,
+.profile-swatch::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  bottom: 7px;
+  left: 7px;
+  z-index: -1;
+  background: var(--table-surface);
+  box-shadow: var(--table-surface-shadow);
+}
+.board-lines {
+  opacity: 0.8;
+}
+
+/* Disc edge stays the same material through selection, movement and landing.
+   Use em so the shadow follows the piece size in each board and the swatches. */
+.piece,
+.leisure-face,
+.swatch-piece {
+  --piece-paint: var(--piece-paint-black);
+  --piece-wall: var(--piece-wall-black);
+  --piece-letter: var(--piece-letter-black);
+  --piece-edge:
+    var(--piece-bevel), 0 var(--piece-wall-depth) 0 var(--piece-wall);
   --piece-rest:
-    inset 0 1.4px 1px #fffceb, inset 0 -0.42cqw 0.6cqw #89512546,
-    0 var(--pt) 0 #976539, 0 calc(var(--pt) + 1px) 0 #72461e,
-    0.14cqw calc(var(--pt) + 0.25cqw) 0.52cqw #3f230f60,
-    0.42cqw calc(var(--pt) + 0.55cqw) 1.2cqw #40230838;
+    var(--piece-edge), 0 0.076em 0.056em -0.015em #28180c80,
+    0.03em 0.098em 0.099em -0.021em #2f1f164d;
+  --piece-lift:
+    var(--piece-edge), 0 0.075em 0.165em -0.045em #28180c26,
+    0.102em 0.24em 0.226em -0.023em #211b1659;
+  --piece-float:
+    var(--piece-edge), 0 0.09em 0.18em -0.045em #28180c24,
+    0.127em 0.28em 0.25em -0.023em #211b1651;
+  --piece-tip:
+    var(--piece-edge), 0 0.066em 0.095em -0.021em #28180c60,
+    0.045em 0.141em 0.15em -0.015em #211b1642;
+  --piece-soar: var(--piece-edge), 0.48em 0.98em 0.54em #211b1633;
+  border: 0;
+  background: var(--piece-paint);
+  color: var(--piece-letter);
+  box-shadow: var(--piece-rest);
 }
-.chess-board .piece > span {
-  box-shadow:
-    inset 0 1px 1.5px #5b361324,
-    inset 0 -1px 1px #fff9df80,
-    0 0 0 1px #fffae883;
+.piece.red,
+.leisure-face.red,
+.swatch-piece.red {
+  --piece-paint: var(--piece-paint-red);
+  --piece-wall: var(--piece-wall-red);
+  --piece-letter: var(--piece-letter-red);
 }
-[data-board-theme='jade'] .chess-board .piece {
-  border-color: #7e8b64;
+.piece::before,
+.leisure-face::before,
+.swatch-piece::before {
+  content: var(--piece-grain-content);
+  position: absolute;
+  top: 2%;
+  right: 2%;
+  bottom: 2%;
+  left: 2%;
+  border-radius: 50%;
+  background: var(--piece-grain) 0 0 / 260% 260%;
+  opacity: 0.72;
+  transform: rotate(-12deg);
+  pointer-events: none;
 }
-[data-board-theme='jade'] .chess-board {
-  --piece-rest:
-    inset 0 1.5px 1px #fff, inset 0 -3px 4px #51634a38, 0 var(--pt) 0 #879378,
-    0 calc(var(--pt) + 1px) 0 #52624f,
-    0.3cqw calc(var(--pt) + 0.5cqw) 1cqw #102f2359;
-}
-[data-board-theme='ink'] .chess-board {
-  --piece-rest:
-    inset 0 1.5px 1px #fffce6, inset 0 -3px 4px #87563239,
-    0 var(--pt) 0 #90744e, 0 calc(var(--pt) + 1px) 0 #513e2d,
-    0.3cqw calc(var(--pt) + 0.5cqw) 1cqw #10221fb3;
+.piece > span,
+.leisure-face > span,
+.swatch-piece > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 85%;
+  height: 85%;
+  border-radius: 50%;
+  box-shadow: var(--piece-ring);
+  text-shadow: var(--piece-engraving);
 }
 
 .day-streak {

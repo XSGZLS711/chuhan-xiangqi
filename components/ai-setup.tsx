@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { showDeparture } from '@/web/club-motion';
 import { Bot } from 'lucide-react';
 import {
   aiLaunch,
@@ -27,7 +28,8 @@ export function LobbyAiSetup() {
       />
       <button
         className="primary-button"
-        onClick={() => {
+        onClick={(event) => {
+          showDeparture(event.currentTarget);
           saveAiSetup(trainingStorage(), settings);
           window.location.assign('./ai/' + aiLaunch(settings));
         }}
