@@ -263,12 +263,16 @@ async function exercise(mode, locale, width, height) {
       await lastReady.locator('.leisure-point').count(),
       flip ? 32 : 90,
     );
+    // Hidden at first, then drawn ahead at no opacity (data-primed).
     assert.equal(
-      await lastReady
-        .locator('.leisure-point')
-        .first()
-        .evaluate((point) => getComputedStyle(point).visibility),
-      'hidden',
+      await lastReady.locator('.leisure-board').evaluate(
+        (board) =>
+          [...board.querySelectorAll('.leisure-disc')].filter((disc) => {
+            const style = getComputedStyle(disc);
+            return style.visibility !== 'hidden' && style.opacity !== '0';
+          }).length,
+      ),
+      0,
     );
     await waitTurn(a);
     await gone(b, '.leisure-ready');
