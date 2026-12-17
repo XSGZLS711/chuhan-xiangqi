@@ -1,7 +1,12 @@
 /* oxlint-disable next/no-html-link-for-pages -- The playing board runs in the isolated AI document. */
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { loadEndgames, readPractised, type Endgame } from '@/lib/endgames';
+import {
+  loadEndgames,
+  loadedEndgames,
+  readPractised,
+  type Endgame,
+} from '@/lib/endgames';
 import { onEndgamesSynced } from '@/lib/endgame-sync';
 import {
   MATE_BANDS,
@@ -29,7 +34,10 @@ function selection() {
  * board at once on the next puzzle not yet lit; the drill then moves on by itself. */
 export default function MatePractice() {
   const { t } = useLocale();
-  const [library, setLibrary] = useState<readonly Endgame[]>();
+  // Back from a drill in the lobby, the rows are drawn at once to shrink into.
+  const [library, setLibrary] = useState<readonly Endgame[] | undefined>(
+    () => loadedEndgames() ?? undefined,
+  );
   const [lit, setLit] = useState(() => readPractised(trainingStorage()));
   const [picked, setPicked] = useState(selection);
   useEffect(() => {

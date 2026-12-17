@@ -122,7 +122,9 @@ function changePuzzle(
     delete root.dataset[name(from)];
     root.dataset[name(to)] = kind;
     draw();
-    if (card && !to) nameCard(card());
+    // No card to shrink into (still loading, or scrolled away): the page
+    // fades out over the lobby rather than through the dark background.
+    if (card && !to && !nameCard(card())) root.dataset[name(to)] = 'fade';
   });
   moving = transition;
   void transition.ready.catch(() => {});

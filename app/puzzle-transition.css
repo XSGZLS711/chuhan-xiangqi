@@ -88,6 +88,11 @@
 [data-puzzle-tile]::view-transition-old(puzzle) {
   animation: puzzle-content 175ms ease-out reverse both;
 }
+/* No card to shrink into: the page just fades out over the lobby. */
+[data-puzzle-tile='fade']::view-transition-image-pair(puzzle) {
+  background: none;
+  animation: none;
+}
 /* Other cards bring their own corners (a map level is a circle). */
 @keyframes puzzle-round {
   from {
