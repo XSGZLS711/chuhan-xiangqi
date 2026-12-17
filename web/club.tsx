@@ -101,16 +101,25 @@ export default function Club({ returning }: { returning: boolean }) {
       )
     );
   }
+  // The page a turn is heading for until it is drawn, and where the lobby was
+  // scrolled when a page opened over it.
+  const turning = useRef<boolean | null>(null);
+  const lobbyScroll = useRef(0);
   function showPage(page: boolean, link?: Element) {
+    turning.current = page;
     void changeCard(page, page ? () => link : pageCard, () => {
+      // Back may have come before the snapshot: draw what the URL says.
+      const now = pageUrl(location);
+      turning.current = null;
       flushSync(() => {
         setUi(ready.current);
-        setScreen({ daily: false, page, returning: true });
+        setScreen({ daily: false, page: now, returning: true });
       });
-      window.scrollTo(0, 0);
+      window.scrollTo(0, now ? 0 : lobbyScroll.current);
     });
   }
   function leavePage(to: string) {
+    if (turning.current !== null) return;
     history.pushState(null, '', to);
     showPage(false);
   }
@@ -141,9 +150,10 @@ export default function Club({ returning }: { returning: boolean }) {
       leaving.current = false;
       const daily = dailyUrl();
       const page = pageUrl(location);
+      const shown = turning.current ?? screen.page;
       // The editor moves between its own entries by itself.
-      if (page && screen.page) return;
-      if (page !== screen.page && !daily) {
+      if (page && shown) return;
+      if (page !== shown && !daily) {
         if (!page || ready.current) showPage(page);
         else location.reload();
         return;
@@ -172,9 +182,16 @@ export default function Club({ returning }: { returning: boolean }) {
       const url = new URL(link.href);
       if (url.origin !== location.origin) return;
       const { page, daily } = screen;
+      // A second tap while a page is still opening or closing waits for it
+      // (the lobby's relative links would also resolve against the new URL).
+      if (turning.current !== null) {
+        event.preventDefault();
+        return;
+      }
       if (!page && !daily && hostable(url) && ready.current) {
         event.preventDefault();
         opener.current = link.href;
+        lobbyScroll.current = window.scrollY;
         history.pushState(null, '', url.pathname + url.search);
         showPage(true, link);
       } else if (page && url.pathname === '/' && !url.search.includes('room')) {
