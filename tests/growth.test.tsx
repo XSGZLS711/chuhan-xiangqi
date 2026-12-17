@@ -61,10 +61,16 @@ import { EvalChart } from '../components/eval-chart';
 import GameLobby, { Challenge } from '../components/game-lobby';
 import LeisureOptions from '../components/leisure-options';
 import {
+  MATE_FIGURES,
+  inBand,
   mateGroups,
+  mateQuery,
   mateReply,
   mateSeries,
   levelAccess,
+  nextUnlit,
+  parseBand,
+  solvedPosition,
   targetMate,
 } from '../lib/mate-drills';
 import { parseFen } from '../lib/position';
@@ -105,8 +111,42 @@ assert.equal(
   new Set(tagged.map((p) => p.id)).size,
   library.filter((p) => p.pattern).length,
 );
-assert.equal(mateSeries(library, 'horse-cannon', 2)[0].id, 'b-bafa34');
+const short = mateSeries(library, 'horse-cannon', 1);
+assert(short.length && short.every((p) => p.mate <= 3));
+assert(mateSeries(library, 'horse-cannon', 3).every((p) => p.mate >= 7));
 assert.equal(mateSeries(library, 'smothered', 1).length, 0);
+assert.deepEqual(
+  [1, 3, 4, 6, 7, 10].map((n) => [1, 2, 3].find((b) => inBand(n, b as 1))),
+  [1, 1, 2, 2, 3, 3],
+);
+assert.equal(parseBand('2'), 2);
+assert.equal(parseBand('5'), 0);
+assert.equal(parseBand(null), 0);
+assert.equal(mateQuery(short[0], 1), `mate=${short[0].id}&band=1`);
+assert.equal(mateQuery(short[0], 0), `mate=${short[0].id}`);
+// The drill moves to the next puzzle not lit, round the series, then simply on.
+{
+  const [a, b, c] = short;
+  const three = [a, b, c];
+  assert.equal(nextUnlit(three, new Set()), a);
+  assert.equal(nextUnlit(three, new Set([a.id])), b);
+  assert.equal(nextUnlit(three, new Set([b.id]), a), c);
+  assert.equal(nextUnlit(three, new Set([a.id, b.id]), c), undefined);
+  assert.equal(nextUnlit(three, new Set([b.id, c.id]), c), a);
+  assert.equal(nextUnlit(three, new Set([a.id, b.id, c.id]), a), b);
+  assert.equal(nextUnlit(three, new Set([a.id, b.id, c.id])), a);
+}
+// Each figure is its mate, with the mating pieces in black's half (the part drawn).
+for (const pattern of MATE_PATTERNS) {
+  const puzzle = library.find((p) => p.id === MATE_FIGURES[pattern])!;
+  assert.equal(puzzle.pattern, pattern);
+  const { board, last } = solvedPosition(puzzle);
+  assert(last && inCheck(board, 'black') && !hasLegalMove(board, 'black'));
+  assert.equal(matePattern(board, 'black')?.id, pattern);
+  board.forEach((piece, n) => {
+    if (piece?.side === 'red' && piece.kind !== 'k') assert(n < 45, pattern);
+  });
+}
 for (const { pattern, puzzles } of groups) {
   assert.deepEqual(mateSeries(library, pattern, 0), puzzles);
   for (const entry of puzzles) {
