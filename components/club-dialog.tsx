@@ -54,7 +54,12 @@ function CardBody({ card, source, children }: CardProps) {
     // Pick up the actual press or unfinished rise. Always measure the
     // return trip at rest, even after a resize.
     bounds('press', tile.getBoundingClientRect());
-    dialog.setAttribute('data-from-tile', '');
+    // Returning from a table already animates from the larger surface.
+    if (
+      document.documentElement.dataset.tableTurn !== 'close' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      dialog.setAttribute('data-from-tile', '');
     tile.setAttribute('data-morphing', '');
     measure();
     // Keep the birds and the chip's light at the same point in their loops.

@@ -20,7 +20,7 @@ import BoardEffect from './board-effect';
 import { STAMP_TIMING, type BoardEffect as Effect } from '@/lib/presentation';
 import { leisureBack } from './lobby-art';
 
-function BanqiLines({ wide }: { wide: boolean }) {
+export function BanqiLines({ wide }: { wide: boolean }) {
   const x = wide ? 28 : 29,
     y = wide ? 29 : 28,
     w = wide ? 944 : 472,

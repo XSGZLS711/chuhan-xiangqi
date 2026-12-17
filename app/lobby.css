@@ -1750,3 +1750,45 @@ html:not(:lang(zh)) .leisure-origin strong {
   top: calc(16px + env(safe-area-inset-top));
   left: 16px;
 }
+
+/* The dialog library can still be in flight on the first tap. */
+.lobby-choices > [aria-expanded='true']:not([data-morphing])::after {
+  content: '';
+  position: absolute;
+  height: 23px;
+  width: 23px;
+  left: calc(50% - 11.5px);
+  top: calc(50% - 11.5px);
+  border-radius: 50%;
+  border: 3px solid #fff0cc66;
+  border-top-color: #fff0cc;
+  background: #242824bd;
+  box-shadow: 0 0 0 6px #242824bd;
+  pointer-events: none;
+  animation: lobby-ready 0.8s linear infinite;
+}
+@keyframes lobby-ready {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai-dialog .primary-button[aria-busy] svg,
+.lobby-endgames-go[aria-busy] svg {
+  display: none;
+}
+.ai-dialog .primary-button[aria-busy]::before,
+.lobby-endgames-go[aria-busy]::after {
+  content: '';
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: lobby-ready 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-dialog .primary-button[aria-busy]::before {
+    animation: none;
+  }
+}

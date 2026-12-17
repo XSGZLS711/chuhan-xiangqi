@@ -49,6 +49,7 @@ import type { ChatMessage } from '@/lib/quick-chat';
 import type { MoveStyle } from '@/lib/motion';
 import type { SoundKind } from '@/lib/presentation';
 import { zhMessages } from '@/lib/locales/zh';
+import { BoardLines } from './chess-board';
 import { useLocale } from '@/lib/use-locale';
 import { useGameViewport } from '@/lib/use-game-viewport';
 import {
@@ -57,7 +58,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from './ui/dropdown-menu';
-import LeisureBoard, { leisureMotion, useWideBoard } from './leisure-board';
+import LeisureBoard, {
+  BanqiLines,
+  leisureMotion,
+  useWideBoard,
+} from './leisure-board';
 import LeisureDialog, { type LeisurePanel } from './leisure-dialog';
 import LeisureResult from './leisure-result';
 import '@/app/leisure.css';
@@ -420,6 +425,8 @@ export default function LeisureTable({
       className="leisure-table"
       style={viewport}
       onPointerDown={unlock}
+      // A touch pointerdown is not an activation gesture on every browser.
+      onPointerUpCapture={unlock}
       onKeyDownCapture={unlock}
       data-mode={mode}
       data-friend={!!friend || undefined}
@@ -629,6 +636,61 @@ export default function LeisureTable({
           />
         )
       )}
+    </main>
+  );
+}
+
+// Only public board lines while creating. No fabricated seat, secret deal,
+// invitation or ready button before the server supplies the actual room.
+export function OpeningTable({
+  mode,
+  back,
+}: {
+  mode: LeisureMode;
+  back: () => void;
+}) {
+  const { t } = useLocale();
+  const viewport = useGameViewport(true);
+  const wide = useWideBoard() && mode === 'flip';
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') back();
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [back]);
+  return (
+    <main
+      className="leisure-table entry-pending"
+      data-friend
+      style={viewport}
+      data-mode={mode}
+      data-wide={wide || undefined}
+    >
+      <header className="leisure-top">
+        <button
+          type="button"
+          className="leisure-back"
+          onClick={back}
+          aria-label={t('dialog.close')}
+        >
+          <ArrowLeft size={21} />
+        </button>
+        <h1>
+          {t(mode === 'flip' ? 'lobby.flip' : 'lobby.hidden')}
+          <small>{t('room.friendGame')}</small>
+        </h1>
+      </header>
+      <div className="leisure-stage">
+        <div className="leisure-set">
+          <div className="leisure-board" aria-hidden="true">
+            {mode === 'flip' ? <BanqiLines wide={wide} /> : <BoardLines />}
+          </div>
+          <div className="leisure-ready">
+            <output className="leisure-card">{t('dialog.preparing')}</output>
+          </div>
+        </div>
+      </div>
     </main>
   );
 }

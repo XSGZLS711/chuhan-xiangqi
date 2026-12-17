@@ -71,6 +71,9 @@ function lobby(href?: string | null) {
   );
 }
 
+// Only the lobby's AI setup enters a new document with an active table turn.
+export let aiTableReady: Promise<void> | undefined;
+
 export function puzzleTransitions(page: 'home' | 'ai') {
   if (!('onpageswap' in window && 'onpagereveal' in window)) return false;
   const nav = (
@@ -79,30 +82,79 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     }
   ).navigation;
   const previous = () => nav?.activation?.from?.url || document.referrer;
+  // The AI page consumes its setup fragment on mount. Remember the
+  // destination before that happens, even if pagereveal comes later.
+  const launch = (href?: string | null) => {
+    if (!href) return false;
+    const url = new URL(href);
+    return (
+      url.origin === location.origin &&
+      url.pathname === '/ai/' &&
+      url.hash.startsWith('#play=')
+    );
+  };
+  const starting = page === 'ai' && launch(location.href);
+  let incoming: ViewTransition | undefined;
+  if (
+    starting &&
+    lobby(previous()) &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    // React may mount on either side of pagereveal. The browser dispatches
+    // it before the first animation frame, even when there is no transition.
+    aiTableReady = new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve(incoming?.finished));
+    });
+  }
   const pair = (other?: string | null) =>
     page === 'home'
       ? lobby(location.href) && card(other)
       : lobby(other) && card(location.href);
-  function prepare(transition: ViewTransition | null, other?: string | null) {
+  function prepare(
+    transition: ViewTransition | null,
+    arriving: boolean,
+    other?: string | null,
+  ) {
     if (!transition) return;
     // A second navigation may interrupt the browser before the first frame.
     void transition.ready.catch(() => {});
     const name = pair(other);
-    if (!name || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const setup =
+      page === 'home'
+        ? !arriving &&
+          lobby(location.href) &&
+          launch(other) &&
+          !!document.querySelector('.ai-dialog')
+        : arriving && starting && lobby(other);
+    if (
+      (!name && !setup) ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       transition.skipTransition();
       return;
     }
     const root = document.documentElement;
     const attr = page === 'home' ? 'data-puzzle-tile' : 'data-puzzle-page';
-    root.setAttribute(attr, name);
-    const reset = () => root.removeAttribute(attr);
+    if (name) root.setAttribute(attr, name);
+    else {
+      if (arriving) incoming = transition;
+      root.dataset.tableTurn = 'open';
+      root.dataset.tableView = page === 'home' ? 'dialog' : 'table';
+    }
+    const reset = () => {
+      root.removeAttribute(attr);
+      if (setup) {
+        delete root.dataset.tableTurn;
+        delete root.dataset.tableView;
+      }
+    };
     void transition.finished.then(reset, reset);
   }
   window.addEventListener('pageswap', (event) =>
-    prepare(event.viewTransition, event.activation?.entry.url),
+    prepare(event.viewTransition, false, event.activation?.entry.url),
   );
   window.addEventListener('pagereveal', (event) =>
-    prepare(event.viewTransition, previous()),
+    prepare(event.viewTransition, true, previous()),
   );
   return page === 'home' && !!pair(previous());
 }

@@ -73,3 +73,19 @@ export function useClubPages<T extends Page>(initial: () => T) {
   }, []);
   return [page, visit] as const;
 }
+
+/** A real page navigation may wait for the other document. Give the
+ * original control feedback and keep it usable if navigation is cancelled. */
+export function showDeparture(button: HTMLElement) {
+  if (button.hasAttribute('aria-busy')) return;
+  button.setAttribute('aria-busy', 'true');
+  const clear = () => {
+    button.removeAttribute('aria-busy');
+    window.removeEventListener('pageshow', clear);
+    window.removeEventListener('keydown', clear);
+    clearTimeout(timer);
+  };
+  const timer = setTimeout(clear, 12000);
+  window.addEventListener('pageshow', clear);
+  window.addEventListener('keydown', clear);
+}

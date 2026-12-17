@@ -7,10 +7,14 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type SyntheticEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
 import { changeMap } from '@/web/puzzle-transition';
+import {
+  afterTableTurn,
+  changeTable,
+  stopTableTurn,
+} from '@/web/table-transition';
 import { apiError, invitationUrl, type ApiError } from '@/lib/client-api';
 import {
   createLeisureRoom,
@@ -159,6 +163,7 @@ const GameTopBar = fromRoomUi('GameTopBar');
 const ClubDialogContent = fromRoomUi('ClubDialogContent');
 const LeisureOptions = fromRoomUi('LeisureOptions');
 const LeisureTable = fromRoomUi('LeisureTable');
+const OpeningTable = fromRoomUi('OpeningTable');
 const LobbyAiSetup = fromRoomUi('LobbyAiSetup');
 const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
@@ -311,6 +316,7 @@ export default function Home({
   const cardSource = useRef<HTMLElement>(null);
   const leisureSource = useRef<HTMLButtonElement>(null);
   const [returnToAI, setReturnToAI] = useState(false);
+  const [opening, setOpening] = useState<LeisureMode | null>(null);
   const [leisure, setLeisure] = useState<LeisureMode | null>(null);
   // The dialog keeps the last one's content while it fades out, so closing 建房 does not
   // flash the 对局规则 title on its way out.
@@ -384,18 +390,18 @@ export default function Home({
     return () => clearTimeout(timer);
   }, [message]);
   useEffect(() => () => audioRef.current?.close(), []);
-  function unlockSound(event?: SyntheticEvent) {
+  // A cold audio device can block the UI thread. Let the board paint before
+  // warming it, retaining the actual gesture handlers for restricted browsers.
+  const unlockSound = useCallback(() => {
     if (!soundRef.current) return;
-    // Puzzle links never play audio here. Opening the device on pointerdown
-    // can block even the first frame of feedback.
-    if (
-      event?.target instanceof Element &&
-      event.target.closest('.lobby-endgames, .lobby-daily')
-    )
-      return;
     audioRef.current ??= new GameAudio();
     audioRef.current.unlock();
-  }
+  }, []);
+  useEffect(() => {
+    if (!roomId && !leisure) return;
+    return afterTableTurn(unlockSound);
+  }, [roomId, leisure, unlockSound]);
+  useEffect(() => stopTableTurn, []);
   function playSound(
     kind: SoundKind,
     delay = 0,
@@ -629,19 +635,33 @@ export default function Home({
       // The map and daily challenge keep the document. A late response
       // cannot take back the URL or act on a newer room.
       if (!currentRequest()) return false;
-      update(data);
-      if (kind !== 'chat' && kind !== 'name') setSelected(null);
-      if (creating) {
-        setReady(true);
-        setRoomId(data.id);
-        if (data.leisure) history.pushState(null, '', '?room=' + data.id);
-        else history.replaceState(null, '', '?room=' + data.id);
-        // Straight to the table: its 邀请 copies the link.
-        setModal(null);
-      }
+      const apply = () => {
+        if (!currentRequest()) return;
+        update(data);
+        if (kind !== 'chat' && kind !== 'name') setSelected(null);
+        if (creating) {
+          setOpening(null);
+          setReady(true);
+          setRoomId(data.id);
+          if (data.leisure) history.pushState(null, '', '?room=' + data.id);
+          else history.replaceState(null, '', '?room=' + data.id);
+          setModal(null);
+        }
+      };
+      // The ordinary room keeps its editable setup until the server replies.
+      // Leisure has already expanded to its empty table.
+      if (kind === 'create' && !roomId) await changeTable(true, apply);
+      else apply();
       return true;
     } catch (e) {
-      if (currentRequest()) setMessage(problem(e, 'network-unstable'));
+      if (currentRequest()) {
+        const fail = () => {
+          if (creating) setOpening(null);
+          setMessage(problem(e, 'network-unstable'));
+        };
+        if (kind === 'create-leisure') void changeTable(false, fail);
+        else fail();
+      }
       return false;
     } finally {
       if (pendingAction.current === request) {
@@ -795,14 +815,22 @@ export default function Home({
       void import('./map-ui').then(setMapUi, () => setMapUi(null));
   }, [needMap, mapUi]);
   const [intro, setIntro] = useState(!returning && tab === 'home' && !roomId);
-  if (intro && (tab !== 'home' || roomId)) setIntro(false);
+  if (intro && (tab !== 'home' || roomId || opening || leisure))
+    setIntro(false);
   const cancelCreation = useCallback(() => {
     // Leaving the lobby also invalidates a pending create when only the query
     // or history state changes. Its response cannot claim a newer request.
+    stopTableTurn();
+    setOpening(null);
     if (!pendingAction.current) return;
     pendingAction.current = null;
     setBusy(false);
   }, []);
+  function dismissDialog() {
+    if (modal === 'create' && !roomId) cancelCreation();
+    else stopTableTurn();
+    setModal(null);
+  }
   const follow = useCallback(() => {
     // A room owns its socket, seat and clock. Crossing that boundary in
     // browser history must open the destination just like following its link.
@@ -1331,8 +1359,7 @@ export default function Home({
       <button
         className="dialog-x"
         aria-label={t('dialog.close')}
-        disabled={modal === 'leisure' && busy}
-        onClick={() => setModal(null)}
+        onClick={dismissDialog}
       >
         <X size={19} />
       </button>
@@ -1378,6 +1405,17 @@ export default function Home({
             )
           : noteText(locale, message.text.room, notation);
   const mode = room?.leisure?.position.mode ?? (lobby && leisure);
+  if (opening)
+    return (
+      <OpeningTable
+        mode={opening}
+        back={() => {
+          pendingAction.current = null;
+          setBusy(false);
+          void changeTable(false, () => setOpening(null));
+        }}
+      />
+    );
   if (mode)
     return (
       <LeisureTable
@@ -1410,26 +1448,28 @@ export default function Home({
         onSound={toggleSound}
         unlock={unlockSound}
         play={playSound}
-        onExit={() => {
-          if (room) {
-            syncRef.current?.stop();
-            syncRef.current = null;
-            roomRef.current = null;
-            pendingAction.current = null;
-            setBusy(false);
-            autoJoin.current = '';
-            interrupted.current = false;
-            setMessage(null);
-            setRoom(null);
-            setRoomId('');
-            setReadyUntil(0);
-            setFlipped(false);
-            history.replaceState(null, '', location.pathname);
-          }
-          setReturnToAI(!room);
-          setLeisure(null);
-          setModal('leisure');
-        }}
+        onExit={() =>
+          void changeTable(false, () => {
+            if (room) {
+              syncRef.current?.stop();
+              syncRef.current = null;
+              roomRef.current = null;
+              pendingAction.current = null;
+              setBusy(false);
+              autoJoin.current = '';
+              interrupted.current = false;
+              setMessage(null);
+              setRoom(null);
+              setRoomId('');
+              setReadyUntil(0);
+              setFlipped(false);
+              history.replaceState(null, '', location.pathname);
+            }
+            setReturnToAI(!room);
+            setLeisure(null);
+            setModal('leisure');
+          })
+        }
       />
     );
   return (
@@ -1440,6 +1480,7 @@ export default function Home({
       data-detail={(lobby && detail) || undefined}
       style={viewportStyle}
       onPointerDown={lobby ? undefined : unlockSound}
+      onPointerUpCapture={lobby ? undefined : unlockSound}
       onKeyDownCapture={lobby ? undefined : unlockSound}
       onClickCapture={(event) => {
         // Between pushState and the first snapshot, only the persistent
@@ -1998,7 +2039,7 @@ export default function Home({
         key={lobby ? 'lobby' : 'room'}
         open={modal !== null}
         onOpenChange={(open) => {
-          if (!open && !(modal === 'leisure' && busy)) setModal(null);
+          if (!open) dismissDialog();
         }}
       >
         <ClubDialogContent
@@ -2013,17 +2054,19 @@ export default function Home({
                 busy={busy}
                 initialAI={returnToAI}
                 connecting={!ready && connection === 'loading'}
-                onPlay={(mode, ai) => {
-                  if (pendingAction.current) return;
-                  unlockSound();
-                  if (!ai) {
-                    void action('create-leisure', { mode });
-                    return;
-                  }
-                  history.pushState({ leisure: mode }, '');
-                  setModal(null);
-                  setLeisure(mode);
-                }}
+                onPlay={(mode, ai) =>
+                  void changeTable(true, () => {
+                    if (!ai) {
+                      setReturnToAI(false);
+                      setOpening(mode);
+                      void action('create-leisure', { mode });
+                      return;
+                    }
+                    history.pushState({ leisure: mode }, '');
+                    setModal(null);
+                    setLeisure(mode);
+                  })
+                }
               />
               {message && 'error' in message.text && (
                 <p role="alert">{notice}</p>
@@ -2042,13 +2085,9 @@ export default function Home({
           )}
           {shown === 'create' && (
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
-                // Only the room needs sound. Opening the audio device on a
-                // silent card or tab press can stall its first frame.
-                unlockSound();
-                // The name saved last time, or the default; 改名 in the room changes it.
-                await action('create', {
+                void action('create', {
                   name,
                   clock: {
                     minutes: Number(timing.minutes),
@@ -2111,6 +2150,9 @@ export default function Home({
                 {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
                 {undoRow()}
               </div>
+              {message && 'error' in message.text && (
+                <p role="alert">{notice}</p>
+              )}
               <button className="primary-button" disabled={busy}>
                 {t(busy ? 'dialog.preparing' : 'dialog.create')}
                 <ArrowRight size={17} />

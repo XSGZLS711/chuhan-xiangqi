@@ -19,6 +19,7 @@ import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
 import { streak, trainingDays, trainingStorage } from '@/lib/training';
 import { useTrainingDay } from '@/lib/use-training-day';
 import { Fan, Chip, Mountains, Coins, Spark } from './lobby-art';
+import { showDeparture } from '@/web/club-motion';
 import { usePuzzleTitle } from './puzzle-title';
 
 function Welcome() {
@@ -300,6 +301,16 @@ export default function GameLobby({
           {resume && level && place && (
             <a
               className="lobby-endgames-go"
+              onClick={(event) => {
+                if (
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.shiftKey &&
+                  !event.altKey &&
+                  event.button === 0
+                )
+                  showDeparture(event.currentTarget);
+              }}
               href={`./ai/?endgame=${encodeURIComponent(level.id)}`}
               aria-label={`${t('lobby.endgames.go')} · ${t('endgames.levelShort', place)} ${title(level)}`}
             >
