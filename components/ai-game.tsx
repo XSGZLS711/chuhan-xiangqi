@@ -189,6 +189,7 @@ import {
   levelPlace,
   findEndgame,
   loadEndgames,
+  loadedEndgames,
   nextLevel,
   readCooling,
   readLiked,
@@ -1244,7 +1245,9 @@ export default function AiGame({
     return true;
   }
   // A direct link grants exactly the same access as selecting the level on the map.
-  useEffect(() => {
+  // A layout effect: with the library already here (handed over by the lobby),
+  // the level is drawn before the first frame, which a transition captures.
+  useLayoutEffect(() => {
     if (initialDaily) return;
     const mateId = search().get('mate');
     const id = search().get('endgame');
@@ -1252,48 +1255,53 @@ export default function AiGame({
     if (id === null && day === null && mateId === null) return;
     let active = true;
     let stopWaiting: (() => void) | undefined;
-    void loadEndgames()
-      .then((list) => {
-        if (!active) return;
-        setLibrary(list);
-        const found =
-          day === null
-            ? findEndgame(list, mateId ?? id)
-            : dailyPuzzle(list, day);
-        if (!found) setListing(true);
-        else if (day !== null) startPuzzle(found, day);
-        else if (mateId === null) {
-          if (enterLevel(found, list)) return;
-          // On a fresh device the library can arrive before the first sync.
-          // Retry the link once, unless the player already started using the map.
-          const unsubscribe = onEndgamesSynced(() => {
-            stopWaiting?.();
-            enterLevel(found, list);
-          });
-          const stop = () => {
-            unsubscribe();
-            window.removeEventListener('pointerdown', stop);
-            window.removeEventListener('keydown', stop);
-            window.removeEventListener('wheel', stop);
-          };
-          stopWaiting = stop;
-          window.addEventListener('pointerdown', stop);
-          window.addEventListener('keydown', stop);
-          window.addEventListener('wheel', stop);
-        } else if (isMatePuzzle(found)) {
-          const band = parseBand(search().get('band'));
-          startPuzzle(found, null, {
-            fromMap: false,
-            band: inBand(found.mate, band) ? band : 0,
-          });
-        } else setListing(true);
-      })
-      .catch(() => {
-        if (active) setListing(true);
-      })
-      .finally(() => {
-        if (active) setLevelPending(false);
-      });
+    const open = (list: readonly Endgame[]) => {
+      if (!active) return;
+      setLibrary(list);
+      const found =
+        day === null ? findEndgame(list, mateId ?? id) : dailyPuzzle(list, day);
+      if (!found) setListing(true);
+      else if (day !== null) startPuzzle(found, day);
+      else if (mateId === null) {
+        if (enterLevel(found, list)) return;
+        // On a fresh device the library can arrive before the first sync.
+        // Retry the link once, unless the player already started using the map.
+        const unsubscribe = onEndgamesSynced(() => {
+          stopWaiting?.();
+          enterLevel(found, list);
+        });
+        const stop = () => {
+          unsubscribe();
+          window.removeEventListener('pointerdown', stop);
+          window.removeEventListener('keydown', stop);
+          window.removeEventListener('wheel', stop);
+        };
+        stopWaiting = stop;
+        window.addEventListener('pointerdown', stop);
+        window.addEventListener('keydown', stop);
+        window.addEventListener('wheel', stop);
+      } else if (isMatePuzzle(found)) {
+        const band = parseBand(search().get('band'));
+        startPuzzle(found, null, {
+          fromMap: false,
+          band: inBand(found.mate, band) ? band : 0,
+        });
+      } else setListing(true);
+    };
+    const ready = loadedEndgames();
+    if (ready) {
+      open(ready);
+      // oxlint-disable-next-line react/react-compiler -- On purpose: the level replaces the loader before the first paint.
+      setLevelPending(false);
+    } else
+      void loadEndgames()
+        .then(open)
+        .catch(() => {
+          if (active) setListing(true);
+        })
+        .finally(() => {
+          if (active) setLevelPending(false);
+        });
     return () => {
       active = false;
       stopWaiting?.();

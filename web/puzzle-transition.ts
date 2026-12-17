@@ -1,4 +1,5 @@
 import '../app/puzzle-transition.css';
+import { loadedEndgames, seedEndgames, type Endgame } from '../lib/endgames';
 
 // The map needs no engine. Within the lobby document we can take both
 // snapshots here, using the same card and viewport as a real page change.
@@ -19,6 +20,32 @@ export function changeCard(
   kind: 'card' | 'level' = 'card',
 ) {
   return changePuzzle(kind, !opening, opening, draw, card);
+}
+
+// A level opened from the lobby's map gets the library the lobby has read, so
+// the new page draws the level at once and the disc grows into its board
+// instead of into a loading line. One hand-over, for the next page only.
+const LIBRARY = 'chuhan-endgames-handoff';
+function handEndgames() {
+  const list = loadedEndgames();
+  try {
+    if (list) sessionStorage.setItem(LIBRARY, JSON.stringify(list));
+  } catch {
+    // Full or blocked storage: the level page loads the library itself.
+  }
+}
+export function takeEndgames() {
+  try {
+    const text = sessionStorage.getItem(LIBRARY);
+    if (text === null) return;
+    sessionStorage.removeItem(LIBRARY);
+    if (!new URLSearchParams(location.search).has('endgame')) return;
+    const list: unknown = JSON.parse(text);
+    if (Array.isArray(list) && list.length)
+      seedEndgames(list as readonly Endgame[]);
+  } catch {
+    // Unreadable: the page loads the library itself.
+  }
 }
 
 // Corners, in pixels, for the page as it leaves or reaches the card. A circle
@@ -307,14 +334,21 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     };
     void transition.finished.then(reset, reset);
   }
-  window.addEventListener('pageswap', (event) =>
+  window.addEventListener('pageswap', (event) => {
+    const to = event.activation?.entry.url;
+    if (
+      page === 'home' &&
+      aiPage(to) &&
+      new URL(to!).searchParams.has('endgame')
+    )
+      handEndgames();
     prepare(
       event.viewTransition,
       false,
-      event.activation?.entry.url,
+      to,
       event.activation?.navigationType === 'traverse',
-    ),
-  );
+    );
+  });
   window.addEventListener('pagereveal', (event) => {
     // A page back from the back-forward cache without a transition (a swipe
     // back) still carries the names it left with. Clear them first.
