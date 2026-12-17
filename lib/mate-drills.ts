@@ -1,11 +1,24 @@
 import { engineMove, squareToEngine } from './ai-game';
 import { isOpen, type Endgame, type Stars } from './endgames';
 import { MATE_PATTERNS, matePattern } from './patterns';
-import type { Board } from './xiangqi';
+import { parseFen } from './position';
+import { moveBoard, type Board } from './xiangqi';
 
 export type MateId = (typeof MATE_PATTERNS)[number];
 export type MatePuzzle = Endgame & { pattern: MateId };
-export type MateDrill = { fromMap: boolean; length: number };
+/** How long a mate the drill asks for: any, 1–3, 4–6 or 7 and more moves. */
+export const MATE_BANDS = [0, 1, 2, 3] as const;
+export type MateBand = (typeof MATE_BANDS)[number];
+export type MateDrill = { fromMap: boolean; band: MateBand };
+
+export function inBand(mate: number, band: MateBand) {
+  return !band || (band === 3 ? mate >= 7 : Math.ceil(mate / 3) === band);
+}
+
+/** `?band=`; anything else (an older `?length=` link too) is every length. */
+export function parseBand(value: string | null): MateBand {
+  return MATE_BANDS.find((band) => String(band) === value) ?? 0;
+}
 
 export function isMatePuzzle(puzzle: Endgame): puzzle is MatePuzzle {
   return MATE_PATTERNS.some((pattern) => pattern === puzzle.pattern);
@@ -29,22 +42,58 @@ export function mateGroups(library: readonly Endgame[]) {
 export function mateSeries(
   library: readonly Endgame[],
   pattern: string,
-  length: number,
+  band: MateBand,
 ) {
   return library.filter(
     (p): p is MatePuzzle =>
-      isMatePuzzle(p) &&
-      p.pattern === pattern &&
-      (!length || p.mate === length),
+      isMatePuzzle(p) && p.pattern === pattern && inBand(p.mate, band),
   );
 }
 
-export function mateQuery(puzzle: Endgame, length: number) {
+/** The drill moves on to the next puzzle not yet lit, after `current` and round again,
+ * and only when every one is lit to the one after it. */
+export function nextUnlit<T extends Endgame>(
+  series: readonly T[],
+  lit: ReadonlySet<string>,
+  current?: T,
+): T | undefined {
+  const at = current ? series.indexOf(current) : -1;
+  const order = [...series.slice(at + 1), ...series.slice(0, at + 1)];
   return (
-    'mate=' +
-    encodeURIComponent(puzzle.id) +
-    (length ? '&length=' + length : '')
+    order.find((p) => p !== current && !lit.has(p.id)) ??
+    (current ? series[at + 1] : series[0])
   );
+}
+
+export function mateQuery(puzzle: Endgame, band: MateBand) {
+  return (
+    'mate=' + encodeURIComponent(puzzle.id) + (band ? '&band=' + band : '')
+  );
+}
+
+/** The picture of each mate on the practice page: where one short puzzle of the library
+ * ends. Each is drawn as the top half of the board, so the mating pieces sit there. */
+export const MATE_FIGURES: Record<MateId, string> = {
+  'horse-cannon': 'b-8752d9',
+  'crouching-horse': 'b-f41f45',
+  'double-cannon': 'b-6534da',
+  'iron-bolt': 'b-cee248',
+  'corner-horse': 'b-c23659',
+  'double-chariot': 'b-58863b',
+  smothered: 'c-b3dde8',
+};
+
+/** The board after the puzzle's whole solution, and its last move. */
+export function solvedPosition(puzzle: Endgame) {
+  let { board } = parseFen(puzzle.fen);
+  let last: [number, number] | undefined;
+  for (const token of puzzle.solution) {
+    const move = engineMove(token);
+    if (!move) break;
+    board = moveBoard(board, move.from, move.to);
+    last = [move.from, move.to];
+  }
+  return { board, last };
 }
 
 /** On the main line the recorded defence teaches this exact motif. After a

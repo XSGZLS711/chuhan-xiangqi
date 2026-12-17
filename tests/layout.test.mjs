@@ -1392,21 +1392,29 @@ async function session(task, base, rooms, states) {
       )
         throw new Error('练习入口不正确');
       await tap(page.locator('.practice-mates'));
-      const themes = page.locator('.mate-themes button');
+      const themes = page.locator('.mate-themes [data-pattern]');
       await themes.first().waitFor();
       await check('杀法专练', null, true, true);
       await checkPhone('杀法专练', '.profile-bar, .mate-start');
-      if ((await themes.count()) !== 7) throw new Error('杀法分类不全');
-      await tap(page.locator('.mate-themes [data-pattern="smothered"]'));
-      if ((await page.locator('.mate-switch option').count()) !== 10)
-        throw new Error('多步闷杀选题不全');
-      await tap(page.locator('.mate-themes [data-pattern="horse-cannon"]'));
-      await page.locator('.mate-themes select').selectOption('2');
       if (
-        (await page.locator('.mate-start').getAttribute('href')) !==
-        './ai/?mate=b-bafa34&length=2'
+        (await themes.count()) !== 7 ||
+        (await page.locator('.mate-themes .position-diagram').count()) !== 7
       )
-        throw new Error('马后炮两步题未选中真实关卡');
+        throw new Error('杀法分类不全');
+      // 1–3 moves: no smothered mate is that short, so its row is off.
+      await tap(page.locator('.mate-bands button').nth(1));
+      if (
+        (await page
+          .locator('.mate-themes [data-pattern="smothered"]')
+          .getAttribute('aria-disabled')) !== 'true' ||
+        !(
+          await page
+            .locator('.mate-themes [data-pattern="horse-cannon"]')
+            .getAttribute('href')
+        )?.endsWith('&band=1')
+      )
+        throw new Error('按步数筛选不对');
+      await tap(page.locator('.mate-bands button').first());
       await tap(page.locator('.profile-back'));
       await tap(page.locator('.practice-book'));
       await page.locator('.growth-filters').waitFor();
