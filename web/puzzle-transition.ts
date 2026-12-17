@@ -9,14 +9,16 @@ export function changeMap(from: boolean, to: boolean, draw: () => void) {
 export function changeDaily(opening: boolean, draw: () => void) {
   return changePuzzle('daily', !opening, opening, draw);
 }
-/** Any other card or level button grows into the page it opens, and the
- * page shrinks back into it. Without the card on screen the page just cuts. */
+/** Any other card grows into the page it opens, and the page shrinks back
+ * into it. A level's disc grows into its board instead (both are square).
+ * Without the card on screen the page just cuts. */
 export function changeCard(
   opening: boolean,
   card: () => Element | null | undefined,
   draw: () => void,
+  kind: 'card' | 'level' = 'card',
 ) {
-  return changePuzzle('card', !opening, opening, draw, card);
+  return changePuzzle(kind, !opening, opening, draw, card);
 }
 
 // Corners, in pixels, for the page as it leaves or reaches the card. A circle
@@ -48,7 +50,7 @@ function unnameCards() {
 }
 
 function changePuzzle(
-  kind: 'daily' | 'endgames' | 'card',
+  kind: 'daily' | 'endgames' | 'card' | 'level',
   from: boolean,
   to: boolean,
   draw: () => void,
@@ -217,6 +219,21 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       ? pressed
       : undefined;
   };
+  // A level opened from the lobby's map: its disc grows into the board.
+  const levelTurn = (arriving: boolean, other?: string | null) => {
+    if (!other) return false;
+    if (page === 'home')
+      return (
+        !arriving &&
+        !!pressed?.matches('.endgame-node') &&
+        new URL(other).searchParams.has('endgame')
+      );
+    return (
+      arriving &&
+      new URL(other).searchParams.has('endgames') &&
+      new URL(location.href).searchParams.has('endgame')
+    );
+  };
   // Without a card on screen the two pages still cross-fade, rather than
   // cutting through a blank frame while the other one loads.
   const cardTurn = (arriving: boolean, other?: string | null, back = false) =>
@@ -236,7 +253,11 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     if (!transition) return;
     // A second navigation may interrupt the browser before the first frame.
     void transition.ready.catch(() => {});
-    const name = pair(other) || (cardTurn(arriving, other, back) && 'card');
+    const name =
+      pair(other) ||
+      (cardTurn(arriving, other, back) &&
+        (levelTurn(arriving, other) ? 'level' : 'card'));
+    const byCard = name === 'card' || name === 'level';
     const setup =
       page === 'home'
         ? !arriving &&
@@ -253,7 +274,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     }
     const root = document.documentElement;
     const attr = page === 'home' ? 'data-puzzle-tile' : 'data-puzzle-page';
-    if (name === 'card') {
+    if (byCard) {
       // This side names the card, or the whole page. The arriving document
       // draws the motion, so the corners travel with the session.
       const source = page === 'home' && cardSource(arriving, other);
@@ -275,7 +296,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     const reset = () => {
       if (turn !== turns) return;
       root.removeAttribute(attr);
-      if (name === 'card') {
+      if (byCard) {
         unnameCards();
         setCorners(null);
       }

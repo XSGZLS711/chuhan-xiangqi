@@ -1547,6 +1547,7 @@ export default function AiGame({
       false,
       () => levelDisc(puzzle.id),
       () => flushSync(back),
+      'level',
     );
   }
   /** The 局势 curve: the engine's view at each of the player's turns, the plies between
@@ -1908,6 +1909,7 @@ export default function AiGame({
               // The map was closed before the snapshot: stay where it went.
               if (levelDisc(next.id)) flushSync(() => enterLevel(next, list));
             },
+            'level',
           )
         }
         onClose={
