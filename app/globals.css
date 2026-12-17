@@ -5143,6 +5143,62 @@ html:not(:lang(zh)) .header-tools .text-button {
     0.14cqw calc(var(--pt) + 0.25cqw) 0.52cqw #3f230f60,
     0.42cqw calc(var(--pt) + 0.55cqw) 1.2cqw #40230838;
 }
+/* Both games use the same wooden frame and inlaid surface. The standard board
+   keeps its own projection, so its pieces and hit areas stay on the grid. */
+.leisure-board,
+[data-board-theme='wood'] .board-frame[data-jieqi-surface] {
+  border-radius: 2px;
+  background: repeating-linear-gradient(
+    0deg,
+    #4b2d1d 0,
+    #583923 4px,
+    #65422b 6px,
+    #472812 10px
+  );
+  box-shadow:
+    0 1px 0 #171108,
+    0 4px 14px #07050359,
+    inset 0 0 0 2px #bd8d56,
+    inset 0 0 0 4px #58331f,
+    inset 0 0 0 5px #ae7b41,
+    inset 0 0 0 6px #3e2317;
+}
+.leisure-board::before,
+[data-board-theme='wood'] .board-frame[data-jieqi-surface]::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  bottom: 7px;
+  left: 7px;
+  z-index: -1;
+  background:
+    var(--grain),
+    radial-gradient(ellipse at 20% 10%, #f4d7a074, transparent 58%),
+    linear-gradient(116deg, #a9875d, #bea06e 55%, #a87e50);
+  box-shadow:
+    inset 0 0 13px #68381699,
+    0 0 0 1px #b18756;
+}
+.leisure-board,
+[data-board-theme='wood'] [data-jieqi-surface] .chess-board {
+  color: #493120;
+}
+.leisure-board .board-lines,
+[data-board-theme='wood'] [data-jieqi-surface] .board-lines {
+  opacity: 0.8;
+}
+[data-board-theme='wood'] .board-frame[data-jieqi-surface] {
+  isolation: isolate;
+  border-color: transparent;
+}
+[data-board-theme='wood'] [data-jieqi-surface] .chess-board {
+  background: none;
+  box-shadow: none;
+}
+[data-board-theme='wood'] [data-jieqi-surface] .board-ambient {
+  display: none;
+}
 .chess-board .piece > span {
   box-shadow:
     inset 0 1px 1.5px #5b361324,

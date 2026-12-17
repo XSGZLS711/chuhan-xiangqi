@@ -175,6 +175,7 @@ export default function ChessBoard({
   animationContext = 'live',
   animate = true,
   captureEffects = true,
+  jieqiSurface = false,
   shower = true,
   arrows = [],
   marks = [],
@@ -195,6 +196,7 @@ export default function ChessBoard({
   animationContext?: string;
   animate?: boolean;
   captureEffects?: boolean;
+  jieqiSurface?: boolean;
   /** Whether the end of the game showers the board; the loser's board stays still. */
   shower?: boolean;
   arrows?: BoardArrow[];
@@ -478,7 +480,10 @@ export default function ChessBoard({
       : null;
   const king = lines?.king ?? -1;
   return (
-    <div className={`board-frame ${effect ? `fx-${effect.kind}` : ''}`}>
+    <div
+      className={`board-frame ${effect ? `fx-${effect.kind}` : ''}`}
+      data-jieqi-surface={jieqiSurface || undefined}
+    >
       <fieldset
         ref={boardRef}
         className={`chess-board ${captureEffects ? '' : 'tactics-off'} ${mated ? 'mated' : ''} ${mover ? 'taking-taps' : ''}`}

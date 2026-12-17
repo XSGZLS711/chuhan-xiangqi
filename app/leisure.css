@@ -296,40 +296,10 @@ output.leisure-notice {
   --piece-lift: 0.055em 0.27em 0.4em #3a200a55;
   --piece-tip: 0.045em 0.12em 0.19em #3a200a50;
   --piece-soar: 0.32em 1.1em 0.72em #3a200a40;
-  color: #493120;
-  border-radius: 2px;
-  background: repeating-linear-gradient(
-    0deg,
-    #4b2d1d 0,
-    #583923 4px,
-    #65422b 6px,
-    #472812 10px
-  );
-  box-shadow:
-    0 1px 0 #171108,
-    0 4px 14px #07050359,
-    inset 0 0 0 2px #bd8d56,
-    inset 0 0 0 4px #58331f,
-    inset 0 0 0 5px #ae7b41,
-    inset 0 0 0 6px #3e2317;
-}
-.leisure-board:before {
-  content: '';
-  position: absolute;
-  inset: 7px;
-  z-index: -1;
-  background:
-    var(--grain),
-    radial-gradient(ellipse at 20% 10%, #f4d7a074, transparent 58%),
-    linear-gradient(116deg, #a9875d, #bea06e 55%, #a87e50);
-  box-shadow:
-    inset 0 0 13px #68381699,
-    0 0 0 1px #b18756;
 }
 .leisure-board .board-lines {
   position: absolute;
   inset: 0;
-  opacity: 0.8;
 }
 .leisure-table[data-mode='hidden'] .board-lines,
 .leisure-end[data-mode='hidden'] .board-lines {

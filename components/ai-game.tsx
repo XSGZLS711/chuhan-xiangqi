@@ -561,6 +561,11 @@ export default function AiGame({
   // An archived or imported game is only replayed; there is no live game behind it.
   const fixed = !!archived || !!imported;
   const live = review === null && !branch && !fixed;
+  const jieqiSurface =
+    live &&
+    (puzzle
+      ? daily === null && !mateDrill
+      : !opening && isOpening(startPosition(room)));
   const puzzleState = puzzle
     ? endgameState(
         puzzle,
@@ -2333,6 +2338,7 @@ export default function AiGame({
           <div className="board-stage">
             <ChessBoard
               board={board}
+              jieqiSurface={jieqiSurface}
               onDeal={() => {
                 if (aiTableReady && !audioRef.current && soundRef.current)
                   pendingDeal.current = performance.now();
