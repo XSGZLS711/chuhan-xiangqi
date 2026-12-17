@@ -120,21 +120,18 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The seats keep to the top and the bottom, the board between them at the height its
-     width needs. */
+  /* The seats hug the board in every game, the three together in the middle of the
+     screen (Lucian, 2026-12-17). Speech comes out beside the avatar, so it needs no room
+     above or below. */
   .in-room .play-column {
     container-type: inline-size;
-    justify-content: space-between;
-  }
-  /* The AI needs no space for speech bubbles. Keep its seats close to the board. */
-  .in-room.ai-room .play-column {
     justify-content: center;
   }
   .in-room .play-column > .board-stage {
     flex: 0 1 calc(100cqw / 0.9 + 4px);
   }
   .in-room .play-column > .player-seat:first-child {
-    padding: 4px 2px 26px;
+    padding: 4px 2px 8px;
   }
   .dock-chat-button.unread::after {
     content: '';
@@ -149,13 +146,7 @@
   }
   /* The player's own seat, under the board at the right: the top seat mirrored. */
   .in-room .play-column > .board-stage + .player-seat {
-    padding: 26px 2px 4px;
-  }
-  .in-room.ai-room .play-column > .player-seat:first-child {
-    padding-bottom: 8px;
-  }
-  .in-room.ai-room .play-column > .board-stage + .player-seat {
-    padding-top: 8px;
+    padding: 8px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -181,8 +172,9 @@
     justify-content: flex-end;
   }
 
-  /* Speech comes out under the top seat and over the bottom one, past the captured
-     pieces, so it never hides them. */
+  /* On a landscape phone speech comes out under the left seat and over the right one, past
+     the captured pieces, so it never hides them. Upright, it comes out beside the avatar
+     (below). */
   .in-room .player-seat > .player-bar > .avatar-bubble {
     left: 0;
     right: auto;
@@ -198,6 +190,33 @@
     top: auto;
     bottom: calc(100% + 6px);
     border-radius: 12px 12px 2px 12px;
+  }
+}
+/* Upright, speech comes out beside the avatar, over the name and the clock for the five
+   seconds it shows (Lucian, 2026-12-17): the top seat's to the right of its avatar, the
+   bottom seat's to the left. Placed in the grid area the name, the clock and the free end
+   of the row share, it never reaches the board or the captured pieces. */
+@media (max-width: 660px) and (orientation: portrait),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .in-room .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name / name / clock / extra;
+    left: 0;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    translate: none;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    border-radius: 2px 12px 12px 12px;
+  }
+  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name / extra / clock / name;
+    left: auto;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 12px 2px 12px 12px;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
