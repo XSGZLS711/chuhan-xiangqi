@@ -367,9 +367,12 @@ html:not(:lang(zh)) .practice-mates {
     padding: 3px;
   }
 }
-@media (max-height: 640px) {
+html[data-short] {
   [data-detail='gallery'] .growth-body {
     padding-block: 6px;
+  }
+  .gallery-demo {
+    row-gap: var(--gap);
   }
   .gallery-tabs button {
     padding-block: 3px 5px;
@@ -385,7 +388,7 @@ html:not(:lang(zh)) .practice-mates {
     padding-block: 3px;
     min-height: 36px;
   }
-  html:not(:lang(zh)) .gallery-list button {
+  &:not(:lang(zh)) .gallery-list button {
     padding: 2px 1px;
     line-height: 1.15;
     font-size: 12px;
@@ -395,6 +398,21 @@ html:not(:lang(zh)) .practice-mates {
   }
   .gallery-list:not([hidden]) {
     gap: 5px;
+  }
+}
+/* A wide diagram must not push the last action below the gesture area. */
+@media (orientation: portrait) and (max-width: 600px) {
+  [data-detail='gallery'] .growth-body {
+    padding-block: clamp(6px, calc(10 * var(--unit) - 56px), 14px);
+  }
+  .gallery {
+    row-gap: clamp(7px, calc(8 * var(--unit) - 42px), calc(2.25 * var(--unit)));
+  }
+  .gallery-demo {
+    grid-template-columns: minmax(0, min(52%, calc(27 * var(--unit)))) minmax(
+        144px,
+        1fr
+      );
   }
 }
 @media (max-width: 370px) {

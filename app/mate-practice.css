@@ -174,7 +174,7 @@ html:not(:lang(zh)) .mate-themes button {
 html:not(:lang(zh)) .mate-themes button span {
   font: 550 14px/1.2 var(--font-sans);
 }
-@media (max-height: 650px) {
+html[data-short] {
   .mate-themes {
     gap: 5px;
   }
@@ -183,7 +183,7 @@ html:not(:lang(zh)) .mate-themes button span {
     padding: 4px 7px;
     min-height: 42px;
   }
-  html:not(:lang(zh)) .mate-themes button span {
+  &:not(:lang(zh)) .mate-themes button span {
     font-size: 12px;
   }
   .mate-card {
@@ -225,7 +225,7 @@ html:not(:lang(zh)) .mate-themes button span {
     grid-template-columns: 1fr 1.1fr;
     grid-template-rows: minmax(210px, 1fr);
   }
-  .mate-position {
+  html[data-short] .mate-position {
     grid-area: 1 / 1 / 2 / 2;
   }
   .mate-switch {
@@ -234,7 +234,7 @@ html:not(:lang(zh)) .mate-themes button span {
   .mate-heading h2 {
     font-size: 15px;
   }
-  .mate-heading p,
+  html[data-short] .mate-heading p,
   .mate-heading small {
     font-size: 12px;
     line-height: 1.2;

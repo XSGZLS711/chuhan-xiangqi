@@ -7,6 +7,7 @@ import { installInkTouch } from '../lib/ink-touch';
 import Club from './club';
 import { applyBoardTheme } from '../lib/board-theme';
 import { holdPortrait } from '../lib/orientation';
+import { watchPageHeight } from './viewport';
 import { startServiceWorker } from '../lib/service-worker';
 import { startTelemetry } from '../lib/telemetry';
 import '../app/globals.css';
@@ -21,6 +22,7 @@ const returning = puzzleTransitions('home');
 startTelemetry('home');
 startServiceWorker();
 holdPortrait();
+watchPageHeight();
 applyBoardTheme();
 
 installInkTouch();

@@ -74,21 +74,56 @@ function CardBody({ card, source, children }: CardProps) {
       const time = playing[index]?.currentTime;
       if (time != null) animation.currentTime = time;
     });
-    const frame = requestAnimationFrame(() =>
-      dialog.removeAttribute('data-from-tile'),
-    );
+    let openingTimer = 0;
+    let mounted = true;
+    const finishOpening = () => {
+      if (!mounted) return;
+      dialog.removeAttribute('data-opening');
+      dialog.removeAttribute('data-fit-viewport');
+    };
+    const visible = window.visualViewport;
+    const visibleHeight = () =>
+      Math.min(window.innerHeight, visible?.height ?? window.innerHeight);
+    let previousHeight = visibleHeight();
+    const fitOpening = () => {
+      if (visible && Math.abs(visible.scale - 1) > 0.01) return;
+      const height = visibleHeight();
+      if (height <= 0) return;
+      if (height < previousHeight && dialog.hasAttribute('data-opening'))
+        dialog.setAttribute('data-fit-viewport', '');
+      previousHeight = height;
+    };
+    const frame = requestAnimationFrame(() => {
+      if (!dialog.hasAttribute('data-from-tile')) return;
+      dialog.setAttribute('data-opening', '');
+      dialog.removeAttribute('data-from-tile');
+      const transitions = dialog.getAnimations?.();
+      if (transitions)
+        void Promise.allSettled(transitions.map((a) => a.finished)).then(
+          finishOpening,
+        );
+      else openingTimer = window.setTimeout(finishOpening, 400);
+    });
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(measure);
     observer?.observe(menu);
     observer?.observe(tile);
+    visible?.addEventListener('resize', fitOpening);
+    window.addEventListener('resize', fitOpening);
     window.addEventListener('resize', measure);
     return () => {
+      mounted = false;
+      clearTimeout(openingTimer);
       cancelAnimationFrame(frame);
+      dialog.removeAttribute('data-opening');
+      dialog.removeAttribute('data-fit-viewport');
       dialog.removeAttribute('data-from-tile');
       tile.removeAttribute('data-morphing');
       observer?.disconnect();
+      visible?.removeEventListener('resize', fitOpening);
+      window.removeEventListener('resize', fitOpening);
       window.removeEventListener('resize', measure);
     };
   }, [source]);
