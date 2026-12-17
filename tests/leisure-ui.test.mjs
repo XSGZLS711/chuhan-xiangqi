@@ -160,6 +160,13 @@ try {
       await el('.leisure-seat.mine .avatar-emote').waitFor();
       await el('.leisure-seat.theirs .avatar-emote').waitFor();
       await snap('flip');
+      await el('.leisure-seat.theirs .avatar-emote').waitFor({
+        state: 'hidden',
+      });
+      await more('record');
+      await tap('.is-replaying .leisure-back');
+      await el('.leisure-seat.mine').waitFor();
+      assert.equal(await el('.leisure-seat .avatar-emote').count(), 0);
       assert.equal(await el('.leisure-top button').count(), 2);
       assert.equal(await el('.leisure-gear').count(), 0);
       await tap('.leisure-rule-button');
@@ -179,6 +186,7 @@ try {
       await square(13).click();
       await page.keyboard.press('Escape');
       await el('.leisure-explore').waitFor();
+      assert.equal(await el('.leisure-seat .avatar-emote').count(), 0);
       assert.equal(await covered(), 32);
       assert(await el('.leisure-undo').isDisabled());
       await square(13).click();

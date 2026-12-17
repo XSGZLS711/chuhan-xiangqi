@@ -290,6 +290,11 @@ async function exercise(mode, locale, width, height) {
     };
     const start = await read(a);
     assert.equal(start.chat.length, 2);
+    await gone(a, '.mine .avatar-bubble');
+    await more(a, '.leisure-record');
+    await hit(a, '.is-replaying .leisure-back');
+    await waitTurn(a);
+    assert.equal(await a.locator('.leisure-seat .avatar-bubble').count(), 0);
     assert.equal(await a.locator('[data-down]').count(), flip ? 32 : 30);
     const first = async () => {
       if (!flip) await square(a, 85).click();

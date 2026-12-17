@@ -526,6 +526,42 @@ function table(mode: LeisureMode) {
   };
 }
 
+test('揭棋回放须与末手公开的双方身份和揭面标记一致', () => {
+  const match = dealLeisure('hidden', seeded(1));
+  match.moves = [
+    { from: 64, to: 1 },
+    { from: 25, to: 88 },
+  ];
+  match.game = match.moves.reduce(playLeisure, match.game);
+  const view = publicLeisure(match);
+  const { last, position } = view;
+  assert(last?.captured && last.revealed && last.tookHidden);
+  const captured = last.captured;
+  // Replayed equivalent faces need not have the same private piece ID.
+  assert.equal(
+    leisureRecord({
+      ...view,
+      last: { ...last, captured: { ...captured, id: 'another' } },
+    }).length,
+    3,
+  );
+  for (const changed of [
+    { ...last, revealed: false },
+    { ...last, tookHidden: false },
+    { ...last, captured: null },
+    { ...last, captured: { ...captured, kind: 'r' as const } },
+    { ...last, captured: { ...captured, side: 'red' as const } },
+  ]) {
+    assert.deepEqual(leisureRecord({ ...view, last: changed }), [
+      { position, last: changed },
+    ]);
+  }
+  // Two hidden captures can be swapped while preserving board and inventory.
+  const [first, second] = view.record!;
+  [first[3], second[3]] = [second[3], first[3]];
+  assert.deepEqual(leisureRecord(view), [{ position, last }]);
+});
+
 for (const mode of ['flip', 'hidden'] as const) {
   test(mode + ' 公开回放没有提前揭面，连续推演不改变实战', () => {
     const random = seeded(45);

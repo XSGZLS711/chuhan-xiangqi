@@ -59,7 +59,11 @@ export function leisureRecord(view: LeisureView): LeisureFrame[] {
     leisureKey(game.position) !== leisureKey(position) ||
     inventory(game) !== inventory(view) ||
     game.last?.from !== last?.from ||
-    game.last?.to !== last?.to
+    game.last?.to !== last?.to ||
+    game.last?.captured?.side !== last?.captured?.side ||
+    game.last?.captured?.kind !== last?.captured?.kind ||
+    game.last?.revealed !== last?.revealed ||
+    game.last?.tookHidden !== last?.tookHidden
   )
     return current;
   return frames;
