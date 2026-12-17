@@ -4,6 +4,7 @@
   gap: 10px;
   padding: var(--gap) 0;
   min-height: 0;
+  overflow: auto;
   font-variant-numeric: tabular-nums;
 }
 .mate-bands {
@@ -47,7 +48,7 @@
 .mate-themes li {
   display: flex;
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 44px;
   max-height: 92px;
 }
 .mate-themes [data-pattern] {
@@ -157,7 +158,7 @@ html[data-short] {
   }
 }
 /* A wide screen shows the mates as cards, four to a row; 继续 is the last card. */
-@media (min-width: 900px) and (min-height: 600px) {
+@media (min-width: 900px) and (min-height: 700px) {
   .profile-page:has(.mate-practice) {
     max-width: 1120px;
   }

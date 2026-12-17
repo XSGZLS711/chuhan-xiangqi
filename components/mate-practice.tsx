@@ -42,8 +42,11 @@ export default function MatePractice() {
         if (live) setLibrary([]);
       },
     );
+    // Back from a drill can show this page from the cache: the URL then holds
+    // the mate last played, which 继续 picks up.
     function refresh() {
       setLit(readPractised(trainingStorage()));
+      setPicked(selection());
     }
     const unsubscribe = onEndgamesSynced(refresh);
     window.addEventListener('pageshow', refresh);
@@ -94,6 +97,7 @@ export default function MatePractice() {
   const next =
     left && !lit.has(left.id) ? left : nextUnlit(resume.series, lit, left);
   function open(puzzle: MatePuzzle, span: MateBand) {
+    setPicked({ id: puzzle.id, band: span });
     history.replaceState(
       history.state,
       '',
