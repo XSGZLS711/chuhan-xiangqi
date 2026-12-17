@@ -68,6 +68,14 @@ export function changeTable(open: boolean, draw: () => void) {
     if (moving !== turn) return;
     root.dataset.tableView = view;
     flushSync(draw);
+    // The menu's backdrop arrives with the lobby, already dim. Finishing its
+    // fade here, rather than turning the animation off for the turn, keeps it
+    // from fading in again from clear once the turn is over.
+    if (!open)
+      for (const backdrop of document.querySelectorAll(
+        '[data-slot="dialog-overlay"][data-open]',
+      ))
+        for (const fade of backdrop.getAnimations?.() ?? []) fade.finish();
   });
   moving = turn;
   void turn.ready.catch(() => {});
