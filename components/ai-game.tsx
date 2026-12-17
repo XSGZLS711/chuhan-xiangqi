@@ -8,6 +8,7 @@ import {
   useState,
   type SyntheticEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Bot,
   ChevronFirst,
@@ -119,7 +120,7 @@ import {
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
-import { aiTableReady } from '@/web/puzzle-transition';
+import { aiTableReady, changeCard } from '@/web/puzzle-transition';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -156,7 +157,7 @@ import {
   type ImportedRecord,
 } from '@/lib/record';
 import PositionEditor, { useEditorHistory } from './position-editor';
-import EndgameList, { LikeButton, StarRow } from './endgame-list';
+import EndgameList, { LikeButton, StarRow, levelDisc } from './endgame-list';
 import {
   inBand,
   isMatePuzzle,
@@ -188,6 +189,7 @@ import {
   levelPlace,
   findEndgame,
   loadEndgames,
+  loadedEndgames,
   nextLevel,
   readCooling,
   readLiked,
@@ -1243,7 +1245,9 @@ export default function AiGame({
     return true;
   }
   // A direct link grants exactly the same access as selecting the level on the map.
-  useEffect(() => {
+  // A layout effect: with the library already here (handed over by the lobby),
+  // the level is drawn before the first frame, which a transition captures.
+  useLayoutEffect(() => {
     if (initialDaily) return;
     const mateId = search().get('mate');
     const id = search().get('endgame');
@@ -1251,48 +1255,53 @@ export default function AiGame({
     if (id === null && day === null && mateId === null) return;
     let active = true;
     let stopWaiting: (() => void) | undefined;
-    void loadEndgames()
-      .then((list) => {
-        if (!active) return;
-        setLibrary(list);
-        const found =
-          day === null
-            ? findEndgame(list, mateId ?? id)
-            : dailyPuzzle(list, day);
-        if (!found) setListing(true);
-        else if (day !== null) startPuzzle(found, day);
-        else if (mateId === null) {
-          if (enterLevel(found, list)) return;
-          // On a fresh device the library can arrive before the first sync.
-          // Retry the link once, unless the player already started using the map.
-          const unsubscribe = onEndgamesSynced(() => {
-            stopWaiting?.();
-            enterLevel(found, list);
-          });
-          const stop = () => {
-            unsubscribe();
-            window.removeEventListener('pointerdown', stop);
-            window.removeEventListener('keydown', stop);
-            window.removeEventListener('wheel', stop);
-          };
-          stopWaiting = stop;
-          window.addEventListener('pointerdown', stop);
-          window.addEventListener('keydown', stop);
-          window.addEventListener('wheel', stop);
-        } else if (isMatePuzzle(found)) {
-          const band = parseBand(search().get('band'));
-          startPuzzle(found, null, {
-            fromMap: false,
-            band: inBand(found.mate, band) ? band : 0,
-          });
-        } else setListing(true);
-      })
-      .catch(() => {
-        if (active) setListing(true);
-      })
-      .finally(() => {
-        if (active) setLevelPending(false);
-      });
+    const open = (list: readonly Endgame[]) => {
+      if (!active) return;
+      setLibrary(list);
+      const found =
+        day === null ? findEndgame(list, mateId ?? id) : dailyPuzzle(list, day);
+      if (!found) setListing(true);
+      else if (day !== null) startPuzzle(found, day);
+      else if (mateId === null) {
+        if (enterLevel(found, list)) return;
+        // On a fresh device the library can arrive before the first sync.
+        // Retry the link once, unless the player already started using the map.
+        const unsubscribe = onEndgamesSynced(() => {
+          stopWaiting?.();
+          enterLevel(found, list);
+        });
+        const stop = () => {
+          unsubscribe();
+          window.removeEventListener('pointerdown', stop);
+          window.removeEventListener('keydown', stop);
+          window.removeEventListener('wheel', stop);
+        };
+        stopWaiting = stop;
+        window.addEventListener('pointerdown', stop);
+        window.addEventListener('keydown', stop);
+        window.addEventListener('wheel', stop);
+      } else if (isMatePuzzle(found)) {
+        const band = parseBand(search().get('band'));
+        startPuzzle(found, null, {
+          fromMap: false,
+          band: inBand(found.mate, band) ? band : 0,
+        });
+      } else setListing(true);
+    };
+    const ready = loadedEndgames();
+    if (ready) {
+      open(ready);
+      // oxlint-disable-next-line react/react-compiler -- On purpose: the level replaces the loader before the first paint.
+      setLevelPending(false);
+    } else
+      void loadEndgames()
+        .then(open)
+        .catch(() => {
+          if (active) setListing(true);
+        })
+        .finally(() => {
+          if (active) setLevelPending(false);
+        });
     return () => {
       active = false;
       stopWaiting?.();
@@ -1542,8 +1551,18 @@ export default function AiGame({
       return window.location.assign(
         '../?practice=mates&' + mateQuery(puzzle, mateDrill.band),
       );
-    setPuzzleResult(null);
-    setListing(true);
+    const back = () => {
+      setPuzzleResult(null);
+      setListing(true);
+    };
+    if (!puzzle) return back();
+    // The board shrinks back into its level on the map.
+    void changeCard(
+      false,
+      () => levelDisc(puzzle.id),
+      () => flushSync(back),
+      'level',
+    );
   }
   /** The 局势 curve: the engine's view at each of the player's turns, the plies between
    * drawn straight across. */
@@ -1896,7 +1915,17 @@ export default function AiGame({
       <EndgameList
         focus={puzzle?.id}
         unsaved={unsaved}
-        onPick={enterLevel}
+        onPick={(next, list) =>
+          void changeCard(
+            true,
+            () => levelDisc(next.id),
+            () => {
+              // The map was closed before the snapshot: stay where it went.
+              if (levelDisc(next.id)) flushSync(() => enterLevel(next, list));
+            },
+            'level',
+          )
+        }
         onClose={
           started || !mapFirst
             ? () => {

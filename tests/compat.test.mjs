@@ -178,7 +178,16 @@ try {
               animations
                 .find((a) => a.animationName === name)
                 ?.effect.getKeyframes()[index].transform;
-            window.slides.push([offset('club-in', 0), offset('club-out', 1)]);
+            const root = document.documentElement.dataset;
+            window.slides.push([
+              offset('club-in', 0),
+              offset('club-out', 1),
+              root.puzzlePage === 'card'
+                ? 'grow'
+                : root.puzzleTile === 'card'
+                  ? 'shrink'
+                  : null,
+            ]);
           },
           () => {},
         );
@@ -209,12 +218,16 @@ try {
     await settled('.lobby-choices');
     const slides = await page.evaluate(() => window.slides);
     const distance = (sign) => `translateX(${sign * VIEWPORT.width}px)`;
+    // A detail grows out of its card and shrinks back into it, unslid.
     check(
-      '底栏左右切换、进出详情、浏览器前进后退时两页同向滑动',
+      '底栏左右切换、浏览器前进后退时两页同向滑动，进出详情时卡片展开再缩回',
       slides.length === 7 &&
-        [1, 1, -1, 1, -1, 1, -1].every(
-          (sign, i) =>
-            slides[i][0] === distance(sign) && slides[i][1] === distance(-sign),
+        [1, 'grow', 'shrink', 1, -1, 1, -1].every((step, i) =>
+          typeof step === 'string'
+            ? slides[i][2] === step && !slides[i][0] && !slides[i][1]
+            : slides[i][0] === distance(step) &&
+              slides[i][1] === distance(-step) &&
+              !slides[i][2],
         ),
       JSON.stringify(slides),
     );

@@ -54,11 +54,21 @@ export function readEndgames(stored: readonly StoredEndgame[]): Endgame[] {
 }
 // The library is a static file of its own, fetched the first time a page asks for it.
 let library: Promise<readonly Endgame[]> | null = null;
+let loaded: readonly Endgame[] | null = null;
 export function loadEndgames(): Promise<readonly Endgame[]> {
-  library ??= import('./endgames.json').then((data) =>
-    readEndgames(data.default as StoredEndgame[]),
+  library ??= import('./endgames.json').then(
+    (data) => (loaded = readEndgames(data.default as StoredEndgame[])),
   );
   return library;
+}
+/** The library once it has arrived, so a screen opened later draws it at once. */
+export const loadedEndgames = () => loaded;
+/** The library another page of this visit already read, handed over so that a level opened
+ * from the lobby draws in its very first frame. */
+export function seedEndgames(list: readonly Endgame[]) {
+  if (loaded) return;
+  loaded = list;
+  library = Promise.resolve(list);
 }
 /** The level an id stands for now: itself, or for a retired one the level in its place. */
 export const levelId = (id: string) => RETIRED[id] ?? id;

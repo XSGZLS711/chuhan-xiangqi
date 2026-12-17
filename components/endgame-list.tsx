@@ -26,6 +26,7 @@ import {
   isOpen,
   levelId,
   loadEndgames,
+  loadedEndgames,
   readLast,
   readLiked,
   readPractised,
@@ -114,6 +115,13 @@ const ROW = 98;
 const TOP = 65;
 const across = (i: number) => [15, 43, 23, 56, 30, 48, 18, 45][i % 8];
 
+/** A level's disc on the map (or in the liked list), which its board grows out of and back into. */
+export function levelDisc(id: string) {
+  return document.querySelector(
+    `[data-level="${CSS.escape(id)}"] .endgame-disc`,
+  );
+}
+
 /** 残局闯关: the chapters along the top, the chosen one's levels as a winding path. Levels
  * open one at a time on each track (the basic set, the classic set); passed ones show their
  * stars. The chapter of the level being played, else of the last one opened (`readLast`),
@@ -172,7 +180,8 @@ export default function EndgameList({
     const id = focus ?? readLast(trainingStorage());
     return id && levelId(id);
   });
-  const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
+  // Back from a level the map is drawn in the same frame, for its disc.
+  const [endgames, setEndgames] = useState(loadedEndgames);
   const [loadFailed, setLoadFailed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<EndgameSet | 'liked' | null>(null);
@@ -427,7 +436,11 @@ export default function EndgameList({
                     const earned = stars.get(puzzle.id);
                     const passes = records.get(puzzle.id)?.passes;
                     return (
-                      <div key={puzzle.id} className="endgame-liked-row">
+                      <div
+                        key={puzzle.id}
+                        className="endgame-liked-row"
+                        data-level={puzzle.id}
+                      >
                         <button
                           disabled={access === 'locked'}
                           onClick={() => onPick(puzzle, endgames)}
@@ -499,6 +512,7 @@ export default function EndgameList({
                     return (
                       <button
                         key={puzzle.id}
+                        data-level={puzzle.id}
                         ref={
                           focusHere
                             ? puzzle.id === last

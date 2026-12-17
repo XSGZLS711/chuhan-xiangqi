@@ -293,7 +293,7 @@ export default function GrowthPanel({
   if (!practice)
     return (
       <div className="profile-insights">
-        <button onClick={() => onDetail('trend')}>
+        <button onClick={() => onDetail('trend')} data-detail="trend">
           <span>
             {t('growth.trend')}
             <ChevronRight size={15} />
@@ -309,7 +309,7 @@ export default function GrowthPanel({
             )}
           </strong>
         </button>
-        <button onClick={() => onDetail('openings')}>
+        <button onClick={() => onDetail('openings')} data-detail="openings">
           <span>
             {t('growth.openings')}
             <ChevronRight size={15} />
@@ -330,7 +330,11 @@ export default function GrowthPanel({
       : first?.before;
   return (
     <section className="practice-lessons" aria-label={t('growth.title')}>
-      <button className="practice-mates" onClick={() => onDetail('mates')}>
+      <button
+        className="practice-mates"
+        onClick={() => onDetail('mates')}
+        data-detail="mates"
+      >
         <MatesArt />
         <span className="lesson-copy">
           <strong>{t('practice.mates')}</strong>
@@ -345,7 +349,11 @@ export default function GrowthPanel({
           </span>
         </span>
       </button>
-      <button className="practice-book" onClick={() => onDetail('book')}>
+      <button
+        className="practice-book"
+        onClick={() => onDetail('book')}
+        data-detail="book"
+      >
         <MistakesArt />
         <span className="lesson-copy">
           <strong>{t('growth.book')}</strong>
@@ -368,7 +376,11 @@ export default function GrowthPanel({
         {board && <PositionDiagram board={board} title={t('growth.next')} />}
         <ChevronRight size={16} />
       </button>
-      <button className="practice-gallery" onClick={() => onDetail('gallery')}>
+      <button
+        className="practice-gallery"
+        onClick={() => onDetail('gallery')}
+        data-detail="gallery"
+      >
         <CollectionArt />
         <span className="lesson-copy">
           <strong>{t('growth.gallery')}</strong>
