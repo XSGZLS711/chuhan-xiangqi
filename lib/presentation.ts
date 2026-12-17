@@ -266,6 +266,24 @@ export function captureEffect(
     locale,
   );
 }
+/** 将军: the checking side's stamp, which says who must answer. */
+export function checkEffect(
+  id: string,
+  by: Side,
+  analysis?: boolean,
+): BoardEffect {
+  return stamp({
+    id,
+    kind: 'check',
+    side: by,
+    ...(analysis ? { analysis } : null),
+    text: {
+      title: 'stamp.check',
+      detail: 'stamp.check.detail',
+      side: opposite(by),
+    },
+  });
+}
 function resultTitle(result: Result): MessageKey {
   if (result.reason === REASON.mate) return 'stamp.mate';
   if (result.winner === 'draw') return 'stamp.draw';
@@ -366,7 +384,12 @@ export function updateFeedback<T extends FeedbackRoom>(
     return { sounds: ['undo'], effect: null, reset: true };
   const sounds: SoundKind[] = [];
   let effect: BoardEffect | null = null;
-  const moved = next.history.length === previous.history.length + 1;
+  // A slow connection can deliver the player's own move and the reply in one snapshot.
+  // The board does not invent a path for two moves at once (`boardTransition`), but the
+  // newest move still knocks and still announces its check: it used to pass in silence.
+  // More than that is a game caught up with after time away, which stays quiet.
+  const plies = next.history.length - previous.history.length,
+    moved = plies === 1 || plies === 2;
   if (moved) {
     const move = next.history[next.history.length - 1];
     sounds.push(move.captured ? 'capture' : 'move');
@@ -377,16 +400,10 @@ export function updateFeedback<T extends FeedbackRoom>(
       );
     if (move.check && !next.result) {
       sounds.push('check');
-      effect = stamp({
-        id: `${next.id}:${next.round}:${next.version}`,
-        kind: 'check',
-        side: move.side,
-        text: {
-          title: 'stamp.check',
-          detail: 'stamp.check.detail',
-          side: next.turn,
-        },
-      });
+      effect = checkEffect(
+        `${next.id}:${next.round}:${next.version}`,
+        move.side,
+      );
     }
   }
   if (!previous.result && next.result) {
@@ -429,20 +446,7 @@ export function branchFeedback(
   }
   if (inCheck(next, nextTurn)) {
     sounds.push('check');
-    return {
-      sounds,
-      effect: stamp({
-        id,
-        kind: 'check',
-        side: turn,
-        analysis: true,
-        text: {
-          title: 'stamp.check',
-          detail: 'stamp.check.detail',
-          side: nextTurn,
-        },
-      }),
-    };
+    return { sounds, effect: checkEffect(id, turn, true) };
   }
   return { sounds, effect: board[to] ? captureEffect(id, turn, true) : null };
 }

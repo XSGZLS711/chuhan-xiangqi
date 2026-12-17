@@ -1664,6 +1664,45 @@ async function session(task, base, rooms, states) {
             await page.setViewportSize(portrait);
           }
         });
+      // ✕ on the result opens the next game's settings: the result has to be leaving while
+      // they arrive. Gone before them, the bare table shows for a frame (a white flash).
+      if (phone && locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('关结算页不露空桌', async () => {
+          await page.reload();
+          await page
+            .locator('.ai-setup .primary-button:not([disabled])')
+            .click();
+          await press(page, 'lucide-flag', ['.game-more']);
+          await tap(page.locator('.ai-setup .primary-button'));
+          const result = page.locator('.result-screen[data-motion="on"]');
+          await result.waitFor();
+          await page.locator('.ai-setup').waitFor({ state: 'detached' });
+          await page.evaluate(() => {
+            window.__handover = null;
+            new MutationObserver((_, observer) => {
+              if (!document.querySelector('.ai-setup')) return;
+              observer.disconnect();
+              window.__handover = !!document.querySelector(
+                '.result-screen[data-leaving]',
+              );
+            }).observe(document.body, { childList: true, subtree: true });
+          });
+          await tap(result.locator('.result-close:not(.result-save)'));
+          await page.locator('.ai-setup').waitFor();
+          await result.waitFor({ state: 'detached' });
+          checks++;
+          if (!(await page.evaluate(() => window.__handover)))
+            throw new Error('开局设置出现时结算页已经没了，中间露出空桌子');
+          const left = await page.evaluate(() => ({
+            marks: document.querySelectorAll('[data-behind], [data-handed]')
+              .length,
+            board: getComputedStyle(
+              document.querySelector('.board-stage .chess-board'),
+            ).visibility,
+          }));
+          if (left.marks || left.board !== 'visible')
+            throw new Error('结算页走后，对局页没有恢复原样');
+        });
       // The AI's turn, held there: its seat (phones) or the status line says it is thinking.
       await step('AI 思考中', async () => {
         await page.goto('/ai/');

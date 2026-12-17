@@ -185,6 +185,22 @@ export function leisureCheck(pos: LeisurePosition, side: Side) {
   );
 }
 
+/** The general under attack and the pieces attacking it, for the board to draw: the side
+ * to move's, or the one a newly uncovered piece may take on this turn. */
+export function leisureThreat(pos: LeisurePosition) {
+  if (pos.mode === 'flip' || !pos.turn) return null;
+  const sides =
+    pos.takeGeneralFrom === null ? [pos.turn] : [pos.turn, opposite(pos.turn)];
+  for (const side of sides) {
+    const king = pos.board.findIndex((p) => p?.side === side && p.kind === 'k');
+    const from = pos.board.flatMap((p, i) =>
+      king >= 0 && p && p.side !== side && attacks(pos, i, king) ? [i] : [],
+    );
+    if (from.length) return { side, king, from };
+  }
+  return null;
+}
+
 function safeLanding(
   pos: LeisurePosition,
   from: number,

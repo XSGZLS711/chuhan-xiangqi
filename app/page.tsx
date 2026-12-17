@@ -35,7 +35,7 @@ import {
 } from '@/components/result-state';
 import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
-import { House, UserRound, CircleCheck } from 'lucide-react';
+import { Check, House, UserPlus, UserRound, CircleCheck } from 'lucide-react';
 import GameLobby, { LobbyMap, type LobbyCard } from '@/components/game-lobby';
 import ProfilePage, {
   useGrowthPanel,
@@ -382,6 +382,16 @@ export default function Home({
     );
     return () => clearTimeout(timer);
   }, [boardEffect]);
+  // The two stamps lift when their moment is up, not at the clock's next half-second
+  // tick, which held every start back by a different amount.
+  useEffect(() => {
+    if (!readyUntil) return;
+    const timer = setTimeout(
+      () => setReadyUntil(0),
+      Math.max(0, readyUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [readyUntil]);
   // Hints fade on their own; connection trouble stays until it is resolved.
   useEffect(() => {
     if (!message || message.sticky) return;
@@ -700,10 +710,10 @@ export default function Home({
         : null;
   // Until the first game starts, and a moment after: the bare board and the 准备 stage.
   const preparing =
-    !!room &&
-    !analysis &&
-    review === null &&
-    (!!room.ready || tick < readyUntil);
+    !!room && !analysis && review === null && (!!room.ready || readyUntil > 0);
+  // Both have pressed 准备: the set is laid out unseen under the two stamps, so that the
+  // deal a moment later starts without drawing 32 pieces in its first frame.
+  const laid = preparing && !room.ready;
   const participant = !!room?.you,
     canAct = participant && !!room && started(room) && !busy;
   // A draw offer or a request to take back from the other side asks in a small dialog in the
@@ -1218,10 +1228,12 @@ export default function Home({
                 : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
-  /** Over the bare board until the first game starts, as a friend room opens in the apps
-   * people know: the time control on a card, 准备 and 邀请 under it, and a red 已准备 stamp
-   * on the half of each player who has pressed it. When the second does, both stamps stay
-   * a moment (`READY_FLASH_MS`) and then the pieces are dealt. */
+  /** Over the bare board until the first game starts: one small window with the time
+   * control, 准备 and 邀请, the same window as a leisure table's (ReadyTable in
+   * components/leisure-friend.tsx; its look is defined once, in app/room.css), and a red
+   * 已准备 stamp on the half of each player who has pressed it. When the second does, the
+   * window goes, both stamps stay a moment (`READY_FLASH_MS`) and then the pieces are
+   * dealt. */
   function readyStage(r: PublicRoom) {
     const both = !r.ready,
       done = (s: Side) => both || !!r.ready?.[s],
@@ -1238,28 +1250,38 @@ export default function Home({
     return (
       <div className="ready-stage">
         {stamp(top)}
-        <section className="ready-card" aria-label={t('room.friendGame')}>
+        <section
+          className="ready-card"
+          aria-label={t('room.friendGame')}
+          // Out of sight it keeps its place, so the two stamps stay on their halves.
+          data-done={both || undefined}
+        >
           <h2>{t('room.friendGame')}</h2>
           <p className="ready-terms">
             {timingParts(r).map((part) => (
               <span key={part}>{part}</span>
             ))}
           </p>
+          {r.you && (
+            <div className="ready-actions">
+              <button
+                className="ready-button"
+                disabled={mine || busy}
+                onClick={() => void action('ready')}
+              >
+                <Check size={17} />
+                {t(mine ? 'room.ready.done' : 'room.ready')}
+              </button>
+              <button
+                className="ready-button ready-invite"
+                onClick={copyInvite}
+              >
+                <UserPlus size={17} />
+                {t('room.invite')}
+              </button>
+            </div>
+          )}
         </section>
-        {r.you && (
-          <div className="ready-actions">
-            <button
-              className="ready-button"
-              disabled={mine || busy}
-              onClick={() => void action('ready')}
-            >
-              {t(mine ? 'room.ready.done' : 'room.ready')}
-            </button>
-            <button className="ready-button ready-invite" onClick={copyInvite}>
-              {t('room.invite')}
-            </button>
-          </div>
-        )}
         {stamp(opposite(top))}
       </div>
     );
@@ -1768,7 +1790,8 @@ export default function Home({
             {player(flipped ? 'red' : 'black')}
             <div className="board-stage">
               <ChessBoard
-                board={preparing ? bareBoard : board}
+                board={preparing && !laid ? bareBoard : board}
+                waiting={laid}
                 onDeal={() => playSound('deal')}
                 onPattern={(_, delay) => playSound('pattern', delay / 1000)}
                 selected={selected}
@@ -1792,7 +1815,7 @@ export default function Home({
                   settings,
                 )}
                 captureEffects={settings.moveEffects}
-                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing ? 'ready' : 'live'}`}
+                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing && !laid ? 'ready' : 'live'}`}
                 animate={!!analysis || review === null}
               />
               {room && preparing && readyStage(room)}

@@ -2741,11 +2741,10 @@ export default function AiGame({
             disabled: !room.history.length,
             onClick: () => navigate(0),
           }}
-          // ✕ leaves the finished game for the choice of the next one.
-          onClose={() => {
-            resultScreen.close();
-            setSetup(true);
-          }}
+          // ✕ leaves the finished game for the choice of the next one, which opens over
+          // the screen as it goes: closing first showed the bare table for a frame or two.
+          onLeave={() => setSetup(true)}
+          onClose={resultScreen.close}
         />
       )}
       {puzzle && puzzleDecided && mateDrill && isMatePuzzle(puzzle) && (

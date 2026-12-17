@@ -27,6 +27,64 @@ const pageBoard = () => document.querySelector('.board-stage .chess-board');
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' &&
   matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** How long ✕ takes to hand the board back (`result-return` in app/result-screen.css). */
+const LEAVE_MS = 260;
+
+/** Where the page's board will stand once the table behind the screen has come forward
+ * again: the table recedes by shrinking each child of <main> about its own centre. */
+function restingBox(board: Element, screen: Element) {
+  const box = board.getBoundingClientRect();
+  let part: Element | null = board;
+  while (part && part.parentElement !== screen.parentElement)
+    part = part.parentElement;
+  if (!(part instanceof HTMLElement) || !part.offsetWidth) return box;
+  const outer = part.getBoundingClientRect(),
+    scale = outer.width / part.offsetWidth || 1,
+    x = outer.left + outer.width / 2,
+    y = outer.top + outer.height / 2;
+  return {
+    left: x + (box.left - x) / scale,
+    top: y + (box.top - y) / scale,
+    width: box.width / scale,
+  };
+}
+
+/** The reverse of the handover: the screen's board flies back onto the page's, from
+ * wherever it is (✕ can come before it has settled), while everything else on the screen
+ * fades from however far it had come. Everything is measured before anything is set
+ * going, so the browser lays the page out at most once for it. */
+function handBack(screen: HTMLElement, frame: HTMLElement, page: Element) {
+  const inner = frame
+      .querySelector('.chess-board, .leisure-board')
+      ?.getBoundingClientRect(),
+    to = restingBox(page, screen);
+  if (!inner?.width || !to.width) return null;
+  const parts = Array.from(
+    screen.querySelectorAll('.result-sheet > *'),
+    (part) => [part, getComputedStyle(part).opacity] as const,
+  ).filter(([part]) => !part.contains(frame));
+  // The frame's own box, under whatever is left of the flight in.
+  const flight = getComputedStyle(frame).transform,
+    now = new DOMMatrix(flight === 'none' ? '' : flight),
+    box = frame.getBoundingClientRect(),
+    scale = (to.width * now.a) / inner.width,
+    x =
+      to.left - (box.left - now.e) - ((inner.left - box.left) / now.a) * scale,
+    y = to.top - (box.top - now.f) - ((inner.top - box.top) / now.a) * scale;
+  const fade = { duration: 200, easing: 'ease-in', fill: 'forwards' } as const;
+  for (const [part, opacity] of parts)
+    part.animate({ opacity: [opacity, '0'] }, fade);
+  return frame.animate(
+    [
+      { transformOrigin: '0 0', transform: flight },
+      {
+        transformOrigin: '0 0',
+        transform: `translate(${x}px, ${y}px) scale(${scale})`,
+      },
+    ],
+    { duration: LEAVE_MS, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' },
+  );
+}
 
 export type ResultAction = {
   onClick: () => void;
@@ -42,6 +100,8 @@ type StageProps = {
   from: () => Element | null;
   effect: BoardEffect | null;
   animate: boolean;
+  /** The screen is on its way out (✕): the page behind comes forward again. */
+  leaving?: boolean;
   onStamp?: (kind: 'mate' | 'result', delay: number) => void;
 };
 
@@ -53,6 +113,7 @@ export function useResultStage({
   from,
   effect,
   animate,
+  leaving = false,
   onStamp,
 }: StageProps) {
   const { locale, t } = useLocale();
@@ -60,6 +121,39 @@ export function useResultStage({
   // The page clears its effect after a while; the screen keeps the one it opened with.
   const [stamp] = useState(() => (isEndEffect(effect) ? effect : null));
   const motion = animate && !reducedMotion();
+  // The page behind hides its board and sinks back (app/result-screen.css). The parts
+  // that change are marked one by one. The stylesheet used to find them itself, with
+  // `:root:has(.result-screen…) main > :not(.result-screen)`, and a rule of that shape
+  // makes the browser restyle the whole page for every element added anywhere on it: each
+  // move's ripple, stamp and taken piece, all game long. A mark on the root instead cost
+  // the same restyle once, at ✕, of this screen's own board too.
+  useLayoutEffect(() => {
+    const board = document.querySelector('.board-stage .chess-board');
+    board?.setAttribute('data-handed', '');
+    return () => {
+      board?.removeAttribute('data-handed');
+    };
+  }, []);
+  // The parts are the page as it stands when the screen opens. What ✕ brings in is not
+  // one of them, and must not come forward with them.
+  const behind = useRef<Element[]>([]);
+  useLayoutEffect(() => {
+    if (!motion) return;
+    const parts = Array.from(
+      document.querySelectorAll('main > :not(.result-screen)'),
+    );
+    behind.current = parts;
+    for (const part of parts) part.setAttribute('data-behind', 'on');
+    return () => {
+      behind.current = [];
+      for (const part of parts) part.removeAttribute('data-behind');
+    };
+  }, [motion]);
+  useLayoutEffect(() => {
+    if (leaving)
+      for (const part of behind.current)
+        part.setAttribute('data-behind', 'leaving');
+  }, [leaving]);
   const [landed, setLanded] = useState(false);
   const me: Side = viewer ?? 'red';
   const outcome =
@@ -181,7 +275,7 @@ export function ResultPlayers({
  * end's stamp (绝杀, 认输, ...) then lands; the two players slide in from the sides with a
  * seal between them (胜, 负 or 和 for a player; the winning side for a spectator), how the
  * game ended, the viewer's record against this opponent with this game counted, and four
- * next steps. ✕ closes it onto the board. */
+ * next steps. ✕ closes it onto the board, which it hands back the way it took it. */
 export default function ResultScreen({
   board,
   flipped,
@@ -199,6 +293,7 @@ export default function ResultScreen({
   steam,
   rematch,
   review,
+  onLeave,
   onClose,
 }: {
   board: Board;
@@ -223,10 +318,14 @@ export default function ResultScreen({
   steam: ResultAction;
   rematch: ResultAction;
   review: ResultAction;
+  /** ✕ was pressed: what follows the screen can open now, while it leaves. */
+  onLeave?: () => void;
+  /** The screen has left. */
   onClose: () => void;
 }) {
   const { locale, t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [leaving, setLeaving] = useState(false);
   const { boardRef, motion, stamp, landed, me, outcome, seal } = useResultStage(
     {
       viewer,
@@ -234,6 +333,7 @@ export default function ResultScreen({
       from,
       effect,
       animate,
+      leaving,
       onStamp,
     },
   );
@@ -269,17 +369,75 @@ export default function ResultScreen({
     };
   }, [recordId, scope, viewer, winner, reason, motion]);
 
+  // ✕ and Esc. With motion on the board is handed back first, and the screen goes when
+  // it has landed. What follows the screen (`onLeave`) is drawn in the same frame as the
+  // first of the way out, so the two cross: a slow phone takes longer to draw the next
+  // game's options than the screen takes to leave.
+  const exit = useRef<{
+    flight: Animation | null;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const gone = useRef(onClose);
+  useLayoutEffect(() => {
+    gone.current = onClose;
+  });
+  function close() {
+    if (leaving || exit.current) return;
+    if (!motion && !onLeave) {
+      onClose();
+      return;
+    }
+    // The flight is measured and set going first, with the page still as it was drawn.
+    // After `onLeave` the page has changed, and measuring then made the browser lay out
+    // both boards again on the spot, more than once: the tap answered a third of a second
+    // late on a slow phone.
+    const screen = dialogRef.current,
+      frame = boardRef.current,
+      page = from();
+    const flight =
+      motion && screen && frame && page ? handBack(screen, frame, page) : null;
+    onLeave?.();
+    setLeaving(true);
+    // The flight keeps the time: its clock starts with its first frame, which a busy
+    // phone draws late, and a timer would take the screen away with it barely begun. With
+    // nothing to move, the screen still waits for what opened to cover it.
+    const done = () => gone.current();
+    exit.current = {
+      flight,
+      timer: setTimeout(done, flight ? LEAVE_MS + 800 : LEAVE_MS),
+    };
+    if (flight) flight.onfinish = done;
+  }
+  useEffect(
+    () => () => {
+      const left = exit.current;
+      if (!left) return;
+      clearTimeout(left.timer);
+      if (left.flight) left.flight.onfinish = null;
+    },
+    [],
+  );
+  const escape = useEffectEvent(close);
+
   // The table stays mounted behind this screen. Keep Tab on the result
   // actions, but let a friend's take-back dialog above it own its keys.
   useLayoutEffect(() => {
-    const previous = document.activeElement;
-    dialogRef.current?.focus({ preventScroll: true });
+    const previous = document.activeElement,
+      dialog = dialogRef.current;
+    dialog?.focus({ preventScroll: true });
     return () => {
-      if (previous instanceof HTMLElement && previous.isConnected)
+      // Whatever opened while the screen left keeps the focus it took.
+      const active = document.activeElement;
+      if (
+        previous instanceof HTMLElement &&
+        previous.isConnected &&
+        (!active || active === document.body || dialog?.contains(active))
+      )
         previous.focus({ preventScroll: true });
     };
   }, []);
   useEffect(() => {
+    if (leaving) return;
     const key = (event: KeyboardEvent) => {
       const dialog = dialogRef.current;
       if (!dialog || event.defaultPrevented) return;
@@ -291,7 +449,7 @@ export default function ResultScreen({
         )
       )
         return;
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') escape();
       if (event.key !== 'Tab') return;
       const actions = Array.from(
         dialog.querySelectorAll<HTMLButtonElement>(
@@ -311,7 +469,7 @@ export default function ResultScreen({
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [onClose]);
+  }, [leaving]);
 
   const shown =
     tally &&
@@ -383,6 +541,8 @@ export default function ResultScreen({
       ref={dialogRef}
       className="result-screen"
       data-motion={motion ? 'on' : 'off'}
+      data-leaving={leaving || undefined}
+      inert={leaving}
       aria-modal="true"
       aria-label={t('result.screen')}
     >
@@ -391,7 +551,7 @@ export default function ResultScreen({
           className="result-close"
           aria-label={t('result.close')}
           title={t('result.close')}
-          onClick={onClose}
+          onClick={close}
         >
           <X size={18} />
         </button>

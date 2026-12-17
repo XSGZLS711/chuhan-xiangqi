@@ -131,7 +131,7 @@ function cutAngle(from: number, to: number, flipped: boolean) {
   return Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 28);
 }
 /** A jagged line of light between two points, the same every time for the same pair. */
-function bolt(x1: number, y1: number, x2: number, y2: number) {
+export function bolt(x1: number, y1: number, x2: number, y2: number) {
   const length = Math.hypot(x2 - x1, y2 - y1) || 1,
     nx = -(y2 - y1) / length,
     ny = (x2 - x1) / length,
@@ -174,6 +174,7 @@ export default function ChessBoard({
   effect = null,
   animationContext = 'live',
   animate = true,
+  waiting = false,
   captureEffects = true,
   shower = true,
   arrows = [],
@@ -194,6 +195,9 @@ export default function ChessBoard({
   effect?: Effect | null;
   animationContext?: string;
   animate?: boolean;
+  /** The set is laid out but not shown yet (a friend room between the second 准备 and the
+   * deal): the pieces are drawn unseen, so that dealing them is only a change of style. */
+  waiting?: boolean;
   captureEffects?: boolean;
   /** Whether the end of the game showers the board; the loser's board stays still. */
   shower?: boolean;
@@ -350,7 +354,7 @@ export default function ChessBoard({
     );
     return () => clearTimeout(timer);
   }, [pattern]);
-  const deal = frame.deal;
+  const deal = frame.deal && !waiting;
   const announceDeal = useEffectEvent(() => onDeal?.());
   useEffect(() => {
     if (!deal) return;
@@ -659,8 +663,9 @@ export default function ChessBoard({
           </svg>
         )}
         <div
-          className={`pieces-layer ${animate ? 'animate-pieces' : ''} ${frame.deal ? 'dealing' : ''}`}
+          className={`pieces-layer ${animate ? 'animate-pieces' : ''} ${deal ? 'dealing' : ''}`}
           key={`${animationContext}:${flipped}`}
+          data-waiting={waiting || undefined}
           aria-hidden="true"
         >
           {board.map((p, n) => {

@@ -18,6 +18,10 @@ const sources: Source[] = [];
 const nodes: { buffer?: { url?: string }; start(at: number): void }[] = [];
 const pans: number[] = [];
 let rooms = 0;
+/** Each context made and each room's convolver, so a test can interrupt one and see the
+ * other get its impulse. */
+const contexts: AudioContextStub[] = [];
+const convolvers: { buffer: unknown }[] = [];
 const param = (set: (value: number) => void = () => {}) => ({
   setValueAtTime: set,
   exponentialRampToValueAtTime() {},
@@ -28,7 +32,14 @@ class AudioContextStub {
   currentTime = 10;
   sampleRate = 48000;
   destination = {};
-  async resume() {}
+  resumes = 0;
+  onstatechange: (() => void) | null = null;
+  constructor() {
+    contexts.push(this);
+  }
+  async resume() {
+    this.resumes++;
+  }
   async close() {}
   // A fetched recording "decodes" to a buffer that remembers its URL.
   async decodeAudioData(url: string) {
@@ -86,7 +97,9 @@ class AudioContextStub {
   }
   createConvolver() {
     rooms++;
-    return { ...connection, buffer: null };
+    const room = { ...connection, buffer: null };
+    convolvers.push(room);
+    return room;
   }
   createStereoPanner() {
     const pan = { value: 0 };
@@ -227,6 +240,102 @@ try {
   console.log(
     '✓ 音效落地调度、双击间隔、减少动态效果、静音取消、声像、混响和震动',
   );
+
+  // The room's impulse is worked out a slice at a time after unlocking and handed to the
+  // convolver in a quiet moment: the first sound of a game (the deal) never waits for it.
+  const idle: ((deadline: { timeRemaining(): number }) => void)[] = [];
+  Object.assign(globalThis, {
+    requestIdleCallback: (work: (typeof idle)[number]) => idle.push(work),
+  });
+  try {
+    const lazy = new GameAudio();
+    lazy.unlock();
+    const room = convolvers.at(-1)!;
+    sources.length = 0;
+    lazy.play('deal');
+    assert.equal(sources.length, 64);
+    assert.equal(room.buffer, null, '第一声不等房间混响算好');
+    for (let i = 0; i < 400 && !idle.length; i++)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(idle.length, 1, '算好后等页面空闲');
+    idle.shift()!({ timeRemaining: () => 8 });
+    assert.equal(room.buffer, null, '页面正忙（要出下一帧）时先不装');
+    assert.equal(idle.length, 1);
+    idle.shift()!({ timeRemaining: () => 49 });
+    assert(room.buffer, '空闲时装上混响');
+    lazy.close();
+    // Leaving the table stops the work.
+    const left = new GameAudio();
+    left.unlock();
+    const abandoned = convolvers.at(-1)!;
+    left.close();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(idle.length, 0);
+    assert.equal(abandoned.buffer, null);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'requestIdleCallback');
+  }
+  console.log('✓ 房间混响分片算、空闲时装，开局第一声不被它卡住');
+
+  // A call, another app or the lock screen interrupts the context. It is asked to run
+  // again when that happens, when the page comes back and by the next sound, instead of
+  // staying silent until the player's next tap.
+  const listeners = new Map<string, Set<() => void>>();
+  const listen = {
+    addEventListener(type: string, heard: () => void) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type)!.add(heard);
+    },
+    removeEventListener(type: string, heard: () => void) {
+      listeners.get(type)?.delete(heard);
+    },
+  };
+  const fire = (type: string) =>
+    listeners.get(type)?.forEach((heard) => heard());
+  const page = { visibilityState: 'visible', ...listen };
+  Object.assign(globalThis, { document: page, ...listen });
+  try {
+    const woken = new GameAudio();
+    woken.unlock();
+    const context = contexts.at(-1)!;
+    let asked = context.resumes;
+    context.state = 'interrupted';
+    context.onstatechange!();
+    assert.equal(context.resumes, ++asked, '被打断后立刻请它恢复');
+    sources.length = 0;
+    woken.play('move');
+    woken.clip('/sounds/phrases/zh-greet.mp3');
+    assert.equal(sources.length, 0, '停着时不排声音，免得恢复后迟到');
+    assert.equal(context.resumes, (asked += 2), '下一声也会叫它');
+    page.visibilityState = 'hidden';
+    context.onstatechange!();
+    woken.play('move');
+    fire('online');
+    assert.equal(context.resumes, asked, '页面在后台时不叫');
+    page.visibilityState = 'visible';
+    for (const type of ['visibilitychange', 'pageshow', 'focus', 'online']) {
+      fire(type);
+      assert.equal(context.resumes, ++asked, `${type} 时叫它恢复`);
+    }
+    context.state = 'running';
+    context.onstatechange!();
+    fire('focus');
+    assert.equal(context.resumes, asked, '在响的时候不多此一举');
+    woken.play('move');
+    assert(sources.length > 0, '恢复后照常出声');
+    woken.close();
+    assert(
+      [...listeners.values()].every((heard) => heard.size === 0),
+      '关闭时撤掉监听',
+    );
+    context.state = 'suspended';
+    context.onstatechange!();
+    assert.equal(context.resumes, asked, '关闭后的旧音频不再理会');
+  } finally {
+    for (const key of ['document', 'addEventListener', 'removeEventListener'])
+      Reflect.deleteProperty(globalThis, key);
+  }
+  console.log('✓ 音频被系统打断后自己恢复，不用等下一次点击');
 
   // The player's music or audiobook keeps playing: the page's audio session mixes, and
   // nothing goes through the system voice, which iOS lets pause other apps.

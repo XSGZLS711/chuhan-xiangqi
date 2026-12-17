@@ -2163,16 +2163,22 @@ html[data-compact-menu] {
     box-shadow: var(--piece-float);
   }
 }
-/* A new game: the set is laid out rank by rank, each piece set down with a small knock. */
+/* A new game: the set is laid out rank by rank, each piece set down with a small knock.
+   Only opacity and the transform properties move, which the compositor animates by itself:
+   a shadow in these keyframes had all 32 pieces repainted on every frame of the deal. */
 .pieces-layer.dealing .piece-position:not(.moving) .piece {
   animation: piece-deal 0.46s var(--deal, 0ms) backwards;
+}
+/* A friend room has the set laid out unseen while both 已准备 stamps show (`waiting` in
+   components/chess-board.tsx). */
+.pieces-layer[data-waiting] {
+  visibility: hidden;
 }
 @keyframes piece-deal {
   from {
     opacity: 0;
     translate: 0 -22%;
     scale: 1.28;
-    box-shadow: var(--piece-lift);
     animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.4);
   }
   30% {
@@ -2181,7 +2187,6 @@ html[data-compact-menu] {
   62% {
     translate: 0 0;
     scale: 1;
-    box-shadow: var(--piece-rest);
     animation-timing-function: var(--ease-out);
   }
   78% {
