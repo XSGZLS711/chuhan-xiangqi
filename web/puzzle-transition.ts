@@ -81,6 +81,11 @@ function changePuzzle(
   const transition = document.startViewTransition(() => {
     // A rapid back/forward can supersede even a pending snapshot.
     if (moving !== transition) return;
+    // The card's screen was closed before the snapshot: open nothing.
+    if (card && !from && !card()) {
+      transition.skipTransition();
+      return;
+    }
     unnameCards();
     delete root.dataset[name(from)];
     root.dataset[name(to)] = kind;
@@ -169,13 +174,17 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       },
       true,
     );
-  const homeDocument = (href?: string | null) => {
+  // The lobby document also shows the map at /ai/?endgames, but only a link
+  // to / loads it.
+  const homeDocument = (href: string | null | undefined, arriving: boolean) => {
     if (!href) return false;
     const url = new URL(href);
     return (
       url.origin === location.origin &&
       (url.pathname === '/' ||
-        (url.pathname === '/ai/' && url.searchParams.has('endgames')))
+        (arriving &&
+          url.pathname === '/ai/' &&
+          url.searchParams.has('endgames')))
     );
   };
   const aiPage = (href?: string | null) => {
@@ -207,7 +216,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
   const cardTurn = (arriving: boolean, other?: string | null) =>
     page === 'home'
       ? aiPage(other) && !launch(other)
-      : homeDocument(other) && !(arriving && starting);
+      : homeDocument(other, arriving) && !(arriving && starting);
   function prepare(
     transition: ViewTransition | null,
     arriving: boolean,
@@ -268,9 +277,16 @@ export function puzzleTransitions(page: 'home' | 'ai') {
   window.addEventListener('pageswap', (event) =>
     prepare(event.viewTransition, false, event.activation?.entry.url),
   );
-  window.addEventListener('pagereveal', (event) =>
-    prepare(event.viewTransition, true, previous()),
-  );
+  window.addEventListener('pagereveal', (event) => {
+    // A page back from the back-forward cache without a transition (a swipe
+    // back) still carries the names it left with. Clear them first.
+    const root = document.documentElement;
+    for (const attr of ['puzzlePage', 'puzzleTile'] as const)
+      if (root.dataset[attr] === 'card') delete root.dataset[attr];
+    unnameCards();
+    setCorners(null);
+    prepare(event.viewTransition, true, previous());
+  });
   // A page arriving through a card draws before the browser captures it, so
   // the card grows into the page itself, and the first render (hundreds of
   // ms on a phone) does not hold the motion still halfway.
