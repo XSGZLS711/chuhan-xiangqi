@@ -1904,7 +1904,10 @@ export default function AiGame({
           void changeCard(
             true,
             () => levelDisc(next.id),
-            () => flushSync(() => enterLevel(next, list)),
+            () => {
+              // The map was closed before the snapshot: stay where it went.
+              if (levelDisc(next.id)) flushSync(() => enterLevel(next, list));
+            },
           )
         }
         onClose={

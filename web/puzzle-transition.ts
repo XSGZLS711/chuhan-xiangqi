@@ -81,9 +81,12 @@ function changePuzzle(
   const transition = document.startViewTransition(() => {
     // A rapid back/forward can supersede even a pending snapshot.
     if (moving !== transition) return;
-    // The card's screen was closed before the snapshot: open nothing.
+    // The card's screen changed before the snapshot: change without motion.
+    // (The caller decides whether its page still opens.)
     if (card && !from && !card()) {
+      clear();
       transition.skipTransition();
+      draw();
       return;
     }
     unnameCards();
@@ -174,17 +177,15 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       },
       true,
     );
-  // The lobby document also shows the map at /ai/?endgames, but only a link
-  // to / loads it.
-  const homeDocument = (href: string | null | undefined, arriving: boolean) => {
+  // The lobby document also shows the map at /ai/?endgames. A link there
+  // loads this page again; only going back can reach the lobby's map.
+  const homeDocument = (href: string | null | undefined, back: boolean) => {
     if (!href) return false;
     const url = new URL(href);
     return (
       url.origin === location.origin &&
       (url.pathname === '/' ||
-        (arriving &&
-          url.pathname === '/ai/' &&
-          url.searchParams.has('endgames')))
+        (back && url.pathname === '/ai/' && url.searchParams.has('endgames')))
     );
   };
   const aiPage = (href?: string | null) => {
@@ -196,9 +197,14 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     if (!other) return;
     const url = new URL(other);
     if (arriving) {
-      // An AI game goes back into its lobby card.
+      // An AI game goes back into its lobby card, a level into its disc.
       if (!url.search && lobby(location.href))
         return document.querySelector('.lobby-mode-ai');
+      const level = url.searchParams.get('endgame');
+      if (level)
+        return document.querySelector(
+          `.endgame-node[data-level="${CSS.escape(level)}"] .endgame-disc`,
+        );
       return [...document.querySelectorAll('.profile-page a[href]')].find(
         (a) => (a as HTMLAnchorElement).href === url.href,
       );
@@ -213,19 +219,24 @@ export function puzzleTransitions(page: 'home' | 'ai') {
   };
   // Without a card on screen the two pages still cross-fade, rather than
   // cutting through a blank frame while the other one loads.
-  const cardTurn = (arriving: boolean, other?: string | null) =>
+  const cardTurn = (arriving: boolean, other?: string | null, back = false) =>
     page === 'home'
       ? aiPage(other) && !launch(other)
-      : homeDocument(other, arriving) && !(arriving && starting);
+      : homeDocument(other, arriving || back) && !(arriving && starting);
+  // A reset left from the transition this page went away with must not undo
+  // the one it comes back with.
+  let turns = 0;
   function prepare(
     transition: ViewTransition | null,
     arriving: boolean,
     other?: string | null,
+    back = false,
   ) {
+    const turn = ++turns;
     if (!transition) return;
     // A second navigation may interrupt the browser before the first frame.
     void transition.ready.catch(() => {});
-    const name = pair(other) || (cardTurn(arriving, other) && 'card');
+    const name = pair(other) || (cardTurn(arriving, other, back) && 'card');
     const setup =
       page === 'home'
         ? !arriving &&
@@ -262,6 +273,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       root.dataset.tableView = page === 'home' ? 'dialog' : 'table';
     }
     const reset = () => {
+      if (turn !== turns) return;
       root.removeAttribute(attr);
       if (name === 'card') {
         unnameCards();
@@ -275,14 +287,24 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     void transition.finished.then(reset, reset);
   }
   window.addEventListener('pageswap', (event) =>
-    prepare(event.viewTransition, false, event.activation?.entry.url),
+    prepare(
+      event.viewTransition,
+      false,
+      event.activation?.entry.url,
+      event.activation?.navigationType === 'traverse',
+    ),
   );
   window.addEventListener('pagereveal', (event) => {
     // A page back from the back-forward cache without a transition (a swipe
     // back) still carries the names it left with. Clear them first.
     const root = document.documentElement;
-    for (const attr of ['puzzlePage', 'puzzleTile'] as const)
-      if (root.dataset[attr] === 'card') delete root.dataset[attr];
+    for (const attr of [
+      'puzzlePage',
+      'puzzleTile',
+      'tableTurn',
+      'tableView',
+    ] as const)
+      delete root.dataset[attr];
     unnameCards();
     setCorners(null);
     prepare(event.viewTransition, true, previous());
