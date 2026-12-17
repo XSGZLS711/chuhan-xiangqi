@@ -175,7 +175,6 @@ export default function ChessBoard({
   animationContext = 'live',
   animate = true,
   captureEffects = true,
-  jieqiSurface = false,
   shower = true,
   arrows = [],
   marks = [],
@@ -196,7 +195,6 @@ export default function ChessBoard({
   animationContext?: string;
   animate?: boolean;
   captureEffects?: boolean;
-  jieqiSurface?: boolean;
   /** Whether the end of the game showers the board; the loser's board stays still. */
   shower?: boolean;
   arrows?: BoardArrow[];
@@ -480,10 +478,7 @@ export default function ChessBoard({
       : null;
   const king = lines?.king ?? -1;
   return (
-    <div
-      className={`board-frame ${effect ? `fx-${effect.kind}` : ''}`}
-      data-jieqi-surface={jieqiSurface || undefined}
-    >
+    <div className={`board-frame ${effect ? `fx-${effect.kind}` : ''}`}>
       <fieldset
         ref={boardRef}
         className={`chess-board ${captureEffects ? '' : 'tactics-off'} ${mated ? 'mated' : ''} ${mover ? 'taking-taps' : ''}`}
@@ -496,11 +491,6 @@ export default function ChessBoard({
         })}
       >
         <BoardLines />
-        {/* Light on the wood: the river runs, and the lamp's glow drifts slowly. */}
-        <div className="board-ambient" aria-hidden="true">
-          <i className="river-flow" />
-          <i className="lamp-sheen" />
-        </div>
         {mated && <i className="mate-dusk" aria-hidden="true" />}
         {Array.from({ length: 90 }, (_, n) => {
           const p = board[n],

@@ -129,7 +129,7 @@ const rim = (
 function Face({ piece }: { piece: Piece }) {
   return (
     <span className={'leisure-face ' + piece.side}>
-      {pieceName('zh', piece)}
+      <span>{pieceName('zh', piece)}</span>
     </span>
   );
 }

@@ -386,37 +386,9 @@ output.leisure-notice {
   width: 84%;
   height: 84%;
   border-radius: 50%;
-  border: 1px solid #ffe4a6;
-  background: radial-gradient(
-    circle at 37% 26%,
-    #fff2ca,
-    #f0c988 61%,
-    #f8daa0 80%,
-    #b57539 97%
-  );
-  color: #a92316;
-  --depth: calc(var(--cell) * 0.05);
   font:
     400 calc(var(--cell) * 0.64)/1 'Chuhan Pieces',
     serif;
-  text-shadow: 0 1px 0 #fff0bb;
-  box-shadow:
-    0 var(--depth) 0 #9b5428,
-    0 calc(var(--depth) * 1.6) calc(var(--depth) * 1.5) #32140796,
-    inset 0 -0.7px 1.1px #9c5c26a8;
-}
-.leisure-face.black {
-  color: #23261f;
-}
-.leisure-face:before {
-  content: '';
-  position: absolute;
-  inset: 8.6%;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  box-shadow:
-    0 0.6px 0.55px #fff4d0,
-    inset 0 0.65px 0.5px #fff9dc;
 }
 .leisure-point[data-landing]
   > .leisure-stone:not(.leisure-taken)
@@ -427,7 +399,6 @@ output.leisure-notice {
 }
 .leisure-point[aria-pressed='true'] .leisure-stone {
   transform: translateY(-3%) scale(1.28);
-  filter: drop-shadow(0 3px 3px #804313);
 }
 .leisure-point[aria-pressed='true'] .leisure-stone:after {
   content: '';
@@ -610,9 +581,7 @@ output.leisure-notice {
 .leisure-roll .leisure-face {
   transform: rotateY(180deg) translateZ(var(--half));
   outline: none;
-  box-shadow:
-    0 var(--depth) #9b5428,
-    inset 0 -0.7px 1.1px #9c5c26a8;
+  box-shadow: var(--piece-edge);
 }
 .leisure-wood::after,
 .leisure-roll .leisure-face::after {

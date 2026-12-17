@@ -1776,7 +1776,6 @@ export default function Home({
             <div className="board-stage">
               <ChessBoard
                 board={preparing ? bareBoard : board}
-                jieqiSurface={!!roomId && !analysis && review === null}
                 onDeal={() => playSound('deal')}
                 onPattern={(_, delay) => playSound('pattern', delay / 1000)}
                 selected={selected}
