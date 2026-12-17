@@ -1560,7 +1560,7 @@ p {
 html[data-compact-menu] {
   .chess-dialog.create-dialog {
     max-height: var(--menu-limit, calc(var(--safe-height) - 24px));
-    padding: 14px clamp(12px, calc(11vw - 23px), 22px) !important;
+    padding: 10px clamp(12px, calc(11vw - 23px), 22px) !important;
     gap: 8px !important;
   }
   .chess-dialog.create-dialog [data-slot='dialog-title'] {
@@ -1590,8 +1590,8 @@ html[data-compact-menu] {
     margin-top: 4px;
   }
   .create-dialog .timing-rows {
-    gap: 6px;
-    margin-block: 8px;
+    gap: 5px;
+    margin-block: 6px;
   }
 }
 .clock-select {

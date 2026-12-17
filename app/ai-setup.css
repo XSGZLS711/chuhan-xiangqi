@@ -9,6 +9,8 @@
 }
 .ai-setup[data-slot='dialog-content'] {
   top: var(--safe-center);
+  /* Follow the visible viewport immediately. The dialog opens with keyframes. */
+  transition-property: none;
 }
 .ai-setup [data-slot='dialog-title'] {
   margin-block: clamp(4px, calc(var(--safe-height) * 0.08 - 40px), 14px);
