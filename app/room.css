@@ -192,19 +192,24 @@
     border-radius: 12px 12px 2px 12px;
   }
 }
-/* Upright, speech comes out beside the avatar, over the name and the clock for the five
+/* Wherever the seats are rows over and under the board (all but a landscape phone's side
+   columns), speech comes out beside the avatar, over the name and the clock for the five
    seconds it shows (Lucian, 2026-12-17): the top seat's to the right of its avatar, the
    bottom seat's to the left. Placed in the grid area the name, the clock and the free end
    of the row share, it never reaches the board or the captured pieces. */
 @media (max-width: 660px) and (orientation: portrait),
+  (max-width: 660px) and (min-height: 501px),
+  (max-width: 660px) and (pointer: fine),
+  (max-width: 479px),
   (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
   .in-room .player-seat > .player-bar > .avatar-bubble {
     grid-area: name / name / clock / extra;
     left: 0;
     right: auto;
-    top: 0;
-    bottom: 0;
-    translate: none;
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    min-height: 100%;
     max-width: 100%;
     display: flex;
     align-items: center;
@@ -214,8 +219,8 @@
     grid-area: name / extra / clock / name;
     left: auto;
     right: 0;
-    top: 0;
-    bottom: 0;
+    top: 50%;
+    bottom: auto;
     border-radius: 12px 2px 12px 12px;
   }
 }

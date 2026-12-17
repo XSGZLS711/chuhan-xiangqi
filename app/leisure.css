@@ -1505,6 +1505,10 @@ output.leisure-notice {
     grid-area: tray;
     align-self: center;
     min-width: 0;
+    /* One row, as the main game's: a 揭棋 side can lose pieces of both colours, up to 14
+       kinds, which fit across the seat at this size without wrapping out of sight. */
+    flex-wrap: nowrap;
+    gap: 3px;
     overflow: hidden;
   }
   .leisure-seat.mine .captured-tray {
