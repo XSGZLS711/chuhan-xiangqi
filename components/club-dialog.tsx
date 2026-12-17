@@ -77,7 +77,21 @@ function CardBody({ card, source, children }: CardProps) {
     let openingTimer = 0;
     let mounted = true;
     const finishOpening = () => {
-      if (mounted) dialog.removeAttribute('data-opening');
+      if (!mounted) return;
+      dialog.removeAttribute('data-opening');
+      dialog.removeAttribute('data-fit-viewport');
+    };
+    const visible = window.visualViewport;
+    const visibleHeight = () =>
+      Math.min(window.innerHeight, visible?.height ?? window.innerHeight);
+    let previousHeight = visibleHeight();
+    const fitOpening = () => {
+      if (visible && Math.abs(visible.scale - 1) > 0.01) return;
+      const height = visibleHeight();
+      if (height <= 0) return;
+      if (height < previousHeight && dialog.hasAttribute('data-opening'))
+        dialog.setAttribute('data-fit-viewport', '');
+      previousHeight = height;
     };
     const frame = requestAnimationFrame(() => {
       if (!dialog.hasAttribute('data-from-tile')) return;
@@ -96,15 +110,20 @@ function CardBody({ card, source, children }: CardProps) {
         : new ResizeObserver(measure);
     observer?.observe(menu);
     observer?.observe(tile);
+    visible?.addEventListener('resize', fitOpening);
+    window.addEventListener('resize', fitOpening);
     window.addEventListener('resize', measure);
     return () => {
       mounted = false;
       clearTimeout(openingTimer);
       cancelAnimationFrame(frame);
       dialog.removeAttribute('data-opening');
+      dialog.removeAttribute('data-fit-viewport');
       dialog.removeAttribute('data-from-tile');
       tile.removeAttribute('data-morphing');
       observer?.disconnect();
+      visible?.removeEventListener('resize', fitOpening);
+      window.removeEventListener('resize', fitOpening);
       window.removeEventListener('resize', measure);
     };
   }, [source]);
