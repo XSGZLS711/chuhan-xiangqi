@@ -391,9 +391,14 @@ output.leisure-notice {
   z-index: 0;
 }
 /* Both ready: the set is laid out unseen under the two stamps, so dealing it is only a
-   change of style. */
-.leisure-board[data-waiting] .leisure-point {
+   change of style. A moment later it is drawn, still unseen, each disc on the layer it
+   is dealt on (data-primed in components/leisure-board.tsx). */
+.leisure-board[data-waiting]:not([data-primed]) .leisure-stone {
   visibility: hidden;
+}
+.leisure-board[data-waiting][data-primed] .leisure-disc {
+  opacity: 0;
+  will-change: opacity, translate, scale;
 }
 .leisure-table[data-effects]
   .leisure-board:not([data-waiting])

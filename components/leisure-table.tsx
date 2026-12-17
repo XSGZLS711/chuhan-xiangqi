@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -167,6 +168,9 @@ export default function LeisureTable({
   const seat = room?.you ?? 'red';
   const human = displayed ? leisureSide(displayed.first, seat) : local!.human;
   const preparing = friend?.preparing;
+  // The bar's buttons and menu arrive a frame after the table opens or the deal
+  // starts, which are busy enough.
+  const docked = useDeferredValue(!preparing, false);
   const offer = room?.you && room.offer;
   const reverse = mode === 'hidden' && seat === 'black';
   const name = (side: Side) => {
@@ -735,7 +739,7 @@ export default function LeisureTable({
         moreOpen={menu}
         onMoreOpenChange={setMenu}
         more={
-          !preparing && (
+          docked && (
             <>
               <DropdownMenuItem
                 className="leisure-draw"
@@ -806,7 +810,7 @@ export default function LeisureTable({
           },
           // Nothing to do at the table until both are ready: the card in the middle
           // holds the only two actions.
-        ].slice(0, preparing ? 0 : 3)}
+        ].slice(0, docked ? 3 : 0)}
       />
       {declined && !result && (
         <output className="leisure-notice">

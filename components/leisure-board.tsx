@@ -204,6 +204,25 @@ export default function LeisureBoard({
         stampDelay(effectLand) + STAMP_TIMING.enterMs,
       );
   }, [effect, effectLand]);
+  // Laid out unseen, the set is then drawn ahead while the two stamps still
+  // show, each disc on its own layer: the deal itself only starts animations.
+  const laid = !dealt && !preparing;
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!laid || !board) return;
+    // After the second stamp has landed, while nothing else moves.
+    let idle = 0;
+    const timer = setTimeout(() => {
+      const prime = () => board.setAttribute('data-primed', '');
+      if (typeof requestIdleCallback === 'function')
+        idle = requestIdleCallback(prime, { timeout: 300 });
+      else prime();
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      if (idle) cancelIdleCallback(idle);
+    };
+  }, [laid]);
   const { mode, turn, board, down } = position;
   const squares = preparing ? [] : board;
   // The same test as the ring on the general: nothing shows before the piece has landed
@@ -239,6 +258,7 @@ export default function LeisureBoard({
       ref={boardRef}
       className="leisure-board"
       data-waiting={!dealt || undefined}
+      aria-hidden={!dealt || undefined}
       aria-label={t(flip ? 'lobby.flip' : 'lobby.hidden')}
     >
       {flip ? <BanqiLines wide={wide} /> : <BoardLines />}
