@@ -2337,8 +2337,11 @@ export default function Home({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {resultScreen.open && room?.result && (
+      {/* Stays mounted with the room: a take-back or rematch the other side agrees to
+          closes it, and it leaves the way ✕ does rather than vanishing. */}
+      {room && (
         <ResultScreen
+          open={resultScreen.open}
           board={board}
           flipped={flipped}
           last={last}
