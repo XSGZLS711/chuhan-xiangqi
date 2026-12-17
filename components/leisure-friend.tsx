@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, UserPlus, X } from 'lucide-react';
-import { seated, type PublicRoom } from '@/lib/game';
+import type { PublicRoom } from '@/lib/game';
 import type { LeisureView } from '@/lib/leisure';
 import { useLocale } from '@/lib/use-locale';
 import { opposite } from '@/lib/xiangqi';
@@ -31,7 +31,6 @@ export function ReadyTable({ friend }: { friend: LeisureFriend }) {
   const { room, action, busy, invite } = friend;
   const bottom = room.you ?? 'red';
   const mine = room.ready?.[bottom] && room.you;
-  const joined = seated(room);
   return (
     <div className="leisure-ready">
       {!room.ready || room.ready[opposite(bottom)] ? (
@@ -50,11 +49,7 @@ export function ReadyTable({ friend }: { friend: LeisureFriend }) {
                 <Check size={17} />
                 {t('room.ready')}
               </button>
-              <button
-                className="leisure-invite"
-                disabled={joined}
-                onClick={invite}
-              >
+              <button className="leisure-invite" onClick={invite}>
                 <UserPlus size={17} />
                 {t('room.invite')}
               </button>
@@ -116,6 +111,27 @@ export function LeisureOffer({ friend }: { friend: LeisureFriend }) {
   const { offer, you } = room;
   if (!offer || !you) return null;
   const own = offer.side === you;
+  // During play the one who asked waits on a line above the board, which stays in view;
+  // only the one asked gets the window. A rematch is asked from the result, which the
+  // window replaces, so there the asker keeps the window with 撤回.
+  if (own && offer.kind !== 'rematch')
+    return (
+      <output className="leisure-notice leisure-wait">
+        <span>{notice || t('room.waitingReply')}</span>
+        {reconnect ? (
+          <button onClick={reconnect}>{t('room.reconnect.label')}</button>
+        ) : (
+          <button
+            disabled={busy}
+            onClick={() =>
+              void action('cancel-offer', { version: room.version })
+            }
+          >
+            {t('room.offer.withdraw')}
+          </button>
+        )}
+      </output>
+    );
   return (
     <Dialog open>
       <DialogContent

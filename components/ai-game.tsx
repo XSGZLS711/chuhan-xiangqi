@@ -48,10 +48,7 @@ import {
 } from './ui/dialog';
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogFooter,
   AlertDialogTitle,
 } from './ui/alert-dialog';
 import { DropdownMenuItem } from './ui/dropdown-menu';
@@ -2908,37 +2905,45 @@ export default function AiGame({
       {/* The AI's draw offer, as a friend's is asked: the board waits behind it until the
           player declines or accepts. */}
       <AlertDialog open={drawOffer === ai} onOpenChange={() => {}}>
-        <AlertDialogContent className="chess-dialog offer-dialog">
+        <AlertDialogContent className="small-window offer-dialog">
           <AlertDialogTitle>
             {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
           </AlertDialogTitle>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => answerDraw(false)}>
+          <div className="window-actions">
+            <button onClick={() => answerDraw(false)}>
               {t('room.offer.decline')}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => answerDraw(true)}>
+            </button>
+            <button onClick={() => answerDraw(true)}>
               {t('room.offer.accept')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+            </button>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
       <Dialog open={confirmResign} onOpenChange={setConfirmResign}>
-        <DialogContent className="ai-setup">
+        <DialogContent className="small-window" showCloseButton={false}>
+          <button
+            className="dialog-x"
+            aria-label={t('dialog.close')}
+            onClick={() => setConfirmResign(false)}
+          >
+            <X size={18} />
+          </button>
           <DialogTitle>{t('dialog.resign.title')}</DialogTitle>
           <DialogDescription>{t('ai.resign.body')}</DialogDescription>
-          <button
-            className="primary-button"
-            onClick={() => {
-              setMatch(resignAiMatch);
-              setConfirmResign(false);
-              backToLive();
-            }}
-          >
-            {t('dialog.resign.confirm')}
-          </button>
-          <button className="ai-cancel" onClick={() => setConfirmResign(false)}>
-            {t('ai.resign.keep')}
-          </button>
+          <div className="window-actions">
+            <button onClick={() => setConfirmResign(false)}>
+              {t('ai.resign.keep')}
+            </button>
+            <button
+              onClick={() => {
+                setMatch(resignAiMatch);
+                setConfirmResign(false);
+                backToLive();
+              }}
+            >
+              {t('dialog.resign.confirm')}
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
     </main>

@@ -1368,43 +1368,11 @@ p {
 }
 /* A friend's or the AI's request (提和, 悔棋) asks one line, and should not take over the screen:
    a lighter veil and blur keep the board readable, and the box is only the line and two buttons. */
-[data-slot='alert-dialog-overlay']:has(~ .offer-dialog) {
+[data-slot='alert-dialog-overlay']:has(~ .offer-dialog),
+[data-slot='dialog-overlay']:has(~ .leisure-offer) {
   background: color-mix(in srgb, #24160a 20%, transparent) !important;
   -webkit-backdrop-filter: blur(1.5px);
   backdrop-filter: blur(1.5px);
-}
-.chess-dialog.offer-dialog {
-  max-width: 340px;
-  padding: 18px 22px !important;
-  gap: 12px !important;
-}
-.chess-dialog.offer-dialog [data-slot='alert-dialog-title'] {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.4;
-  padding-right: 0;
-}
-.offer-dialog [data-slot='alert-dialog-footer'] {
-  margin: 0 -22px -18px;
-  padding: 10px 22px;
-}
-@media (max-width: 660px) {
-  .chess-dialog.offer-dialog {
-    max-width: 248px;
-    padding: 14px 16px !important;
-    gap: 10px !important;
-  }
-  .chess-dialog.offer-dialog [data-slot='alert-dialog-title'] {
-    font-size: 17px;
-    text-align: center;
-  }
-  .offer-dialog [data-slot='alert-dialog-footer'] {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin: 0 -16px -14px;
-    padding: 10px 16px;
-  }
 }
 .dialog-x {
   position: absolute;
