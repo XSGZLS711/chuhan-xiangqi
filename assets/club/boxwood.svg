@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 184" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="edge">
+      <stop stop-color="#874728"/>
+      <stop offset=".14" stop-color="#c78648"/>
+      <stop offset=".28" stop-color="#cb9153"/>
+      <stop offset=".57" stop-color="#a16436"/>
+      <stop offset=".85" stop-color="#763d22"/>
+      <stop offset="1" stop-color="#542d1a"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".5" y2="1">
+      <stop stop-color="#ffebbd"/>
+      <stop offset=".5" stop-color="#eabb79"/>
+      <stop offset=".9" stop-color="#d59758"/>
+      <stop offset="1" stop-color="#ac6933"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".46" y2="1">
+      <stop stop-color="#ffedbf"/>
+      <stop offset=".6" stop-color="#f1d19b"/>
+      <stop offset="1" stop-color="#e0b17a"/>
+    </linearGradient>
+    <pattern id="end" width="31" height="27" patternUnits="userSpaceOnUse">
+      <path fill="#351d0e" opacity=".095" d="M2 0h1l1 23zM7 26Q5 9 8 2L7 15zM14 0h3l-1 27zM23 3l2 18-2 6zM29 0l-2 20V3z"/>
+      <path fill="#ffdf9f" opacity=".15" d="M0 5l1 16-1 6zM11 0l1 10-1 17zM18 3l2 21h-2zM26 24l1-22-2 7z"/>
+    </pattern>
+    <pattern id="grain" width="240" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(-9)">
+      <path d="M0 1q60 7 125 3T240 1M0 9q43 1 94 1t146-1M0 15c87 12 109-8 240 0M14 21q71 5 109 0t108-2M105 28q-46 6-77-2t-28 3M130 26q38 2 79-3M0 39q73-11 143-2t97 2M0 53q109-11 176-5t64 5" fill="none" stroke="#925220" opacity=".085"/>
+      <path d="M0 5c91 12 145-4 240 0M4 16q56 6 83 2t139-1M0 42q73-10 132-1t108 1" fill="none" stroke="#fff2c9" stroke-width="3" opacity=".16"/>
+    </pattern>
+    <radialGradient id="bevel">
+      <stop offset=".92" stop-color="#89461f" stop-opacity="0"/>
+      <stop offset="1" stop-color="#89461f" stop-opacity=".27"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#edge)" d="M0 78v27a100 79 0 0 0 200 0V78Z"/>
+  <path fill="url(#end)" d="M0 78v27a100 79 0 0 0 200 0V78Z"/>
+  <path d="M1 104a99 77 0 0 0 198 0" stroke="#4f2415" stroke-width="2" opacity=".5" fill="none"/>
+  <path d="M1 101a99 77 0 0 0 198 0" stroke="#ffde95" opacity=".34" fill="none"/>
+  <ellipse cx="100" cy="78" rx="100" ry="78" fill="url(#rim)"/>
+  <ellipse cx="100" cy="77" rx="97" ry="76" fill="url(#face)"/>
+  <ellipse cx="100" cy="78" rx="99" ry="78" fill="url(#bevel)"/>
+  <ellipse cx="100" cy="76.5" rx="90" ry="70" fill="none" stroke="#af6b32" stroke-width="2" opacity=".57"/>
+  <ellipse cx="100" cy="78" rx="90" ry="70" fill="none" stroke="#fff4c6" opacity=".7"/>
+  <ellipse cx="100" cy="77" rx="97" ry="76" fill="url(#grain)"/>
+</svg>
