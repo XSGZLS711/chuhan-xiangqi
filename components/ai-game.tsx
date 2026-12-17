@@ -265,8 +265,9 @@ export default function AiGame({
   hosted,
 }: {
   dailyEntry?: { library: readonly Endgame[]; back: () => void };
-  /** Shown inside the lobby document, which takes the way back there. */
-  hosted?: { leave: (to: string) => void };
+  /** Shown inside the lobby document, which takes the way back there and
+   * leaves history to the editor while it holds entries of its own. */
+  hosted?: { leave: (to: string) => void; hold: (held: boolean) => void };
 }) {
   const goHome = (to: string) =>
     hosted ? hosted.leave(to) : window.location.assign('..' + to);
@@ -309,6 +310,7 @@ export default function AiGame({
   // without the setup dialog.
   const [editing, setEditing] = useState(() => search().has('edit'));
   const editor = useEditorHistory(setEditing);
+  useEffect(() => hosted?.hold(!!editor.draft), [hosted, editor.draft]);
   const started = running && !editing && !editor.choosing;
   const [setup, setSetup] = useState(
     () =>

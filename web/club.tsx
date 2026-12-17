@@ -60,6 +60,10 @@ export default function Club({ returning }: { returning: boolean }) {
     returning,
   });
   const [ui, setUi] = useState<DailyUI>();
+  // A page drawn again from history starts afresh, and is drawn afresh at
+  // each entry until its editor holds entries of its own again.
+  const [visit, setVisit] = useState(0);
+  const held = useRef(false);
   const ready = useRef<DailyUI | undefined>(undefined);
   const loading = useRef<Promise<void> | undefined>(undefined);
   const leaving = useRef(false);
@@ -111,6 +115,7 @@ export default function Club({ returning }: { returning: boolean }) {
       // Back may have come before the snapshot: draw what the URL says.
       const now = pageUrl(location);
       turning.current = null;
+      held.current = false;
       flushSync(() => {
         setUi(ready.current);
         setScreen({ daily: false, page: now, returning: true });
@@ -152,7 +157,10 @@ export default function Club({ returning }: { returning: boolean }) {
       const page = pageUrl(location);
       const shown = turning.current ?? screen.page;
       // The editor moves between its own entries by itself.
-      if (page && shown) return;
+      if (page && shown) {
+        if (turning.current === null && !held.current) setVisit((n) => n + 1);
+        return;
+      }
       if (page !== shown && !daily) {
         if (!page || ready.current) showPage(page);
         else location.reload();
@@ -215,7 +223,15 @@ export default function Club({ returning }: { returning: boolean }) {
   return (
     <LocaleProvider page={screen.daily || screen.page ? 'ai' : 'home'}>
       {screen.page && ui ? (
-        <ui.Game hosted={{ leave: leavePage }} />
+        <ui.Game
+          key={visit}
+          hosted={{
+            leave: leavePage,
+            hold: (on) => {
+              held.current = on;
+            },
+          }}
+        />
       ) : !screen.daily ? (
         <Home
           returning={screen.returning}
