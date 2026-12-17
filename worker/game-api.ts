@@ -92,6 +92,14 @@ async function handlePost(req: Request) {
       throw new GameError('bad-request');
     const me = await player(req, database());
     cookie = me.cookie;
+    if (a.action === 'create-leisure') {
+      if (a.mode !== 'hidden' && a.mode !== 'flip')
+        throw new GameError('bad-request');
+      const id = randomHex(12);
+      const seat = { id: me.id, name: cleanName(a.name) };
+      const out = await liveRoom(id).create(id, seat, 0, 'red', 'ask', a.mode);
+      return reply(out.body, cookie, out.status);
+    }
     if (a.action === 'create') {
       const clock = timeControl(a, isLocal(req));
       // The one who makes the room picks a side; pages from before the choice send none.

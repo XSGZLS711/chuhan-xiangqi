@@ -7,16 +7,9 @@ import { useLocale } from '@/lib/use-locale';
 
 const LEVELS = Object.keys(AI_LEVELS) as AiLevel[];
 
-/** The AI's strength on one slider, weakest first, with the player's record against the
- * chosen level from the games saved on this device. */
-export default function AiLevelPicker({
-  level,
-  onChange,
-}: {
-  level: AiLevel;
-  onChange: (level: AiLevel) => void;
-}) {
-  const { locale, t } = useLocale();
+/** Only regular matches count towards the record against a level. */
+function LevelRecord({ level }: { level: AiLevel }) {
+  const { t } = useLocale();
   const [games, setGames] = useState<ArchivedGame[] | null>(null);
   useEffect(() => {
     let active = true;
@@ -31,9 +24,31 @@ export default function AiLevelPicker({
       active = false;
     };
   }, []);
-  const index = LEVELS.indexOf(level);
   const record = games && aiRecord(games, level);
   const played = record ? record.won + record.drawn + record.lost : 0;
+  return (
+    <p className="ai-level-record">
+      {!record
+        ? ' '
+        : played
+          ? t('ai.setup.record', record)
+          : t('ai.setup.record.none')}
+    </p>
+  );
+}
+
+/** The same slider for a match and a fixed opening, weakest first. */
+export default function AiLevelPicker({
+  level,
+  onChange,
+  practice = false,
+}: {
+  level: AiLevel;
+  onChange: (level: AiLevel) => void;
+  practice?: boolean;
+}) {
+  const { locale, t } = useLocale();
+  const index = LEVELS.indexOf(level);
   return (
     <fieldset className="ai-level">
       <legend>{t('ai.setup.level')}</legend>
@@ -54,7 +69,9 @@ export default function AiLevelPicker({
             <Slider.Thumb
               className="ai-level-thumb"
               aria-label={t('ai.setup.level')}
-              getAriaValueText={(_, value) => levelName(locale, LEVELS[value])}
+              // Its own text keeps the slider from making a number formatter
+              // (tens of ms on a phone) the first time the dialog opens.
+              aria-valuetext={levelName(locale, level)}
             >
               <span aria-hidden>{index + 1}</span>
             </Slider.Thumb>
@@ -65,13 +82,7 @@ export default function AiLevelPicker({
         <span>{levelName(locale, LEVELS[0])}</span>
         <span>{levelName(locale, LEVELS[LEVELS.length - 1])}</span>
       </div>
-      <p className="ai-level-record">
-        {!record
-          ? ' '
-          : played
-            ? t('ai.setup.record', record)
-            : t('ai.setup.record.none')}
-      </p>
+      {!practice && <LevelRecord level={level} />}
     </fieldset>
   );
 }

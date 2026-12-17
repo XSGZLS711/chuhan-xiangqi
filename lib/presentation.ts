@@ -1,5 +1,6 @@
 import { reasonText, sideName, t, type Locale, type MessageKey } from './i18n';
 import { REASON } from './tokens';
+import type { LeisureGame } from './leisure';
 import {
   hasLegalMove,
   inCheck,
@@ -307,6 +308,41 @@ export function resultEffect(
     locale,
   );
 }
+
+/** The big brush stroke also marks a final capture, but taking the last
+ * tile in Banqi does not turn its label into a general's checkmate. */
+export function leisureResultEffect(
+  result: NonNullable<LeisureGame['result']>,
+  reason: string,
+  locale: Locale = 'zh',
+): BoardEffect {
+  const { winner, reason: ending } = result;
+  const mate = ending === 'mate' || ending === 'general';
+  const side = winner === 'draw' ? undefined : winner;
+  return stamp(
+    {
+      id: 'leisure-' + ending,
+      kind: mate || ending === 'empty' ? 'mate' : 'result',
+      side,
+      text: {
+        title: mate
+          ? 'stamp.mate'
+          : winner === 'draw'
+            ? 'stamp.draw'
+            : ending === 'resign'
+              ? 'stamp.resigned'
+              : ending === 'blocked'
+                ? 'stamp.stalemate'
+                : 'stamp.over',
+        detail: side ? 'result.withReason' : 'result.reasonOnly',
+        side,
+        reason,
+      },
+    },
+    locale,
+  );
+}
+
 /** The classic mate the last move gave, if it was one the board knows by name. */
 function mateName(
   move: { before: Board; from: number; to: number } | undefined,

@@ -39,6 +39,7 @@ import {
   streak,
   readDrills,
   rememberDrill,
+  trainingSession,
   clearTraining,
 } from '../lib/training';
 import {
@@ -49,13 +50,32 @@ import {
   recentPerformance,
   playedGames,
   drillKey,
+  nextDrill,
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
 import type { useGameAnalysis } from '../lib/use-game-analysis';
 import ReviewScreen, { type ReviewResume } from '../components/review-screen';
 import GrowthPanel, { Trend } from '../components/growth-panel';
+import MistakeBook from '../components/mistake-book';
 import { EvalChart } from '../components/eval-chart';
-import GameLobby from '../components/game-lobby';
+import GameLobby, { Challenge } from '../components/game-lobby';
+import LeisureOptions from '../components/leisure-options';
+import {
+  MATE_FIGURES,
+  inBand,
+  mateGroups,
+  mateQuery,
+  mateReply,
+  mateSeries,
+  levelAccess,
+  nextUnlit,
+  parseBand,
+  solvedPosition,
+  targetMate,
+} from '../lib/mate-drills';
+import { parseFen } from '../lib/position';
+import { hasLegalMove, inCheck, legalMove, moveBoard } from '../lib/xiangqi';
+import { MATE_PATTERNS, matePattern } from '../lib/patterns';
 
 const memory = new Map<string, string>();
 const storage = {
@@ -82,6 +102,95 @@ assert.equal(
   1,
 );
 const library = await loadEndgames();
+const groups = mateGroups(library);
+assert.deepEqual(new Set(groups.map((g) => g.pattern)), new Set(MATE_PATTERNS));
+assert.deepEqual(mateGroups([]), []);
+assert.deepEqual(mateSeries(library, 'other', 0), []);
+const tagged = groups.flatMap((g) => g.puzzles);
+assert.equal(
+  new Set(tagged.map((p) => p.id)).size,
+  library.filter((p) => p.pattern).length,
+);
+const short = mateSeries(library, 'horse-cannon', 1);
+assert(short.length && short.every((p) => p.mate <= 3));
+assert(mateSeries(library, 'horse-cannon', 3).every((p) => p.mate >= 7));
+assert.equal(mateSeries(library, 'smothered', 1).length, 0);
+assert.deepEqual(
+  [1, 3, 4, 6, 7, 10].map((n) => [1, 2, 3].find((b) => inBand(n, b as 1))),
+  [1, 1, 2, 2, 3, 3],
+);
+assert.equal(parseBand('2'), 2);
+assert.equal(parseBand('5'), 0);
+assert.equal(parseBand(null), 0);
+assert.equal(mateQuery(short[0], 1), `mate=${short[0].id}&band=1`);
+assert.equal(mateQuery(short[0], 0), `mate=${short[0].id}`);
+// The drill moves to the next puzzle not lit, round the series, then simply on.
+{
+  const [a, b, c] = short;
+  const three = [a, b, c];
+  assert.equal(nextUnlit(three, new Set()), a);
+  assert.equal(nextUnlit(three, new Set([a.id])), b);
+  assert.equal(nextUnlit(three, new Set([b.id]), a), c);
+  assert.equal(nextUnlit(three, new Set([a.id, b.id]), c), undefined);
+  assert.equal(nextUnlit(three, new Set([b.id, c.id]), c), a);
+  assert.equal(nextUnlit(three, new Set([a.id, b.id, c.id]), a), b);
+  assert.equal(nextUnlit(three, new Set([a.id, b.id, c.id])), a);
+}
+// Each figure is its mate, with the mating pieces in black's half (the part drawn).
+for (const pattern of MATE_PATTERNS) {
+  const puzzle = library.find((p) => p.id === MATE_FIGURES[pattern])!;
+  assert.equal(puzzle.pattern, pattern);
+  const { board, last } = solvedPosition(puzzle);
+  assert(last && inCheck(board, 'black') && !hasLegalMove(board, 'black'));
+  assert.equal(matePattern(board, 'black')?.id, pattern);
+  board.forEach((piece, n) => {
+    if (piece?.side === 'red' && piece.kind !== 'k') assert(n < 45, pattern);
+  });
+}
+for (const { pattern, puzzles } of groups) {
+  assert.deepEqual(mateSeries(library, pattern, 0), puzzles);
+  for (const entry of puzzles) {
+    let { board, turn } = parseFen(entry.fen);
+    const history: { from: number; to: number }[] = [];
+    for (const token of entry.solution) {
+      const { from, to } = engineMove(token)!;
+      assert(legalMove(board, from, to, turn));
+      assert.deepEqual(
+        mateReply(entry, history),
+        turn === 'black' ? [from, to] : null,
+      );
+      history.push({ from, to });
+      board = moveBoard(board, from, to);
+      turn = turn === 'red' ? 'black' : 'red';
+    }
+    assert.equal(history.length, entry.mate * 2 - 1);
+    assert(inCheck(board, 'black') && !hasLegalMove(board, 'black'));
+    assert.equal(matePattern(board, 'black')?.id, pattern);
+    assert(targetMate(entry, board));
+    assert(!targetMate({ ...entry, pattern: undefined }, board));
+    assert(
+      !targetMate(
+        {
+          ...entry,
+          pattern: pattern === 'iron-bolt' ? 'double-cannon' : 'iron-bolt',
+        },
+        board,
+      ),
+    );
+    assert.equal(mateReply(entry, [{ from: 0, to: 0 }]), null);
+  }
+}
+const isolated = library[6];
+const lights = new Set([isolated.id]);
+assert.equal(levelAccess(library, isolated, new Map(), lights), 'practice');
+for (const neighbour of [library[5], library[7]])
+  assert.equal(levelAccess(library, neighbour, new Map(), lights), 'locked');
+const cleared = new Map(library.slice(0, 6).map((p) => [p.id, 3 as const]));
+assert.equal(levelAccess(library, isolated, cleared, lights), 'level');
+assert.equal(levelAccess(library, library[7], cleared, lights), 'locked');
+console.log(
+  `✓ ${tagged.length} tagged puzzles, ${tagged.filter((p) => p.mate > 1).length} multi-move, ${groups.length} verified patterns. Practice and chapter access stay separate.`,
+);
 const pool = library.filter((p) => p.mate >= 1 && p.mate <= 3);
 const ids = new Set(pool.map((_, i) => dailyPuzzle(library, day + i)?.id));
 assert.equal(ids.size, pool.length);
@@ -102,9 +211,20 @@ assert.equal(dailyCap(storage, day + 1, puzzle.id), 3);
 saveDaily(storage, day - 2, 'a', 2);
 saveDaily(storage, day - 1, 'b', 3);
 assert.equal(streak(trainingDays(storage), day), 2);
+const challenge = (today: number) =>
+  renderToStaticMarkup(<Challenge day={today} days={trainingDays(storage)} />);
+assert.doesNotMatch(challenge(day), /data-complete|已完成/);
+assert.match(challenge(day), /2 天/);
+assert.match(challenge(day), /<b>15<\/b>/);
 assert.equal(streak(trainingDays(storage), day + 1), 0);
 saveDailyHelp(storage, day + 1, 'next', 2);
 saveDaily(storage, day, puzzle.id, 3);
+assert.match(challenge(day), /data-complete=""/);
+assert.match(challenge(day), /3 天/);
+assert.doesNotMatch(challenge(day), /已完成/);
+assert.doesNotMatch(challenge(day + 1), /data-complete|已完成/);
+assert.match(challenge(day + 1), /3 天/);
+assert.match(challenge(day + 1), /<b>16<\/b>/);
 assert.equal(trainingDays(storage).get(day)?.stars, 1);
 assert.equal(dailyCap(storage, day + 1, 'next'), 2);
 saveDaily(storage, day - 1, 'b', 1);
@@ -252,7 +372,11 @@ rememberDrill(storage, drill.key);
 rememberDrill(storage, drill.key);
 assert.deepEqual([...readDrills(storage)], [drill.key]);
 assert(![...memory.values()].join('').includes('Private'));
+const beforeSignOut = trainingSession(storage);
 clearTraining(storage);
+assert.notEqual(trainingSession(storage), beforeSignOut);
+assert(!rememberDrill(storage, drill.key, beforeSignOut));
+assert(!rememberDrill({ ...storage, setItem() {} }, drill.key));
 assert.equal(trainingDays(storage).size, 0);
 assert.equal(readDrills(storage).size, 0);
 assert.equal(dailyCap(storage, day, puzzle.id), 3);
@@ -279,6 +403,8 @@ const denied = {
 };
 assert.equal(saveDaily(denied, day, puzzle.id, 3), false);
 assert.equal(rememberDrill(denied, drill.key), false);
+assert.equal(trainingSession(denied), null);
+assert.equal(trainingSession(null), null);
 assert.equal(saveDaily(null, day, 'id', 3), false);
 clearTraining(denied);
 console.log(
@@ -335,6 +461,20 @@ await recentPerformance(
   () => true,
 );
 assert.equal(reads, 40);
+let cancelled = false;
+const late = await recentPerformance(
+  [game],
+  async () => {
+    cancelled = true;
+    return quick;
+  },
+  () => cancelled,
+);
+assert.equal(
+  late.length,
+  0,
+  'A cancelled archive read cannot populate a new book',
+);
 console.log(
   '✓ Validated cache, stale game rejection, cancellation and bounded reads',
 );
@@ -345,6 +485,7 @@ const screen = (
   data = quick,
   ply = 1,
   resume?: ReviewResume,
+  book = false,
 ) =>
   renderToStaticMarkup(
     <ReviewScreen
@@ -357,7 +498,7 @@ const screen = (
       onPly={() => {}}
       onExplore={() => {}}
       onExit={() => {}}
-      exitTo="profile"
+      exitTo={book ? 'book' : 'profile'}
       flipped
       analysis={
         {
@@ -390,6 +531,64 @@ const twoDrills = completeMoveAnalysis(
   score(400, moves[3]),
 );
 assert.equal(performanceFor(game, twoDrills, null)?.drills.length, 2);
+const questions = performanceFor(game, twoDrills, null)!.drills;
+const second = questions[1];
+assert.equal(second.ply, 4);
+assert.deepEqual(second.before, room.history[3].before);
+assert.equal(nextDrill(questions, drill.key, new Set()), second);
+assert.equal(nextDrill(questions, second.key, new Set()), questions[0]);
+assert.equal(nextDrill(questions, second.key, new Set([drill.key])), null);
+assert.equal(nextDrill(questions, 'stale', new Set()), null);
+const updatedDrill = completeMoveAnalysis(
+  first,
+  2,
+  score(-450, 'b8e8'),
+  score(450, moves[2]),
+  score(450, moves[1]),
+);
+assert.notEqual(
+  performanceFor(game, quick, updatedDrill)?.drills[0]?.key,
+  drill.key,
+);
+const bookScreen = screen(4, game, twoDrills, 3, undefined, true);
+assert.match(bookScreen, /data-book="true"/);
+assert.match(bookScreen, /第 4 步/);
+assert.match(bookScreen, /轮到黑方走/);
+assert(!bookScreen.includes('practice-picker'));
+assert(!bookScreen.includes('board-arrow best'));
+assert(!bookScreen.includes('commentary-card'));
+assert(!screen(4, setup, twoDrills, 3, undefined, true).includes('data-book'));
+const book = (
+  pending: typeof questions,
+  done: typeof questions,
+  reviewed = 1,
+  unreviewed?: ArchivedGame,
+) =>
+  renderToStaticMarkup(
+    <MistakeBook
+      pending={pending}
+      done={done}
+      reviewed={reviewed}
+      unreviewed={unreviewed}
+      syncError={false}
+      onOpenings={() => {}}
+    />,
+  );
+const list = book(questions, []);
+assert.match(list, /第 4 步/);
+assert.match(list, /黑方/);
+assert.match(list, /Opponent-Private/);
+assert.match(list, /back=book&amp;drill=4/);
+assert.match(list, /开局专练/);
+assert(!list.includes('b8e8'));
+assert(!list.includes('h8e8'));
+assert.match(book([], [], 0), /先下完一盘标准对局/);
+assert.match(book([], [], 0, game), /复盘最近一局未分析的棋/);
+assert.match(book([], []), /已复盘的对局中没有待练错着/);
+assert.match(book([], questions), /错题已全部纠正/);
+console.log(
+  '✓ Book source positions, next pending move, fresh analysis, assisted feedback and session isolation',
+);
 assert.match(
   screen(4, game, twoDrills, 3),
   /value="4" selected/,
@@ -420,23 +619,48 @@ for (const locale of LOCALES) {
       <GameLobby
         signedIn={false}
         friendDisabled={false}
-        onCreate={() => {}}
-        onExplore={() => {}}
+        openCard={null}
+        onOpen={() => {}}
+        onMap={() => {}}
       />
-      <GrowthPanel games={[game]} />
+      <LeisureOptions onPlay={() => {}} />
+      <GrowthPanel games={[game]} practice detail={null} onDetail={() => {}} />
+      <GrowthPanel
+        games={[game]}
+        practice
+        detail="gallery"
+        onDetail={() => {}}
+      />
       <Trend results={recent} />
     </LocaleProvider>,
   );
   assert(markup.includes('class="lobby-choices"'));
+  assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 4);
+  assert(markup.includes(t(locale, 'practice.start')));
+  assert(!markup.includes('class="ai-level"'));
+  assert(markup.includes('href="./ai/"'));
   assert(markup.includes('class="lobby-endgames-map"'));
+  assert(markup.includes('href="./ai/?endgames"'));
   assert(markup.includes('class="lobby-daily"'));
-  assert(markup.includes('class="day-streak"'));
+  assert(markup.includes('class="club-fire"'));
+  assert(!markup.includes(t(locale, 'lobby.explore')));
+  assert(markup.includes('href="./ai/?edit"'));
+  assert(
+    markup.includes(t(locale, 'lobby.flip')) &&
+      markup.includes(t(locale, 'lobby.hidden')),
+  );
+  assert(!markup.includes(t(locale, 'lobby.soon')));
+  assert(
+    markup.includes(t(locale, 'leisure.firstFlip')) &&
+      markup.includes(t(locale, 'leisure.firstMove')),
+  );
+  assert(markup.includes(t(locale, 'practice.mates')));
   assert(markup.includes(t(locale, 'growth.title')));
   assert(markup.includes(t(locale, 'growth.daily')));
   assert(markup.includes(t(locale, 'pattern.iron-bolt')));
   assert(markup.includes(t(locale, 'pattern.screen-horses')));
   assert(markup.includes('href="./ai/?daily"'));
-  assert(markup.includes('game=ai%3Atest%3A1&amp;back=practice'));
+  assert(markup.includes('game=ai%3Atest%3A1&amp;back=me'));
   assert(!markup.includes('NaN'));
 }
 console.log(

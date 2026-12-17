@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  canUndoAiTurn,
   createAiMatch,
   playAiMove,
   undoAiTurn,
   resignAiMatch,
   ruleSafeMoves,
   loadAiSetup,
+  aiLaunch,
+  parseAiLaunch,
   saveAiSetup,
   AI_SETUP_KEY,
   slipMove,
@@ -31,6 +34,15 @@ import {
   engineThreads,
   parseEngineLine,
 } from '../lib/ai-game';
+import { CLASSICS } from '../lib/classics';
+import { OPENING_PATTERNS, MATE_PATTERNS } from '../lib/patterns';
+import {
+  createOpeningMatch,
+  openingFor,
+  openingQuery,
+  openingReply,
+  parseOpeningLaunch,
+} from '../lib/opening-practice';
 import { initialBoard, type Board } from '../lib/xiangqi';
 import { BrowserEngine } from '../lib/ai-engine';
 
@@ -81,6 +93,92 @@ void test('Black undo keeps the initial AI move and returns control to black', (
     assert.equal(undo.room.turn, 'black');
     assert.equal(undo.room.history.length, 1);
     assert.deepEqual(undo.room.board, opening.room.board);
+  }
+});
+void test('Opening practice lets the computer complete each line once and never undoes the setup', () => {
+  for (const id of OPENING_PATTERNS) {
+    const opening = openingFor(id)!;
+    const entry = CLASSICS.find((item) => item.id === id)!;
+    const query = new URLSearchParams(openingQuery(opening, 'starter'));
+    assert.deepEqual(parseOpeningLaunch(query), {
+      ...opening,
+      level: 'starter',
+    });
+    for (const level of ['starter', 'grandmaster'] as const) {
+      const setup = createOpeningMatch(opening, level, 2);
+      assert.equal(setup.level, level);
+      assert.equal(setup.room.round, 2);
+      assert.equal(setup.room.history.length, entry.moves.length - 1);
+      assert(!canUndoAiTurn(setup));
+      assert.equal(undoAiTurn(setup), setup);
+      const reply = openingReply(opening, setup)!;
+      assert.deepEqual(reply, entry.moves.at(-1));
+      assert.equal(openingReply(opening, resignAiMatch(setup)), null);
+      const ready = playAiMove(setup, ...reply);
+      assert.equal(ready.room.turn, ready.human);
+      assert.equal(ready.human, entry.moves.length === 1 ? 'black' : 'red');
+      assert.deepEqual(
+        ready.room.history.map(({ from, to }) => [from, to]),
+        entry.moves,
+      );
+      assert.equal(openingReply(opening, ready), null);
+      assert.equal(undoAiTurn(ready), ready);
+      assert(!canUndoAiTurn(resignAiMatch(ready)));
+      const pending =
+        ready.human === 'red'
+          ? playAiMove(ready, 54, 45)
+          : playAiMove(ready, 27, 36);
+      assert.equal(openingReply(opening, pending), null);
+      const answered =
+        ready.human === 'red'
+          ? playAiMove(pending, 27, 36)
+          : playAiMove(pending, 54, 45);
+      for (const game of [pending, answered, resignAiMatch(answered)]) {
+        assert(canUndoAiTurn(game));
+        const undone = undoAiTurn(game);
+        assert.equal(undone.room.turn, ready.human);
+        assert.equal(historyPosition(undone.room), historyPosition(ready.room));
+        assert(!canUndoAiTurn(undone));
+      }
+    }
+  }
+});
+void test('Central Cannon starts from the standard board and accepts either black reply', () => {
+  const opening = openingFor('central-cannon')!;
+  const start = createOpeningMatch(opening, 'novice');
+  assert.deepEqual(start.room.board, initialBoard());
+  const ready = playAiMove(start, ...openingReply(opening, start)!);
+  assert.equal(ready.room.history[0].text, '炮二平五');
+  for (const token of ['h10g8', 'h8e8']) {
+    const { from, to } = engineMove(token)!;
+    const played = playAiMove(ready, from, to);
+    assert.equal(
+      historyPosition(played.room),
+      'position startpos moves h3e3 ' + token,
+    );
+    assert.equal(played.room.turn, 'red');
+    assert.equal(openingReply(opening, played), null);
+  }
+  assert.equal(createAiMatch('black', 'novice').preset, undefined);
+});
+void test('Mates, unknown patterns and links for other game modes do not launch opening practice', () => {
+  const parse = (query: string) =>
+    parseOpeningLaunch(new URLSearchParams(query));
+  assert.equal(parse('?opening=central-cannon')?.level, 'medium');
+  for (const id of [...MATE_PATTERNS, '', 'other', 'constructor']) {
+    assert.equal(parse('?opening=' + id), null);
+  }
+  for (const mode of [
+    'moves=h3e3',
+    'game=one',
+    'edit',
+    'endgames',
+    'endgame=b-one',
+    'mate=b-one',
+    'daily',
+    'level=constructor',
+  ]) {
+    assert.equal(parse('?opening=central-cannon&' + mode), null);
   }
 });
 void test('Undo reopens a resigned game, including resignation before the first move', () => {
@@ -680,6 +778,24 @@ void test('the weakest levels slip now and then, the others never', () => {
     assert.equal(slipMove(room, AI_LEVELS[level], draws(0, 0)), null);
   // The ladder runs weakest first, the two slipping levels at its foot.
   assert.deepEqual(Object.keys(AI_LEVELS).slice(0, 2), ['starter', 'novice']);
+});
+
+void test('lobby launches carry only a valid side and level', () => {
+  for (const human of ['red', 'black'] as const)
+    for (const level of Object.keys(AI_LEVELS) as (keyof typeof AI_LEVELS)[])
+      assert.deepEqual(parseAiLaunch(aiLaunch({ human, level })), {
+        human,
+        level,
+      });
+  for (const hash of [
+    '',
+    '#play=red',
+    '#play=black.fake',
+    '#play=red.constructor',
+    '#play=red.easy.extra',
+    '#play=blue.easy',
+  ])
+    assert.equal(parseAiLaunch(hash), null);
 });
 
 void test('the setup opens on the level and side last started with', () => {

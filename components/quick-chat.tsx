@@ -53,6 +53,7 @@ export default function QuickChat({
   messages,
   you,
   names,
+  authors,
   participant,
   busy,
   chat,
@@ -64,6 +65,8 @@ export default function QuickChat({
   messages: PublicRoom['chat'];
   you: Side | null;
   names?: PublicRoom['players'];
+  /** Seat names without colours, including before the first flip. */
+  authors?: Record<Side, string>;
   participant: boolean;
   busy: boolean;
   chat: string;
@@ -73,7 +76,9 @@ export default function QuickChat({
 }) {
   const { t } = useLocale();
   const off = !participant || busy;
-  const log = <ChatLog messages={messages} you={you} names={names} />;
+  const log = (
+    <ChatLog messages={messages} you={you} names={names} authors={authors} />
+  );
   const phrases = PHRASES.map((id) => (
     <button
       key={id}

@@ -89,6 +89,16 @@ export function pauseLeft(pause: number, elapsed: number): number {
 // The level and side last started with, so the setup opens on them again.
 export const AI_SETUP_KEY = 'chuhan-ai-setup';
 export type AiSetup = { level: AiLevel; human: Side };
+// The lobby hands this choice to the isolated AI page even when storage
+// is blocked. A fragment stays in the browser and is consumed on arrival.
+export function aiLaunch({ human, level }: AiSetup) {
+  return `#play=${human}.${level}`;
+}
+export function parseAiLaunch(hash: string): AiSetup | null {
+  const launch = /^#play=(red|black)\.([a-z]+)$/.exec(hash);
+  if (!launch || !Object.hasOwn(AI_LEVELS, launch[2])) return null;
+  return { human: launch[1] as Side, level: launch[2] as AiLevel };
+}
 type SetupStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export function loadAiSetup(storage: SetupStorage | null): AiSetup {
   const setup: AiSetup = { level: 'medium', human: 'red' };
@@ -126,6 +136,8 @@ export type AiMatch = {
   human: Side;
   level: AiLevel;
   revision: number;
+  /** Prescribed opening plies. The first human decision comes after them. */
+  preset?: number;
   /** How many moves had been played when the AI last offered a draw. */
   drawOfferedAt?: number;
 };
@@ -180,13 +192,21 @@ export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
   return { ...match, room, revision: match.revision + 1 };
 }
 
+export function canUndoAiTurn({ room, human, preset }: AiMatch) {
+  if (preset) return room.history.length > preset;
+  return !!room.result || room.history.some((m) => m.side === human);
+}
+
 /** Undo to the human's previous decision, including a pending AI reply. */
 export function undoAiTurn(match: AiMatch): AiMatch {
-  if (!match.room.history.length && !match.room.result) return match;
+  if (!canUndoAiTurn(match)) return match;
   const room = copyRoom(match.room);
   do {
     applyAction(room, match.human, { action: 'undo' }, Date.now());
-  } while (room.history.length && room.turn !== match.human);
+  } while (
+    room.history.length > (match.preset ?? 0) &&
+    room.turn !== match.human
+  );
   return { ...match, room, revision: match.revision + 1 };
 }
 export function resignAiMatch(match: AiMatch): AiMatch {

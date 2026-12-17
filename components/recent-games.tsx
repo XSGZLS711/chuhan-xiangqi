@@ -1,10 +1,10 @@
 /* oxlint-disable next/no-html-link-for-pages -- Archive review opens the isolated AI document. */
 import { useEffect, useState } from 'react';
-import { History, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { archiveLabel, type ArchivedGame } from '@/lib/archive';
 import { gameArchive } from '@/lib/archive-storage';
 import { syncAccountArchive } from '@/lib/archive-sync';
-import { formatDateTime, reasonText } from '@/lib/i18n';
+import { formatDateTime, localeMeta, reasonText } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 
 /** The finished games this browser keeps, merged with the account's when signed in. */
@@ -61,18 +61,42 @@ export default function RecentGames({
   recent: ReturnType<typeof useRecentGames>;
 }) {
   const { locale, t, tn } = useLocale();
-  const [all, setAll] = useState(false);
+  const [index, setIndex] = useState(0);
+  const pages = Math.ceil(games.length / 3);
+  const page = Math.min(index, Math.max(0, pages - 1));
+  const date = new Intl.DateTimeFormat(localeMeta(locale).intl, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
   return (
     <section className="recent-games" aria-labelledby="recent-title">
-      <h2 id="recent-title">
-        <History size={18} /> {t('recent.title')}{' '}
-        {games.length > 3 && (
-          <button aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? t('dialog.close') : t('growth.more')}
-            <ChevronRight size={15} />
-          </button>
+      <div className="recent-head">
+        <h2 id="recent-title">{t('recent.title')}</h2>
+        {pages > 1 && (
+          <div className="recent-pages">
+            <button
+              aria-label={t('recent.prev')}
+              disabled={page === 0}
+              onClick={() => setIndex(page - 1)}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <output>
+              {page + 1} / {pages}
+            </output>
+            <button
+              aria-label={t('recent.next')}
+              disabled={page === pages - 1}
+              onClick={() => setIndex(page + 1)}
+            >
+              <ChevronRight size={20} />
+            </button>
+          </div>
         )}
-      </h2>
+      </div>
       <p className="sr-only">
         {t(signedIn ? 'recent.synced' : 'recent.local')}
       </p>
@@ -83,15 +107,38 @@ export default function RecentGames({
         <p>{t('recent.loading')}</p>
       ) : games.length ? (
         <ul>
-          {(all ? games : games.slice(0, 3)).map((game) => {
+          {games.slice(page * 3, page * 3 + 3).map((game) => {
             const label = archiveLabel(game, locale);
+            const draw = game.result.winner === 'draw';
+            const outcome = draw
+              ? 'draw'
+              : !game.viewerSide
+                ? 'watched'
+                : game.viewerSide === game.result.winner
+                  ? 'won'
+                  : 'lost';
             return (
               <li key={game.id}>
                 <a href={`./ai/?game=${encodeURIComponent(game.id)}&back=me`}>
-                  <span>
-                    <strong>{label.opponent}</strong>
+                  <span
+                    className="archive-result"
+                    data-outcome={outcome}
+                    title={reasonText(locale, game.result.reason)}
+                  >
+                    {draw && locale === 'zh'
+                      ? t('result.tally.drawn')
+                      : label.result}
+                  </span>
+                  <span className="recent-info">
+                    <strong className="player-name">{label.opponent}</strong>
                     <small>
-                      {formatDateTime(locale, game.date)} ·{' '}
+                      <time
+                        dateTime={game.date}
+                        title={formatDateTime(locale, game.date)}
+                      >
+                        {date.format(new Date(game.date))}
+                      </time>{' '}
+                      ·{' '}
                       {t(
                         game.mode.kind === 'ai'
                           ? 'recent.mode.ai'
@@ -99,12 +146,6 @@ export default function RecentGames({
                       )}{' '}
                       · {tn('recent.moves', game.moves.length)}
                     </small>
-                  </span>
-                  <span
-                    className="archive-result"
-                    title={reasonText(locale, game.result.reason)}
-                  >
-                    {label.result}
                   </span>
                   <ChevronRight size={17} />
                 </a>

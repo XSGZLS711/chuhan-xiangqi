@@ -5,6 +5,7 @@ import QuickChat, { type QuickSay } from '@/components/quick-chat';
 import type { PublicRoom } from '@/lib/game';
 import type { Side } from '@/lib/xiangqi';
 import {
+  GitBranch,
   MessageCircle,
   Undo2,
   Handshake,
@@ -35,6 +36,9 @@ export default function MobileDock({
   canResign,
   viewportStyle,
   onRecord,
+  exploring,
+  canExplore,
+  onExplore,
   onUndo,
   onDraw,
   onResign,
@@ -53,6 +57,9 @@ export default function MobileDock({
   canResign: boolean;
   viewportStyle?: CSSProperties;
   onRecord: () => void;
+  exploring: boolean;
+  canExplore: boolean;
+  onExplore: () => void;
   onUndo: () => void;
   onDraw: () => void;
   onResign: () => void;
@@ -91,15 +98,13 @@ export default function MobileDock({
               <Flag />
               {t('play.resign')}
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={onRecord}>
+              <ScrollText />
+              {t('dock.moves')}
+            </DropdownMenuItem>
           </>
         }
         actions={[
-          {
-            key: 'record',
-            icon: <ScrollText size={21} />,
-            label: t('dock.moves'),
-            onClick: onRecord,
-          },
           {
             key: 'chat',
             icon: <MessageCircle size={21} />,
@@ -114,6 +119,14 @@ export default function MobileDock({
             label: t('play.undo'),
             disabled: !canUndo,
             onClick: onUndo,
+          },
+          {
+            key: 'explore',
+            icon: <GitBranch size={21} />,
+            label: t(exploring ? 'dock.back' : 'play.explore'),
+            active: exploring,
+            disabled: !canExplore,
+            onClick: onExplore,
           },
         ]}
       />

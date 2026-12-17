@@ -32,7 +32,8 @@ const aiIsolationHeaders = {
     };
   }) {
     server.middlewares.use((req, res, next) => {
-      if (req.url?.startsWith('/ai')) {
+      const path = req.url?.split('?')[0];
+      if (path === '/' || path === '/index.html' || path?.startsWith('/ai')) {
         res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       }
@@ -166,6 +167,20 @@ export default defineConfig({
     aiIsolationHeaders,
     react(),
     cloudflare(),
+    // Vite replaces the two entry tags in a build. Keep the same render
+    // timing as in development so pagereveal can match the puzzle to its tile.
+    {
+      name: 'puzzle-entry',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html) =>
+          html.replace(
+            '<script type="module" crossorigin src=',
+            '<script type="module" blocking="render" crossorigin src=',
+          ),
+      },
+    },
     roomPreload,
     serviceWorker,
   ],

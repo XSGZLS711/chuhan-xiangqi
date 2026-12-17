@@ -16,7 +16,6 @@ export {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
-export { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 export {
   AlertDialog,
   AlertDialogContent,
@@ -34,3 +33,8 @@ export {
   SelectItem,
 } from '@/components/ui/select';
 export { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+export { default as ClubDialogContent } from '@/components/club-dialog';
+export { default as LeisureTable } from '@/components/leisure-table';
+export { default as LeisureOptions } from '@/components/leisure-options';
+export { LobbyAiSetup } from '@/components/ai-setup';
+export { OpeningTable } from '@/components/leisure-table';

@@ -1,5 +1,11 @@
-import { engineMove, squareToEngine } from './ai-game';
+import {
+  createAiMatch,
+  engineMove,
+  squareToEngine,
+  type AiLevel,
+} from './ai-game';
 import { AppError } from './errors';
+import { applyAction } from './game';
 import { playerName, reasonText, sideName, t, type Locale } from './i18n';
 import { historyMoveText, moveText, type NotationStyle } from './notation';
 import {
@@ -9,6 +15,7 @@ import {
   START_FEN,
   type Position,
 } from './position';
+import { NAME } from './tokens';
 import {
   legalMove,
   moveBoard,
@@ -29,7 +36,39 @@ export type ImportedRecord = {
   style: RecordStyle | null;
 };
 
-const NUM = '一二三四五六七八九1-9１-９';
+/** Keep the legal prefix and the range in the original text for inline correction.
+ * The public error code and message are still the same as any other record error. */
+export class RecordMoveError extends AppError {
+  constructor(
+    readonly prefix: ImportedRecord,
+    readonly token: string,
+    readonly offset: number,
+  ) {
+    super('record-move', { n: prefix.moves.length + 1, move: token });
+  }
+}
+
+/** Preview and replay stop at the same position, even for a record that carries
+ * on after a repetition, a draw by material or another decided game. */
+export function replayRecord(
+  record: ImportedRecord,
+  level: AiLevel = 'medium',
+) {
+  const match = createAiMatch('red', level, 1, record.start);
+  const { room } = match;
+  room.players = {
+    red: { id: 'red', name: NAME.player },
+    black: { id: 'black', name: NAME.player },
+  };
+  for (const move of record.moves) {
+    if (room.result) break;
+    applyAction(room, room.turn, { action: 'move', ...move }, room.createdAt);
+  }
+  return match;
+}
+
+// Recognise out-of-range numbers too: a typo is a move to correct, not a comment.
+const NUM = '零一二三四五六七八九十0-9０-９';
 const PIECE = '帅帥将將仕士相象車车俥伡马馬傌炮砲包兵卒';
 // A move in Chinese is four characters: the piece and its file, or a place among same pieces
 // (前 front, 中 middle, 后 rear, or a number) before or after the piece; then 进 forward,
@@ -39,13 +78,15 @@ const CHINESE = new RegExp(
   'g',
 );
 // WXF: `C2=5`, `H8+7`, same pieces on a file as `+R+1` / `-P=4` / `2P+1`; some write `.` for `=`.
+// Capture the token after its boundary instead of using lookbehind (Safari 13).
 const WXF =
-  /(?<![A-Za-z])(?:[+-]|[1-5](?=[KAEBHNRCP][+\-=.]))?[KAEBHNRCP][1-9+-]?[+\-=.][1-9](?![\d])/g;
+  /(?:^|[^A-Za-z])((?:[+-]|[1-5](?=[KAEBHNRCP][+\-=.]))?[KAEBHNRCP][0-9+-]?[+\-=.]\d+)(?!\d)/g;
 // Vietnamese: `P2-5`, `M2.3`, `X1/1`, same pieces as `Pt/1`, `Bg.1`, `2B-4`.
 const VIETNAMESE =
-  /(?<![\p{L}])(?:[1-5](?=B))?(?:Tg|[SMXPBT])(?:[1-9]|[tsg])?[./-][1-9](?!\d)/gu;
-const ICCS = /(?<![A-Za-z\d])([a-i])([0-9])-?([a-i])([0-9])(?![A-Za-z\d])/gi;
-const UCI = /(?<![A-Za-z\d])([a-i])(10|[1-9])([a-i])(10|[1-9])(?![A-Za-z\d])/g;
+  /(?:^|[^\p{L}])((?:[1-5](?=B))?(?:Tg|[SMXPBT])(?:[0-9]|[tsg])?[./-]\d+)(?!\d)/gu;
+const ICCS = /(?:^|[^A-Za-z\d])([a-i]\d-?[a-i]\d)(?![A-Za-z\d])/gi;
+const UCI =
+  /(?:^|[^A-Za-z\d])([a-i](?:10|[1-9])[a-i](?:10|[1-9]))(?![A-Za-z\d])/g;
 
 const DIGITS: Record<string, string> = {};
 '一二三四五六七八九'.split('').forEach((c, i) => (DIGITS[c] = String(i + 1)));
@@ -144,23 +185,37 @@ function engineMoveIn(token: string, style: 'uci' | 'iccs') {
     : null;
 }
 
-// A FEN anywhere in the text: ten ranks of pieces and digits, then the side to move.
+// A FEN anywhere in the text. Leave validation of a supplied side to parseFen
+// so a stray letter is not silently treated as red to move.
 const FEN_IN_TEXT =
-  /([rnbakcpehRNBAKCPEH1-9]{1,9}(?:\/[rnbakcpehRNBAKCPEH1-9]{1,9}){9})(?:\s+([wrbWRB])\b)?/;
+  /([rnbakcpehRNBAKCPEH1-9]{1,9}(?:\/[rnbakcpehRNBAKCPEH1-9]{1,9}){9})(?:\s+([A-Za-z])\b)?/;
 
 /** The moves of `text` in one style from `start`: as many as are legal in a row, and the
  * first one that is not. */
 function readMoves(start: Position, text: string, style: RecordStyle) {
   const moves: { from: number; to: number }[] = [];
   let { board, turn } = start;
-  for (const match of text.matchAll(PATTERN[style])) {
-    const move = readMove(board, turn, match[0], style);
-    if (!move) return { moves, failed: match[0] };
+  // A final digit can also be the boundary of the next move in a compact
+  // record (C2=5H8+7). Reuse that one character on a local pattern.
+  const pattern = new RegExp(PATTERN[style]);
+  let match;
+  while ((match = pattern.exec(text))) {
+    if (style === 'wxf' || style === 'vietnamese') pattern.lastIndex--;
+    const token = match[1] ?? match[0];
+    const move = readMove(board, turn, token, style);
+    if (!move)
+      return {
+        moves,
+        failed: {
+          token,
+          offset: match.index + match[0].length - token.length,
+        },
+      };
     moves.push(move);
     board = moveBoard(board, move.from, move.to);
     turn = opposite(turn);
   }
-  return { moves, failed: null as string | null };
+  return { moves, failed: null };
 }
 
 /** A game record pasted as text: a FEN, a share link, or a list of moves in Chinese, WXF,
@@ -168,7 +223,7 @@ function readMoves(start: Position, text: string, style: RecordStyle) {
  * names, results and comments in between are skipped. Throws an `AppError` when nothing
  * can be read, or naming the first move that cannot be played. */
 export function parseRecord(text: string): ImportedRecord {
-  const link = parseRecordLink(text.trim());
+  const link = parseRecordLink(text);
   if (link) return link;
   // A FEN is read before anything else, and a link, a comment or a variation in brackets is
   // dropped so its letters are not read as moves.
@@ -176,9 +231,12 @@ export function parseRecord(text: string): ImportedRecord {
   const start = fen
     ? parseFen(`${fen[1]} ${fen[2] ?? 'w'}`)
     : parseFen(START_FEN);
-  const body = (fen ? text.replace(fen[0], ' ') : text)
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\{[^}]*\}|\([^)]*\)|\[[^\]]*\]/g, ' ');
+  // Mask ignored text in place. A repeated illegal token must select its own
+  // occurrence even after multi-line comments and variations.
+  const mask = (part: string) => ' '.repeat(part.length);
+  const body = (fen ? text.replace(fen[0], mask) : text)
+    .replace(/https?:\/\/\S+/g, mask)
+    .replace(/\{[^}]*\}|\([^)]*\)|\[[^\]]*\]/g, mask);
   // The style that reads the most moves wins, a clean read before one that stops at a move
   // it cannot play; that move is then the one to fix.
   let best: ReturnType<typeof readMoves> & { style: RecordStyle } = {
@@ -199,10 +257,11 @@ export function parseRecord(text: string): ImportedRecord {
       best = read;
   }
   if (best.failed)
-    throw new AppError('record-move', {
-      n: best.moves.length + 1,
-      move: best.failed,
-    });
+    throw new RecordMoveError(
+      { start, moves: best.moves, style: best.style },
+      best.failed.token,
+      best.failed.offset,
+    );
   if (!fen && !best.moves.length) throw new AppError('record-empty');
   return {
     start,
@@ -239,12 +298,13 @@ export function recordLink(
 /** The game a share link (or just its query) holds, or null when it is not one. Throws when
  * it is one but its position or moves are not right. */
 export function parseRecordLink(text: string): ImportedRecord | null {
+  const source = text.trim();
   let query: URLSearchParams;
   try {
-    query = /^https?:\/\//.test(text)
-      ? new URL(text).searchParams
-      : text.startsWith('?')
-        ? new URLSearchParams(text)
+    query = /^https?:\/\//.test(source)
+      ? new URL(source).searchParams
+      : source.startsWith('?')
+        ? new URLSearchParams(source)
         : new URLSearchParams('');
   } catch {
     return null;
@@ -255,10 +315,14 @@ export function parseRecordLink(text: string): ImportedRecord | null {
   const start = parseFen(fen ?? START_FEN);
   const moves: { from: number; to: number }[] = [];
   let { board, turn } = start;
+  const field = /[?&]moves=([^&#]*)/.exec(text);
+  let offset = field ? field.index + '?moves='.length : -1;
   for (const token of (tokens ?? '').split(/[\s,]+/).filter(Boolean)) {
+    if (offset >= 0) offset = text.indexOf(token, offset);
     const move = engineMove(token);
     if (!move || !legalMove(board, move.from, move.to, turn))
-      throw new AppError('record-move', { n: moves.length + 1, move: token });
+      throw new RecordMoveError({ start, moves, style: 'uci' }, token, offset);
+    if (offset >= 0) offset += token.length;
     moves.push(move);
     board = moveBoard(board, move.from, move.to);
     turn = opposite(turn);

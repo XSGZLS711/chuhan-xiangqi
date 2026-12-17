@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import './effect-settings.test';
 import './patterns.test';
+import './lobby-life.test';
 import {
   cannonScreen,
   dealDelay,
@@ -18,6 +19,7 @@ import {
   endingKey,
   updateFeedback,
   resultEffect,
+  leisureResultEffect,
   STAMP_TIMING,
   stampDelay,
   stampDuration,
@@ -110,6 +112,9 @@ test('每种棋子各有走法：马踏日、炮翻山、车冲锋，其余滑�
   // The red cannon on file 7 takes the black horse over the black cannon.
   assert.equal(moveStyle(initial, 70, 7), 'leap');
   assert.equal(cannonScreen(initial, 70, 7), 25);
+  // An old snapshot can have a cannon where a horse moved after a takeback.
+  assert.equal(cannonScreen(moveBoard(initial, 82, 63), 64, 81), null);
+  assert.equal(cannonScreen(initial, 64, 100), null);
   // A cannon that only moves glides; so do short chariot moves.
   assert.equal(moveStyle(initial, 70, 67), 'glide');
   assert.equal(moveStyle(initial, 81, 72), 'glide');
@@ -340,6 +345,30 @@ test('认输、超时、困毙与和棋不会误显示绝杀', () => {
     // The stamp names the ending; the loser must never see a victory title.
     assert.equal(effect.title, title);
     assert(effect.detail.includes(result.reason));
+  }
+});
+test('娱乐局用真实终局原因落印，吃光棋子保留重击但不写绝杀', () => {
+  for (const [reason, kind, title] of [
+    ['general', 'mate', '绝杀'],
+    ['mate', 'mate', '绝杀'],
+    ['empty', 'mate', '终局'],
+    ['blocked', 'result', '困毙'],
+    ['resign', 'result', '认输'],
+  ] as const) {
+    const effect = leisureResultEffect({ winner: 'black', reason }, title);
+    assert.equal(effect.kind, kind);
+    assert.equal(effect.title, title);
+    assert.equal(effect.side, 'black');
+  }
+  for (const reason of ['agreed', 'quiet', 'repeat'] as const) {
+    const effect = leisureResultEffect(
+      { winner: 'draw', reason },
+      'Draw',
+      'en',
+    );
+    assert.equal(effect.kind, 'result');
+    assert.equal(effect.title, 'Draw');
+    assert.equal(effect.side, undefined);
   }
 });
 test('终局后轮询与消息不会重复终局动画', () => {

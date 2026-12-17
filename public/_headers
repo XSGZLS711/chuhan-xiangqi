@@ -1,5 +1,11 @@
-# The AI room runs a WebAssembly engine that needs SharedArrayBuffer, so it must
-# be cross-origin isolated. The engine files below /ai/ need the same headers.
+# The lobby can run the daily board in place. Both entry documents and
+# the engine files need isolation for SharedArrayBuffer.
+/
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+/index.html
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
 /ai
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp

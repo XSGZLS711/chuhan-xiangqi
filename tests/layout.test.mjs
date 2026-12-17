@@ -19,7 +19,10 @@ const list = (name, all) =>
     ? all.filter((value) => option(name).split(',').includes(String(value)))
     : all;
 const LOCALES = list('locale', ['zh', 'en', 'vi']);
-const WIDTHS = list('width', [320, 360, 375, 390, 412, 430, 768, 1024, 1280]);
+const WIDTHS = list(
+  'width',
+  [320, 360, 375, 390, 412, 430, 440, 768, 1024, 1280],
+);
 const JOBS = Number(option('jobs')) || Math.min(6, availableParallelism());
 const OUT = 'work/layout';
 // A real device at each width. Phones and the tablet are emulated as touch screens with a
@@ -35,6 +38,7 @@ const DEVICES = {
   390: { height: 844, phone: true, visible: 664 },
   412: { height: 915, phone: true, visible: 780 },
   430: { height: 932, phone: true, visible: 800 },
+  440: { height: 956, phone: true, visible: 770 },
   768: { height: 1024, phone: true },
   1024: { height: 768, phone: false },
   1280: { height: 800, phone: false },
@@ -44,7 +48,7 @@ const DEVICES = {
 // several times as long).
 const GROUPS = [
   [320, 360, 375, 390],
-  [412, 430, 768],
+  [412, 430, 440, 768],
   [1024, 1280],
 ]
   .map((group) => group.filter((width) => WIDTHS.includes(width)))
@@ -528,15 +532,27 @@ function inspect({ width, popup, centered }) {
         detail: `左边距 ${px(left)}，右边距 ${px(right)}，差 ${px(Math.abs(left - right))}`,
       });
   }
+  if (root.matches('.club-dialog')) {
+    const box = root.getBoundingClientRect();
+    if (
+      Math.abs(box.top - (innerHeight - box.bottom)) > 1 ||
+      Math.min(box.left, box.top) < 12
+    )
+      problems.push({
+        kind: '首页卡片弹窗应在屏幕中央，四边留空',
+        element: describe(root),
+        detail: `边距左 ${px(box.left)}，上 ${px(box.top)}，下 ${px(innerHeight - box.bottom)}`,
+      });
+  }
   // The create dialog holds all it has on every screen, without scrolling.
-  if (
-    root.matches('.create-dialog') &&
-    root.scrollHeight > root.clientHeight + 1
-  )
+  const create = root.matches('.create-dialog')
+    ? root
+    : root.querySelector('.create-dialog');
+  if (create && create.scrollHeight > create.clientHeight + 1)
     problems.push({
       kind: '弹窗需要上下滚动',
-      element: describe(root),
-      detail: `scrollHeight ${root.scrollHeight} > clientHeight ${root.clientHeight}`,
+      element: describe(create),
+      detail: `scrollHeight ${create.scrollHeight} > clientHeight ${create.clientHeight}`,
     });
   sideways(root);
   buttons(root);
@@ -609,6 +625,58 @@ async function press(page, icon, menus) {
   await item.click();
 }
 
+// A local calendar day with a one-move challenge. Let the game write
+// today's record, then roll the still-open lobby into the following day.
+async function dailyReturn(page) {
+  const noon = (n) => new Date(2026, 11, n, 12);
+  await page.clock.setFixedTime(noon(16));
+  await page.goto('/');
+  await page.locator('.lobby-daily').waitFor();
+  const today = Date.UTC(2026, 11, 16) / 86400000;
+  await page.evaluate(
+    (day) =>
+      localStorage.setItem(
+        'chuhan-training-days-v1',
+        JSON.stringify([1, 2, 3].map((n) => [day - n, 'test', 3])),
+      ),
+    today,
+  );
+  await page.reload();
+  const check = async (date, days, complete) => {
+    await page.waitForFunction(
+      (n) =>
+        document.querySelector('.club-calendar b')?.textContent === String(n),
+      date,
+    );
+    const state = await page.locator('.lobby-daily').evaluate((el) => ({
+      label: el.innerText,
+      days: el.querySelector('.club-fire').textContent,
+      color: getComputedStyle(el.querySelector('.club-spark-body')).stopColor,
+    }));
+    if (
+      state.label.includes('已完成') ||
+      state.days !== days + ' 天' ||
+      state.color !== (complete ? 'rgb(255, 30, 39)' : 'rgb(165, 165, 165)')
+    )
+      throw new Error(
+        '日期、连续天数或火花颜色不正确 ' + JSON.stringify(state),
+      );
+  };
+  await check(16, 3, false);
+  await page.locator('.lobby-daily').click();
+  await page.locator('.puzzle-answer:visible').click();
+  await page.locator('.daily-answer .primary-button').click();
+  await page.locator('.puzzle-result .primary-button').click();
+  await check(16, 4, true);
+  await page.reload();
+  await check(16, 4, true);
+  await page.clock.setFixedTime(noon(17));
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await check(17, 4, false);
+}
+
 // ── One language, one group of widths, signed in or out, the club or the AI page ──
 const results = [];
 const allowedList = [];
@@ -661,22 +729,305 @@ async function session(task, base, rooms, states) {
     await page.screenshot({ path: file }).catch(() => {});
     return file;
   };
+  // Installed windows can put system bars inside the layout viewport.
+  // Also exercise a visual resize without a matching CSS viewport resize.
+  async function checkPhone(view, selector) {
+    const sizes = [
+      [320, 568, 24, 24],
+      // The system can change insets without a window or visual resize.
+      [320, 667, 0, 0],
+      [320, 667, 44, 34],
+      [360, 788, 32, 24],
+      [412, 760, 24, 24],
+      [430, 650, 24, 24],
+      [440, 956, 62, 34],
+      [390, 780, 0, 0, 90],
+      [360, 720, 0, 0, 160],
+      [320, 720, 24, 24, 152],
+    ].filter(([width]) => widths.includes(width));
+    if (!sizes.length) return;
+    const cdp = await context.newCDPSession(page);
+    const original = page.viewportSize();
+    try {
+      for (const [width, height, top, bottom, covered = 0] of sizes) {
+        await page.setViewportSize({ width, height });
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+          insets: { top, bottom },
+        });
+        if (covered)
+          await page.evaluate((height) => {
+            Object.defineProperty(visualViewport, 'height', {
+              configurable: true,
+              value: height,
+            });
+            visualViewport.dispatchEvent(new Event('resize'));
+          }, height - covered);
+        await finish(page);
+        checks++;
+        const issue = await page.evaluate(
+          ({ selector, width, top, bottom }) => {
+            const limit = visualViewport.height - bottom;
+            const targets = [];
+            for (const part of selector.split(',')) {
+              const visible = [...document.querySelectorAll(part)].filter(
+                (el) => el.clientHeight,
+              );
+              if (!visible.length) return `未找到可见控件 ${part}`;
+              targets.push(...visible);
+            }
+            for (const el of targets) {
+              const rect = el.getBoundingClientRect();
+              if (rect.top < top - 1 || rect.bottom > limit + 1)
+                return `${el.getAttribute('class')} 范围 ${Math.round(rect.top)}–${Math.round(rect.bottom)}，安全区 ${top}–${limit}`;
+            }
+            for (const el of document.querySelectorAll(
+              '.growth-body, .club-settings, .mate-practice, .review-screen, .ai-setup, .position-editor, .club-panel',
+            )) {
+              if (el.scrollHeight > el.clientHeight + 1)
+                return `${el.className} 需要滚动 ${el.scrollHeight - el.clientHeight} px`;
+            }
+            const page = document.scrollingElement;
+            if (page.scrollWidth > page.clientWidth || innerWidth > width + 0.5)
+              return '页面需要横向滚动';
+            return '';
+          },
+          { selector, width, top, bottom },
+        );
+        if (issue)
+          results.push({
+            locale,
+            width,
+            who,
+            view,
+            kind: '手机一屏',
+            element: selector,
+            detail: `${width}×${height} ${issue}`,
+            screenshot: await shot(view + '-safe-' + height, width),
+          });
+      }
+    } finally {
+      await page.evaluate(() => {
+        delete visualViewport.height;
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+      await cdp.detach();
+      await page.setViewportSize(original);
+      await finish(page);
+    }
+  }
   /** Every width of the group, the page resized to each in turn. */
-  async function check(view, popup = null, centered = true) {
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: DEVICES[width].height });
+  async function check(view, popup = null, centered = true, oneScreen = false) {
+    const sizes = widths.flatMap((width) => {
+      const { height, visible } = DEVICES[width];
+      const sizes = [{ width, height }];
+      if (oneScreen && visible) sizes.unshift({ width, height: visible });
+      if (oneScreen && width === 375)
+        sizes.unshift({ width: 374, height: 674 });
+      if (oneScreen && [320, 375, 440].includes(width))
+        sizes.unshift({ width: height, height: width });
+      if (oneScreen && width === 320)
+        sizes.unshift({ width: 480, height: 320 });
+      return sizes;
+    });
+    for (const { width, height } of sizes) {
+      await page.setViewportSize({ width, height });
       await page.evaluate(() => document.fonts.ready);
       await finish(page);
       checks++;
       const found = await page.evaluate(inspect, { width, popup, centered });
+      if (oneScreen) {
+        const { overflow, collapsed } = await page.evaluate(() => {
+          const nav = document.querySelector('.club-nav');
+          const end = nav?.getBoundingClientRect().top ?? innerHeight;
+          const cards = document.querySelector('.lobby-choices');
+          const gallery = document.querySelector(
+            "[data-detail='gallery'] .growth-body",
+          );
+          const covered = cards
+            ? document.querySelector('.site-header').getBoundingClientRect()
+                .bottom - cards.getBoundingClientRect().top
+            : 0;
+          const rects = Array.from(
+            document.querySelectorAll(
+              '.lobby-choices > *, .practice-lessons > *, .profile-main > *, .recent-games li, .mate-actions, .profile-legal',
+            ),
+            (el) => el.getBoundingClientRect().bottom - end,
+          );
+          return {
+            collapsed:
+              cards &&
+              Array.from(cards.children).some(
+                (card) => card.getBoundingClientRect().height < 40,
+              ),
+            overflow: Math.max(
+              document.scrollingElement.scrollHeight - innerHeight,
+              gallery ? gallery.scrollHeight - gallery.clientHeight : 0,
+              covered,
+              ...rects,
+            ),
+          };
+        });
+        if (collapsed)
+          found.problems.push({
+            kind: '大厅入口高度不足',
+            element: '.lobby-choices',
+            detail: `${width}×${height} 有入口高度不足 40 px`,
+          });
+        if (overflow > 1)
+          found.problems.push({
+            kind: '内容超出一屏',
+            element: '.is-lobby',
+            detail: `${width}×${height} 多出 ${overflow.toFixed(1)} px`,
+          });
+        // Chrome on Android lays the page out as if its address bar always
+        // showed. Once a swipe hides the bar, 100dvh is a bar taller than
+        // that, and the lobby must still not scroll.
+        const lobby = page.locator('.app-shell.is-lobby');
+        if (await lobby.count()) {
+          const measured = await page.evaluate(() => {
+            const style = document.documentElement.style;
+            const measured = style.getPropertyValue('--page-height');
+            style.setProperty('--page-height', innerHeight + 56 + 'px');
+            return measured;
+          });
+          await page.mouse.move(width / 2, height / 2);
+          await page.mouse.wheel(0, 200);
+          await page.waitForTimeout(150);
+          const scrolled = await page.evaluate((measured) => {
+            const y = scrollY;
+            scrollTo(0, 0);
+            const style = document.documentElement.style;
+            if (measured) style.setProperty('--page-height', measured);
+            else style.removeProperty('--page-height');
+            return y;
+          }, measured);
+          if (scrolled > 0)
+            found.problems.push({
+              kind: '大厅可以滚动',
+              element: '.is-lobby',
+              detail: `${width}×${height} 地址栏收起后页面滚动了 ${scrolled} px`,
+            });
+        }
+      }
       for (const item of found.allowed)
         allowedList.push({ locale, width, who, view, ...item });
       if (!found.problems.length) continue;
-      const screenshot = await shot(view, width);
+      const screenshot = await shot(
+        oneScreen ? view + '-' + height : view,
+        width,
+      );
       for (const problem of found.problems)
         results.push({ locale, width, who, view, ...problem, screenshot });
     }
   }
+  // Check actual taps, including the one that dismisses the menu over the board.
+  async function checkDock(mode) {
+    if (!phone) return;
+    const puzzle = ['daily', 'level', 'mate'].includes(mode);
+    const leisure = mode === 'leisure';
+    const ai = mode === 'ai';
+    const bar = page.locator('.game-action-bar');
+    const buttons = bar.locator('button');
+    async function order(items, icons) {
+      const found = await items.evaluateAll(
+        (nodes, names) =>
+          nodes.map((el, i) =>
+            el.querySelector('svg.lucide-' + names[i])
+              ? names[i]
+              : el.textContent,
+          ),
+        icons,
+      );
+      checks++;
+      if (found.length !== icons.length || found.join() !== icons.join())
+        throw new Error(mode + ' 操作顺序不符 ' + found.join(' / '));
+    }
+    await order(
+      buttons,
+      puzzle
+        ? ['eye', 'lightbulb', 'undo-2', 'rotate-ccw']
+        : [
+            'ellipsis',
+            ai ? 'lightbulb' : 'message-circle',
+            'undo-2',
+            'git-branch',
+          ],
+    );
+    if (!leisure) {
+      const tools = page.locator('.game-top-bar > button:not(.game-top-back)');
+      if (mode === 'friend') {
+        if (
+          (await tools.count()) !== 2 ||
+          !(await page.locator('.mobile-connect').isVisible()) ||
+          !(await page.locator('.mobile-invite').isVisible())
+        )
+          throw new Error('好友房右上工具不符');
+      } else await order(tools, puzzle && mode !== 'daily' ? ['heart'] : []);
+    }
+    if (puzzle) {
+      await page.locator('.puzzle-record').tap();
+      await page.locator('.record-sheet').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.record-sheet').waitFor({ state: 'hidden' });
+      return;
+    }
+    await bar.locator('.game-more').tap();
+    const menu = page.locator('.game-menu-popover');
+    await menu.waitFor();
+    await finish(page);
+    await order(menu.locator('[role="menuitem"]'), [
+      'handshake',
+      'flag',
+      ...(ai || leisure ? ['rotate-ccw'] : []),
+      'scroll-text',
+    ]);
+    const covered = await menu.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const button = document
+        .querySelector('.game-more')
+        .getBoundingClientRect();
+      if (
+        Math.abs(box.left - button.left) > 2 ||
+        box.bottom > button.top - 5 ||
+        box.top < 0
+      )
+        return '菜单没有靠左向上展开';
+      for (const node of document.querySelectorAll(
+        '.player-avatar, .player-name, .presence-dot, .player-clock, .leisure-name b, .leisure-name small',
+      )) {
+        const r = node.getBoundingClientRect();
+        if (
+          r.width &&
+          r.height &&
+          r.left < box.right &&
+          r.right > box.left &&
+          r.top < box.bottom &&
+          r.bottom > box.top
+        )
+          return '菜单遮住 ' + node.className;
+      }
+      return '';
+    });
+    if (covered) throw new Error(covered);
+    const target = await buttons.last().boundingBox();
+    await page.touchscreen.tap(
+      target.x + target.width / 2,
+      target.y + target.height / 2,
+    );
+    await menu.waitFor({ state: 'hidden' });
+    if (
+      await page.locator('.analysis-controls, .leisure-table.is-trying').count()
+    )
+      throw new Error('点菜单外误入推演');
+    if (leisure) return;
+    await buttons.last().tap();
+    await page.locator('.analysis-controls').waitFor();
+    if (await buttons.nth(2).isEnabled()) throw new Error('空推演可悔棋');
+    await buttons.last().tap();
+    await page.locator('.analysis-controls').waitFor({ state: 'hidden' });
+  }
+
   async function step(view, body) {
     try {
       await body();
@@ -693,6 +1044,13 @@ async function session(task, base, rooms, states) {
       await open();
       await page.locator(selector).first().waitFor({ state: 'visible' });
       await check(view, selector, centered);
+      if (selector === '.friend-dialog')
+        await checkPhone(
+          view,
+          '.club-panel, .timing-label span, .club-panel .primary-button',
+        );
+      if (selector === '.ai-dialog')
+        await checkPhone(view, '.club-panel, .club-panel .primary-button');
       await page.keyboard.press('Escape');
       await finish(page);
       await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
@@ -710,73 +1068,412 @@ async function session(task, base, rooms, states) {
   }
 
   if (part === 'club') {
+    const verifyRecords = locale === 'zh' && widths.includes(390);
+    // Other layouts play levels on the same account. Each return to the
+    // lobby can bring their progress down, including between two games.
+    if (verifyRecords && signedIn)
+      await page.addInitScript(() => {
+        window.addEventListener('chuhan-endgames-synced', () => {
+          window.__lobbySynced = true;
+        });
+      });
     await step('大厅', async () => {
       await page.goto('/');
       await page.locator('.game-lobby').waitFor();
       await page.locator('.club-me').first().waitFor();
-      await check('大厅');
-    });
-    // On a phone it fits one screen, also with the browser's bars, and at the full height.
-    await step('大厅一屏', async () => {
-      for (const width of widths) {
-        const { height, visible } = DEVICES[width];
-        if (width > 660) continue;
-        for (const h of visible ? [height, visible] : [height]) {
-          await page.setViewportSize({ width, height: h });
-          await finish(page);
-          checks++;
-          const over = await page.evaluate(
-            () => document.scrollingElement.scrollHeight - innerHeight,
+      await check('大厅', null, true, true);
+      await checkPhone(
+        '大厅',
+        '.site-header, .club-nav button, .lobby-choices > *',
+      );
+      if (
+        (await page.locator('.club-nav button').count()) !== 3 ||
+        (await page
+          .locator('.lobby-explore,.game-lobby [href*="edit"]')
+          .count())
+      )
+        throw new Error('大厅出现重复入口');
+      if (widths.includes(440)) {
+        await page.setViewportSize({ width: 440, height: 956 });
+        await finish(page);
+        const geometry = await page
+          .locator('.lobby-choices > *')
+          .evaluateAll((tiles) =>
+            tiles.map((tile) => {
+              const { x, y, width, height } = tile.getBoundingClientRect();
+              return [x, y, width, height].map(Math.round);
+            }),
           );
-          if (over > 0)
-            results.push({
-              locale,
-              width,
-              who,
-              view: '大厅一屏',
-              kind: '大厅要上下滚动',
-              element: '.game-lobby',
-              detail: `${width}×${h} 多出 ${over} px`,
-              screenshot: await shot(`大厅一屏-${h}`, width),
-            });
-        }
+        if (
+          JSON.stringify(geometry) !==
+          JSON.stringify([
+            [23, 395, 257, 159],
+            [23, 566, 257, 159],
+            [292, 395, 125, 329],
+            [23, 736, 294, 88],
+            [329, 736, 88, 88],
+          ])
+        )
+          throw new Error('五格位置偏移 ' + JSON.stringify(geometry));
       }
-      await page.setViewportSize({
-        width: widths[0],
-        height: DEVICES[widths[0]].height,
-      });
     });
-    // 我的: the club navigation opens it in the lobby's place, sign-in there
-    // before it is done; back returns to the lobby.
+    await step('娱乐', async () => {
+      const tile = page.locator('.lobby-leisure');
+      await tap(tile);
+      const popup = page.locator('.leisure-dialog');
+      await popup.waitFor();
+      await check('娱乐', '.leisure-dialog', true, true);
+      const options = popup.locator('.leisure-options button:enabled');
+      if ((await options.count()) !== 2)
+        throw new Error('两种娱乐玩法均应可用');
+      // Compare the seeded account and guest archives across both real
+      // endings. The rest of the matrix only needs to measure the boards.
+      const records = async () => {
+        const { origins } = await context.storageState({ indexedDB: true });
+        const site = origins.find((item) => item.origin === base);
+        const archive = site?.indexedDB?.find(
+          (db) => db.name === 'chuhan-archive',
+        );
+        if (!archive) throw new Error('缺少已有对局，无法检查娱乐局的战绩隔离');
+        return JSON.stringify([
+          archive.stores.find((s) => s.name === 'games')?.records,
+          site.localStorage
+            .filter((item) =>
+              /^chuhan-(training-|endgames-(stars|solved|record|last)$)/.test(
+                item.name,
+              ),
+            )
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ]);
+      };
+      // Back from a table, the lobby arrives already dimmed: its backdrop must
+      // not fade in from clear again once the turn ends.
+      const leave = async (button) => {
+        await page.evaluate(() => {
+          const seen = (window.__backdrop = []);
+          const sample = () => {
+            const backdrop = document.querySelector(
+              '[data-slot="dialog-overlay"]',
+            );
+            if (backdrop && !document.documentElement.dataset.tableTurn)
+              seen.push(+getComputedStyle(backdrop).opacity);
+            if (seen.length < 40) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
+        await tap(button);
+        await page.waitForFunction(() => window.__backdrop.length >= 40);
+        const lowest = await page.evaluate(() =>
+          Math.min(...window.__backdrop),
+        );
+        if (lowest < 0.9)
+          throw new Error(
+            `返回娱乐后背景遮罩重新淡入（最低透明度 ${lowest.toFixed(2)}），会闪一下`,
+          );
+      };
+      for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
+        if (verifyRecords && signedIn)
+          await page.waitForFunction(() => window.__lobbySynced);
+        const snapshot = verifyRecords ? await records() : null;
+        await tap(popup.locator('.leisure-pick button').last());
+        await tap(options.nth(index));
+        await page.locator('.leisure-board').waitFor();
+        await check(name, null, true, true);
+        await checkDock('leisure');
+        if (
+          (await page.locator('.leisure-point[data-down]').count()) !==
+          (index === 0 ? 32 : 30)
+        )
+          throw new Error(name + ' 暗子数不对');
+        await tap(page.locator('.leisure-rule-button'));
+        await page.locator('.leisure-rules').waitFor();
+        await check(name + '规则', '.leisure-dialog-body', false);
+        await tap(page.locator('.leisure-dialog-body .dialog-x'));
+        if (snapshot) {
+          const square = (i) => page.locator(`[data-square="${i}"]`);
+          if (index === 0) await square(13).click();
+          else {
+            // Move the open general. Revealing a black elephant on 65 can
+            // let the computer take the general before the resignation.
+            await square(85).click();
+            await square(84).click();
+          }
+          await page.locator('.leisure-point[data-landing]').waitFor();
+          await page.locator('.leisure-point:enabled').first().waitFor();
+          await page.locator('.leisure-table .game-more').click();
+          await page.locator('.leisure-resign').click();
+          await page.locator('.leisure-actions button').last().click();
+          await page.locator('.leisure-verdict').waitFor();
+          // Check the actual ending before remounting the lobby and syncing.
+          await finish(page);
+          if ((await records()) !== snapshot)
+            throw new Error(name + ' 改动了普通棋局或练习记录');
+          if (signedIn)
+            await page.evaluate(() => {
+              window.__lobbySynced = false;
+            });
+          await leave(page.locator('.leisure-actions button').first());
+        } else await leave(page.locator('.leisure-back'));
+        await popup.waitFor();
+        await finish(page);
+      }
+      for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
+        await tap(popup.locator('.leisure-pick button').first());
+        await tap(options.nth(index));
+        await page.locator('.leisure-card').waitFor();
+        if (await page.locator('.leisure-point').count())
+          throw new Error(name + ' 准备前不应发子');
+        await check(name + '好友待局', '.leisure-card', true, true);
+        if (verifyRecords) {
+          if (signedIn) await page.waitForFunction(() => window.__lobbySynced);
+          const room = new URL(page.url()).searchParams.get('room');
+          const guest = player(base);
+          const joined = await guest.request('POST', '/api/game', {
+            room,
+            action: 'join',
+            name: 'Lan Anh',
+            version: 0,
+          });
+          await guest.request('POST', '/api/game', {
+            room,
+            action: 'ready',
+            version: joined.version,
+          });
+          await page.locator('.leisure-seal').waitFor();
+          await tap(page.locator('.leisure-prepare'));
+          await page.locator('.leisure-point:enabled').first().waitFor();
+          const before = await records();
+          if (index === 0) await page.locator('[data-square="14"]').click();
+          else {
+            await page.locator('[data-square="85"]').click();
+            await page.locator('[data-square="84"]').click();
+          }
+          await page.locator('.leisure-table .game-more').click();
+          await page.locator('.leisure-resign').click();
+          await page
+            .locator('.leisure-dialog-body .leisure-actions button')
+            .last()
+            .click();
+          await page.locator('.leisure-verdict').waitFor();
+          await finish(page);
+          if ((await records()) !== before)
+            throw new Error(name + ' 好友局改动了普通棋局或练习记录');
+          if (signedIn)
+            await page.evaluate(() => {
+              window.__lobbySynced = false;
+            });
+          await page
+            .locator('.leisure-dialog-body .leisure-actions button')
+            .first()
+            .click();
+        } else await tap(page.locator('.leisure-back'));
+        await popup.waitFor();
+        await finish(page);
+      }
+      if ((await tile.evaluate((el) => getComputedStyle(el).opacity)) !== '0')
+        throw new Error('展开时不应同时显示原按钮');
+      await tap(popup.locator('.dialog-x'));
+      await finish(page);
+      await popup.waitFor({ state: 'hidden' });
+      if ((await tile.evaluate((el) => getComputedStyle(el).opacity)) !== '1')
+        throw new Error('收回后娱乐按钮没有恢复');
+    });
     await step('我的', async () => {
+      // Exercise a full page with long spectator labels and a sync error on
+      // the shortest phones. Keep the local copies out of the test account.
+      const unavailable = signedIn && widths.includes(320);
+      if (unavailable)
+        await page.route('**/api/games*', (route) =>
+          route.fulfill({ status: 503 }),
+        );
+      if (!signedIn || unavailable) {
+        await page.evaluate(
+          ({ id, unavailable }) =>
+            new Promise((resolve, reject) => {
+              const request = indexedDB.open('chuhan-archive');
+              request.onerror = () => reject(request.error);
+              request.onsuccess = () => {
+                const db = request.result;
+                const tx = db.transaction('games', 'readwrite');
+                const store = tx.objectStore('games');
+                const get = store.get(id);
+                get.onsuccess = () => {
+                  const game = get.result;
+                  if (unavailable) {
+                    game.viewerSide = null;
+                    game.moves = Array(115).fill('a1a2');
+                  }
+                  for (let i = 1; i <= 6; i++)
+                    store.put({
+                      ...game,
+                      id: id + '-' + i,
+                      date: new Date(
+                        Date.parse(game.date) + (unavailable ? i : -i) * 60000,
+                      ).toISOString(),
+                    });
+                };
+                tx.oncomplete = () => {
+                  db.close();
+                  resolve();
+                };
+                tx.onabort = () => reject(tx.error);
+              };
+            }),
+          { id: rooms.archived, unavailable },
+        );
+      }
       await tap(page.locator('.club-me'));
       await page.locator('.profile-page').waitFor();
       if (!signedIn) await page.locator('.profile-sign-in').waitFor();
-      await page.locator('.profile-stats').waitFor();
-      await check('我的');
-      await page.goBack();
-      await page.locator('.game-lobby').waitFor();
-    });
-    await step('棋力成长', async () => {
-      await tap(page.locator('.lobby-growth'));
-      await page.locator('.training-calendar').waitFor();
-      for (const panel of ['.gallery-demo', '.theme-options']) {
-        await tap(
-          page
-            .locator('.growth-row')
-            .filter({ has: page.locator(panel) })
-            .locator('summary'),
-        );
-        await page.locator(panel).waitFor();
+      await page.locator('.profile-insights').waitFor();
+      await page.locator('.recent-games li').first().waitFor();
+      if (unavailable)
+        await page.locator('.recent-games [role="alert"]').waitFor();
+      await check('我的', null, true, true);
+      await checkPhone(
+        '我的',
+        '.profile-bar, .recent-games li, .club-nav button',
+      );
+      if (!signedIn) {
+        const prev = page.locator('.recent-pages button').first();
+        const next = page.locator('.recent-pages button').last();
+        const games = page.locator('.recent-games li');
+        const link = () => games.first().locator('a').getAttribute('href');
+        const first = await link();
+        if (
+          !first.includes('back=me') ||
+          !(await prev.isDisabled()) ||
+          (await games.count()) !== 3
+        )
+          throw new Error('最近对局首页或复盘链接不正确');
+        await tap(next);
+        if ((await games.count()) !== 3 || first === (await link()))
+          throw new Error('下一页应显示另外三局');
+        await tap(next);
+        if ((await games.count()) !== 1 || !(await next.isDisabled()))
+          throw new Error('末页应只显示最后一局');
+        await tap(prev);
+        await tap(prev);
+        if (first !== (await link())) throw new Error('返回首页应显示最近三局');
       }
-      await tap(page.locator('.gallery-steps button').first());
+      for (const button of await page
+        .locator('.profile-insights button')
+        .all()) {
+        await tap(button);
+        await page.locator('.growth-body').waitFor();
+        await check('实战表现与开局');
+        await tap(page.locator('.profile-back'));
+        await page.locator('.profile-insights').waitFor();
+      }
+      await tap(page.locator('.profile-settings'));
+      await page.locator('.theme-options').waitFor();
+      await check('设置', null, true, true);
+      await checkPhone('设置', '.profile-bar, .profile-legal');
       await tap(page.locator('.theme-options button[data-board-theme="jade"]'));
       await page.locator('html[data-board-theme="jade"]').waitFor();
       await tap(page.locator('.theme-options button[data-board-theme="wood"]'));
-      await page.evaluate(() => scrollTo(0, 0));
-      await check('棋力成长');
+      await tap(page.locator('.profile-back'));
+      await page.locator('.profile-stats').waitFor();
       await page.goBack();
       await page.locator('.game-lobby').waitFor();
+    });
+    await step('练习', async () => {
+      await tap(page.locator('.lobby-growth'));
+      await page.locator('.practice-mates').waitFor();
+      await check('练习', null, true, true);
+      await checkPhone(
+        '练习',
+        '.profile-bar, .practice-lessons > *, .club-nav button',
+      );
+      if (
+        (await page.locator('.practice-lessons > *').count()) !== 4 ||
+        (await page.locator('.practice-editor').getAttribute('href')) !==
+          './ai/?edit'
+      )
+        throw new Error('练习入口不正确');
+      await tap(page.locator('.practice-mates'));
+      const themes = page.locator('.mate-themes [data-pattern]');
+      await themes.first().waitFor();
+      await check('杀法专练', null, true, true);
+      await checkPhone('杀法专练', '.profile-bar, .mate-start');
+      if (
+        (await themes.count()) !== 7 ||
+        (await page.locator('.mate-themes .position-diagram').count()) !== 7
+      )
+        throw new Error('杀法分类不全');
+      // 1–3 moves: no smothered mate is that short, so its row is off.
+      await tap(page.locator('.mate-bands button').nth(1));
+      if (
+        (await page
+          .locator('.mate-themes [data-pattern="smothered"]')
+          .getAttribute('aria-disabled')) !== 'true' ||
+        !(
+          await page
+            .locator('.mate-themes [data-pattern="horse-cannon"]')
+            .getAttribute('href')
+        )?.endsWith('&band=1')
+      )
+        throw new Error('按步数筛选不对');
+      await tap(page.locator('.mate-bands button').first());
+      await tap(page.locator('.profile-back'));
+      await tap(page.locator('.practice-book'));
+      await page.locator('.growth-filters').waitFor();
+      await check('错题本');
+      await tap(page.locator('.profile-back'));
+      await tap(page.locator('.practice-gallery'));
+      await tap(page.locator('.gallery-steps button').first());
+      await check('棋形图鉴', null, true, true);
+      const galleryStart = page.locator('.gallery-practice');
+      const setup = page.locator('.gallery-setup');
+      const launch = setup.locator('.primary-button');
+      const galleryStep = page.locator('.gallery-steps output');
+      const patterns = page.locator('.gallery-list:not([hidden]) button');
+      if (await page.locator('.ai-level').count())
+        throw new Error('图鉴应在点击开始练习后再显示难度');
+      await tap(galleryStart);
+      await setup.getByRole('slider').waitFor();
+      if (
+        (await galleryStep.textContent()) !== '0/1' ||
+        (await patterns.count()) !== 9 ||
+        (await setup.locator('.ai-level-record, .ai-choice-row').count()) ||
+        !(await launch.getAttribute('href'))?.startsWith(
+          './ai/?opening=central-cannon&level=',
+        )
+      )
+        throw new Error('当头炮回退演示后仍应能开始开局对练');
+      await page.keyboard.press('Escape');
+      await setup.waitFor({ state: 'detached' });
+      await tap(patterns.last());
+      await check('图鉴屏风马', null, true, true);
+      await checkPhone('图鉴屏风马', '.profile-bar, .gallery-practice');
+      await tap(galleryStart);
+      await setup.getByRole('slider').press('Home');
+      if (
+        (await galleryStep.textContent()) !== '4/4' ||
+        (await launch.getAttribute('href')) !==
+          './ai/?opening=screen-horses&level=starter'
+      )
+        throw new Error('屏风马未带上指定开局和难度');
+      await check('图鉴开局设置', '.gallery-setup');
+      await tap(setup.locator('.ai-setup-close'));
+      await setup.waitFor({ state: 'detached' });
+      await tap(page.locator('.gallery-line button').first());
+      if ((await galleryStep.textContent()) !== '1/4')
+        throw new Error('屏风马未跳回第一着');
+      await tap(page.locator('.gallery-tabs button').last());
+      if (
+        (await patterns.count()) !== 7 ||
+        (await galleryStart.count()) ||
+        (await galleryStep.textContent()) !== '3/3'
+      )
+        throw new Error('经典杀法应仅展示棋形和走法');
+      await check('图鉴杀法', null, true, true);
+      await tap(page.locator('.profile-back'));
+      await page.locator('.practice-mates').waitFor();
+      await page.goBack();
+      await page.locator('.game-lobby').waitFor();
+      if (await page.locator('.is-lobby[data-enter]').count())
+        throw new Error('返回大厅不应重播入场动画');
     });
     if (signedIn) {
       await menu('语言菜单', '.locale-menu', '.locale-panel');
@@ -787,10 +1484,21 @@ async function session(task, base, rooms, states) {
         await tap(page.locator('.club-settings .profile-row'));
       });
       await step('回到大厅', async () => {
+        await tap(page.locator('.profile-back'));
+        await page.locator('.profile-stats').waitFor();
         await page.goBack();
         await page.locator('.game-lobby').waitFor();
       });
-      await dialog('建房', () => tap(page.locator('.lobby-mode-friend')));
+      await dialog(
+        '首页人机设置',
+        () => tap(page.locator('.lobby-mode-ai')),
+        '.ai-dialog',
+      );
+      await dialog(
+        '建房',
+        () => tap(page.locator('.lobby-mode-friend')),
+        '.friend-dialog',
+      );
       // A timed game, the 每步加时 tab: every timing row enabled.
       await dialog('建房（计时规则）', async () => {
         await tap(page.locator('.lobby-mode-friend'));
@@ -806,11 +1514,6 @@ async function session(task, base, rooms, states) {
         await tap(page.locator(DIALOG).locator('.timing-choice button').nth(1));
         await clock.nth(2).waitFor({ state: 'visible' });
       });
-      await step('推演页', async () => {
-        await tap(page.locator('.lobby-explore'));
-        await page.locator('.is-analysis').waitFor();
-        await check('推演页');
-      });
     }
     // Before the first game: the 准备 card over the board, the account's seat sealed 已准备.
     await step('好友房准备', async () => {
@@ -825,6 +1528,11 @@ async function session(task, base, rooms, states) {
         .first()
         .waitFor({ state: 'attached' });
       await check('好友房');
+      await checkDock('friend');
+      await checkPhone(
+        '好友房',
+        '.game-top-bar, .game-action-bar button, .chess-board',
+      );
     });
     if (signedIn) {
       // Dispatched: on the narrowest phones the link can be cut off (the room's own check
@@ -863,6 +1571,8 @@ async function session(task, base, rooms, states) {
         await check('好友房终局');
       });
     }
+    if (locale === 'zh' && widths.includes(440) && !signedIn)
+      await step('每日挑战返回与跨日', () => dailyReturn(page));
   } else {
     // Signed out, the engine is held back, so the setup dialog and the review show it
     // loading, as everyone first sees them; signed in, both are checked once it is ready
@@ -880,6 +1590,7 @@ async function session(task, base, rooms, states) {
         signedIn ? 'AI 开局设置' : 'AI 开局设置（引擎加载中）',
         DIALOG,
       );
+      await checkPhone('AI 开局设置', '.ai-setup');
     });
     if (signedIn) {
       await step('AI 对局页', async () => {
@@ -887,6 +1598,11 @@ async function session(task, base, rooms, states) {
         await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
         await page.locator('.ai-room.in-room').waitFor();
         await check('AI 对局页');
+        await checkDock('ai');
+        await checkPhone(
+          'AI 对局页',
+          '.game-top-bar, .game-action-bar button, .chess-board',
+        );
       });
       if (phone && locale === 'zh' && widths[0] === GROUPS[0][0])
         await step('关闭结算动画', async () => {
@@ -977,20 +1693,20 @@ async function session(task, base, rooms, states) {
       await dialog('AI 认输确认', () =>
         press(page, 'lucide-flag', ['.game-more']),
       );
-      // A new game mid-game is in the phone's ⋯ menu; wide screens keep only 返回棋社 in the
+      // A new game mid-game is in the bottom menu; wide screens keep only 返回棋社 in the
       // header and start the next game from the result screen.
       if (DEVICES[widths[0]].phone)
         await dialog('AI 开局设置（对局中）', () =>
-          press(page, 'lucide-settings-2', ['.game-top-menu']),
+          press(page, 'lucide-rotate-ccw', ['.game-more']),
         );
       // Wide screens export from the record's heading; phones from the record sheet's, which
-      // the top bar's menu opens.
+      // the bottom menu opens.
       await dialog('导出棋谱', async () => {
         const button = await visible(page, [
           '.ai-record-panel .panel-heading button:has(svg.lucide-download)',
         ]);
         if (button) return tap(button);
-        await tap(page.locator('.game-top-menu'));
+        await tap(page.locator('.game-more'));
         await tap(
           page
             .locator('[role="menuitem"]:has(svg.lucide-scroll-text)')
@@ -1007,6 +1723,51 @@ async function session(task, base, rooms, states) {
         await page.goto('/ai/?edit');
         await page.locator('.editor-shell .chess-board').waitFor();
         await check('摆棋页');
+        await checkPhone(
+          '摆棋页',
+          '.editor-bar, .editor-actions, .editor-board .chess-board',
+        );
+        await tap(page.locator('.editor-modes button').last());
+        const source = page.locator('#editor-source');
+        await source.waitFor();
+        await check('导入棋谱');
+        await checkPhone('导入棋谱', '.editor-bar, .editor-example');
+        const broken = '1. 炮二平五 炮8平5 2. 炮二平五';
+        await source.fill(broken);
+        await tap(page.locator('.editor-source > .primary-button'));
+        await page.locator('#editor-error button').waitFor();
+        await check('导入错着');
+        await tap(page.locator('#editor-error button'));
+        const selected = await source.evaluate((field) => field.selectionStart);
+        if (selected !== broken.lastIndexOf('炮二平五'))
+          throw new Error('没有选中第三着');
+        await page.keyboard.insertText('马二进三');
+        await tap(page.locator('.editor-source > .primary-button'));
+        await page.locator('.editor-source .editor-actions').waitFor();
+        await check('导入预览');
+        await checkPhone(
+          '导入预览',
+          '.editor-bar, .editor-preview .position-diagram',
+        );
+        await tap(
+          page.locator('.editor-source .editor-actions .primary-button'),
+        );
+        await page.locator('.ai-room.in-room').waitFor();
+        if (new URL(page.url()).searchParams.get('moves') !== 'h3e3 h8e8 h1g3')
+          throw new Error('改正后的棋谱未完整导入');
+        await page.goBack();
+        await source.waitFor();
+        if ((await source.inputValue()) !== '1. 炮二平五 炮8平5 2. 马二进三')
+          throw new Error('复盘返回丢失原文');
+        if (locale === 'zh' && widths[0] === GROUPS[0][0]) {
+          await source.fill('炮二平五');
+          await page.goForward();
+          await page.locator('.ai-room.in-room').waitFor();
+          await page.goBack();
+          await source.waitFor();
+          if ((await source.inputValue()) !== '炮二平五')
+            throw new Error('前进再返回丢失新编辑的原文');
+        }
       });
       await step('打谱页', async () => {
         await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
@@ -1109,6 +1870,11 @@ async function session(task, base, rooms, states) {
         )
           throw new Error('每日挑战看不到星级');
         await check('每日挑战');
+        await checkDock('daily');
+        await checkPhone(
+          '每日挑战',
+          '.game-top-bar, .game-action-bar button, .chess-board',
+        );
         await tap(page.locator('.puzzle-answer:visible'));
         await page.locator('.daily-answer').waitFor();
         await check('查看答案确认');
@@ -1116,11 +1882,64 @@ async function session(task, base, rooms, states) {
         await page.locator('.daily-answer').waitFor({ state: 'detached' });
       });
       await step('残局题', async () => {
-        await page.goto('/ai/?endgame=c-3fb650');
+        await page.goto('/ai/?endgame=c-e9e432');
         await page
           .locator('.ai-room .puzzle-banner')
           .waitFor({ state: 'attached' });
         await check('残局题');
+        await checkDock('level');
+      });
+      await step('杀法实练', async () => {
+        await page.goto('/ai/?mate=c-3fb650');
+        await page
+          .locator('.ai-room .puzzle-banner')
+          .waitFor({ state: 'attached' });
+        await check('杀法实练');
+        await checkDock('mate');
+        await page.goto('/ai/?mate=b-8752d9');
+        const points = page.locator('.ai-room .chess-board .intersection');
+        await tap(
+          page
+            .locator(
+              '.puzzle-hint:visible, .puzzle-actions button:first-child:visible',
+            )
+            .first(),
+        );
+        await points.nth(28).waitFor();
+        await page.waitForFunction(() =>
+          document.querySelector(
+            '.ai-room .chess-board .intersection.selected',
+          ),
+        );
+        await points.nth(10).dispatchEvent('click');
+        await page.locator('.mate-result').waitFor();
+        await check('专练解题', '.mate-result');
+        await page.goto('/ai/?endgames');
+        const levels = page.locator('.endgame-node');
+        // Practice must leave the last chapter (the classic track above) unchanged.
+        await tap(page.locator('.endgame-parts button').first());
+        await levels.nth(6).waitFor();
+        if (
+          !(await levels.nth(6).locator('.practice-check').count()) ||
+          !(await levels.nth(5).isDisabled()) ||
+          !(await levels.nth(7).isDisabled())
+        )
+          throw new Error('专练只点亮本题，前后两关都应锁住');
+        await levels
+          .nth(6)
+          .evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await tap(levels.nth(6));
+        await tap(page.locator('.puzzle-answer:visible'));
+        await page.locator('.mate-result').waitFor();
+        if (await page.locator('.mate-result .puzzle-result-map').count())
+          throw new Error('地图重练不能跳到下一题');
+        await page.goto('/ai/?endgame=b-8752d9');
+        await page.locator('.puzzle-answer:visible').waitFor();
+        await page.goto('/ai/?endgames');
+        await tap(page.locator('.endgame-parts button').first());
+        await levels.nth(6).waitFor();
+        if (!(await levels.nth(7).isDisabled()))
+          throw new Error('重练意外解锁了下一关');
       });
       await step('残局过关', async () => {
         const noEffects = locale === 'zh' && widths[0] === GROUPS[0][0];
@@ -1188,6 +2007,7 @@ async function session(task, base, rooms, states) {
       if (signedIn)
         await page.locator('.review-deepen').waitFor({ timeout: 30000 });
       await check(signedIn ? '复盘页（分析完成）' : '复盘页（分析中）');
+      await checkPhone('复盘', '.review-header, .review-tabs button');
       const tabs = page.locator('.review-tabs [role=tab]');
       if (
         (await tabs.count()) !== 4 ||
@@ -1310,9 +2130,9 @@ try {
   ]);
   const states = { me: mine, friend: theirs };
   const queue = [];
-  // The heaviest first, so the last few finish together.
-  for (const part of ['ai', 'club'])
-    for (const signedIn of [true, false])
+  // Check the live rooms before their move clocks expire on a multi-language run.
+  for (const signedIn of [true, false])
+    for (const part of ['club', 'ai'])
       for (const locale of LOCALES)
         for (const widths of GROUPS)
           queue.push({ locale, widths, signedIn, part });
@@ -1344,7 +2164,14 @@ const VIEWS = [
   '对局规则',
   '建房',
   '建房（计时规则）',
-  '推演页',
+  '娱乐',
+  '我的',
+  '实战表现与开局',
+  '设置',
+  '练习',
+  '杀法专练',
+  '错题本',
+  '棋形图鉴',
   '好友房',
   '改名',
   '邀请',
