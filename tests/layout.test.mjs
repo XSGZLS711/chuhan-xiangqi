@@ -1614,7 +1614,9 @@ async function session(task, base, rooms, states) {
             .locator('.ai-setup .primary-button:not([disabled])')
             .click();
           await press(page, 'lucide-flag', ['.game-more']);
-          await tap(page.locator('.ai-setup .primary-button'));
+          await tap(
+            page.locator('.small-window .window-actions button:last-child'),
+          );
           const result = page.locator('.result-screen[data-motion="off"]');
           await result.waitFor();
           const reason = result.locator('.result-how');
@@ -1673,7 +1675,9 @@ async function session(task, base, rooms, states) {
             .locator('.ai-setup .primary-button:not([disabled])')
             .click();
           await press(page, 'lucide-flag', ['.game-more']);
-          await tap(page.locator('.ai-setup .primary-button'));
+          await tap(
+            page.locator('.small-window .window-actions button:last-child'),
+          );
           const result = page.locator('.result-screen[data-motion="on"]');
           await result.waitFor();
           await page.locator('.ai-setup').waitFor({ state: 'detached' });

@@ -74,8 +74,7 @@
 .leisure-back span {
   display: none;
 }
-.leisure-top button,
-.leisure-actions button {
+.leisure-top button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -243,6 +242,28 @@ html:not(:lang(zh)) .leisure-seal {
 }
 output.leisure-notice {
   pointer-events: none;
+}
+/* The waiting line holds 撤回, so it takes taps where a plain notice lets them through. */
+output.leisure-notice.leisure-wait {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 15px;
+}
+.leisure-wait button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: #30372e;
+  box-shadow: inset 0 0 0 1px #545746;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.leisure-wait button:disabled {
+  opacity: 0.45;
 }
 .leisure-board {
   margin: 0;
@@ -738,50 +759,8 @@ output.leisure-notice {
   }
 }
 
-.leisure-dialog-body[data-slot='dialog-content'] {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  z-index: 55;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  width: min(89%, 355px);
-  max-width: 100%;
-  max-height: 90vh;
-  max-height: 90dvh;
-  overflow-y: auto;
-  background: #262b26;
-  color: #efe5cd;
-  border: 1px solid #454b40;
-  border-radius: 18px;
-  padding: 20px;
-  text-align: center;
-  font:
-    14px/1.6 'PingFang SC',
-    'Microsoft YaHei',
-    sans-serif;
-}
-.leisure-dialog-body [data-slot='dialog-title'] {
-  font:
-    600 20px/1.35 'Songti SC',
-    STSong,
-    serif;
-  color: #f3e7d2;
-  margin: 0 21px;
-}
-.leisure-dialog-body [data-slot='dialog-description'] {
-  font-size: 14px;
-  color: #d9cfbb;
-}
-.leisure-dialog-body .dialog-x {
-  top: 8px;
-  right: 6px;
-  width: 40px;
-  height: 40px;
-}
+/* The small window itself (one line, two buttons) is in app/room.css: the main game's
+   confirmations and requests are the same window. */
 .leisure-dialog-body.is-rules {
   width: min(100%, 390px);
   text-align: left;
@@ -840,28 +819,6 @@ output.leisure-notice {
 }
 .leisure-example svg {
   flex: none;
-}
-.leisure-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 6px;
-}
-.leisure-actions button {
-  min-width: 0;
-  flex: 1;
-  padding: 5px;
-  background: #30372e;
-  box-shadow: inset 0 0 0 1px #545746;
-  color: #efe5cd;
-}
-.leisure-actions button:last-child {
-  background: linear-gradient(163deg, #c4604a, #943f30);
-  box-shadow:
-    inset 0 0 0 1px #d8836866,
-    0 2px 7px #1a141347;
-}
-.leisure-actions button:hover {
-  filter: brightness(1.09);
 }
 /* Keep the final board's own aspect and cell size inside the same result
    sheet as a regular game. A landscape flip board is nearly twice as wide. */
