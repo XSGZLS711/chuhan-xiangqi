@@ -1165,6 +1165,11 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
     border-radius var(--morph),
     box-shadow var(--morph);
 }
+/* The new center and height limit keep the menu in view during a resize.
+   Its size can still animate within that limit. */
+.club-dialog[data-opening][data-fit-viewport]:not([data-ending-style]) {
+  transition-property: left, width, height, border-radius, box-shadow;
+}
 .club-dialog[data-from-tile],
 .club-dialog[data-ending-style] {
   left: var(--tile-x);

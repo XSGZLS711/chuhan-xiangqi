@@ -365,7 +365,7 @@ try {
     await context.close();
   }
 
-  // A toolbar rising over an open menu must not animate the controls out of view.
+  // A toolbar rising during or after a menu's opening must keep the controls visible.
   {
     const page = await browser.newPage({
       viewport: { width: 320, height: 720 },
@@ -379,50 +379,87 @@ try {
       insets: { top: 24, bottom: 24 },
     });
     await page.goto(base + '/');
-    for (const [name, tile] of [
-      ['建房', '.lobby-mode-friend'],
-      ['人机设置', '.lobby-mode-ai'],
+    for (const [name, tile, delay] of [
+      ['建房', '.lobby-mode-friend', 210],
+      ['人机设置', '.lobby-mode-ai', 100],
+      ['娱乐', '.lobby-leisure', 100],
     ]) {
-      await page.locator(tile).click();
+      const trigger = page.locator(tile);
+      await trigger.waitFor();
       const popup = page.locator('.club-dialog');
-      await popup.waitFor();
-      await sleep(500);
-      const frames = await popup.evaluate(async (el) => {
-        Object.defineProperty(visualViewport, 'height', {
-          configurable: true,
-          value: 568,
+      for (const phase of ['opening', 'open']) {
+        const { opening, frames } = await trigger.evaluate(
+          async (button, { phase, delay }) => {
+            const started = new Promise((resolve, reject) => {
+              const onStart = (event) => {
+                if (
+                  event.propertyName !== 'width' ||
+                  !event.target.matches('.club-dialog')
+                )
+                  return;
+                clearTimeout(timeout);
+                document.removeEventListener('transitionstart', onStart);
+                resolve(event.target);
+              };
+              const timeout = setTimeout(() => {
+                document.removeEventListener('transitionstart', onStart);
+                reject(new Error('The lobby menu did not begin opening'));
+              }, 3000);
+              document.addEventListener('transitionstart', onStart);
+            });
+            button.click();
+            const dialog = await started;
+            await new Promise((resolve) =>
+              setTimeout(resolve, phase === 'open' ? 500 : delay),
+            );
+            const opening = dialog
+              .getAnimations()
+              .some(
+                (animation) =>
+                  animation.transitionProperty === 'width' &&
+                  animation.playState === 'running',
+              );
+            Object.defineProperty(visualViewport, 'height', {
+              configurable: true,
+              value: 568,
+            });
+            visualViewport.dispatchEvent(new Event('resize'));
+            const samples = [];
+            for (let i = 0; i < 5; i++) {
+              await new Promise(requestAnimationFrame);
+              const root = document.documentElement;
+              if (root.style.getPropertyValue('--page-height') !== '568px')
+                continue;
+              const panel = dialog.querySelector('.club-panel');
+              const submit = panel.querySelector('.primary-button');
+              samples.push(
+                Math.round(
+                  Math.max(
+                    panel.getBoundingClientRect().bottom,
+                    submit?.getBoundingClientRect().bottom ?? 0,
+                  ),
+                ),
+              );
+            }
+            return { opening, frames: samples };
+          },
+          { phase, delay },
+        );
+        const when = phase === 'open' ? '已展开' : '展开中';
+        check(
+          `${name}${when}收紧可见高度，每一帧都在安全区内`,
+          opening === (phase === 'opening') &&
+            frames.length >= 4 &&
+            frames.every((bottom) => bottom <= 545),
+          `过渡中 ${opening}，安全区下沿 544，逐帧控件底边 ${frames.join('/')}`,
+        );
+        await popup.locator('.dialog-x').click();
+        await popup.waitFor({ state: 'hidden' });
+        await page.evaluate(() => {
+          delete visualViewport.height;
+          visualViewport.dispatchEvent(new Event('resize'));
         });
-        visualViewport.dispatchEvent(new Event('resize'));
-        const samples = [];
-        for (let i = 0; i < 5; i++) {
-          await new Promise(requestAnimationFrame);
-          const root = document.documentElement;
-          if (root.style.getPropertyValue('--page-height') !== '568px')
-            continue;
-          const panel = el.querySelector('.club-panel');
-          const button = panel.querySelector('.primary-button');
-          samples.push(
-            Math.round(
-              Math.max(
-                panel.getBoundingClientRect().bottom,
-                button.getBoundingClientRect().bottom,
-              ),
-            ),
-          );
-        }
-        return samples;
-      });
-      check(
-        `${name}已展开时收紧可见高度，每一帧都在安全区内`,
-        frames.length >= 4 && frames.every((bottom) => bottom <= 545),
-        `安全区下沿 544，逐帧控件底边 ${frames.join('/')}`,
-      );
-      await popup.locator('.dialog-x').click();
-      await popup.waitFor({ state: 'hidden' });
-      await page.evaluate(() => {
-        delete visualViewport.height;
-        visualViewport.dispatchEvent(new Event('resize'));
-      });
+      }
     }
     await page.close();
   }
