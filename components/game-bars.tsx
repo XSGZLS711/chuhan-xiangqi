@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { ArrowLeft, Ellipsis } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
 import {
@@ -17,7 +17,11 @@ export function GameTopBar({
   tools,
   menu,
 }: {
-  back: { label: string; href?: string; onClick?: () => void };
+  back: {
+    label: string;
+    href?: string;
+    onClick?: MouseEventHandler<HTMLAnchorElement | HTMLButtonElement>;
+  };
   title: ReactNode;
   sub?: ReactNode;
   tools?: ReactNode;
@@ -28,7 +32,12 @@ export function GameTopBar({
   return (
     <div className="game-top-bar">
       {back.href ? (
-        <a className="game-top-back" href={back.href} aria-label={back.label}>
+        <a
+          className="game-top-back"
+          href={back.href}
+          aria-label={back.label}
+          onClick={back.onClick}
+        >
           <ArrowLeft size={21} />
         </a>
       ) : (

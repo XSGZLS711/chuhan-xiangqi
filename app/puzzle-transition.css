@@ -1,0 +1,105 @@
+/* The lobby stays behind the puzzle as its card grows to the viewport.
+   The root of the AI document captures only the visible part of a long map. */
+@view-transition {
+  navigation: auto;
+}
+:root {
+  --daily-surface:
+    repeating-radial-gradient(
+      circle at 100% 145%,
+      transparent 0 12px,
+      #ebd09b0b 12.5px 13px
+    ),
+    radial-gradient(ellipse at 0 0, #65524075, transparent 65%),
+    linear-gradient(110deg, #39342c, #282b25);
+}
+/* Capture the grid cell at rest even if the tap or intro is still settling. */
+[data-puzzle-tile='endgames'] .lobby-choices > .lobby-endgames,
+[data-puzzle-tile='daily'] .lobby-choices > .lobby-daily {
+  view-transition-name: puzzle;
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none;
+  transition: none;
+}
+/* Keep the calendar and spark at their own aspect ratio. Paint the surface
+   on the moving rectangle so it grows without a second card inside it. */
+[data-puzzle-tile='daily'] .lobby-choices > .lobby-daily {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-puzzle-page] {
+  view-transition-name: puzzle;
+}
+[data-puzzle-page]::view-transition-old(root) {
+  animation: puzzle-dim 420ms ease-out both;
+}
+[data-puzzle-tile]::view-transition-new(root) {
+  animation: puzzle-dim 350ms ease-in-out reverse both;
+}
+::view-transition-group(puzzle) {
+  z-index: 1;
+  animation-duration: 470ms;
+  animation-timing-function: cubic-bezier(0.24, 0.55, 0.22, 1);
+}
+[data-puzzle-tile]::view-transition-group(puzzle) {
+  animation-duration: 350ms;
+  animation-timing-function: cubic-bezier(0.36, 0.08, 0.24, 1);
+}
+::view-transition-image-pair(puzzle) {
+  overflow: hidden;
+  background: var(--background);
+  animation: puzzle-round 470ms ease-out both;
+}
+[data-puzzle-tile]::view-transition-image-pair(puzzle) {
+  animation: puzzle-round 350ms ease-in reverse both;
+}
+::view-transition-old(puzzle),
+::view-transition-new(puzzle) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  mix-blend-mode: normal;
+}
+[data-puzzle-page='daily']::view-transition-old(puzzle),
+[data-puzzle-tile='daily']::view-transition-new(puzzle) {
+  object-fit: contain;
+  background: var(--daily-surface);
+  box-shadow: inset 0 0 0 1px #bd9b624f;
+}
+/* Hand the picture over while there is still colour behind it. The live
+   board and map only become readable near their final aspect ratio. */
+[data-puzzle-page]::view-transition-old(puzzle) {
+  animation: puzzle-content 200ms ease-in reverse both;
+}
+[data-puzzle-tile]::view-transition-new(puzzle) {
+  animation: puzzle-content 170ms ease-out 80ms both;
+}
+[data-puzzle-page]::view-transition-new(puzzle) {
+  animation: puzzle-content 230ms ease-out 72ms both;
+}
+[data-puzzle-tile]::view-transition-old(puzzle) {
+  animation: puzzle-content 175ms ease-out reverse both;
+}
+@keyframes puzzle-round {
+  from {
+    border-radius: clamp(13px, 4.32vw, 19px);
+  }
+  to {
+    border-radius: 0;
+  }
+}
+@keyframes puzzle-dim {
+  to {
+    filter: brightness(0.62);
+  }
+}
+@keyframes puzzle-content {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

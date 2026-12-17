@@ -32,9 +32,10 @@ import ChessBoard, {
 } from '@/components/chess-board';
 import { SideStone } from './club-marks';
 import { EvalChart } from '@/components/eval-chart';
-import { type ArchivedGame } from '@/lib/archive';
-import { drillKey, priorities } from '@/lib/growth';
-import { rememberDrill, trainingStorage } from '@/lib/training';
+import { archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { drillKey, nextDrill, priorities } from '@/lib/growth';
+import { readDrills, rememberDrill, trainingStorage } from '@/lib/training';
+import { useBookQueue } from '@/lib/use-book-queue';
 import { ratingLabel } from '@/lib/game-analysis';
 import { errorText } from '@/lib/errors';
 import { playerName, sideName } from '@/lib/i18n';
@@ -100,6 +101,8 @@ export default function ReviewScreen({
   onExit,
   exitTo,
   initialDrill = 0,
+  drillSession,
+  signedIn = false,
   resume,
   assisted: sharedAssisted,
 }: {
@@ -114,8 +117,10 @@ export default function ReviewScreen({
   onExplore: (from: ReviewResume) => void;
   onExit: () => void;
   /** Where leaving the review goes, for the back button's label. */
-  exitTo: 'club' | 'game' | 'profile' | 'practice';
+  exitTo: 'club' | 'game' | 'profile' | 'practice' | 'book';
   initialDrill?: number;
+  drillSession?: string | null;
+  signedIn?: boolean;
   resume?: ReviewResume | null;
   assisted?: RefObject<Set<number>>;
 }) {
@@ -123,6 +128,7 @@ export default function ReviewScreen({
   const [initial] = useState<Practice | null>(() => {
     if (
       resume ||
+      game.startFen ||
       !game.viewerSide ||
       initialDrill !== ply + 1 ||
       initialDrill > history.length
@@ -137,6 +143,7 @@ export default function ReviewScreen({
     if (
       !move?.result?.rating ||
       !move.best.length ||
+      move.result.before.pv[0] === move.result.move ||
       move.played.side !== game.viewerSide
     )
       return null;
@@ -152,6 +159,21 @@ export default function ReviewScreen({
   );
   const [line, setLine] = useState<Line | null>(null);
   const [practice, setPractice] = useState<Practice | null>(initial);
+  const [fromBook, setFromBook] = useState(exitTo === 'book' && !!initial);
+  const queue = useBookQueue(fromBook, signedIn);
+  const [corrected, setCorrected] = useState(() =>
+    fromBook ? readDrills(trainingStorage()) : new Set<string>(),
+  );
+  useEffect(() => {
+    if (!fromBook) return;
+    const refresh = () => setCorrected(readDrills(trainingStorage()));
+    window.addEventListener('storage', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
+  }, [fromBook]);
   const [practiceSide, setPracticeSide] = useState<Side>(
     game.viewerSide ?? 'red',
   );
@@ -357,14 +379,23 @@ export default function ReviewScreen({
       const correct =
         !!best && best.from === practice.selected && best.to === n;
       const answer = drill.result?.before.pv[0];
-      if (correct && answer && !game.startFen && game.viewerSide === side) {
+      if (
+        correct &&
+        answer &&
+        !game.startFen &&
+        game.viewerSide === side &&
+        drill.result?.rating &&
+        answer !== drill.result.move
+      ) {
         if (practice.hint || assisted.current.has(practice.ply)) {
           setRecorded('growth.assisted');
         } else {
           const saved = rememberDrill(
             trainingStorage(),
             drillKey(game, practice.ply, answer),
+            drillSession,
           );
+          if (saved && fromBook) setCorrected(readDrills(trainingStorage()));
           setRecorded(saved ? 'growth.corrected' : 'growth.noSave');
         }
       }
@@ -391,6 +422,35 @@ export default function ReviewScreen({
     setLine(null);
     onPly(at - 1);
     setPractice({ ply: at, selected: null, state: 'trying', hint: false });
+  }
+  function nextInBook() {
+    const answer = drill?.result?.before.pv[0];
+    const next =
+      queue && practice && answer
+        ? nextDrill(queue, drillKey(game, practice.ply, answer), corrected)
+        : null;
+    return (
+      <button
+        className="primary"
+        disabled={!queue}
+        onClick={() => {
+          if (!next) return onExit();
+          const url = `?game=${encodeURIComponent(next.game.id)}&back=book&drill=${next.ply}`;
+          if (next.game.id !== game.id) return window.location.replace(url);
+          window.history.replaceState(window.history.state, '', url);
+          startDrill(next.ply);
+        }}
+      >
+        {next && <SkipForward />}
+        {t(
+          !queue
+            ? 'recent.loading'
+            : next
+              ? 'practice.nextPuzzle'
+              : 'book.back',
+        )}
+      </button>
+    );
   }
 
   const outcome =
@@ -642,58 +702,90 @@ export default function ReviewScreen({
               });
     return (
       <div className="review-practice">
-        {practice?.state === 'solved' && recorded !== null && (
-          <output className="practice-saved">{t(recorded)}</output>
-        )}
-        <div className="practice-picker">
-          <strong>{t('practice.side')}</strong>
-          <fieldset className="practice-sides" aria-label={t('practice.side')}>
-            {(['red', 'black'] as const).map((side) => (
-              <button
-                key={side}
-                aria-pressed={practiceSide === side}
-                onClick={() => {
-                  if (side === practiceSide) return;
-                  setPracticeSide(side);
-                  setQuestion(null);
-                  setPractice(null);
-                  setRecorded(null);
-                  setLine(null);
-                }}
-              >
-                <SideStone side={side} />
-                {t('practice.sideOption', {
-                  side: sideName(locale, side),
-                  n: report[side].mistakes.length,
-                })}
-              </button>
-            ))}
-          </fieldset>
-          {mistakes.length > 0 && (
-            <select
-              id="practice-question"
-              aria-label={t('practice.choose')}
-              value={chosen?.ply ?? ''}
-              onChange={(event) => {
-                const at = Number(event.target.value);
-                if (practice) startDrill(at);
-                else setQuestion(at);
+        {fromBook && drill && practice && (
+          <div className="book-position">
+            <strong>
+              <SideStone side={drill.played.side} />
+              {sideName(locale, drill.played.side)}
+              <span>
+                {t('review.played')} · {historyMoveText(drill.played, notation)}
+              </span>
+              {drill.result?.rating && (
+                <i className={`move-rating rating-${drill.result.rating}`}>
+                  {ratingLabel(locale, drill.result.rating, true)}
+                </i>
+              )}
+            </strong>
+            <button
+              onClick={() => {
+                setFromBook(false);
+                window.history.replaceState(
+                  window.history.state,
+                  '',
+                  `?game=${encodeURIComponent(game.id)}&back=book&focus=${practice.ply}`,
+                );
+                go(practice.ply);
+                setTab('analysis');
               }}
             >
-              {mistakes.map((m, i) => (
-                <option key={m.ply} value={m.ply}>
-                  {t('practice.question', {
-                    i: i + 1,
-                    total: mistakes.length,
-                    num: moveNumber(m.ply, m.side),
-                    move: m.text,
-                    rating: ratingLabel(locale, m.rating, true),
+              {t('book.review')} <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+        {!fromBook && (
+          <div className="practice-picker">
+            <strong>{t('practice.side')}</strong>
+            <fieldset
+              className="practice-sides"
+              aria-label={t('practice.side')}
+            >
+              {(['red', 'black'] as const).map((side) => (
+                <button
+                  key={side}
+                  aria-pressed={practiceSide === side}
+                  onClick={() => {
+                    if (side === practiceSide) return;
+                    setPracticeSide(side);
+                    setQuestion(null);
+                    setPractice(null);
+                    setRecorded(null);
+                    setLine(null);
+                  }}
+                >
+                  <SideStone side={side} />
+                  {t('practice.sideOption', {
+                    side: sideName(locale, side),
+                    n: report[side].mistakes.length,
                   })}
-                </option>
+                </button>
               ))}
-            </select>
-          )}
-        </div>
+            </fieldset>
+            {mistakes.length > 0 && (
+              <select
+                id="practice-question"
+                aria-label={t('practice.choose')}
+                value={chosen?.ply ?? ''}
+                onChange={(event) => {
+                  const at = Number(event.target.value);
+                  if (practice) startDrill(at);
+                  else setQuestion(at);
+                }}
+              >
+                {mistakes.map((m, i) => (
+                  <option key={m.ply} value={m.ply}>
+                    {t('practice.question', {
+                      i: i + 1,
+                      total: mistakes.length,
+                      num: moveNumber(m.ply, m.side),
+                      move: m.text,
+                      rating: ratingLabel(locale, m.rating, true),
+                    })}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
         {mistakes.length ? (
           <p
             className={`practice-message ${practice?.state ?? ''}`}
@@ -710,6 +802,12 @@ export default function ReviewScreen({
                 })}
           </p>
         )}
+        {finished &&
+          (recorded || (fromBook && practice?.state === 'revealed')) && (
+            <output className="practice-saved" data-status={recorded}>
+              {t(recorded ?? 'growth.assisted')}
+            </output>
+          )}
         {/* The explanation waits until the player has tried: no spoilers. */}
         {finished &&
           drillCommentary &&
@@ -819,14 +917,18 @@ export default function ReviewScreen({
               </button>
             </>
           )}
-          <button
-            className={finished ? 'primary' : ''}
-            disabled={!next}
-            onClick={() => next && startDrill(next.ply)}
-          >
-            <SkipForward />{' '}
-            {t(next ? 'practice.nextPuzzle' : 'practice.lastPuzzle')}
-          </button>
+          {fromBook ? (
+            nextInBook()
+          ) : (
+            <button
+              className={finished ? 'primary' : ''}
+              disabled={!next}
+              onClick={() => next && startDrill(next.ply)}
+            >
+              <SkipForward />{' '}
+              {t(next ? 'practice.nextPuzzle' : 'practice.lastPuzzle')}
+            </button>
+          )}
         </footer>
       );
     }
@@ -902,29 +1004,35 @@ export default function ReviewScreen({
   }
 
   return (
-    <main className="review-screen">
+    <main className="review-screen" data-book={fromBook || undefined}>
       <header className="review-header">
         <button
           className="review-icon"
           onClick={onExit}
           aria-label={t(
-            exitTo === 'profile'
-              ? 'profile.title'
-              : exitTo === 'practice'
-                ? 'review.tab.practice'
-                : exitTo === 'club'
-                  ? 'review.exit.club'
-                  : 'play.backToGame',
+            exitTo === 'book'
+              ? 'book.back'
+              : exitTo === 'profile'
+                ? 'profile.title'
+                : exitTo === 'practice'
+                  ? 'review.tab.practice'
+                  : exitTo === 'club'
+                    ? 'review.exit.club'
+                    : 'play.backToGame',
           )}
         >
           <ArrowLeft />
         </button>
         <div>
-          <strong>{t('review.title')}</strong>
-          <span className="review-players">{outcome}</span>
+          <strong>{t(fromBook ? 'growth.book' : 'review.title')}</strong>
+          <span className="review-players">
+            {fromBook ? archiveLabel(game, locale).opponent : outcome}
+          </span>
         </div>
         <span className="review-ply">
-          {ply} / {total}
+          {fromBook && practice
+            ? t('growth.move', { n: practice.ply })
+            : `${ply} / ${total}`}
         </span>
         {(tab === 'chart' || tab === 'analysis') && (
           <button
@@ -1003,44 +1111,50 @@ export default function ReviewScreen({
             <progress max={Math.max(1, total)} value={done} />
           </div>
         ) : null}
-        <div
-          className="review-tabs"
-          role="tablist"
-          aria-label={t('review.tabs')}
+        {!fromBook && (
+          <div
+            className="review-tabs"
+            role="tablist"
+            aria-label={t('review.tabs')}
+          >
+            {TABS.map((key) => {
+              const Icon = ICONS[key];
+              return (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => {
+                    if (key === tab) return;
+                    setAutoplay(false);
+                    setVariation('actual');
+                    setTab(key);
+                    setLine(null);
+                    if (key !== 'practice') {
+                      if (practice) onPly(practice.ply);
+                      setPractice(null);
+                    } else {
+                      const target =
+                        compared?.result?.rating && compared.best[0]
+                          ? ply
+                          : (mistakes[0]?.ply ?? keyMove?.ply);
+                      if (target) setPracticeSide(history[target - 1].side);
+                      setQuestion(target ?? null);
+                    }
+                  }}
+                >
+                  <Icon aria-hidden="true" />
+                  {t(`review.tab.${key}`)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <section
+          key={fromBook ? practice?.ply : tab}
+          className="review-panel"
+          role={fromBook ? undefined : 'tabpanel'}
         >
-          {TABS.map((key) => {
-            const Icon = ICONS[key];
-            return (
-              <button
-                key={key}
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => {
-                  if (key === tab) return;
-                  setAutoplay(false);
-                  setVariation('actual');
-                  setTab(key);
-                  setLine(null);
-                  if (key !== 'practice') {
-                    if (practice) onPly(practice.ply);
-                    setPractice(null);
-                  } else {
-                    const target =
-                      compared?.result?.rating && compared.best[0]
-                        ? ply
-                        : (mistakes[0]?.ply ?? keyMove?.ply);
-                    if (target) setPracticeSide(history[target - 1].side);
-                    setQuestion(target ?? null);
-                  }
-                }}
-              >
-                <Icon aria-hidden="true" />
-                {t(`review.tab.${key}`)}
-              </button>
-            );
-          })}
-        </div>
-        <section key={tab} className="review-panel" role="tabpanel">
           {tab === 'chart' && (
             <>
               <div className="review-highlight">

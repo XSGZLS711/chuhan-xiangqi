@@ -1,4 +1,4 @@
-import type { Endgame, Stars } from './endgames';
+import { SYNC_KEY, syncDevice, type Endgame, type Stars } from './endgames';
 
 /** Local calendar days. Consecutive midnights can be 23 or 25 hours apart. */
 export function dayNumber(date: Date) {
@@ -25,12 +25,52 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 const DAYS = 'chuhan-training-days-v1';
 const DRILLS = 'chuhan-training-drills-v1';
 const HELP = 'chuhan-training-help-v1';
+const SESSION = 'chuhan-training-session';
 export function trainingStorage() {
   try {
     return window.localStorage;
   } catch {
     return null;
   }
+}
+/** A tab opened before sign-out must not mark a correction for the next player.
+ * This marker changes only on sign-out or deletion and contains no account data. */
+export function trainingSession(store: Store) {
+  try {
+    return store ? (store.getItem(SESSION) ?? '') : null;
+  } catch {
+    return null;
+  }
+}
+/** Other tabs may still be showing a player's archived games, including tabs
+ * restored from the back/forward cache after that player left. */
+export function watchTrainingSession(session: string | null) {
+  let device = syncDevice(trainingStorage());
+  function check() {
+    const store = trainingStorage();
+    const current = syncDevice(store);
+    if (
+      (session !== null && session !== trainingSession(store)) ||
+      (device && device !== current)
+    )
+      window.location.reload();
+    device = current;
+  }
+  function changed(event: StorageEvent) {
+    if (event.key === SYNC_KEY && event.newValue === null) {
+      window.location.reload();
+      return;
+    }
+    if (event.key === SESSION || event.key === SYNC_KEY || event.key === null)
+      check();
+  }
+  window.addEventListener('storage', changed);
+  window.addEventListener('pageshow', check);
+  check();
+  return () => {
+    window.removeEventListener('storage', changed);
+    window.removeEventListener('pageshow', check);
+  };
 }
 function read(store: Store, key: string): unknown[] {
   try {
@@ -117,11 +157,19 @@ export function readDrills(store: Store) {
     ),
   );
 }
-export function rememberDrill(store: Store, key: string) {
+export function rememberDrill(
+  store: Store,
+  key: string,
+  session = trainingSession(store),
+) {
+  if (session === null || session !== trainingSession(store)) return false;
   const entries = readDrills(store);
   entries.delete(key);
   entries.add(key);
-  return write(store, DRILLS, [...entries].slice(-2000));
+  return (
+    write(store, DRILLS, [...entries].slice(-2000)) &&
+    readDrills(store).has(key)
+  );
 }
 export function clearTraining(store: Store) {
   for (const key of [DAYS, HELP, DRILLS]) {
@@ -130,5 +178,10 @@ export function clearTraining(store: Store) {
     } catch {
       /* local storage unavailable */
     }
+  }
+  try {
+    store?.setItem(SESSION, Date.now() + '-' + Math.random());
+  } catch {
+    /* local storage unavailable */
   }
 }

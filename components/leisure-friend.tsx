@@ -1,0 +1,173 @@
+import { Check, UserPlus, X } from 'lucide-react';
+import { seated, type PublicRoom } from '@/lib/game';
+import type { LeisureView } from '@/lib/leisure';
+import { useLocale } from '@/lib/use-locale';
+import { opposite } from '@/lib/xiangqi';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from './ui/dialog';
+
+export type LeisureFriend = {
+  room: PublicRoom;
+  view: LeisureView;
+  preparing: boolean;
+  busy: boolean;
+  action: (kind: string, extra?: Record<string, unknown>) => Promise<boolean>;
+  invite: () => void;
+  manual: string;
+  closeInvite: () => void;
+  notice: string;
+  reconnect?: () => void;
+  now: number;
+};
+
+export function ReadyTable({ friend }: { friend: LeisureFriend }) {
+  const { t } = useLocale();
+  const { room, action, busy, invite } = friend;
+  const bottom = room.you ?? 'red';
+  const mine = room.ready?.[bottom] && room.you;
+  const joined = seated(room);
+  return (
+    <div className="leisure-ready">
+      {!room.ready || room.ready[opposite(bottom)] ? (
+        <span className="leisure-seal">{t('room.ready.seal')}</span>
+      ) : null}
+      {room.ready && (
+        <section className="leisure-card">
+          <h2>{t(mine ? 'leisure.waiting' : 'leisure.both')}</h2>
+          {room.you && (
+            <div className="leisure-actions">
+              <button
+                className="leisure-prepare"
+                disabled={!!mine || busy}
+                onClick={() => void action('ready')}
+              >
+                <Check size={17} />
+                {t('room.ready')}
+              </button>
+              <button
+                className="leisure-invite"
+                disabled={joined}
+                onClick={invite}
+              >
+                <UserPlus size={17} />
+                {t('room.invite')}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      {!room.ready || room.ready[bottom] ? (
+        <span className="leisure-seal mine">{t('room.ready.seal')}</span>
+      ) : null}
+    </div>
+  );
+}
+
+export function FriendNotices({ friend }: { friend: LeisureFriend }) {
+  const { t } = useLocale();
+  const { manual, notice, reconnect, closeInvite } = friend;
+  if (manual)
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) closeInvite();
+        }}
+      >
+        <DialogContent className="leisure-dialog-body" showCloseButton={false}>
+          <DialogTitle>{t('dialog.inviteLink')}</DialogTitle>
+          <button
+            className="dialog-x"
+            aria-label={t('dialog.close')}
+            onClick={closeInvite}
+          >
+            <X size={18} />
+          </button>
+          <DialogDescription>{t('msg.copyManually')}</DialogDescription>
+          <input
+            className="field-input invite-url"
+            aria-label={t('dialog.inviteLink')}
+            value={manual}
+            readOnly
+            onFocus={(event) => event.target.select()}
+            onClick={(event) => event.currentTarget.select()}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  if (reconnect)
+    return (
+      <button className="leisure-notice" onClick={reconnect}>
+        {t('room.reconnect.label')}
+      </button>
+    );
+  return notice ? <output className="leisure-notice">{notice}</output> : null;
+}
+
+export function LeisureOffer({ friend }: { friend: LeisureFriend }) {
+  const { t } = useLocale();
+  const { room, action, busy, reconnect, notice } = friend;
+  const { offer, you } = room;
+  if (!offer || !you) return null;
+  const own = offer.side === you;
+  return (
+    <Dialog open>
+      <DialogContent
+        className="leisure-dialog-body leisure-offer"
+        showCloseButton={false}
+      >
+        <DialogTitle>
+          {t(own ? 'room.waitingReply' : `room.offer.${offer.kind}`)}
+        </DialogTitle>
+        {notice && <DialogDescription>{notice}</DialogDescription>}
+        <div className="leisure-actions">
+          {reconnect ? (
+            <button onClick={reconnect}>{t('room.reconnect.label')}</button>
+          ) : own ? (
+            <button
+              disabled={busy}
+              onClick={() =>
+                void action('cancel-offer', { version: room.version })
+              }
+            >
+              {t('room.offer.withdraw')}
+            </button>
+          ) : (
+            <>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void action('respond', {
+                    accept: false,
+                    version: room.version,
+                  })
+                }
+              >
+                {t('room.offer.decline')}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void action('respond', {
+                    accept: true,
+                    version: room.version,
+                  })
+                }
+              >
+                {t(
+                  offer.kind === 'undo'
+                    ? 'room.offer.acceptUndo'
+                    : 'room.offer.accept',
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

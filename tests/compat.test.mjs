@@ -66,6 +66,7 @@ function oldBrowser() {
     [window, 'AggregateError'],
     [Promise, 'any'],
     [Intl, 'Segmenter'],
+    [Document.prototype, 'startViewTransition'],
     [Element.prototype, 'replaceChildren'],
     [Element.prototype, 'checkVisibility'],
     [Array.prototype, 'at'],
@@ -108,6 +109,19 @@ try {
       },
     ],
     [
+      '图鉴选择难度并指定当头炮开局',
+      '/?practice=gallery',
+      async (page) => {
+        await page.getByRole('button', { name: '开始练习' }).click();
+        await page.getByRole('slider').press('Home');
+        await page.locator('.gallery-setup .primary-button').click();
+        await page.waitForURL('**/ai/?opening=central-cannon&level=starter');
+        await page
+          .locator('.ai-room .chess-board .intersection.last-to')
+          .waitFor();
+      },
+    ],
+    [
       '人机页「开始对弈」',
       '/ai/',
       async (page) => {
@@ -139,6 +153,616 @@ try {
     await context.close();
   }
 
+  // Both pages should travel in the same direction. The bar must stay
+  // live even while the browser is showing snapshots of the pages.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.slides = [];
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (draw) => {
+        const turn = start(draw);
+        turn.ready.then(
+          () => {
+            const animations = document.getAnimations();
+            const offset = (name, index) =>
+              animations
+                .find((a) => a.animationName === name)
+                ?.effect.getKeyframes()[index].transform;
+            window.slides.push([offset('club-in', 0), offset('club-out', 1)]);
+          },
+          () => {},
+        );
+        return turn;
+      };
+    });
+    const settled = async (selector) => {
+      await page.locator(selector).waitFor();
+      await page.waitForFunction(
+        () => !document.documentElement.hasAttribute('data-club-turn'),
+      );
+    };
+    const tap = (selector) => page.locator(selector).tap();
+    await page.goto(base + '/');
+    await tap('.lobby-growth');
+    await settled('.practice-book');
+    await tap('.practice-book');
+    await settled('.profile-back');
+    await tap('.profile-back');
+    await settled('.practice-book');
+    await tap('.club-me');
+    await settled('.profile-stats');
+    await page.goBack();
+    await settled('.practice-book');
+    await page.goForward();
+    await settled('.profile-stats');
+    await tap('.club-start');
+    await settled('.lobby-choices');
+    const slides = await page.evaluate(() => window.slides);
+    const distance = (sign) => `translateX(${sign * VIEWPORT.width}px)`;
+    check(
+      '底栏左右切换、进出详情、浏览器前进后退时两页同向滑动',
+      slides.length === 7 &&
+        [1, 1, -1, 1, -1, 1, -1].every(
+          (sign, i) =>
+            slides[i][0] === distance(sign) && slides[i][1] === distance(-sign),
+        ),
+      JSON.stringify(slides),
+    );
+    await tap('.lobby-growth');
+    await page.waitForFunction(() => window.slides.length > 7);
+    const hit = await page.evaluate(() => {
+      const button = document.querySelector('.club-me');
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const target = document.elementFromPoint(x + width / 2, y + height / 2);
+      if (
+        !button.contains(target) ||
+        !document.documentElement.dataset.clubTurn
+      )
+        return false;
+      button.click();
+      return true;
+    });
+    if (hit) await settled('.profile-stats');
+    const aligned = await page.evaluate(() => {
+      const mid = (s) => {
+        const { x, width } = document.querySelector(s).getBoundingClientRect();
+        return x + width / 2;
+      };
+      return (
+        Math.abs(mid('.club-cursor') - mid('.club-me')) < 1 &&
+        document.documentElement.scrollWidth === innerWidth
+      );
+    });
+    check('滑动中仍可点「我的」，标记最终停在正上方', hit && aligned);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const count = await page.evaluate(() => window.slides.length);
+    await tap('.club-start');
+    await settled('.lobby-choices');
+    check(
+      '减少动态效果时直接回到棋社，无入场重播或页面报错',
+      (await page.evaluate(() => window.slides.length)) === count &&
+        !(await page.locator('.is-lobby[data-enter]').count()) &&
+        !errors.length,
+      errors.join('；'),
+    );
+    const entries = await page
+      .locator('.lobby-choices > *, .club-nav button')
+      .all();
+    const moved = [];
+    for (const entry of entries) {
+      await entry.hover();
+      await page.mouse.down();
+      if (
+        await entry.evaluate((el) => getComputedStyle(el).transform !== 'none')
+      )
+        moved.push(await entry.getAttribute('class'));
+      await page.mouse.move(2, 2);
+      await page.mouse.up();
+    }
+    check(
+      '减少动态效果时按住五个入口和三个底栏按钮，位置和尺寸保持不变',
+      entries.length === 8 && !moved.length,
+      moved.join(', '),
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      document.querySelector('.club-me').click();
+      document.querySelector('.lobby-mode-friend').click();
+    });
+    await settled('.profile-stats');
+    check(
+      '同一帧切到「我的」再点旧卡片，不会带入建房弹窗',
+      !(await page.locator(DIALOG).count()),
+    );
+    await context.close();
+  }
+
+  // Tap before the dialog code arrives. The very first open must still
+  // grow from the tile, without focus scrolling its artwork out of view.
+  for (const [name, selector] of [
+    ['娱乐', '.lobby-leisure'],
+    ['好友对弈', '.lobby-mode-friend'],
+    ['人机对弈', '.lobby-mode-ai'],
+  ]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    let release;
+    let requested = false;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/assets/room-ui-*.js', async (route) => {
+      requested = true;
+      await pending;
+      await route.continue();
+    });
+    await page.goto(base + '/', { waitUntil: 'commit' });
+    const tile = page.locator(selector);
+    await tile.click();
+    await page.locator(selector + '[aria-expanded=true]').waitFor();
+    if (selector === '.lobby-mode-ai') {
+      // A tap on another tab can still land while the dialog code is in flight.
+      await page.locator('.club-me').click();
+      await page.locator('.profile-stats').waitFor();
+      await page.locator('.club-start').click();
+      await tile.waitFor();
+      check(
+        '加载人机设置时切换标签会取消弹窗',
+        (await tile.getAttribute('aria-expanded')) === 'false',
+      );
+      await tile.click();
+      await page.locator(selector + '[aria-expanded=true]').waitFor();
+    }
+    await page.evaluate(() => {
+      window.cardMoves = [];
+      document.addEventListener('transitionrun', (e) => {
+        if (e.target.matches('.club-dialog') && e.propertyName === 'width')
+          window.cardMoves.push(
+            e.target.hasAttribute('data-open') ? 'open' : 'close',
+          );
+      });
+      document.addEventListener(
+        'scroll',
+        (e) => {
+          if (e.target.matches?.('.club-dialog'))
+            window.cardMoves.push('scroll');
+        },
+        true,
+      );
+    });
+    release();
+    const popup = page.locator('.club-dialog');
+    await popup.waitFor();
+    await sleep(600);
+    await popup.locator('.dialog-x').click();
+    await popup.waitFor({ state: 'hidden' });
+    const moves = await page.evaluate(() => window.cardMoves.join(','));
+    check(
+      `${name}首次加载延迟时从按钮展开并收回，图案没有滚出弹窗`,
+      requested &&
+        moves === 'open,close' &&
+        (await tile.evaluate(
+          (el) =>
+            getComputedStyle(el).opacity === '1' &&
+            document.activeElement === el,
+        )),
+      moves,
+    );
+    await context.close();
+  }
+
+  // Starting in the lobby crosses into the isolated document exactly once.
+  // Even without the stored preference, the AI must play first for black.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(oldBrowser);
+    await page.addInitScript(() => {
+      if (location.pathname === '/ai/')
+        localStorage.removeItem('chuhan-ai-setup');
+    });
+    await page.goto(base + '/');
+    await page.locator('.lobby-mode-ai').click();
+    await page.locator('.ai-dialog .ai-choice-row button').nth(1).click();
+    await page.getByRole('slider').press('Home');
+    await page.locator('.ai-dialog .primary-button').click();
+    await page
+      .locator('.ai-room.in-room .intersection.last-to')
+      .waitFor({ timeout: 30000 });
+    check(
+      '首页选择小白、执黑后，清除偏好后仍直接进入棋局，电脑先走',
+      page.url() === base + '/ai/' &&
+        (await page.locator('.seat-red .player-name').first().innerText()) ===
+          '小白' &&
+        !(await page.locator('.ai-setup').count()) &&
+        (await page.evaluate(
+          () => crossOriginIsolated && !localStorage.getItem('chuhan-ai-setup'),
+        )),
+    );
+    await context.close();
+  }
+
+  // Both kinds of transition must use the same geometry. The map can draw
+  // here even with the AI entry delayed. Only daily starts the engine.
+  {
+    const viewport = { width: 440, height: 956 };
+    const context = await browser.newContext({
+      viewport,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const visits = [];
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() || request.url().includes('/ai/engine'))
+        visits.push(request.url());
+    });
+    await page.route(/\/assets\/(main|ai)-[^/]+\.js$/, async (route) => {
+      await sleep(150);
+      await route.continue();
+    });
+    await page.addInitScript(() => {
+      const capture = (viewTransition) => {
+        window.puzzleMotion = viewTransition?.ready
+          .then(async () => {
+            const group = document
+              .getAnimations()
+              .find(
+                (a) =>
+                  a.effect?.pseudoElement === '::view-transition-group(puzzle)',
+              );
+            const bounds = group?.effect.getKeyframes().map((frame) => {
+              const matrix = new DOMMatrix(frame.transform);
+              return [
+                matrix.e,
+                matrix.f,
+                parseFloat(frame.width),
+                parseFloat(frame.height),
+              ].map(Math.round);
+            });
+            await viewTransition.finished;
+            return bounds;
+          })
+          .catch(() => null);
+      };
+      addEventListener('pagereveal', (event) => capture(event.viewTransition));
+      const start = document.startViewTransition.bind(document);
+      window.mapSnapshots = [];
+      document.startViewTransition = (update) => {
+        const transition = start(() => {
+          if (document.querySelector('.endgame-shell'))
+            window.mapSnapshots.push(scrollY);
+          return update();
+        });
+        capture(transition);
+        return transition;
+      };
+      window.audioOpens = 0;
+      window.AudioContext = class extends AudioContext {
+        constructor(...args) {
+          super(...args);
+          window.audioOpens++;
+        }
+      };
+      const Worker = window.Worker;
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          if (String(args[0]).includes('engine-host.js'))
+            this.addEventListener('message', ({ data }) => {
+              if (data?.line === 'readyok') window.dailyEngine = true;
+            });
+        }
+      };
+    });
+    const full = [0, 0, viewport.width, viewport.height];
+    const motion = () => page.evaluate(() => window.puzzleMotion);
+    await page.goto(base + '/');
+    for (const [name, tile, target] of [
+      ['残局闯关', '.lobby-endgames', '.endgame-shell'],
+      ['每日挑战', '.lobby-daily', '.daily-head'],
+    ]) {
+      const source = page.locator(tile);
+      await source.waitFor();
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a.animationName === 'club-rise')
+            .map((a) => a.finished),
+        ),
+      );
+      const box = await source.boundingBox();
+      const origin = [box.x, box.y, box.width, box.height].map(Math.round);
+      if (tile === '.lobby-daily')
+        await page.evaluate(() => {
+          window.clubDocument = true;
+        });
+      await source.tap();
+      await page.locator(target).waitFor();
+      const enter = await motion();
+      if (tile === '.lobby-endgames') {
+        await page.locator('.endgame-node.current').waitFor();
+        await page.evaluate(() => window.scrollTo(0, 650));
+        await page.goBack();
+        await source.waitFor();
+        const reverse = await motion();
+        await page.goForward();
+        await page.locator('.endgame-node.current').waitFor();
+        const forward = await motion();
+        check(
+          '地图前进和后退保持同一对起终点',
+          page.url() === base + '/ai/?endgames' &&
+            JSON.stringify([reverse, forward]) ===
+              JSON.stringify([
+                [full, origin],
+                [origin, full],
+              ]),
+        );
+        await page.evaluate(() => window.scrollTo(0, 650));
+      } else if (tile === '.lobby-daily') {
+        await page.waitForFunction(() => window.dailyEngine);
+        check(
+          '每日挑战原页运行隔离的真实引擎',
+          page.url() === base + '/ai/?daily' &&
+            (await page.evaluate(
+              () => window.clubDocument && crossOriginIsolated,
+            )),
+        );
+      }
+      await page.locator('.game-top-back').tap();
+      await source.waitFor();
+      const back = await motion();
+      if (tile === '.lobby-endgames')
+        check(
+          '进出地图不请求另一页、不启动引擎或音频，滚动后返回棋社恢复原卡片',
+          visits.length === 1 &&
+            page.url() === base + '/' &&
+            (await page.evaluate(
+              () =>
+                !window.audioOpens &&
+                !scrollY &&
+                window.mapSnapshots.join(',') === '650,650' &&
+                document.activeElement?.matches('.lobby-endgames-map'),
+            )),
+          visits.join(', '),
+        );
+      check(
+        name + '从卡片展开至全屏，返回时收回原位',
+        JSON.stringify([enter, back]) ===
+          JSON.stringify([
+            [origin, full],
+            [full, origin],
+          ]) && !(await page.locator('.is-lobby[data-enter]').count()),
+        JSON.stringify({ origin, enter, back }),
+      );
+    }
+    await page.goForward();
+    await page.locator('.daily-head').waitFor();
+    const forward = await motion();
+    await page.goBack();
+    await page.locator('.lobby-daily').waitFor();
+    check(
+      '每日挑战前进后退均有过渡，回到原卡片且没有重载',
+      forward &&
+        (await motion()) &&
+        (await page.evaluate(
+          () =>
+            window.clubDocument &&
+            document.activeElement?.matches('.lobby-daily') &&
+            !scrollY,
+        )),
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => {
+      window.puzzleMotion = null;
+    });
+    await page.locator('.lobby-daily').tap();
+    await page.locator('.daily-head').waitFor();
+    check('减少动态效果时每日挑战仍可直接进入，不播放缩放', !(await motion()));
+    await context.close();
+  }
+
+  // The map must have a way back even before the puzzle library arrives.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    const library = '**/assets/endgames-*.js';
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(library, async (route) => {
+      await pending;
+      await route.continue();
+    });
+    await page.goto(base + '/');
+    const tower = page.locator('.lobby-endgames-map');
+    const back = page.locator('.game-top-back');
+    await tower.tap();
+    await page.locator('.endgame-shell .puzzle-loading').waitFor();
+    await back.tap();
+    await tower.waitFor();
+    release();
+    await page.waitForLoadState('networkidle');
+    check(
+      '题库延迟时仍可返回，资源到达后没有误入关卡或残留地图',
+      page.url() === base + '/' &&
+        !(await page.locator('.endgame-shell').count()),
+    );
+    // Close a pending room dialog, then leave for the map. An earlier
+    // create must not replace /ai/?endgames with a broken /ai/?room link.
+    let deliver;
+    const held = new Promise((resolve) => {
+      deliver = resolve;
+    });
+    await page.route('**/api/game', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
+    await page.locator('.lobby-mode-friend').tap();
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().endsWith('/api/game') && request.method() === 'POST',
+    );
+    await page.locator('.friend-dialog .primary-button').tap();
+    await sent;
+    await page.locator('.friend-dialog .dialog-x').tap();
+    await tower.tap();
+    await page.locator('.endgame-node.current').waitFor();
+    const received = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/game') &&
+        response.request().method() === 'POST',
+    );
+    deliver();
+    const created = await received;
+    await page.waitForLoadState('networkidle');
+    check(
+      '关掉建房弹窗后进图，迟到的建房响应不会把地图切到好友房',
+      created.ok() &&
+        page.url() === base + '/ai/?endgames' &&
+        (await page.locator('.endgame-shell').isVisible()),
+    );
+    await page.locator('.map-continue button').tap();
+    await page.locator('.chess-board').waitFor();
+    const level = page.url();
+    check(
+      '从地图选关后进入隔离的棋盘',
+      level.startsWith(base + '/ai/?endgame=') &&
+        (await page.evaluate(() => crossOriginIsolated)),
+    );
+    await back.tap();
+    await page.locator('.endgame-node.current').waitFor();
+    await back.tap();
+    await page.locator('.lobby-endgames-go').tap();
+    await page.locator('.chess-board').waitFor();
+    check('继续直达上一关', page.url() === level);
+    await page.route(library, (route) => route.fulfill({ status: 404 }));
+    await page.goto(base + '/');
+    await tower.tap();
+    const retry = page.locator('.endgame-shell .puzzle-loading button');
+    await retry.waitFor();
+    await page.unroute(library);
+    const engines = [];
+    page.on('worker', (worker) => engines.push(worker.url()));
+    await retry.tap();
+    await page.locator('.endgame-node.current').waitFor();
+    check(
+      '题库加载失败后在原地图重试，尚未启用引擎',
+      page.url() === base + '/ai/?endgames' && !engines.length,
+    );
+    const engine = page.waitForEvent('worker', (worker) =>
+      worker.url().endsWith('/engine-host.js'),
+    );
+    await page.locator('.map-continue button').tap();
+    await engine;
+    check(
+      '重试后选关才启用引擎',
+      await page.locator('.chess-board').isVisible(),
+    );
+    await context.close();
+  }
+
+  // Hold the daily board code indefinitely. Its absence must not hold
+  // the card or the back button, or start a game after the user leaves.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const navigations = [];
+    page.on('request', (r) => {
+      if (r.isNavigationRequest() || r.url().includes('engine-host.js'))
+        navigations.push(r.url());
+    });
+    let release;
+    const hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const chunk = '**/assets/daily-ui-*.js';
+    await page.route(chunk, async (route) => {
+      const response = await route.fetch();
+      await hold;
+      await route.fulfill({ response });
+    });
+    await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+    await page.locator('.lobby-daily').tap();
+    const close = page.locator('.daily-loading .game-top-back');
+    await close.waitFor();
+    await page.evaluate(async () => {
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.animationName === 'puzzle-round')
+          .map((a) => a.finished),
+      );
+      // Enlarge the gap between popstate and the return snapshot. A late
+      // module must not mount a board with the lobby URL as its engine base.
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) => {
+        window.returning = true;
+        return start(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          return update();
+        });
+      };
+    });
+    const loaded = page.waitForResponse(chunk);
+    await page.goBack();
+    await page.waitForFunction(() => window.returning, null, { polling: 10 });
+    release();
+    await loaded;
+    await page.locator('.lobby-daily').waitFor();
+    await sleep(450);
+    check(
+      '每日棋盘延迟到达时可立即返回，不重载也不偷启引擎',
+      page.url() === base + '/' &&
+        navigations.length === 1 &&
+        !(await page.locator('.daily-head, .daily-loading').count()),
+      navigations.join(', '),
+    );
+    await page.locator('.lobby-daily').tap();
+    await page.locator('.daily-head').waitFor();
+    check(
+      '延迟资源就绪后可重新进入每日题',
+      await page.locator('.chess-board').isVisible(),
+    );
+    await context.close();
+  }
+
   // A stale tab can lose a lazily loaded asset when a new release takes over.
   {
     const context = await browser.newContext({
@@ -159,10 +783,10 @@ try {
     );
     await page.unroute(moduleUrl);
     await retry.click();
-    await page.locator('.training-calendar').waitFor();
+    await page.locator('.practice-mates').waitFor();
     check(
-      '重试后能加载每日挑战',
-      await page.locator('.training-calendar').isVisible(),
+      '重试后能加载杀法专练',
+      await page.locator('.practice-mates').isVisible(),
     );
     await context.close();
   }

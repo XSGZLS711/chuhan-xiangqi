@@ -500,14 +500,17 @@ await test('残局进度只给登录的玩家，两台设备的进度合并，�
   assert.equal((await endgames(gamesA, 'x'.repeat(600 * 1024))).status, 413);
   const phone = progress(
     { 'b-000001': level(2, 2, 100, { phone001: 2 }) },
-    { liked: { 'b-000001': { on: true, t: 10 } } },
+    { liked: { 'b-000001': { on: true, t: 10 } }, practised: ['b-8752d9'] },
   );
   const desk = progress(
     {
       'b-000001': level(3, 1, 50, { desk0001: 1 }),
       'b-000002': level(1, 1, 60, { desk0001: 1 }),
     },
-    { liked: { 'b-000001': { on: false, t: 20 } } },
+    {
+      liked: { 'b-000001': { on: false, t: 20 } },
+      practised: ['b-bafa34', 'bad'],
+    },
   );
   assert.equal((await endgames(gamesA, phone)).status, 200);
   // The same account on another device: what it gets back holds both.
@@ -521,6 +524,10 @@ await test('残局进度只给登录的玩家，两台设备的进度合并，�
     p: { phone001: 2, desk0001: 1 },
   });
   assert.deepEqual(merged.liked['b-000001'], { on: false, t: 20 });
+  assert.deepEqual(merged.practised, ['b-8752d9', 'b-bafa34']);
+  assert.equal(merged.levels['b-8752d9'], undefined);
+  // Sending progress from an older page cannot erase the new practice marks.
+  assert.deepEqual(await (await endgames(gamesA, progress({}))).json(), merged);
   const again = (await (
     await endgames(gamesA, phone)
   ).json()) as EndgameProgress;
@@ -530,6 +537,7 @@ await test('残局进度只给登录的玩家，两台设备的进度合并，�
     await endgames(gamesOther, progress({}))
   ).json()) as EndgameProgress;
   assert.deepEqual(other.levels, {});
+  assert.deepEqual(other.practised, []);
 });
 await test('账号表不可用时照常按匿名下棋', async () => {
   const broken = {

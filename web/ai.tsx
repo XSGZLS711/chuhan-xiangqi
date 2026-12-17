@@ -1,4 +1,5 @@
 import './polyfills';
+import { puzzleTransitions } from './puzzle-transition';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { installInkTouch } from '../lib/ink-touch';
@@ -17,6 +18,7 @@ import '../app/ai.css';
 import '../app/review.css';
 import '../app/editor.css';
 
+puzzleTransitions('ai');
 startTelemetry('ai');
 startServiceWorker();
 holdPortrait();

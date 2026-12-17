@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './leisure.test';
 import {initialBoard,legalMove,legalTargets,moveBoard,pseudoLegal,inCheck,hasLegalMove,notation,opposite,outcome,moveThreat,type Move,type Board,type Side,type Kind} from '../lib/xiangqi';
 import {newRoom,newFriendRoom,applyAction,cleanName,clockDeadline,clockView,expireClock,playerSide,started,canUndo,type UndoRule} from '../lib/game';
 let count=0;const test=(name:string,fn:()=>void)=>{fn();count++;console.log('✓ '+name);};

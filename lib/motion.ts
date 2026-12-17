@@ -44,10 +44,18 @@ export function gallopLeg(from: number, to: number) {
 
 /** The piece a capturing cannon jumps over, if any. */
 export function cannonScreen(board: Board, from: number, to: number) {
-  const step =
-    Math.floor(from / 9) === Math.floor(to / 9)
-      ? Math.sign(to - from)
-      : 9 * Math.sign(to - from);
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    to < 0 ||
+    from >= board.length ||
+    to >= board.length
+  )
+    return null;
+  const sameRow = Math.floor(from / 9) === Math.floor(to / 9);
+  if (!sameRow && from % 9 !== to % 9) return null;
+  const step = (sameRow ? 1 : 9) * Math.sign(to - from);
   for (let n = from + step; n !== to; n += step) if (board[n]) return n;
   return null;
 }

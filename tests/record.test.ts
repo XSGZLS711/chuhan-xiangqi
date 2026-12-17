@@ -30,6 +30,8 @@ import {
   readMove,
   recordLink,
   recordText,
+  RecordMoveError,
+  replayRecord,
 } from '../lib/record';
 import {
   initialBoard,
@@ -272,6 +274,8 @@ test('WXF, Vietnamese and square records read', () => {
   const vi = parseRecord('1. P2-5 M8.7 2. M2.3 X9-8');
   assert.equal(vi.style, 'vietnamese');
   assert.deepEqual(vi.moves, wxf.moves.slice(0, 4));
+  assert.deepEqual(parseRecord('C2=5H8+7H2+3R9=8').moves, vi.moves);
+  assert.deepEqual(parseRecord('P2-5M8.7M2.3X9-8'), vi);
   const iccs = parseRecord('h2e2 h9g7 h0g2 i9h9');
   assert.equal(iccs.style, 'iccs');
   assert.deepEqual(iccs.moves, wxf.moves.slice(0, 4));
@@ -380,6 +384,10 @@ test('a record that cannot be played says where', () => {
     code(() => parseRecord('https://chuhanxiangqi.com/ai/?moves=h3e3+h3e3')),
     'record-move',
   );
+  assert.equal(
+    code(() => parseRecord('4k4/9/9/9/9/9/9/9/4A4/3AK1R2 x')),
+    'fen-invalid',
+  );
   // A FEN alone is a position with no moves.
   const fen = parseRecord(`  ${boardFen(ENDGAME.board, 'red')}  `);
   assert.equal(fen.moves.length, 0);
@@ -388,6 +396,62 @@ test('a record that cannot be played says where', () => {
   const link = recordLink('https://x.test', ENDGAME, []);
   assert.match(link, /^https:\/\/x\.test\/ai\/\?fen=/);
   assert.equal(parseRecord(link).moves.length, 0);
+});
+
+test('the preview shows the actual last position and side to move', () => {
+  const three = replayRecord(parseRecord('炮二平五马8进7马二进三')).room;
+  assert.equal(three.history.length, 3);
+  assert.equal(three.turn, 'black');
+  const expected = moveBoard(three.board, 8, 7);
+  for (const source of [
+    'h2e2 h9g7 h0g2 i9h9',
+    '1. C2=5 H8+7 2. H2+3 R9=8',
+    '1. P2-5 M8.7 2. M2.3 X9-8',
+    'https://chuhanxiangqi.com/ai/?moves=h3e3+h10g8+h1g3+i10h10',
+  ]) {
+    const game = replayRecord(parseRecord(source)).room;
+    assert.equal(game.history.length, 4);
+    assert.equal(game.turn, 'red');
+    assert.deepEqual(game.board, expected);
+  }
+  const setup = replayRecord(
+    parseRecord('4k4/9/9/9/9/9/9/9/4A4/3AK1R2 b'),
+  ).room;
+  assert.equal(setup.turn, 'black');
+  assert.equal(setup.history.length, 0);
+  // The third repetition ends the game, even if more legal moves were pasted.
+  const repeated = parseRecord('h0g2 h9g7 g2h0 g7h9 '.repeat(2) + 'h2e2');
+  assert.equal(repeated.moves.length, 9);
+  const end = replayRecord(repeated).room;
+  assert.equal(end.result?.winner, 'draw');
+  assert.equal(end.history.length, 8);
+  assert.deepEqual(end.board, initialBoard());
+});
+
+test('an illegal move points into the original text and preserves the legal preview', () => {
+  for (const [source, token] of [
+    ['1. 炮二平五 炮8平5 2. 炮二平五', '炮二平五'],
+    ['{🚩 炮二平五}\n炮二平五 馬８進７ (馬二進三) 炮二平十', '炮二平十'],
+    ['1. C2=5 H8+7 2. C2=5', 'C2=5'],
+    ['1. P2-5 M8.7 2. P2-5', 'P2-5'],
+    ['h2e2 h9g7 h2e2', 'h2e2'],
+    ['  https://chuhanxiangqi.com/ai/?moves=h3e3+h10g8+h3e3  ', 'h3e3'],
+  ]) {
+    assert.throws(
+      () => parseRecord(source),
+      (error: unknown) => {
+        assert(error instanceof RecordMoveError, source);
+        assert.deepEqual(error.params, { n: 3, move: token });
+        assert.equal(error.offset, source.lastIndexOf(token));
+        assert.equal(error.token, token);
+        const { room } = replayRecord(error.prefix);
+        assert.equal(room.history.length, 2);
+        assert.equal(room.turn, 'red');
+        assert.equal(room.board[67]?.kind, 'c');
+        return true;
+      },
+    );
+  }
 });
 
 test('a game from a set-up position is archived with its start and replays', () => {

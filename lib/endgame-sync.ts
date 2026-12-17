@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { mergeProgress, parseProgress, progressKey } from './endgame-progress';
 import { apiError } from './client-api';
-import { applyProgress, localProgress } from './endgames';
+import { applyProgress, localProgress, syncDevice } from './endgames';
+import { trainingSession } from './training';
 
 // Signed in, 残局闯关's progress goes to the account and comes back merged with what the
 // account's other devices sent. This device's keys stay the copy every screen reads, so play
@@ -27,15 +28,21 @@ const storage = () => {
 async function syncOnce(): Promise<boolean> {
   const store = storage();
   if (!store) return true;
+  const session = trainingSession(store);
+  const body = JSON.stringify(localProgress(store));
+  const device = syncDevice(store);
   const response = await fetch('/api/endgames', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(localProgress(store)),
+    body,
   });
   if (!response.ok) throw apiError(null, response.status, 'action-failed');
   const account = parseProgress(await response.json());
   if (!account) return false;
+  // Another tab may have signed out while the reply was in flight.
+  if (session !== trainingSession(store) || device !== syncDevice(store))
+    return false;
   // What changed here while the request was out is merged in again, and sent next time.
   const merged = mergeProgress(account, localProgress(store));
   applyProgress(store, merged, account);
