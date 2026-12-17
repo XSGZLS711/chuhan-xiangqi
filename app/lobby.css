@@ -1087,8 +1087,8 @@ html:lang(vi) .club-dialog {
   position: absolute;
   left: -16%;
   top: -18%;
-  width: 34%;
-  aspect-ratio: 1;
+  width: calc(0.34 * var(--diameter));
+  height: calc(0.34 * var(--diameter));
   display: grid;
   place-items: center;
   border-radius: 4px;
@@ -1242,8 +1242,8 @@ html:lang(vi) .club-dialog {
   position: absolute;
   left: 30%;
   top: -4%;
-  width: 11.5%;
-  aspect-ratio: 1;
+  width: calc(0.115 * var(--pair-width));
+  height: calc(0.115 * var(--pair-width));
   border-radius: 50%;
   background: radial-gradient(circle at 38% 38%, #fffbe9, #efe5c4 60%, #d4c9a6);
   box-shadow: 0 0 16px 5px #e9efff26;

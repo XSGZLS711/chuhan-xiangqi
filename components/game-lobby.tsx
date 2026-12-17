@@ -100,7 +100,7 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
   // Save the battery: a minute untouched, the loops stop until the next touch.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    let waiting: (() => void) | null = null;
+    let waiting: ((event: Event) => void) | null = null;
     let piece: HTMLDivElement | null = null;
     const stopWaiting = () => {
       if (waiting) piece?.removeEventListener('animationiteration', waiting);
@@ -110,11 +110,15 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
       // Stop the generals between rounds, when both stand still.
       piece = black.current;
       if (!piece) return setRest(true);
-      waiting = () => {
-        waiting = null;
+      const own = piece;
+      waiting = (event: Event) => {
+        // Only the round itself, not the glints and z's inside it.
+        if (event.target !== own || (event as AnimationEvent).pseudoElement)
+          return;
+        stopWaiting();
         setRest(true);
       };
-      piece.addEventListener('animationiteration', waiting, { once: true });
+      piece.addEventListener('animationiteration', waiting);
     };
     const wake = () => {
       stopWaiting();
