@@ -1,35 +1,34 @@
 /* oxlint-disable next/no-html-link-for-pages -- The playing board runs in the isolated AI document. */
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
-import {
-  levelPlace,
-  loadEndgames,
-  readPractised,
-  type Endgame,
-} from '@/lib/endgames';
+import { ArrowRight } from 'lucide-react';
+import { loadEndgames, readPractised, type Endgame } from '@/lib/endgames';
 import { onEndgamesSynced } from '@/lib/endgame-sync';
-import { mateGroups, mateQuery, type MatePuzzle } from '@/lib/mate-drills';
-import { parseFen } from '@/lib/position';
+import {
+  MATE_BANDS,
+  MATE_FIGURES,
+  inBand,
+  mateGroups,
+  mateQuery,
+  nextUnlit,
+  parseBand,
+  solvedPosition,
+  type MateBand,
+  type MatePuzzle,
+} from '@/lib/mate-drills';
 import { trainingStorage } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import PositionDiagram from './position-diagram';
-import { usePuzzleTitle } from './puzzle-title';
 import '../app/mate-practice.css';
 
 function selection() {
   const params = new URLSearchParams(location.search);
-  return { id: params.get('mate'), length: Number(params.get('length')) };
+  return { id: params.get('mate'), band: parseBand(params.get('band')) };
 }
 
+/** Each mate is one row: its figure, what it is, how much of it is lit. A row opens the
+ * board at once on the next puzzle not yet lit; the drill then moves on by itself. */
 export default function MatePractice() {
-  const { t, locale } = useLocale();
-  const title = usePuzzleTitle();
+  const { t } = useLocale();
   const [library, setLibrary] = useState<readonly Endgame[]>();
   const [lit, setLit] = useState(() => readPractised(trainingStorage()));
   const [picked, setPicked] = useState(selection);
@@ -43,8 +42,11 @@ export default function MatePractice() {
         if (live) setLibrary([]);
       },
     );
+    // Back from a drill can show this page from the cache: the URL then holds
+    // the mate last played, which 继续 picks up.
     function refresh() {
       setLit(readPractised(trainingStorage()));
+      setPicked(selection());
     }
     const unsubscribe = onEndgamesSynced(refresh);
     window.addEventListener('pageshow', refresh);
@@ -57,6 +59,16 @@ export default function MatePractice() {
     };
   }, []);
   const groups = useMemo(() => mateGroups(library ?? []), [library]);
+  const figures = useMemo(
+    () =>
+      new Map(
+        groups.map(({ pattern }) => {
+          const puzzle = library?.find((p) => p.id === MATE_FIGURES[pattern]);
+          return [pattern, puzzle && solvedPosition(puzzle)];
+        }),
+      ),
+    [groups, library],
+  );
   if (!library) return <p>{t('recent.loading')}</p>;
   if (!groups.length)
     return (
@@ -68,153 +80,127 @@ export default function MatePractice() {
       </p>
     );
 
-  const unplayed = (p: Endgame) => !lit.has(p.id);
-  const group =
-    groups.find((g) => g.puzzles.some((p) => p.id === picked.id)) ?? groups[0];
-  const lengths = [...new Set(group.puzzles.map((p) => p.mate))].sort(
-    (a, b) => a - b,
-  );
-  const length = lengths.includes(picked.length) ? picked.length : 0;
-  const series = length
-    ? group.puzzles.filter((p) => p.mate === length)
-    : group.puzzles;
-  const puzzle =
-    series.find((p) => p.id === picked.id) ??
-    series.find(unplayed) ??
-    series[0];
-  const index = series.indexOf(puzzle);
-  const place = levelPlace(library, puzzle)!;
-  const level = t('endgames.levelShort', place);
-  const name = t(`pattern.${group.pattern}`);
-  const query = mateQuery(puzzle, length);
-  function choose(item: MatePuzzle, span = length) {
-    setPicked({ id: item.id, length: span });
+  const { band } = picked;
+  const rows = groups.map(({ pattern, puzzles }) => {
+    const series = puzzles.filter((p) => inBand(p.mate, band));
+    return {
+      pattern,
+      series,
+      done: series.filter((p) => lit.has(p.id)).length,
+      first: nextUnlit(series, lit),
+    };
+  });
+  // 继续 picks up the mate last played, at the puzzle after the one left.
+  const last = rows.find((row) => row.series.some((p) => p.id === picked.id));
+  const resume = last ?? rows.find((row) => row.first) ?? rows[0];
+  const left = resume.series.find((p) => p.id === picked.id);
+  const next =
+    left && !lit.has(left.id) ? left : nextUnlit(resume.series, lit, left);
+  function open(puzzle: MatePuzzle, span: MateBand) {
+    setPicked({ id: puzzle.id, band: span });
     history.replaceState(
       history.state,
       '',
-      '?practice=mates&' + mateQuery(item, span),
+      '?practice=mates&' + mateQuery(puzzle, span),
     );
   }
-  const round = (n: number) =>
-    t('practice.round', { n: n + 1, total: series.length });
+  function filter(span: MateBand) {
+    setPicked((now) => ({ ...now, band: span }));
+    history.replaceState(
+      history.state,
+      '',
+      '?practice=mates' +
+        (picked.id ? '&mate=' + encodeURIComponent(picked.id) : '') +
+        (span ? '&band=' + span : ''),
+    );
+  }
+  const href = (puzzle: MatePuzzle) => './ai/?' + mateQuery(puzzle, band);
   return (
     <section className="mate-practice">
-      <fieldset className="mate-themes" aria-label={t('growth.mates')}>
-        {groups.map(({ pattern, puzzles }) => {
-          const count = puzzles.filter((p) => lit.has(p.id)).length;
+      <fieldset
+        className="mate-bands"
+        aria-label={t('endgames.mateIn', { n: '…' })}
+      >
+        {MATE_BANDS.map((span) => (
+          <button
+            key={span}
+            aria-pressed={band === span}
+            onClick={() => filter(span)}
+          >
+            {t(`practice.band.${span}`)}
+          </button>
+        ))}
+      </fieldset>
+      <ul className="mate-themes">
+        {rows.map(({ pattern, series, done, first }) => {
+          const name = t(`pattern.${pattern}`);
+          const figure = figures.get(pattern);
+          const body = (
+            <>
+              {figure && (
+                <PositionDiagram
+                  board={figure.board}
+                  last={figure.last}
+                  title={name}
+                  half
+                />
+              )}
+              <span className="mate-theme-text">
+                <strong>{name}</strong>
+                <span className="mate-theme-gloss">
+                  {t(`pattern.${pattern}.gloss`)}
+                </span>
+                <span className="mate-theme-progress">
+                  <i aria-hidden="true">
+                    <b
+                      style={{
+                        width:
+                          (series.length ? (done * 100) / series.length : 0) +
+                          '%',
+                      }}
+                    />
+                  </i>
+                  <small>
+                    {done} / {series.length}
+                  </small>
+                </span>
+              </span>
+            </>
+          );
           return (
-            <button
-              key={pattern}
-              data-pattern={pattern}
-              aria-pressed={group.pattern === pattern}
-              onClick={() => choose(puzzles.find(unplayed) ?? puzzles[0], 0)}
-            >
-              <span>{t(`pattern.${pattern}`)}</span>
-              <small>
-                {count} / {puzzles.length}
-              </small>
-              <i
-                aria-hidden="true"
-                style={{ width: (count * 100) / puzzles.length + '%' }}
-              />
-            </button>
+            <li key={pattern}>
+              {first ? (
+                <a
+                  data-pattern={pattern}
+                  href={href(first)}
+                  onClick={() => open(first, band)}
+                >
+                  {body}
+                </a>
+              ) : (
+                <span data-pattern={pattern} aria-disabled="true">
+                  {body}
+                </span>
+              )}
+            </li>
           );
         })}
-        <label className="mate-length">
-          <span aria-hidden="true">
-            {t('endgames.mateIn', {
-              n: length || lengths[0] + '–' + lengths[lengths.length - 1],
-            })}
-          </span>
-          <ChevronDown size={15} />
-          <select
-            aria-label={t('endgames.mateIn', { n: '…' })}
-            value={length}
-            onChange={(event) => {
-              const size = Number(event.target.value);
-              const choices = group.puzzles.filter(
-                (p) => !size || p.mate === size,
-              );
-              choose(choices.find(unplayed) ?? choices[0], size);
-            }}
-          >
-            <option value={0}>
-              {t('endgames.mateIn', {
-                n: lengths[0] + '–' + lengths[lengths.length - 1],
-              })}
-            </option>
-            {lengths.map((n) => (
-              <option value={n} key={n}>
-                {t('endgames.mateIn', { n })} ·{' '}
-                {group.puzzles.filter((p) => p.mate === n).length}
-              </option>
-            ))}
-          </select>
-        </label>
-      </fieldset>
-      <div className="mate-card">
-        <div className="mate-position">
-          <PositionDiagram
-            board={parseFen(puzzle.fen).board}
-            title={title(puzzle)}
-          />
-        </div>
-        <div className="mate-heading">
-          <small>
-            {t(`endgames.set.${puzzle.set}`)} · {level}
-          </small>
-          <h2>{name}</h2>
-          <p>{t('endgames.goal.short', { mate: puzzle.mate })}</p>
-        </div>
-        <div className="mate-switch">
-          <button
-            aria-label={t('review.nav.prev')}
-            disabled={!index}
-            onClick={() => choose(series[index - 1])}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <label>
-            {lit.has(puzzle.id) && <Check size={15} />}
-            <span aria-hidden="true">
-              {index + 1} / {series.length}
-            </span>
-            <ChevronDown size={15} />
-            <select
-              aria-label={t('practice.choose')}
-              value={puzzle.id}
-              onChange={(event) => choose(series[event.target.selectedIndex])}
+        {next && (
+          <li className="mate-resume">
+            <a
+              className="mate-start primary-button"
+              href={href(next)}
+              onClick={() => open(next, band)}
             >
-              {series.map((p, i) => (
-                <option key={p.id} value={p.id}>
-                  {[
-                    lit.has(p.id) ? '✓' : '',
-                    round(i),
-                    locale === 'zh' ? title(p) : '',
-                    t('endgames.mateIn', { n: p.mate }),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            aria-label={t('review.nav.next')}
-            disabled={index === series.length - 1}
-            onClick={() => choose(series[index + 1])}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-        <a
-          className="mate-start primary-button"
-          href={'./ai/?' + query}
-          onClick={() => choose(puzzle)}
-        >
-          {t('practice.start')} <ArrowRight size={17} />
-        </a>
-      </div>
+              {t(left ? 'practice.resume' : 'practice.startAt', {
+                name: t(`pattern.${resume.pattern}`),
+                n: resume.series.indexOf(next) + 1,
+              })}
+              <ArrowRight size={17} />
+            </a>
+          </li>
+        )}
+      </ul>
     </section>
   );
 }

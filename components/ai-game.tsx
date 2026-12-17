@@ -159,11 +159,14 @@ import {
 import PositionEditor, { useEditorHistory } from './position-editor';
 import EndgameList, { LikeButton, StarRow, levelDisc } from './endgame-list';
 import {
+  inBand,
   isMatePuzzle,
   levelAccess,
   mateQuery,
   mateReply,
   mateSeries,
+  nextUnlit,
+  parseBand,
   targetMate,
   type MateDrill,
 } from '@/lib/mate-drills';
@@ -739,12 +742,15 @@ export default function AiGame({
   const series = useMemo(
     () =>
       mateDrill && !mateDrill.fromMap && puzzle?.pattern && library
-        ? mateSeries(library, puzzle.pattern, mateDrill.length)
+        ? mateSeries(library, puzzle.pattern, mateDrill.band)
         : [],
     [mateDrill, puzzle, library],
   );
   const mateIndex = series.findIndex((item) => item.id === puzzle?.id);
-  const nextMate = mateIndex < 0 ? null : series[mateIndex + 1];
+  const nextMate =
+    mateIndex < 0
+      ? null
+      : nextUnlit(series, readPractised(trainingStorage()), series[mateIndex]);
   const followingLevel =
     puzzle &&
     library &&
@@ -1213,7 +1219,7 @@ export default function AiGame({
       day !== null
         ? `${location.pathname}?daily`
         : drill && !drill.fromMap
-          ? '?' + mateQuery(next, drill.length)
+          ? '?' + mateQuery(next, drill.band)
           : `?endgame=${encodeURIComponent(next.id)}`,
     );
   }
@@ -1233,7 +1239,7 @@ export default function AiGame({
     startPuzzle(
       next,
       null,
-      access === 'practice' ? { fromMap: true, length: 0 } : null,
+      access === 'practice' ? { fromMap: true, band: 0 } : null,
     );
     return true;
   }
@@ -1275,10 +1281,10 @@ export default function AiGame({
           window.addEventListener('keydown', stop);
           window.addEventListener('wheel', stop);
         } else if (isMatePuzzle(found)) {
-          const length = Number(search().get('length'));
+          const band = parseBand(search().get('band'));
           startPuzzle(found, null, {
             fromMap: false,
-            length: length === found.mate ? length : 0,
+            band: inBand(found.mate, band) ? band : 0,
           });
         } else setListing(true);
       })
@@ -1535,7 +1541,7 @@ export default function AiGame({
     if (daily !== null) return window.location.assign('../');
     if (mateDrill && !mateDrill.fromMap && puzzle)
       return window.location.assign(
-        '../?practice=mates&' + mateQuery(puzzle, mateDrill.length),
+        '../?practice=mates&' + mateQuery(puzzle, mateDrill.band),
       );
     const back = () => {
       setPuzzleResult(null);

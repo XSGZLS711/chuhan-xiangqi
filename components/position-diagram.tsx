@@ -2,22 +2,28 @@ import { useId } from 'react';
 import { label, type Board } from '@/lib/xiangqi';
 
 /** A small board for studying the shape of a position. Coordinates are shared
- * with the playing board. The last move's origin stays visible. */
+ * with the playing board. The last move's origin stays visible. `half` shows black's
+ * half alone, for a mate whose pieces all stand there. */
 export default function PositionDiagram({
   board,
   last,
   title,
+  half,
 }: {
   board: Board;
   last?: [number, number];
   title: string;
+  half?: boolean;
 }) {
   const finish = useId();
   const disc = (side: string) => `${finish}-${side}`;
   const x = (n: number) => 20 + (n % 9) * 32;
   const y = (n: number) => 20 + Math.floor(n / 9) * 32;
   return (
-    <svg viewBox="0 0 296 328" className="position-diagram">
+    <svg
+      viewBox={half ? '0 0 296 166' : '0 0 296 328'}
+      className="position-diagram"
+    >
       <title>{title}</title>
       <defs>
         <radialGradient id={finish} cx="36%" cy="28%" r="84%">
