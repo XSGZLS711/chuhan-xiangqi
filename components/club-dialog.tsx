@@ -74,9 +74,22 @@ function CardBody({ card, source, children }: CardProps) {
       const time = playing[index]?.currentTime;
       if (time != null) animation.currentTime = time;
     });
-    const frame = requestAnimationFrame(() =>
-      dialog.removeAttribute('data-from-tile'),
-    );
+    let openingTimer = 0;
+    let mounted = true;
+    const finishOpening = () => {
+      if (mounted) dialog.removeAttribute('data-opening');
+    };
+    const frame = requestAnimationFrame(() => {
+      if (!dialog.hasAttribute('data-from-tile')) return;
+      dialog.setAttribute('data-opening', '');
+      dialog.removeAttribute('data-from-tile');
+      const transitions = dialog.getAnimations?.();
+      if (transitions)
+        void Promise.allSettled(transitions.map((a) => a.finished)).then(
+          finishOpening,
+        );
+      else openingTimer = window.setTimeout(finishOpening, 400);
+    });
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
@@ -85,7 +98,10 @@ function CardBody({ card, source, children }: CardProps) {
     observer?.observe(tile);
     window.addEventListener('resize', measure);
     return () => {
+      mounted = false;
+      clearTimeout(openingTimer);
       cancelAnimationFrame(frame);
+      dialog.removeAttribute('data-opening');
       dialog.removeAttribute('data-from-tile');
       tile.removeAttribute('data-morphing');
       observer?.disconnect();

@@ -1152,6 +1152,11 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
     0 22px 62px -8px #030908aa;
   border-radius: 24px;
   animation: none;
+  transition: none;
+}
+/* An open menu follows the safe viewport without waiting for the tile motion. */
+.club-dialog[data-opening],
+.club-dialog[data-ending-style] {
   transition:
     left var(--morph),
     top var(--morph),
