@@ -67,11 +67,19 @@ try {
         ),
       );
     };
-    const tools = async () => {
-      await tap('.leisure-gear');
-      await el('.leisure-settings').waitFor();
+    const more = async (item) => {
+      await tap('.game-more');
+      await el('.leisure-record').waitFor();
+      assert.deepEqual(
+        await el('.game-menu-popover [role=menuitem]').evaluateAll((items) =>
+          items.map((it) =>
+            [...it.classList].find((c) => c.startsWith('leisure-')),
+          ),
+        ),
+        ['leisure-draw', 'leisure-resign', 'leisure-restart', 'leisure-record'],
+      );
+      await tap('.leisure-' + item);
     };
-    const menu = () => el('.leisure-settings [role=menuitem]');
     const checkDialog = async () => {
       const dialog = el('.leisure-dialog-body');
       await dialog.waitFor();
@@ -152,18 +160,39 @@ try {
       await el('.leisure-seat.mine .avatar-emote').waitFor();
       await el('.leisure-seat.theirs .avatar-emote').waitFor();
       await snap('flip');
-      await tools();
-      assert.equal(await menu().count(), 2);
-      await menu().nth(1).click();
-      await menu().nth(1).click();
-      await menu().nth(0).click();
+      await el('.leisure-seat.theirs .avatar-emote').waitFor({
+        state: 'hidden',
+      });
+      await more('record');
+      await tap('.is-replaying .leisure-back');
+      await el('.leisure-seat.mine').waitFor();
+      assert.equal(await el('.leisure-seat .avatar-emote').count(), 0);
+      assert.equal(await el('.leisure-top button').count(), 2);
+      assert.equal(await el('.leisure-gear').count(), 0);
+      await tap('.leisure-rule-button');
       await el('.leisure-rules').waitFor();
       await checkDialog();
       await tap('.leisure-actions button');
+      await tap('.leisure-explore');
+      await el('.leisure-simulation').waitFor();
+      await square(13).click();
+      await square(14).click();
+      assert.equal(await covered(), 30);
+      await snap('trial');
+      await tap('.is-trying .game-action:first-child');
+      assert.equal(await covered(), 31);
+      await tap('.is-trying .game-action:nth-child(2)');
+      assert.equal(await covered(), 32);
+      await square(13).click();
+      await page.keyboard.press('Escape');
+      await el('.leisure-explore').waitFor();
+      assert.equal(await el('.leisure-seat .avatar-emote').count(), 0);
+      assert.equal(await covered(), 32);
+      assert(await el('.leisure-undo').isDisabled());
       await square(13).click();
       await square(14).dispatchEvent('click');
       assert.equal(await covered(), 31);
-      await tap('.leisure-restart');
+      await more('restart');
       await confirm();
       await sleep(1250);
       assert.equal(await covered(), 32);
@@ -176,6 +205,21 @@ try {
       assert.equal(await covered(), 30);
       assert.equal(await el('.leisure-face').count(), 2);
       await snap('reply');
+      await more('draw');
+      await confirm();
+      await el('.leisure-notice').waitFor();
+      assert.equal(await covered(), 30);
+      await more('record');
+      assert.equal(await el('.leisure-steps button').count(), 3);
+      await tap('.leisure-scrub button:first-child');
+      assert.equal(await covered(), 32);
+      await tap('.leisure-scrub button:nth-child(3)');
+      assert.equal(await covered(), 31);
+      assert.equal(await el('.leisure-point:enabled').count(), 0);
+      await snap('record');
+      await tap('.leisure-steps button:last-child');
+      assert.equal(await covered(), 30);
+      await tap('.is-replaying .leisure-back');
       await page.setViewportSize({ width: height, height: width });
       await page.waitForFunction(
         () =>
@@ -239,7 +283,7 @@ try {
       await el('.leisure-actions').waitFor();
       await tap('.leisure-actions button:first-child');
       assert.equal(await covered(), before);
-      await tap('.leisure-resign');
+      await more('resign');
       await confirm();
       await el('.leisure-verdict').waitFor();
       assert.deepEqual(await el('.leisure-name small').allTextContents(), [
@@ -249,6 +293,21 @@ try {
       await checkEnding('result', '认输');
       await snap('result');
       await confirm();
+      assert.equal(await covered(), 30);
+      // The public material now shows the computer a chariot down.
+      await square(70).click();
+      await square(7).click();
+      await more('draw');
+      await confirm();
+      await el('.leisure-end .result-badge.draw').waitFor();
+      await confirm();
+      assert.equal(await covered(), 30);
+      await tap('.leisure-explore');
+      await square(64).click();
+      await square(1).click();
+      assert.equal(await covered(), 28);
+      await snap('trial-hidden');
+      await tap('.is-trying .game-action:last-child');
       assert.equal(await covered(), 30);
       await square(64).click();
       assert.equal(await square(1).getAttribute('data-victim'), 'true');
@@ -307,7 +366,7 @@ try {
         '✓',
         locale,
         width,
-        'flip, restart, reply, rotate, swap, covered move, back, resign, rematch, covered capture, chat, undo, exposed general, motion, no game sync',
+        'flip, trial, record, draw declined/accepted, restart, reply, rotate, swap, covered move, back, resign, rematch, covered capture, chat, undo, exposed general, motion, no game sync',
       );
     } catch (err) {
       console.error(errors);

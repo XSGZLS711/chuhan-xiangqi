@@ -3455,6 +3455,18 @@ html {
 .game-sheet .chat-form input {
   font-size: 16px;
 }
+@media (max-height: 660px) {
+  .record-sheet .empty-record {
+    min-height: 76px;
+  }
+  .record-sheet .move-list {
+    height: 20vh;
+  }
+}
+.game-sheet .record-sheet-actions button {
+  white-space: normal;
+  min-width: 0;
+}
 .game-sheet .record-sheet-actions {
   display: flex;
   justify-content: center;
@@ -3469,16 +3481,27 @@ html {
   min-height: 40px;
   min-width: 40px;
 }
+.record-tools {
+  display: flex;
+  gap: 8px;
+}
+.game-action-bar .game-more[data-popup-open] {
+  background: #393c31;
+  color: #ffe2b3;
+}
 .game-menu-popover {
   width: 156px;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--card) 94%, transparent);
+  background: rgba(36, 40, 35, 0.96);
   backdrop-filter: blur(16px);
   box-shadow: 0 8px 30px #0002;
 }
 .game-menu-popover [data-slot='dropdown-menu-item'] {
+  display: flex;
+  align-items: center;
+  line-height: 1.3;
   min-height: 46px;
   padding: 10px 12px;
   gap: 12px;
@@ -3494,6 +3517,9 @@ html {
   background: var(--accent);
 }
 .game-menu-popover svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
   color: var(--muted-foreground);
 }
 .game-sheet.chat-sheet {
@@ -3713,6 +3739,12 @@ html {
     font-size: 12px;
     margin: 2px 0;
   }
+  /* Undo and return are already in the dock when exploring. Keep the
+     count and reset on one line even with longer translations. */
+  .in-room .analysis-controls .branch-undo,
+  .in-room .analysis-controls .branch-return {
+    display: none;
+  }
   .in-room .analysis-controls button {
     min-height: 34px;
     padding: 5px;
@@ -3742,7 +3774,8 @@ html {
     color: var(--foreground);
   }
   .in-room .game-top-bar > :is(.mobile-connect, .mobile-invite) {
-    color: var(--muted-foreground);
+    min-width: 44px;
+    min-height: 44px;
   }
   .game-top-bar .game-top-menu[data-popup-open] {
     background: var(--accent);

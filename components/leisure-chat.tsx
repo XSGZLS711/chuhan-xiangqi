@@ -44,12 +44,6 @@ function response(message: ChatMessage): QuickSay {
 
 export function LeisureBubble({ message }: { message: ChatMessage }) {
   const { t, locale } = useLocale();
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), CHAT_BUBBLE_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  if (!visible) return null;
   const emote = emoteOf(message);
   return emote ? (
     <output className="avatar-emote" aria-live="polite">
@@ -60,6 +54,21 @@ export function LeisureBubble({ message }: { message: ChatMessage }) {
       <span className="bubble-text">{chatText(locale, message)}</span>
     </output>
   );
+}
+
+// Seats unmount during review and simulation. Keep local deadlines on the
+// table so returning never renews a bubble. Online messages use recentChat
+// with the room's adjusted clock instead.
+function useLocalBubble(message?: ChatMessage) {
+  const [expired, setExpired] = useState(0);
+  const at = message?.at;
+  useEffect(() => {
+    if (at === undefined) return;
+    const remaining = at + CHAT_BUBBLE_MS - Date.now();
+    const timer = setTimeout(() => setExpired(at), Math.max(0, remaining));
+    return () => clearTimeout(timer);
+  }, [at]);
+  return message && message.at > expired ? message : undefined;
 }
 
 export function useLeisureChat(
@@ -122,19 +131,21 @@ export function useLeisureChat(
     setOpen(false);
     return true;
   }
+  const mine = useLocalBubble(
+    local.findLast((m) => m.side === 'red' && m.at > dismissed),
+  );
+  // A late reply to a dismissed message belongs in the log. It must
+  // not cover the new move's capture or exposed-general warning.
+  const theirs = useLocalBubble(
+    local.findLast(
+      (m, i) => m.side === 'black' && local[i - 1]?.at > dismissed,
+    ),
+  );
   return {
     open,
     setOpen,
-    mine: friend
-      ? bubble(seat)
-      : messages.findLast((m) => m.side === 'red' && m.at > dismissed),
-    // A late reply to a dismissed message belongs in the log. It must
-    // not cover the new move's capture or exposed-general warning.
-    theirs: friend
-      ? bubble(opposite(seat))
-      : messages.findLast(
-          (m, i) => m.side === 'black' && messages[i - 1]?.at > dismissed,
-        ),
+    mine: friend ? bubble(seat) : mine,
+    theirs: friend ? bubble(opposite(seat)) : theirs,
     dismiss() {
       setDismissed(friend ? (friend.room.chat.at(-1)?.at ?? 0) : Date.now());
     },

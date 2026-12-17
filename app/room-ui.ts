@@ -16,7 +16,6 @@ export {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
-export { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 export {
   AlertDialog,
   AlertDialogContent,

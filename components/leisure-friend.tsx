@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Check, UserPlus, X } from 'lucide-react';
 import { seated, type PublicRoom } from '@/lib/game';
 import type { LeisureView } from '@/lib/leisure';
@@ -20,6 +21,7 @@ export type LeisureFriend = {
   manual: string;
   closeInvite: () => void;
   notice: string;
+  connection: ReactNode;
   reconnect?: () => void;
   now: number;
 };

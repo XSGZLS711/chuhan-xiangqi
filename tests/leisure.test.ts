@@ -5,7 +5,8 @@ import {
   publicLeisure,
   applyLeisure,
 } from '../worker/leisure-room';
-import { chooseLeisureMove } from '../lib/leisure-ai';
+import { chooseLeisureMove, leisureAcceptsDraw } from '../lib/leisure-ai';
+import { leisureRecord, leisureTrial } from '../lib/leisure-record';
 import {
   leisureCheck,
   leisureKey,
@@ -17,6 +18,7 @@ import {
   resignLeisure,
   type LeisureGame,
   type LeisureMode,
+  type LeisureView,
 } from '../lib/leisure';
 import { opposite, type Side, type Kind, type Piece } from '../lib/xiangqi';
 
@@ -413,6 +415,44 @@ test('电脑只看公开棋盘，交换未揭身份不改变候选和应手，�
   });
 });
 
+test('电脑按公开棋值应答提和，均势 40 手接和，落后提前接受，直接获胜优先', () => {
+  for (const mode of ['flip', 'hidden'] as const) {
+    const opening = newLeisure(mode, seeded(5)).position;
+    assert.equal(leisureAcceptsDraw(opening, 'red', 39), false);
+    assert.equal(leisureAcceptsDraw(opening, 'red', 40), true);
+  }
+  const hidden = newLeisure('hidden', () => 0.039);
+  const losing = step(hidden, 70, 7);
+  assert.equal(losing.last?.captured?.kind, 'r');
+  assert.equal(leisureAcceptsDraw(losing.position, 'red', 1), true);
+  assert.equal(leisureAcceptsDraw(losing.position, 'black', 100), false);
+  const checks = step(hidden, 83, 67);
+  assert.equal(checks.position.takeGeneralFrom, 67);
+  assert.equal(leisureAcceptsDraw(checks.position, 'red', 40), false);
+  const winning = setup('flip', [
+    [0, 'red', 'p'],
+    [1, 'black', 'k'],
+  ]);
+  assert.equal(leisureAcceptsDraw(winning.position, 'black', 10), false);
+  const mate = setup('hidden', [
+    [4, 'black', 'k'],
+    [85, 'red', 'k'],
+    [49, 'red', 'p'],
+    [12, 'red', 'r'],
+    [24, 'red', 'h'],
+    [18, 'red', 'r'],
+    [36, 'black', 'r'],
+    [38, 'black', 'r'],
+    [41, 'black', 'c'],
+    [44, 'black', 'c'],
+    [54, 'black', 'h'],
+    [62, 'black', 'h'],
+  ]);
+  // Even in a material deficit, a forced mate is worth more than a draw.
+  assert.equal(step(mate, 18, 22).result?.winner, 'red');
+  assert.equal(leisureAcceptsDraw(mate.position, 'black', 10), false);
+});
+
 test('翻翻棋电脑走炮优先找炮架，不盲目接近对方', () => {
   const game = setup('flip', [
     [5, 'red', 'c'],
@@ -486,7 +526,66 @@ function table(mode: LeisureMode) {
   };
 }
 
+test('揭棋回放须与末手公开的双方身份和揭面标记一致', () => {
+  const match = dealLeisure('hidden', seeded(1));
+  match.moves = [
+    { from: 64, to: 1 },
+    { from: 25, to: 88 },
+  ];
+  match.game = match.moves.reduce(playLeisure, match.game);
+  const view = publicLeisure(match);
+  const { last, position } = view;
+  assert(last?.captured && last.revealed && last.tookHidden);
+  const captured = last.captured;
+  // Replayed equivalent faces need not have the same private piece ID.
+  assert.equal(
+    leisureRecord({
+      ...view,
+      last: { ...last, captured: { ...captured, id: 'another' } },
+    }).length,
+    3,
+  );
+  for (const changed of [
+    { ...last, revealed: false },
+    { ...last, tookHidden: false },
+    { ...last, captured: null },
+    { ...last, captured: { ...captured, kind: 'r' as const } },
+    { ...last, captured: { ...captured, side: 'red' as const } },
+  ]) {
+    assert.deepEqual(leisureRecord({ ...view, last: changed }), [
+      { position, last: changed },
+    ]);
+  }
+  // Two hidden captures can be swapped while preserving board and inventory.
+  const [first, second] = view.record!;
+  [first[3], second[3]] = [second[3], first[3]];
+  assert.deepEqual(leisureRecord(view), [{ position, last }]);
+});
+
 for (const mode of ['flip', 'hidden'] as const) {
+  test(mode + ' 公开回放没有提前揭面，连续推演不改变实战', () => {
+    const random = seeded(45);
+    const match = dealLeisure(mode, random);
+    const positions = [leisureKey(match.game.position)];
+    while (match.moves.length < 100 && !match.game.result) {
+      const moves = leisureMoves(match.game.position);
+      const move = moves[Math.floor(random() * moves.length)];
+      match.game = playLeisure(match.game, move);
+      match.moves.push(move);
+      positions.push(leisureKey(match.game.position));
+    }
+    const view = publicLeisure(match);
+    const before = structuredClone(match);
+    const frames = leisureRecord(JSON.parse(JSON.stringify(view)));
+    assert.deepEqual(
+      frames.map(({ position }) => leisureKey(position)),
+      positions,
+    );
+    const trial = leisureTrial(frames, view.first, random);
+    assert.deepEqual(trial.history, match.game.history);
+    assert.equal(trial.quiet, match.game.quiet);
+    assert.deepEqual(match, before);
+  });
   test(
     mode + ' 好友局只公开固定原位及未翻库存，整副暗子换序后公开内容不变',
     () => {
@@ -496,6 +595,7 @@ for (const mode of ['flip', 'hidden'] as const) {
       assert.deepEqual(publicLeisure(a), publicLeisure(b));
       const move = mode === 'flip' ? { from: 14, to: 14 } : { from: 64, to: 1 };
       a.game = playLeisure(a.game, move);
+      a.moves.push(move);
       const before = structuredClone(publicLeisure(a));
       const hidden = a.game.secrets.flatMap((piece, i) => (piece ? [i] : []));
       const secrets = a.game.secrets;
@@ -507,10 +607,63 @@ for (const mode of ['flip', 'hidden'] as const) {
         'last',
         'ply',
         'position',
+        'record',
         'result',
       ]);
       assert.equal(before.last?.tookHidden, mode === 'hidden');
       assert.equal(before.position.unseen.length, mode === 'hidden' ? 28 : 31);
+      // The historical deal and remaining secrets differ after a move.
+      // Swap the same two covered squares in both representations.
+      [a.deal[x], a.deal[y]] = [a.deal[y], a.deal[x]];
+      const after = publicLeisure(a);
+      assert.equal(JSON.stringify(after), JSON.stringify(before));
+      const trial = (view: LeisureView) =>
+        leisureTrial(leisureRecord(view), view.first, seeded(99));
+      assert.deepEqual(trial(after), trial(before));
+      const simulated = trial(before);
+      assert.equal(
+        simulated.secrets.filter(Boolean).length,
+        before.position.unseen.length,
+      );
+      assert.deepEqual(
+        new Set(simulated.secrets.filter(Boolean)),
+        new Set(simulated.position.unseen),
+      );
+      assert.deepEqual(simulated.history, a.game.history);
+      const attempt = leisureMoves(simulated.position)[0];
+      const played = playLeisure(simulated, attempt);
+      assert.notEqual(played, simulated);
+      assert.deepEqual(played, playLeisure(trial(after), attempt));
+      assert.equal(JSON.stringify(publicLeisure(a)), JSON.stringify(before));
+      // Reading the private deal at any still-covered index is itself a bug.
+      for (const i of hidden)
+        Object.defineProperty(a.deal, i, {
+          get() {
+            throw new Error('hidden face read');
+          },
+        });
+      assert.deepEqual(publicLeisure(a), before);
+      const frames = leisureRecord(before);
+      assert.equal(frames.length, 2);
+      assert.equal(leisureKey(frames[1].position), leisureKey(before.position));
+      assert.equal(frames[1].last?.captured?.kind, before.last?.captured?.kind);
+      for (const record of [
+        undefined,
+        null,
+        [],
+        [{}],
+        [null],
+        [[1]],
+        [[1, 2, {}, '']],
+        [[-1, 2]],
+        [[move.from, move.to, 'bogus']],
+        [[move.from, move.to, 'bp', null]],
+      ]) {
+        const invalid = { ...before, record } as LeisureView;
+        assert.deepEqual(leisureRecord(invalid), [
+          { position: before.position, last: before.last },
+        ]);
+      }
     },
   );
   test(mode + ' 好友局须双准备，拒绝越权、普通走子、非法落点和伪造身份', () => {
@@ -560,6 +713,11 @@ for (const mode of ['flip', 'hidden'] as const) {
         mode === 'flip'
           ? play('guest', first === 1 ? 2 : 1)
           : play('guest', 4, 5);
+      const record = leisureRecord(JSON.parse(JSON.stringify(second)));
+      assert.deepEqual(
+        record.map(({ position }) => leisureKey(position)),
+        [opening, played, second].map(({ position }) => leisureKey(position)),
+      );
       send('host', 'undo');
       assert.throws(() => send('host', 'respond', { accept: true }), GameError);
       assert.throws(
@@ -569,6 +727,7 @@ for (const mode of ['flip', 'hidden'] as const) {
       assert.deepEqual(send('guest', 'respond', { accept: false }), second);
       send('host', 'undo');
       assert.deepEqual(send('guest', 'respond', { accept: true }), opening);
+      assert.equal(leisureRecord(view()).length, 1);
       assert.deepEqual(move(), played);
       assert.equal(room.chat.length, 1);
       send('guest', 'offer-draw');

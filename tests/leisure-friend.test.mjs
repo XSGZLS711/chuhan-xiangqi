@@ -31,8 +31,24 @@ function checkPublic(data) {
     'last',
     'ply',
     'position',
+    'record',
     'result',
   ]);
+  assert.equal(data.leisure.record.length, data.leisure.ply);
+  const seen = new Set();
+  for (const [from, to, moved, taken] of data.leisure.record) {
+    for (const [square, face] of [
+      [from, moved],
+      [to, taken],
+    ]) {
+      assert.equal(position.down[square], false);
+      if (face) {
+        assert.match(face, /^[rb][kaehrcp]$/);
+        assert(!seen.has(square));
+      }
+      seen.add(square);
+    }
+  }
   assert.deepEqual(Object.keys(position).sort(), [
     'board',
     'down',
@@ -252,8 +268,33 @@ async function exercise(mode, locale, width, height) {
     assert.equal(await b.locator('.leisure-point:enabled').count(), 0);
     assert.equal(await a.locator('.game-action').count(), 4);
     assert.equal(await a.locator('.leisure-restart').count(), 0);
+    assert.equal(await a.locator('.leisure-top .mobile-connect').count(), 1);
+    assert.equal(
+      await a.locator('.leisure-top .leisure-rule-button').count(),
+      1,
+    );
+    const more = async (page, selector) => {
+      await hit(page, '.game-more');
+      await page.locator('.leisure-record').waitFor();
+      assert.deepEqual(
+        await page
+          .locator('.game-menu-popover [role=menuitem]')
+          .evaluateAll((items) =>
+            items.map((it) =>
+              [...it.classList].find((c) => c.startsWith('leisure-')),
+            ),
+          ),
+        ['leisure-draw', 'leisure-resign', 'leisure-record'],
+      );
+      await hit(page, selector);
+    };
     const start = await read(a);
     assert.equal(start.chat.length, 2);
+    await gone(a, '.mine .avatar-bubble');
+    await more(a, '.leisure-record');
+    await hit(a, '.is-replaying .leisure-back');
+    await waitTurn(a);
+    assert.equal(await a.locator('.leisure-seat .avatar-bubble').count(), 0);
     assert.equal(await a.locator('[data-down]').count(), flip ? 32 : 30);
     const first = async () => {
       if (!flip) await square(a, 85).click();
@@ -270,7 +311,14 @@ async function exercise(mode, locale, width, height) {
     await post(b, attempt, 400);
     await post(a, { ...attempt, from: -2 }, 400);
     await post(a, { ...attempt, action: 'move' }, 400);
+    // An opponent's real move closes the private simulation.
+    await hit(b, '.leisure-explore');
+    if (!flip) await square(b, 85).click();
+    await square(b, flip ? 14 : 84).click();
+    await shot(b, 'trial');
+    assert.deepEqual((await read(a)).leisure, start.leisure);
     await first();
+    await gone(b, '.is-trying');
     const after = await read(a);
     assert.equal(after.leisure.ply, 1);
     assert.deepEqual((await read(b, true)).leisure, after.leisure);
@@ -319,8 +367,25 @@ async function exercise(mode, locale, width, height) {
     await waitTurn(a);
     assert.deepEqual((await read(a)).leisure, second.leisure);
     assert.equal((await read(a)).you, 'red');
+    await more(a, '.leisure-record');
+    assert.equal(await a.locator('.leisure-steps button').count(), 3);
+    await hit(a, '.leisure-steps button:nth-child(2)');
+    assert.equal(await a.locator('[data-down]').count(), flip ? 31 : 29);
+    await shot(a, 'record');
+    await hit(a, '.is-replaying .leisure-back');
+    const spectator = await watcher.newPage();
+    await spectator.goto(link);
+    await hit(spectator, '.leisure-explore');
+    if (!flip) await square(spectator, 84).click();
+    await square(spectator, flip ? 12 : 85).click();
+    await hit(spectator, '.is-trying .leisure-back');
+    assert.equal(await spectator.locator('.leisure-point:enabled').count(), 0);
+    assert(await spectator.locator('.leisure-undo').isDisabled());
+    assert.deepEqual((await read(a)).leisure, second.leisure);
+    await spectator.close();
     const offer = async (selector, accept) => {
-      await hit(a, selector);
+      if (selector === '.leisure-undo') await hit(a, selector);
+      else await more(a, selector);
       await confirm(a);
       await b.locator('.leisure-offer').waitFor();
       await shot(b, selector.slice(9));
@@ -336,6 +401,9 @@ async function exercise(mode, locale, width, height) {
     await offer('.leisure-undo', true);
     await waitTurn(a);
     assert.deepEqual((await read(a)).leisure, start.leisure);
+    await more(a, '.leisure-record');
+    assert.equal(await a.locator('.leisure-steps button').count(), 1);
+    await hit(a, '.is-replaying .leisure-back');
     assert.equal((await read(b)).chat.length, 2);
     await first();
     assert.deepEqual((await read(b)).leisure, after.leisure);
@@ -371,7 +439,7 @@ async function exercise(mode, locale, width, height) {
     if (!flip) await square(b, 85).click();
     await square(b, flip ? 12 : 86).click();
     await waitTurn(a);
-    await hit(a, '.leisure-resign');
+    await more(a, '.leisure-resign');
     await confirm(a);
     await Promise.all(
       [a, b].map((p) => p.locator('.leisure-verdict').waitFor()),
@@ -439,7 +507,7 @@ async function exercise(mode, locale, width, height) {
       locale,
       width,
       mode,
-      'share/cancel/copy/manual, join, chat, ready, seats, moves, privacy, deduplication, reconnect, undo ×2, poll, draw, rematch, resign, isolation',
+      'share/cancel/copy/manual, join, chat, ready, seats, moves, privacy, deduplication, reconnect, spectator trial, record, undo ×2, poll, draw, rematch, resign, isolation',
     );
   } catch (error) {
     await shot(a, 'failure-a');

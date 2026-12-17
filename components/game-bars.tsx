@@ -1,5 +1,5 @@
 'use client';
-import type { MouseEventHandler, ReactNode } from 'react';
+import { useRef, type MouseEventHandler, type ReactNode } from 'react';
 import { ArrowLeft, Ellipsis } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
 import {
@@ -88,18 +88,82 @@ export type GameAction = {
   bubble?: ReactNode;
   className?: string;
 };
+// On a short landscape phone the seats sit to the left and right of the
+// board. Keep the popup over the board instead of the opponent's avatar.
+function menuShift(bar: HTMLElement | null, width: number) {
+  if (
+    !bar ||
+    !matchMedia('(max-height: 500px) and (orientation: landscape)').matches
+  )
+    return 0;
+  const rect = bar.getBoundingClientRect();
+  return Math.max(0, (rect.width - width) / 2);
+}
+
+// The menu normally sits six pixels above More. Lift it only if a clock or a
+// long name reaches its column. Base UI measures again on viewport changes.
+function menuOffset(bar: HTMLElement | null, width: number, height: number) {
+  if (!bar) return 6;
+  const trigger = bar.querySelector('.game-more');
+  const table = bar.closest('main');
+  if (!trigger || !table) return 6;
+  const { left: anchor, top } = trigger.getBoundingClientRect();
+  const left = anchor + menuShift(bar, width);
+  let bottom = top;
+  for (const el of table.querySelectorAll(
+    '.player-avatar, .player-name, .presence-dot, .player-clock, .leisure-avatar, .leisure-name b, .leisure-name small',
+  )) {
+    const r = el.getBoundingClientRect();
+    if (
+      r.width &&
+      r.height &&
+      r.left < left + width &&
+      r.right > left &&
+      r.bottom > top - height - 6
+    )
+      bottom = Math.min(bottom, r.top);
+  }
+  return top - bottom + 6;
+}
+
 export function GameActionBar({
   label,
   actions,
   more,
+  moreOpen,
+  onMoreOpenChange,
 }: {
   label: string;
   actions: GameAction[];
   more?: ReactNode;
+  moreOpen?: boolean;
+  onMoreOpenChange?: (open: boolean) => void;
 }) {
+  const bar = useRef<HTMLElement>(null);
   const { t } = useLocale();
   return (
-    <nav className="game-action-bar" aria-label={label}>
+    <nav ref={bar} className="game-action-bar" aria-label={label}>
+      {more && (
+        <DropdownMenu open={moreOpen} onOpenChange={onMoreOpenChange}>
+          <DropdownMenuTrigger className="game-action game-more">
+            <Ellipsis size={21} />
+            <span>{t('club.more')}</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            alignOffset={({ positioner }) =>
+              menuShift(bar.current, positioner.width)
+            }
+            sideOffset={({ positioner }) =>
+              menuOffset(bar.current, positioner.width, positioner.height)
+            }
+            className="game-menu-popover"
+          >
+            {more}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {actions.map((action) => (
         <button
           key={action.key}
@@ -116,22 +180,6 @@ export function GameActionBar({
           )}
         </button>
       ))}
-      {more && (
-        <DropdownMenu>
-          <DropdownMenuTrigger className="game-action game-more">
-            <Ellipsis size={21} />
-            <span>{t('club.more')}</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            side="top"
-            align="end"
-            sideOffset={6}
-            className="game-menu-popover"
-          >
-            {more}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
     </nav>
   );
 }

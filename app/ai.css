@@ -658,6 +658,30 @@
   .ai-room .game-top-title > strong {
     white-space: normal;
   }
+  .ai-room .game-top-title {
+    position: relative;
+  }
+  /* The whole title (including the progress line) opens the record. */
+  .puzzle-record::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .puzzle-record {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    font: inherit;
+    text-align: left;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: 0;
+  }
+  .puzzle-record svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
   .game-top-title .puzzle-pips i {
     width: 8px;
     height: 8px;
