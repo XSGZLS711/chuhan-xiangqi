@@ -880,6 +880,35 @@ async function session(task, base, rooms, states) {
             element: '.is-lobby',
             detail: `${width}×${height} 多出 ${overflow.toFixed(1)} px`,
           });
+        // Chrome on Android lays the page out as if its address bar always
+        // showed. Once a swipe hides the bar, 100dvh is a bar taller than
+        // that, and the lobby must still not scroll.
+        const lobby = page.locator('.app-shell.is-lobby');
+        if (await lobby.count()) {
+          const measured = await page.evaluate(() => {
+            const style = document.documentElement.style;
+            const measured = style.getPropertyValue('--page-height');
+            style.setProperty('--page-height', innerHeight + 56 + 'px');
+            return measured;
+          });
+          await page.mouse.move(width / 2, height / 2);
+          await page.mouse.wheel(0, 200);
+          await page.waitForTimeout(150);
+          const scrolled = await page.evaluate((measured) => {
+            const y = scrollY;
+            scrollTo(0, 0);
+            const style = document.documentElement.style;
+            if (measured) style.setProperty('--page-height', measured);
+            else style.removeProperty('--page-height');
+            return y;
+          }, measured);
+          if (scrolled > 0)
+            found.problems.push({
+              kind: '大厅可以滚动',
+              element: '.is-lobby',
+              detail: `${width}×${height} 地址栏收起后页面滚动了 ${scrolled} px`,
+            });
+        }
       }
       for (const item of found.allowed)
         allowedList.push({ locale, width, who, view, ...item });
@@ -1117,6 +1146,31 @@ async function session(task, base, rooms, states) {
             .sort((a, b) => a.name.localeCompare(b.name)),
         ]);
       };
+      // Back from a table, the lobby arrives already dimmed: its backdrop must
+      // not fade in from clear again once the turn ends.
+      const leave = async (button) => {
+        await page.evaluate(() => {
+          const seen = (window.__backdrop = []);
+          const sample = () => {
+            const backdrop = document.querySelector(
+              '[data-slot="dialog-overlay"]',
+            );
+            if (backdrop && !document.documentElement.dataset.tableTurn)
+              seen.push(+getComputedStyle(backdrop).opacity);
+            if (seen.length < 40) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
+        await tap(button);
+        await page.waitForFunction(() => window.__backdrop.length >= 40);
+        const lowest = await page.evaluate(() =>
+          Math.min(...window.__backdrop),
+        );
+        if (lowest < 0.9)
+          throw new Error(
+            `返回娱乐后背景遮罩重新淡入（最低透明度 ${lowest.toFixed(2)}），会闪一下`,
+          );
+      };
       for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
         if (verifyRecords && signedIn)
           await page.waitForFunction(() => window.__lobbySynced);
@@ -1158,8 +1212,8 @@ async function session(task, base, rooms, states) {
             await page.evaluate(() => {
               window.__lobbySynced = false;
             });
-          await page.locator('.leisure-actions button').first().click();
-        } else await tap(page.locator('.leisure-back'));
+          await leave(page.locator('.leisure-actions button').first());
+        } else await leave(page.locator('.leisure-back'));
         await popup.waitFor();
         await finish(page);
       }

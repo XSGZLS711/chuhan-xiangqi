@@ -27,6 +27,14 @@
   background: linear-gradient(#243029, var(--background) 36%);
   color: #efe5d3;
 }
+/* The lobby is exactly one screen, so the page itself never scrolls. Phone
+   browsers keep the layout height at its smallest, as if their address bar
+   always showed: once a swipe hides the bar, 100dvh grows past that height
+   and the lobby could scroll the bar in and out from then on. */
+html:has(.app-shell.is-lobby),
+body:has(.app-shell.is-lobby) {
+  overflow: hidden;
+}
 html:lang(vi) .app-shell.is-lobby,
 html:lang(vi) .club-dialog {
   --club-serif: 'Times New Roman', 'Noto Serif', serif;

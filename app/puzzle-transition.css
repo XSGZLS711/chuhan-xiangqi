@@ -155,9 +155,6 @@
 [data-table-turn='close']::view-transition-new(root) {
   animation: none;
 }
-[data-table-turn='close'] [data-slot='dialog-overlay'] {
-  animation: none;
-}
 @keyframes table-edges {
   from {
     border-radius: 24px;

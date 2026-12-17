@@ -30,6 +30,16 @@ export function afterTableTurn(run: () => void) {
   };
 }
 
+/** The menu's backdrop arrives with the lobby, already dim. Finishing its
+ * fade, rather than turning the animation off for the turn, keeps it from
+ * fading in again from clear once the turn is over. */
+function settleBackdrop() {
+  for (const backdrop of document.querySelectorAll(
+    '[data-slot="dialog-overlay"][data-open]',
+  ))
+    for (const fade of backdrop.getAnimations?.() ?? []) fade.finish();
+}
+
 export function changeTable(open: boolean, draw: () => void) {
   const root = document.documentElement;
   // Two clicks before the outgoing snapshot must not start two games.
@@ -68,9 +78,17 @@ export function changeTable(open: boolean, draw: () => void) {
     if (moving !== turn) return;
     root.dataset.tableView = view;
     flushSync(draw);
+    if (!open) settleBackdrop();
   });
   moving = turn;
-  void turn.ready.catch(() => {});
+  // A backdrop mounted after the first commit is settled once the lobby is
+  // captured, still well before the turn ends.
+  void turn.ready.then(
+    () => {
+      if (!open && moving === turn) settleBackdrop();
+    },
+    () => {},
+  );
   const finish = () => {
     if (moving === turn) {
       moving = undefined;
