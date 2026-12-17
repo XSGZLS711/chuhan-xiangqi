@@ -222,7 +222,9 @@ export default function LeisureTable({
     (!!friend && (!room?.you || friend.busy || !!friend.reconnect));
   // Keep the first flip a surprise until the piece has turned over.
   const shownSide = preparing ? null : motion ? motion.before : human;
-  const remaining = leisureRemaining(motion?.previous ?? position);
+  // A piece taken this move is counted at once; its tray keeps the chip hidden while the
+  // piece flies there (components/capture-flight.ts).
+  const remaining = leisureRemaining(position);
   const checked = !!position.turn && leisureCheck(position, position.turn);
   const targets = selected !== null ? leisureTargets(position, selected) : [];
   const selectedMan =
