@@ -8,6 +8,7 @@ import {
   useState,
   type SyntheticEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Bot,
   ChevronFirst,
@@ -119,7 +120,7 @@ import {
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
-import { aiTableReady } from '@/web/puzzle-transition';
+import { aiTableReady, changeCard } from '@/web/puzzle-transition';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -156,7 +157,7 @@ import {
   type ImportedRecord,
 } from '@/lib/record';
 import PositionEditor, { useEditorHistory } from './position-editor';
-import EndgameList, { LikeButton, StarRow } from './endgame-list';
+import EndgameList, { LikeButton, StarRow, levelDisc } from './endgame-list';
 import {
   isMatePuzzle,
   levelAccess,
@@ -1536,8 +1537,17 @@ export default function AiGame({
       return window.location.assign(
         '../?practice=mates&' + mateQuery(puzzle, mateDrill.length),
       );
-    setPuzzleResult(null);
-    setListing(true);
+    const back = () => {
+      setPuzzleResult(null);
+      setListing(true);
+    };
+    if (!puzzle) return back();
+    // The board shrinks back into its level on the map.
+    void changeCard(
+      false,
+      () => levelDisc(puzzle.id),
+      () => flushSync(back),
+    );
   }
   /** The 局势 curve: the engine's view at each of the player's turns, the plies between
    * drawn straight across. */
@@ -1890,7 +1900,13 @@ export default function AiGame({
       <EndgameList
         focus={puzzle?.id}
         unsaved={unsaved}
-        onPick={enterLevel}
+        onPick={(next, list) =>
+          void changeCard(
+            true,
+            () => levelDisc(next.id),
+            () => flushSync(() => enterLevel(next, list)),
+          )
+        }
         onClose={
           started || !mapFirst
             ? () => {

@@ -26,6 +26,7 @@ import {
   isOpen,
   levelId,
   loadEndgames,
+  loadedEndgames,
   readLast,
   readLiked,
   readPractised,
@@ -120,6 +121,13 @@ const across = (i: number) => [15, 43, 23, 56, 30, 48, 18, 45][i % 8];
  * else of where the basic track goes on, opens first, scrolled to that level. The way back
  * to the lobby stays at the top; `onClose`, when there is a game behind the map, returns to
  * it. */
+/** A level's disc on the map, which its board grows out of and back into. */
+export function levelDisc(id: string) {
+  return document.querySelector(
+    `.endgame-node[data-level="${CSS.escape(id)}"] .endgame-disc`,
+  );
+}
+
 export default function EndgameList({
   focus,
   unsaved,
@@ -172,7 +180,8 @@ export default function EndgameList({
     const id = focus ?? readLast(trainingStorage());
     return id && levelId(id);
   });
-  const [endgames, setEndgames] = useState<readonly Endgame[] | null>(null);
+  // Back from a level the map is drawn in the same frame, for its disc.
+  const [endgames, setEndgames] = useState(loadedEndgames);
   const [loadFailed, setLoadFailed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<EndgameSet | 'liked' | null>(null);
@@ -499,6 +508,7 @@ export default function EndgameList({
                     return (
                       <button
                         key={puzzle.id}
+                        data-level={puzzle.id}
                         ref={
                           focusHere
                             ? puzzle.id === last

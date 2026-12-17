@@ -22,6 +22,12 @@
   filter: none;
   transition: none;
 }
+/* A card named from script (web/puzzle-transition.ts) is captured at rest too. */
+[data-puzzle-tile='card'] .lobby-choices > .lobby-mode-ai {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none;
+}
 /* Keep the calendar and spark at their own aspect ratio. Paint the surface
    on the moving rectangle so it grows without a second card inside it. */
 [data-puzzle-tile='daily'] .lobby-choices > .lobby-daily {
@@ -82,9 +88,10 @@
 [data-puzzle-tile]::view-transition-old(puzzle) {
   animation: puzzle-content 175ms ease-out reverse both;
 }
+/* Other cards bring their own corners (a map level is a circle). */
 @keyframes puzzle-round {
   from {
-    border-radius: clamp(13px, 4.32vw, 19px);
+    border-radius: var(--puzzle-radius, clamp(13px, 4.32vw, 19px));
   }
   to {
     border-radius: 0;

@@ -9,16 +9,57 @@ export function changeMap(from: boolean, to: boolean, draw: () => void) {
 export function changeDaily(opening: boolean, draw: () => void) {
   return changePuzzle('daily', !opening, opening, draw);
 }
+/** Any other card or level button grows into the page it opens, and the
+ * page shrinks back into it. Without the card on screen the page just cuts. */
+export function changeCard(
+  opening: boolean,
+  card: () => Element | null | undefined,
+  draw: () => void,
+) {
+  return changePuzzle('card', !opening, opening, draw, card);
+}
+
+// Corners, in pixels, for the page as it leaves or reaches the card. A circle
+// (a map level) says 50%. The other document reads them from the session.
+const CORNERS = 'chuhan-card-corners';
+function corners(card: Element) {
+  const radius = getComputedStyle(card).borderTopLeftRadius;
+  const n = parseFloat(radius) || 0;
+  return radius.endsWith('%')
+    ? (card.getBoundingClientRect().width * n) / 100
+    : n;
+}
+function setCorners(px: number | string | null) {
+  const style = document.documentElement.style;
+  if (px === null || px === '') style.removeProperty('--puzzle-radius');
+  else style.setProperty('--puzzle-radius', `${px}px`);
+}
+const named = new Set<HTMLElement>();
+function nameCard(card: Element | null | undefined) {
+  if (!(card instanceof HTMLElement)) return false;
+  card.style.setProperty('view-transition-name', 'puzzle');
+  named.add(card);
+  setCorners(corners(card));
+  return true;
+}
+function unnameCards() {
+  for (const card of named) card.style.removeProperty('view-transition-name');
+  named.clear();
+}
+
 function changePuzzle(
-  kind: 'daily' | 'endgames',
+  kind: 'daily' | 'endgames' | 'card',
   from: boolean,
   to: boolean,
   draw: () => void,
+  card?: () => Element | null | undefined,
 ) {
   const root = document.documentElement;
   const clear = () => {
     delete root.dataset.puzzleTile;
     delete root.dataset.puzzlePage;
+    unnameCards();
+    setCorners(null);
     moving = undefined;
   };
   if (moving) {
@@ -29,7 +70,8 @@ function changePuzzle(
   if (
     from === to ||
     !document.startViewTransition ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches
+    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    (card && !from && !nameCard(card()))
   ) {
     draw();
     return;
@@ -39,9 +81,11 @@ function changePuzzle(
   const transition = document.startViewTransition(() => {
     // A rapid back/forward can supersede even a pending snapshot.
     if (moving !== transition) return;
+    unnameCards();
     delete root.dataset[name(from)];
     root.dataset[name(to)] = kind;
     draw();
+    if (card && !to) nameCard(card());
   });
   moving = transition;
   void transition.ready.catch(() => {});
@@ -110,6 +154,60 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     page === 'home'
       ? lobby(location.href) && card(other)
       : lobby(other) && card(location.href);
+  // Other links between the two documents: a practice or profile card, a
+  // recent game, or a level on the lobby's map. The page grows out of the
+  // card it was opened from, and shrinks back into it on the way home.
+  let pressed: Element | null = null;
+  if (page === 'home')
+    window.addEventListener(
+      'click',
+      (event) => {
+        pressed =
+          event.target instanceof Element
+            ? event.target.closest('a[href], .endgame-node')
+            : null;
+      },
+      true,
+    );
+  const homeDocument = (href?: string | null) => {
+    if (!href) return false;
+    const url = new URL(href);
+    return (
+      url.origin === location.origin &&
+      (url.pathname === '/' ||
+        (url.pathname === '/ai/' && url.searchParams.has('endgames')))
+    );
+  };
+  const aiPage = (href?: string | null) => {
+    if (!href) return false;
+    const url = new URL(href);
+    return url.origin === location.origin && url.pathname === '/ai/';
+  };
+  const cardSource = (arriving: boolean, other?: string | null) => {
+    if (!other) return;
+    const url = new URL(other);
+    if (arriving) {
+      // An AI game goes back into its lobby card.
+      if (!url.search && lobby(location.href))
+        return document.querySelector('.lobby-mode-ai');
+      return [...document.querySelectorAll('.profile-page a[href]')].find(
+        (a) => (a as HTMLAnchorElement).href === url.href,
+      );
+    }
+    if (pressed?.matches('.endgame-node'))
+      return url.searchParams.has('endgame')
+        ? pressed.querySelector('.endgame-disc')
+        : undefined;
+    return (pressed as HTMLAnchorElement | null)?.href === url.href
+      ? pressed
+      : undefined;
+  };
+  // Without a card on screen the two pages still cross-fade, rather than
+  // cutting through a blank frame while the other one loads.
+  const cardTurn = (arriving: boolean, other?: string | null) =>
+    page === 'home'
+      ? aiPage(other) && !launch(other)
+      : homeDocument(other) && !(arriving && starting);
   function prepare(
     transition: ViewTransition | null,
     arriving: boolean,
@@ -118,7 +216,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     if (!transition) return;
     // A second navigation may interrupt the browser before the first frame.
     void transition.ready.catch(() => {});
-    const name = pair(other);
+    const name = pair(other) || (cardTurn(arriving, other) && 'card');
     const setup =
       page === 'home'
         ? !arriving &&
@@ -135,6 +233,19 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     }
     const root = document.documentElement;
     const attr = page === 'home' ? 'data-puzzle-tile' : 'data-puzzle-page';
+    if (name === 'card') {
+      // This side names the card, or the whole page. The arriving document
+      // draws the motion, so the corners travel with the session.
+      const source = page === 'home' && cardSource(arriving, other);
+      // A page restored from the back-forward cache may still carry a name.
+      unnameCards();
+      try {
+        if (source && nameCard(source))
+          sessionStorage.setItem(CORNERS, String(corners(source)));
+        else if (arriving) setCorners(sessionStorage.getItem(CORNERS));
+        else sessionStorage.removeItem(CORNERS);
+      } catch {}
+    }
     if (name) root.setAttribute(attr, name);
     else {
       if (arriving) incoming = transition;
@@ -143,6 +254,10 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     }
     const reset = () => {
       root.removeAttribute(attr);
+      if (name === 'card') {
+        unnameCards();
+        setCorners(null);
+      }
       if (setup) {
         delete root.dataset.tableTurn;
         delete root.dataset.tableView;
@@ -156,5 +271,10 @@ export function puzzleTransitions(page: 'home' | 'ai') {
   window.addEventListener('pagereveal', (event) =>
     prepare(event.viewTransition, true, previous()),
   );
-  return page === 'home' && !!pair(previous());
+  // A page arriving through a card draws before the browser captures it, so
+  // the card grows into the page itself, and the first render (hundreds of
+  // ms on a phone) does not hold the motion still halfway.
+  return page === 'home'
+    ? !!pair(previous()) || aiPage(previous())
+    : !!pair(previous()) || cardTurn(true, previous());
 }

@@ -69,7 +69,9 @@ export default function AiLevelPicker({
             <Slider.Thumb
               className="ai-level-thumb"
               aria-label={t('ai.setup.level')}
-              getAriaValueText={(_, value) => levelName(locale, LEVELS[value])}
+              // Its own text keeps the slider from making a number formatter
+              // (tens of ms on a phone) the first time the dialog opens.
+              aria-valuetext={levelName(locale, level)}
             >
               <span aria-hidden>{index + 1}</span>
             </Slider.Thumb>

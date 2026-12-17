@@ -30,14 +30,27 @@ function CardBody({ card, source, children }: CardProps) {
       style.setProperty(`--${kind}-width`, `${box.width}px`);
       style.setProperty(`--${kind}-height`, `${box.height}px`);
     };
-    const measure = () => {
-      const box = tile.getBoundingClientRect();
-      bounds('tile', box);
+    // Read the tile first and write after, so the opening tap lays out the
+    // page twice (the press, then the menu), not once for every value.
+    const restingTile = () => {
       const style = getComputedStyle(tile);
-      dialog.style.setProperty('--tile-radius', style.borderTopLeftRadius);
-      // The dialog is portalled outside the lobby's responsive grid.
-      for (const prop of ['--unit', '--inset', '--arrow', '--club-time'])
-        dialog.style.setProperty(prop, style.getPropertyValue(prop));
+      return {
+        box: tile.getBoundingClientRect(),
+        radius: style.borderTopLeftRadius,
+        // The dialog is portalled outside the lobby's responsive grid.
+        props: ['--unit', '--inset', '--arrow', '--club-time'].map(
+          (prop) => [prop, style.getPropertyValue(prop)] as const,
+        ),
+      };
+    };
+    const fitMenu = ({
+      box,
+      radius,
+      props,
+    }: ReturnType<typeof restingTile>) => {
+      bounds('tile', box);
+      dialog.style.setProperty('--tile-radius', radius);
+      for (const [prop, value] of props) dialog.style.setProperty(prop, value);
       const height = menu.offsetHeight;
       dialog.style.setProperty('--menu-height', `${height}px`);
       // Fit the whole menu inside the tile. With one easing for both sizes
@@ -49,19 +62,15 @@ function CardBody({ card, source, children }: CardProps) {
       );
       dialog.style.setProperty('--menu-fit', String(fit));
     };
+    const measure = () => fitMenu(restingTile());
     // The dialog library may mount already open if its import finished
     // after the tap. Give even that first visit a frame at the tile's size.
     // Pick up the actual press or unfinished rise. Always measure the
     // return trip at rest, even after a resize.
-    bounds('press', tile.getBoundingClientRect());
-    // Returning from a table already animates from the larger surface.
-    if (
-      document.documentElement.dataset.tableTurn !== 'close' &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      dialog.setAttribute('data-from-tile', '');
+    const press = tile.getBoundingClientRect();
     tile.setAttribute('data-morphing', '');
-    measure();
+    // Only the tile's transform changed since the press: no second layout.
+    const resting = restingTile();
     // Keep the birds and the chip's light at the same point in their loops.
     const art = tile.querySelector('.lobby-art');
     const copy = dialog.querySelector('.lobby-art');
@@ -69,9 +78,17 @@ function CardBody({ card, source, children }: CardProps) {
       el
         ?.getAnimations?.({ subtree: true })
         .filter((a) => a.effect?.getTiming().iterations === Infinity) ?? [];
-    const playing = loops(art);
+    const playing = loops(art).map((animation) => animation.currentTime);
+    bounds('press', press);
+    // Returning from a table already animates from the larger surface.
+    if (
+      document.documentElement.dataset.tableTurn !== 'close' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      dialog.setAttribute('data-from-tile', '');
+    fitMenu(resting);
     loops(copy).forEach((animation, index) => {
-      const time = playing[index]?.currentTime;
+      const time = playing[index];
       if (time != null) animation.currentTime = time;
     });
     let openingTimer = 0;

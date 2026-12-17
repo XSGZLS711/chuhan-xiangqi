@@ -890,8 +890,7 @@ export default function Home({
     );
     // The dialog import may still be pending after a tap on a card.
     setModal(null);
-    setTab({ tab: next, detail: view });
-    window.scrollTo(0, 0);
+    setTab({ tab: next, detail: view }, () => window.scrollTo(0, 0));
   }
   function startAnalysis() {
     setSheet(null);
