@@ -346,12 +346,15 @@ export default function ChessBoard({
     flights.current.add(cancel);
     setFlown(ghost);
   }, [ghost]);
-  // A takeback or another game drops what is in the air.
+  // A board that changes other than by a move forward (a takeback of one or two moves,
+  // a jump, another game) drops what is in the air.
+  const forward = !!frame.move && !frame.revived;
   useLayoutEffect(() => {
-    if (!frame.revived) return;
+    if (forward) return;
     for (const cancel of flights.current) cancel();
     flights.current.clear();
-  }, [frame.revived, frame.sig]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
+  }, [frame.sig]);
   useLayoutEffect(() => {
     const current = flights.current;
     return () => {

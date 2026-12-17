@@ -76,6 +76,7 @@ import LeisureBoard, {
 } from './leisure-board';
 import LeisureDialog, { type LeisurePanel } from './leisure-dialog';
 import LeisureResult from './leisure-result';
+import { useArriving } from './capture-flight';
 import '@/app/leisure.css';
 
 type TableProps = {
@@ -222,9 +223,12 @@ export default function LeisureTable({
     (!!friend && (!room?.you || friend.busy || !!friend.reconnect));
   // Keep the first flip a surprise until the piece has turned over.
   const shownSide = preparing ? null : motion ? motion.before : human;
-  // A piece taken this move is counted at once; its tray keeps the chip hidden while the
-  // piece flies there (components/capture-flight.ts).
-  const remaining = leisureRemaining(position);
+  // A piece taken this move is counted once it is flying there, the tray keeping its chip
+  // hidden till it lands (components/capture-flight.ts); with no flight, once the move lands.
+  const flying = useArriving().length > 0;
+  const remaining = leisureRemaining(
+    motion && !flying ? motion.previous : position,
+  );
   const checked = !!position.turn && leisureCheck(position, position.turn);
   const targets = selected !== null ? leisureTargets(position, selected) : [];
   const selectedMan =

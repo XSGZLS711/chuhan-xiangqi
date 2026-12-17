@@ -135,8 +135,8 @@ try {
         await Promise.resolve();
         return {
           rolling: !!button.querySelector('.leisure-rim'),
-          // A covered piece that is taken turns over and flies to the tray, which keeps
-          // its place hidden till it lands; where nothing moves it is held up, face shown.
+          // A covered piece that is taken turns over and flies to the tray; where nothing
+          // moves it is held up, its face shown.
           held: !!document.querySelector('.capture-chip[data-arriving]'),
           shown: !!document.querySelector(
             '.leisure-trophy[data-still] .leisure-face',
@@ -328,7 +328,14 @@ try {
       assert.equal(await square(1).getAttribute('data-victim'), 'true');
       await snap('attack');
       const taken = await turn(1);
-      assert.equal(taken.held, animated);
+      // Flying, the piece has its place kept in the tray from the start.
+      if (animated)
+        await page.waitForFunction(
+          () => !!document.querySelector('.capture-chip[data-arriving]'),
+          null,
+          { timeout: 300 },
+        );
+      else assert.equal(taken.held, false);
       assert.equal(taken.shown, !animated);
       // Held up, the piece is named in the viewer's language; its back never stands in
       // for it. Flying, its back stays on the square until the blow knocks it away.

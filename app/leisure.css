@@ -343,10 +343,13 @@ output.leisure-notice {
 /* The back of a covered piece: the carved wooden cover, or on jade a plain polished
    back and on lacquer black with a gold line. `--u` is a 56th of the disc. */
 .leisure-cover {
-  --u: calc(var(--cell) * 0.015);
   position: absolute;
   inset: 0;
   border-radius: 50%;
+}
+/* In flight (components/capture-flight.ts) the piece sets its own. */
+.leisure-stone .leisure-cover {
+  --u: calc(var(--cell) * 0.015);
 }
 :is([data-board-theme='jade'], [data-board-theme='ink']) .leisure-cover img {
   display: none;

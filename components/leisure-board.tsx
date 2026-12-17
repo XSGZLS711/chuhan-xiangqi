@@ -10,6 +10,7 @@ import { pieceName, sidePieceName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import {
   leisureCheck,
+  leisureKey,
   leisureThreat,
   type LeisureGame,
   type LeisurePosition,
@@ -249,13 +250,15 @@ export default function LeisureBoard({
     // The move's own animation ending does not stop the flight.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per move
   }, [motion]);
-  // A position that arrives without a move (a takeback, a reconnect) drops what is in the air.
+  // A board that changes without a move (a takeback, a reconnect) drops what is in the air.
+  // Chat and presence hand over the same board again, which leaves it flying.
+  const boardKey = leisureKey(position);
   useLayoutEffect(() => {
     if (motion) return;
     for (const cancel of flights.current) cancel();
     flights.current.clear();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new position
-  }, [position]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
+  }, [boardKey]);
   useEffect(() => {
     const current = flights.current;
     return () => current.forEach((cancel) => cancel());

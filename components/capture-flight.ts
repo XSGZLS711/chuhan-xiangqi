@@ -43,14 +43,21 @@ export function useArriving() {
 
 const cover = new URL('../assets/leisure-back.svg', import.meta.url).href;
 
-/** The tray the taken piece goes to: the one holding its colour, as laid out now. */
-function trayFor(piece: Piece) {
+/** The tray the taken piece goes to: the one holding its colour, as laid out now.
+ * `opening`: an empty tray that its seat shows once it holds a chip counts too. */
+function trayFor(piece: Piece, opening = false) {
+  const shown = (element: Element | null) => {
+    const box = element?.getBoundingClientRect();
+    return !!box && box.width > 0 && box.height > 0;
+  };
   for (const tray of document.querySelectorAll<HTMLElement>(
     `.captured-tray[data-side="${opposite(piece.side)}"]`,
-  )) {
-    const box = tray.getBoundingClientRect();
-    if (box.width > 0 && box.height > 0) return tray;
-  }
+  ))
+    if (
+      shown(tray) ||
+      (opening && !tray.childElementCount && shown(tray.parentElement))
+    )
+      return tray;
   return null;
 }
 
@@ -91,7 +98,12 @@ export function launchCapture({
   /** The letter as the board writes it. */
   letter?: string;
 }): (() => void) | null {
-  if (from.width <= 0 || !trayFor(piece)) return null;
+  if (
+    from.width <= 0 ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    !trayFor(piece, true)
+  )
+    return null;
   const id = ++next;
   publish([...arriving, { id, side: piece.side, kind: piece.kind }]);
   const started = performance.now();

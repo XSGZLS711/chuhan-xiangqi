@@ -2686,7 +2686,7 @@ html[data-compact-menu] {
 }
 .flight-piece .flight-front,
 .flight-back,
-.flight-back > * {
+.flight-piece .flight-back > * {
   position: absolute;
   inset: 0;
   top: 0;
@@ -2714,7 +2714,7 @@ html[data-compact-menu] {
 .flight-back {
   transform: rotateY(180deg) translateZ(var(--half));
 }
-.flight-back > .leisure-face {
+.flight-piece .flight-back > .leisure-face {
   box-shadow: var(--piece-bevel);
 }
 .flight-back .leisure-cover img {
