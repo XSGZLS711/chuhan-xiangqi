@@ -862,6 +862,435 @@ html:lang(vi) .club-dialog {
     opacity: 0.76;
   }
 }
+/* The generals between visits: a small round every 9 s (the black one
+   steps up, the red one hops over and knocks it), a hop where tapped, the
+   light of the hour and what the player did last. Only transform and
+   opacity move; a minute untouched pauses it all (data-rest). */
+.club-pair {
+  --life: 9s;
+}
+.club-piece {
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.club-act,
+.club-hop {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 80%;
+}
+.club-black .club-act {
+  animation: club-stir var(--life) ease-in-out 1.6s infinite;
+}
+.club-red .club-act {
+  animation: club-knock var(--life) ease-in-out 1.6s infinite;
+}
+.club-ripple {
+  position: absolute;
+  inset: 52% 4% -2%;
+  border-radius: 50%;
+  border: 1.5px solid #ffe2a6;
+  opacity: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.club-black .club-ripple {
+  animation: club-ripple-stir var(--life) ease-out 1.6s infinite;
+}
+.club-red .club-ripple {
+  animation: club-ripple-knock var(--life) ease-out 1.6s infinite;
+}
+.club-hop[data-hop='0'] {
+  animation: club-hop 0.52s cubic-bezier(0.3, 0, 0.4, 1);
+}
+.club-hop[data-hop='1'] {
+  animation: club-hop-again 0.52s cubic-bezier(0.3, 0, 0.4, 1);
+}
+[data-rest] .club-pair *,
+[data-rest] .club-pair:before,
+[data-rest] .club-sky,
+[data-rest] .club-sky:after {
+  animation-play-state: paused;
+}
+@keyframes club-stir {
+  0%,
+  100% {
+    transform: none;
+  }
+  2.4% {
+    transform: translateY(-17%) rotate(-7deg);
+  }
+  4.6% {
+    transform: translateY(0) rotate(2deg);
+  }
+  6% {
+    transform: rotate(-1deg);
+  }
+  7.5%,
+  39% {
+    transform: none;
+  }
+  41% {
+    transform: translate(7%, -2%) rotate(5deg);
+  }
+  44% {
+    transform: translate(-1%, 0) rotate(-1.5deg);
+  }
+  47% {
+    transform: none;
+  }
+}
+@keyframes club-knock {
+  0%,
+  11% {
+    transform: none;
+  }
+  13% {
+    transform: rotate(3deg);
+  }
+  15% {
+    transform: rotate(-1.6deg);
+  }
+  17%,
+  33% {
+    transform: none;
+  }
+  36.5% {
+    transform: translate(10%, -24%) rotate(5deg);
+  }
+  39.6% {
+    transform: translate(13%, -6%) rotate(-2deg);
+  }
+  41.5%,
+  47% {
+    transform: translate(12%, -5%);
+  }
+  54%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes club-ripple-stir {
+  0%,
+  4.4% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  4.7% {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+  12%,
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes club-ripple-knock {
+  0%,
+  39.4% {
+    opacity: 0;
+    transform: translate(13%, -6%) scale(0.7);
+  }
+  39.7% {
+    opacity: 0.6;
+    transform: translate(13%, -6%) scale(0.8);
+  }
+  47%,
+  100% {
+    opacity: 0;
+    transform: translate(13%, -6%) scale(1.4);
+  }
+}
+@keyframes club-hop {
+  40% {
+    transform: translateY(-26%) rotate(-9deg) scale(1.04);
+  }
+  72% {
+    transform: translateY(0) rotate(2deg);
+  }
+  86% {
+    transform: rotate(-1deg);
+  }
+}
+@keyframes club-hop-again {
+  40% {
+    transform: translateY(-26%) rotate(-9deg) scale(1.04);
+  }
+  72% {
+    transform: translateY(0) rotate(2deg);
+  }
+  86% {
+    transform: rotate(-1deg);
+  }
+}
+
+/* Away for days: the black general dozes until tapped. */
+[data-mood='away'] .club-black .club-act {
+  transform-origin: 40% 90%;
+  animation: club-doze 4.6s ease-in-out infinite alternate;
+}
+@keyframes club-doze {
+  from {
+    transform: rotate(-4deg) translateY(2%);
+  }
+  to {
+    transform: rotate(1.5deg);
+  }
+}
+.club-doze {
+  position: absolute;
+  left: 4%;
+  top: -26%;
+  pointer-events: none;
+}
+.club-doze i {
+  position: absolute;
+  font:
+    italic 700 calc(0.22 * var(--diameter)) / 1 Georgia,
+    serif;
+  color: #f6e7c6;
+  text-shadow: 0 1px 3px #000a;
+  opacity: 0.7;
+  animation: club-z 4.8s ease-out infinite backwards;
+}
+.club-doze i:nth-child(2) {
+  left: -0.5em;
+  top: -0.8em;
+  font-size: calc(0.18 * var(--diameter));
+  animation-delay: 1.6s;
+}
+.club-doze i:nth-child(3) {
+  left: -1em;
+  top: -1.6em;
+  font-size: calc(0.15 * var(--diameter));
+  animation-delay: 3.2s;
+}
+@keyframes club-z {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-30%, -260%);
+  }
+}
+
+/* Just won: a 胜 seal by the red general. A daily streak: a flame over it. */
+.club-seal {
+  position: absolute;
+  left: -16%;
+  top: -18%;
+  width: 34%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: #b52a1f;
+  color: #fff1da;
+  box-shadow:
+    0 2px 5px #0006,
+    inset 0 0 0 1.5px #ffd7b055;
+  font:
+    400 calc(0.2 * var(--diameter)) / 1 'Chuhan Pieces',
+    var(--club-serif);
+  transform: rotate(-10deg);
+  animation: club-seal-press 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) 1.1s backwards;
+}
+@keyframes club-seal-press {
+  from {
+    opacity: 0;
+    transform: rotate(-10deg) scale(2.3);
+  }
+}
+.club-flame {
+  position: absolute;
+  left: 34%;
+  top: -34%;
+  width: 30%;
+  height: auto;
+  transform-origin: 50% 90%;
+  animation: club-flame 1.5s ease-in-out infinite alternate;
+}
+@keyframes club-flame {
+  0% {
+    transform: scale(0.94, 0.9) rotate(-3deg);
+  }
+  50% {
+    transform: scale(1.02, 1.06) rotate(2deg);
+  }
+  100% {
+    transform: scale(0.97, 1.02) rotate(-1deg);
+  }
+}
+
+/* The hour by the device's clock: day keeps the room as drawn. */
+.club-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  /* The light fades out like the board under it, never as a box. */
+  -webkit-mask-image: linear-gradient(transparent, #000 28% 72%, transparent);
+  mask-image: linear-gradient(transparent, #000 28% 72%, transparent);
+}
+@media (min-width: 900px), (orientation: landscape) {
+  .club-sky {
+    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent);
+    mask-image: radial-gradient(closest-side, #000 55%, transparent);
+  }
+}
+[data-hour='dawn'] .club-sky {
+  background:
+    radial-gradient(ellipse 60% 70% at 88% 8%, #ffe7b833, transparent 70%),
+    linear-gradient(200deg, #ffd59a24, transparent 55%);
+}
+[data-hour='dusk'] .club-sky {
+  background:
+    radial-gradient(ellipse 55% 80% at 100% 15%, #ff8a3d30, transparent 75%),
+    linear-gradient(250deg, #ff6a2a1c, #6a1e0e14 55%, transparent 85%);
+}
+/* A lantern somewhere to the right, breathing. */
+[data-hour='dusk'] .club-sky:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 96% 10%, #ffa24f66, #ff8a3d00 46%);
+  animation: club-breathe 5.2s ease-in-out infinite alternate;
+}
+@keyframes club-breathe {
+  from {
+    opacity: 0.55;
+  }
+}
+[data-hour='night'] .club-sky {
+  background:
+    radial-gradient(ellipse 30% 45% at 86% 22%, #b9cdf522, transparent 80%),
+    linear-gradient(#0b1633b8, #0a1124a0 60%, #0a112480);
+}
+[data-hour='dusk'] .club-piece:before {
+  transform: translate(-8%, 2%) scaleX(1.14);
+}
+[data-hour='night'] .club-wood:after {
+  background: linear-gradient(
+    111deg,
+    transparent 25%,
+    #cfe0ff0a 35%,
+    #d6e4ff26 49%,
+    #d6e4ff12 53%,
+    transparent 68%
+  );
+}
+[data-hour='night'] .club-man:after {
+  background: radial-gradient(ellipse at 70% 20%, #dfe9ff40, #dfe9ff00 79%);
+}
+/* By night a candle by the board, and the moon with a cloud going by. */
+[data-hour='night'] .club-pair:before {
+  content: '';
+  position: absolute;
+  left: 30%;
+  top: 8%;
+  width: 70%;
+  height: 92%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #ffb35c40, #ffb35c00);
+  animation: club-candle 3.7s steps(1) infinite;
+  pointer-events: none;
+}
+@keyframes club-candle {
+  0% {
+    opacity: 0.8;
+  }
+  13% {
+    opacity: 0.62;
+  }
+  21% {
+    opacity: 0.9;
+  }
+  38% {
+    opacity: 0.7;
+  }
+  52% {
+    opacity: 0.95;
+  }
+  66% {
+    opacity: 0.66;
+  }
+  79% {
+    opacity: 0.86;
+  }
+}
+.club-moon,
+.club-motes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.club-moon {
+  display: none;
+}
+[data-hour='night'] .club-moon {
+  display: block;
+}
+.club-moon i {
+  position: absolute;
+  left: 30%;
+  top: -4%;
+  width: 11.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 38%, #fffbe9, #efe5c4 60%, #d4c9a6);
+  box-shadow: 0 0 16px 5px #e9efff26;
+  opacity: 0.9;
+}
+.club-moon:after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 0;
+  width: 52%;
+  height: 9%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #8c9ab866, #8c9ab800);
+  animation: club-cloud 38s linear infinite;
+}
+@keyframes club-cloud {
+  to {
+    transform: translateX(-380%);
+  }
+}
+/* Dust in the light, but not by night. */
+[data-hour='night'] .club-motes {
+  display: none;
+}
+.club-motes i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: radial-gradient(#fff4d6, #ffe2a000 70%);
+  opacity: 0;
+  animation: club-mote 11s linear infinite;
+}
+@keyframes club-mote {
+  15% {
+    opacity: 0.85;
+  }
+  55% {
+    transform: translate(9px, -30px);
+  }
+  85% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-4px, -62px);
+  }
+}
 .club-flock {
   transform: translate(134px, 120px);
   animation: club-flight var(--club-time) linear infinite;

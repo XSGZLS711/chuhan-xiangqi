@@ -17,27 +17,161 @@ import {
 } from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
 import { streak, trainingDays, trainingStorage } from '@/lib/training';
+import { lobbyHour, lobbyMood } from '@/lib/lobby-life';
+import { gameArchive } from '@/lib/archive-storage';
+import type { ArchivedGame } from '@/lib/archive';
+import type { Side } from '@/lib/xiangqi';
 import { useTrainingDay } from '@/lib/use-training-day';
 import { Fan, Chip, Mountains, Coins, Spark } from './lobby-art';
 import { showDeparture } from '@/web/club-motion';
 import { usePuzzleTitle } from './puzzle-title';
 
-function Welcome() {
+/** How long the generals keep moving with nobody touching the page. */
+const LIFE_REST_MS = 60000;
+
+function Welcome({ day, days }: { day: number; days: TrainingDays }) {
   const { locale, t } = useLocale();
   const headline = t('lobby.title');
   // Keep whole words together for the Latin scripts.
   const parts = locale === 'zh' ? Array.from(headline) : headline.split(' ');
+  const [hour, setHour] = useState(() => lobbyHour(new Date()));
+  const [games, setGames] = useState<ArchivedGame[]>([]);
+  const [awake, setAwake] = useState(false);
+  const [rest, setRest] = useState(false);
+  const [hop, setHop] = useState<{ side: Side; n: number } | null>(null);
+  const black = useRef<HTMLDivElement>(null);
+  const mood = lobbyMood({
+    games,
+    days: days.keys(),
+    streak: streak(days, day),
+    now: new Date(),
+  });
+  const dozing = mood === 'away' && !awake;
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      void gameArchive()
+        .list()
+        .then((list) => {
+          if (live) setGames(list);
+        })
+        .catch(() => {
+          /* Without the archive the generals just keep playing. */
+        });
+    const update = () => {
+      if (document.visibilityState !== 'visible') return;
+      setHour(lobbyHour(new Date()));
+      read();
+    };
+    update();
+    // The light moves on with the clock while the lobby stays open.
+    const timer = setInterval(() => setHour(lobbyHour(new Date())), 300000);
+    window.addEventListener('pageshow', update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener('pageshow', update);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+  // Save the battery: a minute untouched, the loops stop until the next touch.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let waiting: (() => void) | null = null;
+    const piece = black.current;
+    const settle = () => {
+      // Stop the generals between rounds, when both stand still.
+      if (!piece) return setRest(true);
+      waiting = () => {
+        waiting = null;
+        setRest(true);
+      };
+      piece.addEventListener('animationiteration', waiting, { once: true });
+    };
+    const wake = () => {
+      if (waiting) piece?.removeEventListener('animationiteration', waiting);
+      waiting = null;
+      setRest(false);
+      clearTimeout(timer);
+      timer = setTimeout(settle, LIFE_REST_MS);
+    };
+    wake();
+    const visible = () => {
+      if (document.visibilityState === 'visible') wake();
+    };
+    document.addEventListener('pointerdown', wake);
+    document.addEventListener('keydown', wake);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      clearTimeout(timer);
+      if (waiting) piece?.removeEventListener('animationiteration', waiting);
+      document.removeEventListener('pointerdown', wake);
+      document.removeEventListener('keydown', wake);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, []);
+  useEffect(() => {
+    if (!hop) return;
+    const timer = setTimeout(() => setHop(null), 560);
+    return () => clearTimeout(timer);
+  }, [hop]);
   return (
-    <div className="lobby-welcome">
+    <div
+      className="lobby-welcome"
+      data-hour={hour}
+      data-mood={dozing ? 'away' : mood === 'away' ? undefined : mood}
+      data-rest={rest ? '' : undefined}
+    >
       <div className="club-wood" aria-hidden="true" />
+      <div className="club-sky" aria-hidden="true" />
       <div className="club-pair" aria-hidden="true">
+        <div className="club-moon">
+          <i />
+        </div>
+        <div className="club-motes">
+          {MOTES.map((style, i) => (
+            <i key={i} style={style} />
+          ))}
+        </div>
         {(['black', 'red'] as const).map((side) => (
-          <div key={side} className={`club-piece club-${side}`}>
-            <div className="club-lift">
-              <div className="club-man">
-                <div>{zhMessages[`piece.${side}.k`]}</div>
+          <div
+            key={side}
+            className={`club-piece club-${side}`}
+            onPointerDown={() => {
+              if (side === 'black') setAwake(true);
+              setHop((last) => ({ side, n: (last?.n ?? 0) + 1 }));
+            }}
+          >
+            <div
+              className="club-act"
+              ref={side === 'black' ? black : undefined}
+            >
+              <div
+                className="club-hop"
+                data-hop={hop?.side === side ? hop.n % 2 : undefined}
+              >
+                <div className="club-lift">
+                  <div className="club-man">
+                    <div>{zhMessages[`piece.${side}.k`]}</div>
+                  </div>
+                </div>
               </div>
+              {side === 'black' && dozing && (
+                <span className="club-doze">
+                  <i>z</i>
+                  <i>z</i>
+                  <i>z</i>
+                </span>
+              )}
+              {side === 'red' && mood === 'won' && (
+                <span className="club-seal">{zhMessages['result.won']}</span>
+              )}
+              {side === 'red' && mood === 'streak' && (
+                <img className="club-flame" src="/art/streak.svg" alt="" />
+              )}
             </div>
+            <i className="club-ripple" />
           </div>
         ))}
       </div>
@@ -55,13 +189,29 @@ function Welcome() {
   );
 }
 
+/** Dust in the light, placed by hand so every visit looks the same. */
+const MOTES = [
+  [8, 62, -1.2, 10.5],
+  [22, 30, -7.4, 12.8],
+  [37, 78, -3.9, 9.6],
+  [50, 18, -9.8, 13.4],
+  [63, 55, -5.1, 11.2],
+  [76, 84, -0.4, 12.1],
+  [88, 36, -6.6, 10.2],
+].map(([left, top, delay, duration]) => ({
+  left: `${left}%`,
+  top: `${top}%`,
+  animationDelay: `${delay}s`,
+  animationDuration: `${duration}s`,
+}));
+
 export function Challenge({
   onDaily,
   day,
   days,
 }: {
   day: number;
-  days: ReturnType<typeof trainingDays>;
+  days: TrainingDays;
   onDaily?: () => void;
 }) {
   const { t } = useLocale();
@@ -103,6 +253,8 @@ export function Challenge({
     </a>
   );
 }
+
+type TrainingDays = ReturnType<typeof trainingDays>;
 
 function progress() {
   const store = trainingStorage();
@@ -260,7 +412,7 @@ export default function GameLobby({
   return (
     <section className="game-lobby" aria-labelledby="lobby-title">
       <div className="club-halo" aria-hidden="true" />
-      <Welcome />
+      <Welcome day={day} days={days} />
       <div className="lobby-choices">
         <button
           className="lobby-mode lobby-mode-friend"

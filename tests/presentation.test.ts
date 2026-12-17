@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import './effect-settings.test';
 import './patterns.test';
+import './lobby-life.test';
 import {
   cannonScreen,
   dealDelay,
