@@ -45,12 +45,15 @@ function GrowthUnavailable() {
 type Growth = typeof import('./growth-panel').default;
 // Fetch after the lobby paints so the first slide can already include the
 // lessons. A slow or failed import must never hold up a tab change.
+// Kept once loaded, so a lobby drawn again (back from a page shown in it)
+// draws its panels in the first frame.
+let loadedPanel: Growth | undefined;
 export function useGrowthPanel(active: boolean) {
-  const [panel, setPanel] = useState<Growth>();
+  const [panel, setPanel] = useState<Growth | undefined>(() => loadedPanel);
   useEffect(() => {
     if (active && !panel)
       void import('./growth-panel').then(
-        (module) => setPanel(() => module.default),
+        (module) => setPanel(() => (loadedPanel = module.default)),
         () => setPanel(() => GrowthUnavailable),
       );
   }, [active, panel]);

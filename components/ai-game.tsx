@@ -262,9 +262,14 @@ function dailyHelp(day: number, puzzle: Endgame) {
 
 export default function AiGame({
   dailyEntry,
+  hosted,
 }: {
   dailyEntry?: { library: readonly Endgame[]; back: () => void };
+  /** Shown inside the lobby document, which takes the way back there. */
+  hosted?: { leave: (to: string) => void };
 }) {
+  const goHome = (to: string) =>
+    hosted ? hosted.leave(to) : window.location.assign('..' + to);
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -1548,9 +1553,7 @@ export default function AiGame({
     if (dailyEntry) return dailyEntry.back();
     if (daily !== null) return window.location.assign('../');
     if (mateDrill && !mateDrill.fromMap && puzzle)
-      return window.location.assign(
-        '../?practice=mates&' + mateQuery(puzzle, mateDrill.band),
-      );
+      return goHome('/?practice=mates&' + mateQuery(puzzle, mateDrill.band));
     const back = () => {
       setPuzzleResult(null);
       setListing(true);
@@ -1949,7 +1952,7 @@ export default function AiGame({
           loadRecord({ start: position, moves: [], style: null })
         }
         onImport={loadRecord}
-        onClose={() => window.location.assign('../?practice')}
+        onClose={() => goHome('/?practice')}
       />
     );
   if (archiveId && !archived)
@@ -2059,17 +2062,19 @@ export default function AiGame({
             ? () => window.history.back()
             : fixed
               ? () =>
-                  window.location.assign(
-                    backToRoom
-                      ? `../?room=${encodeURIComponent(backToRoom)}`
-                      : backToBook
-                        ? '../?practice=book'
-                        : backToPractice
-                          ? '../?practice'
-                          : backToProfile
-                            ? '../?me'
-                            : '../',
-                  )
+                  backToRoom
+                    ? window.location.assign(
+                        `../?room=${encodeURIComponent(backToRoom)}`,
+                      )
+                    : goHome(
+                        backToBook
+                          ? '/?practice=book'
+                          : backToPractice
+                            ? '/?practice'
+                            : backToProfile
+                              ? '/?me'
+                              : '/',
+                      )
               : backToLive
         }
         exitTo={
