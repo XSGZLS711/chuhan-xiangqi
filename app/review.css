@@ -5,8 +5,8 @@
   --review-ink: #2c2a2b;
   /* One screen: the board stays put and only the tab content scrolls. On very
      short screens the page itself scrolls rather than hiding the steps. */
-  height: 100vh;
-  height: 100dvh;
+  height: var(--page-height);
+  padding-top: env(safe-area-inset-top, 0px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1040,13 +1040,19 @@
     margin-inline: auto;
   }
   .review-screen .review-stage {
-    width: min(89vw, calc(47dvh * 0.91), 575px);
-    min-width: min(94vw, 238px);
+    /* On the shortest screens reserve the header, playback and tabs first. */
+    width: min(
+      89vw,
+      calc(var(--safe-height) * 0.47 * 0.91),
+      calc((var(--safe-height) - 296px) * 0.9),
+      575px
+    );
+    min-width: min(94vw, 180px);
     padding: 0;
     flex: none;
   }
   .review-body {
-    min-height: 178px;
+    min-height: calc(178px + env(safe-area-inset-bottom, 0px));
     padding-inline: 0;
   }
   .review-body .review-panel,
@@ -1134,7 +1140,7 @@
 }
 @media (max-aspect-ratio: 23/20), (max-width: 759px) {
   .review-screen[data-book] .review-stage {
-    width: min(94vw, calc((100dvh - 275px) * 0.9), 575px);
+    width: min(94vw, calc((var(--safe-height) - 275px) * 0.9), 575px);
   }
 }
 @media (max-width: 370px) {

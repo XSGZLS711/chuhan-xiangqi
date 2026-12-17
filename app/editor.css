@@ -1,5 +1,5 @@
 .editor-shell {
-  min-height: 100dvh;
+  min-height: var(--page-height);
 }
 .editor-title {
   display: flex;
@@ -394,6 +394,71 @@
   }
   .editor-board .board-frame {
     max-width: max(248px, calc((100dvh - 299px) * 0.9));
+  }
+}
+/* Reserve the actual height of the controls, including wrapped labels. The
+   board and the import diagram share the rest, with a minimum for editing. */
+@media (max-width: 739px) and (orientation: portrait) {
+  .position-editor {
+    --gap: clamp(4px, calc(var(--safe-height) * 0.04 - 21px), 13px);
+    --tray: clamp(36px, calc(var(--safe-height) * 0.08 - 14px), 56px);
+    --editor-header: clamp(44px, calc(var(--safe-height) * 0.1 - 17px), 74px);
+    --board-limit: calc(min(510px, 100vw - 2 * var(--pad)) / 0.9);
+    padding-bottom: calc(
+      env(safe-area-inset-bottom, 0px) + min(var(--gap), 10px)
+    );
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: var(--page-height);
+  }
+  .editor-bar {
+    min-height: var(--editor-header);
+  }
+  .editor-layout {
+    width: 100%;
+    grid-template-rows: minmax(min-content, 1fr) auto;
+  }
+  .editor-board {
+    grid-template-rows: minmax(208px, 1fr) auto;
+    gap: min(7px, var(--gap));
+  }
+  .editor-import {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .editor-example {
+    align-self: start;
+  }
+  .editor-source textarea {
+    height: clamp(96px, calc(var(--safe-height) * 0.25 - 45px), 180px);
+  }
+  .editor-preview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(180px, 1fr);
+  }
+  .editor-board .board-frame,
+  .editor-preview .position-diagram {
+    width: auto;
+    max-width: 100%;
+    height: 100%;
+    max-height: var(--board-limit);
+    align-self: center;
+    min-height: 0;
+    min-width: 0;
+  }
+  .editor-board .board-frame {
+    aspect-ratio: 9 / 10;
+  }
+  /* Without aspect-ratio the SVG falls back to a 300px intrinsic width.
+     Budget for the status line, buttons and padding around the two trays. */
+  @supports not (aspect-ratio: 9 / 10) {
+    .editor-board .board-frame {
+      --controls: calc(
+        var(--editor-header) + 2 * var(--tray) + 5 * var(--gap) + 180px
+      );
+      width: 100%;
+      max-width: max(180px, calc((var(--safe-height) - var(--controls)) * 0.9));
+      height: auto;
+    }
   }
 }
 @media (min-width: 560px) and (max-width: 1000px) {

@@ -729,6 +729,93 @@ async function session(task, base, rooms, states) {
     await page.screenshot({ path: file }).catch(() => {});
     return file;
   };
+  // Installed windows can put system bars inside the layout viewport.
+  // Also exercise a visual resize without a matching CSS viewport resize.
+  async function checkPhone(view, selector) {
+    const sizes = [
+      [320, 568, 24, 24],
+      // The system can change insets without a window or visual resize.
+      [320, 667, 0, 0],
+      [320, 667, 44, 34],
+      [360, 788, 32, 24],
+      [412, 760, 24, 24],
+      [430, 650, 24, 24],
+      [440, 956, 62, 34],
+      [390, 780, 0, 0, 90],
+      [360, 720, 0, 0, 160],
+      [320, 720, 24, 24, 152],
+    ].filter(([width]) => widths.includes(width));
+    if (!sizes.length) return;
+    const cdp = await context.newCDPSession(page);
+    const original = page.viewportSize();
+    try {
+      for (const [width, height, top, bottom, covered = 0] of sizes) {
+        await page.setViewportSize({ width, height });
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+          insets: { top, bottom },
+        });
+        if (covered)
+          await page.evaluate((height) => {
+            Object.defineProperty(visualViewport, 'height', {
+              configurable: true,
+              value: height,
+            });
+            visualViewport.dispatchEvent(new Event('resize'));
+          }, height - covered);
+        await finish(page);
+        checks++;
+        const issue = await page.evaluate(
+          ({ selector, width, top, bottom }) => {
+            const limit = visualViewport.height - bottom;
+            const targets = [];
+            for (const part of selector.split(',')) {
+              const visible = [...document.querySelectorAll(part)].filter(
+                (el) => el.clientHeight,
+              );
+              if (!visible.length) return `未找到可见控件 ${part}`;
+              targets.push(...visible);
+            }
+            for (const el of targets) {
+              const rect = el.getBoundingClientRect();
+              if (rect.top < top - 1 || rect.bottom > limit + 1)
+                return `${el.getAttribute('class')} 范围 ${Math.round(rect.top)}–${Math.round(rect.bottom)}，安全区 ${top}–${limit}`;
+            }
+            for (const el of document.querySelectorAll(
+              '.growth-body, .club-settings, .mate-practice, .review-screen, .ai-setup, .position-editor, .club-panel',
+            )) {
+              if (el.scrollHeight > el.clientHeight + 1)
+                return `${el.className} 需要滚动 ${el.scrollHeight - el.clientHeight} px`;
+            }
+            const page = document.scrollingElement;
+            if (page.scrollWidth > page.clientWidth || innerWidth > width + 0.5)
+              return '页面需要横向滚动';
+            return '';
+          },
+          { selector, width, top, bottom },
+        );
+        if (issue)
+          results.push({
+            locale,
+            width,
+            who,
+            view,
+            kind: '手机一屏',
+            element: selector,
+            detail: `${width}×${height} ${issue}`,
+            screenshot: await shot(view + '-safe-' + height, width),
+          });
+      }
+    } finally {
+      await page.evaluate(() => {
+        delete visualViewport.height;
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+      await cdp.detach();
+      await page.setViewportSize(original);
+      await finish(page);
+    }
+  }
   /** Every width of the group, the page resized to each in turn. */
   async function check(view, popup = null, centered = true, oneScreen = false) {
     const sizes = widths.flatMap((width) => {
@@ -821,6 +908,13 @@ async function session(task, base, rooms, states) {
       await open();
       await page.locator(selector).first().waitFor({ state: 'visible' });
       await check(view, selector, centered);
+      if (selector === '.friend-dialog')
+        await checkPhone(
+          view,
+          '.club-panel, .timing-label span, .club-panel .primary-button',
+        );
+      if (selector === '.ai-dialog')
+        await checkPhone(view, '.club-panel, .club-panel .primary-button');
       await page.keyboard.press('Escape');
       await finish(page);
       await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
@@ -852,6 +946,10 @@ async function session(task, base, rooms, states) {
       await page.locator('.game-lobby').waitFor();
       await page.locator('.club-me').first().waitFor();
       await check('大厅', null, true, true);
+      await checkPhone(
+        '大厅',
+        '.site-header, .club-nav button, .lobby-choices > *',
+      );
       if (
         (await page.locator('.club-nav button').count()) !== 3 ||
         (await page
@@ -1070,6 +1168,10 @@ async function session(task, base, rooms, states) {
       if (unavailable)
         await page.locator('.recent-games [role="alert"]').waitFor();
       await check('我的', null, true, true);
+      await checkPhone(
+        '我的',
+        '.profile-bar, .recent-games li, .club-nav button',
+      );
       if (!signedIn) {
         const prev = page.locator('.recent-pages button').first();
         const next = page.locator('.recent-pages button').last();
@@ -1104,6 +1206,7 @@ async function session(task, base, rooms, states) {
       await tap(page.locator('.profile-settings'));
       await page.locator('.theme-options').waitFor();
       await check('设置', null, true, true);
+      await checkPhone('设置', '.profile-bar, .profile-legal');
       await tap(page.locator('.theme-options button[data-board-theme="jade"]'));
       await page.locator('html[data-board-theme="jade"]').waitFor();
       await tap(page.locator('.theme-options button[data-board-theme="wood"]'));
@@ -1116,6 +1219,10 @@ async function session(task, base, rooms, states) {
       await tap(page.locator('.lobby-growth'));
       await page.locator('.practice-mates').waitFor();
       await check('练习', null, true, true);
+      await checkPhone(
+        '练习',
+        '.profile-bar, .practice-lessons > *, .club-nav button',
+      );
       if (
         (await page.locator('.practice-lessons > *').count()) !== 4 ||
         (await page.locator('.practice-editor').getAttribute('href')) !==
@@ -1126,6 +1233,7 @@ async function session(task, base, rooms, states) {
       const themes = page.locator('.mate-themes button');
       await themes.first().waitFor();
       await check('杀法专练', null, true, true);
+      await checkPhone('杀法专练', '.profile-bar, .mate-start');
       if ((await themes.count()) !== 7) throw new Error('杀法分类不全');
       await tap(page.locator('.mate-themes [data-pattern="smothered"]'));
       if ((await page.locator('.mate-switch option').count()) !== 10)
@@ -1167,6 +1275,7 @@ async function session(task, base, rooms, states) {
       await setup.waitFor({ state: 'detached' });
       await tap(patterns.last());
       await check('图鉴屏风马', null, true, true);
+      await checkPhone('图鉴屏风马', '.profile-bar, .gallery-practice');
       await tap(galleryStart);
       await setup.getByRole('slider').press('Home');
       if (
@@ -1249,6 +1358,10 @@ async function session(task, base, rooms, states) {
         .first()
         .waitFor({ state: 'attached' });
       await check('好友房');
+      await checkPhone(
+        '好友房',
+        '.game-top-bar, .game-action-bar button, .chess-board',
+      );
     });
     if (signedIn) {
       // Dispatched: on the narrowest phones the link can be cut off (the room's own check
@@ -1306,6 +1419,7 @@ async function session(task, base, rooms, states) {
         signedIn ? 'AI 开局设置' : 'AI 开局设置（引擎加载中）',
         DIALOG,
       );
+      await checkPhone('AI 开局设置', '.ai-setup');
     });
     if (signedIn) {
       await step('AI 对局页', async () => {
@@ -1313,6 +1427,10 @@ async function session(task, base, rooms, states) {
         await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
         await page.locator('.ai-room.in-room').waitFor();
         await check('AI 对局页');
+        await checkPhone(
+          'AI 对局页',
+          '.game-top-bar, .game-action-bar button, .chess-board',
+        );
       });
       if (phone && locale === 'zh' && widths[0] === GROUPS[0][0])
         await step('关闭结算动画', async () => {
@@ -1433,10 +1551,15 @@ async function session(task, base, rooms, states) {
         await page.goto('/ai/?edit');
         await page.locator('.editor-shell .chess-board').waitFor();
         await check('摆棋页');
+        await checkPhone(
+          '摆棋页',
+          '.editor-bar, .editor-actions, .editor-board .chess-board',
+        );
         await tap(page.locator('.editor-modes button').last());
         const source = page.locator('#editor-source');
         await source.waitFor();
         await check('导入棋谱');
+        await checkPhone('导入棋谱', '.editor-bar, .editor-example');
         const broken = '1. 炮二平五 炮8平5 2. 炮二平五';
         await source.fill(broken);
         await tap(page.locator('.editor-source > .primary-button'));
@@ -1450,6 +1573,10 @@ async function session(task, base, rooms, states) {
         await tap(page.locator('.editor-source > .primary-button'));
         await page.locator('.editor-source .editor-actions').waitFor();
         await check('导入预览');
+        await checkPhone(
+          '导入预览',
+          '.editor-bar, .editor-preview .position-diagram',
+        );
         await tap(
           page.locator('.editor-source .editor-actions .primary-button'),
         );
@@ -1571,6 +1698,10 @@ async function session(task, base, rooms, states) {
         )
           throw new Error('每日挑战看不到星级');
         await check('每日挑战');
+        await checkPhone(
+          '每日挑战',
+          '.game-top-bar, .game-action-bar button, .chess-board',
+        );
         await tap(page.locator('.puzzle-answer:visible'));
         await page.locator('.daily-answer').waitFor();
         await check('查看答案确认');
@@ -1701,6 +1832,7 @@ async function session(task, base, rooms, states) {
       if (signedIn)
         await page.locator('.review-deepen').waitFor({ timeout: 30000 });
       await check(signedIn ? '复盘页（分析完成）' : '复盘页（分析中）');
+      await checkPhone('复盘', '.review-header, .review-tabs button');
       const tabs = page.locator('.review-tabs [role=tab]');
       if (
         (await tabs.count()) !== 4 ||

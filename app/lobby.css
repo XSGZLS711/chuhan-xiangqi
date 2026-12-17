@@ -7,10 +7,7 @@
 .app-shell.is-lobby {
   --club-line: #edeaca22;
   --club-muted: #c3b69e;
-  --view: 100vh;
-  --usable: calc(
-    var(--view) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-  );
+  --usable: var(--safe-height);
   --extra: max(0px, calc(var(--usable) - 860px));
   --unit: calc((var(--usable) - var(--extra)) / 100);
   --club-pad: clamp(14px, calc(7.5vw - 10px), 36px);
@@ -22,18 +19,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  height: var(--view);
+  height: var(--page-height);
   max-width: none;
   padding: max(0px, calc(env(safe-area-inset-top) + var(--extra) * 0.64583))
     max(env(safe-area-inset-right), var(--club-pad)) 0
     max(env(safe-area-inset-left), var(--club-pad));
   background: linear-gradient(#243029, var(--background) 36%);
   color: #efe5d3;
-}
-@supports (height: 100dvh) {
-  .app-shell.is-lobby {
-    --view: 100dvh;
-  }
 }
 html:lang(vi) .app-shell.is-lobby,
 html:lang(vi) .club-dialog {
@@ -1137,9 +1129,9 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
   --morph: 400ms cubic-bezier(0.24, 0.62, 0.22, 1);
   --menu-width: min(89.5vw, 420px);
   --menu-space: clamp(13px, 4.5vw, 20px);
-  --menu-limit: calc(100vh - 32px);
+  --menu-limit: calc(var(--safe-height) - 32px);
   position: fixed;
-  top: 50%;
+  top: var(--safe-center);
   left: 50%;
   transform: translate(-50%, -50%);
   display: flex;
@@ -1167,11 +1159,6 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
     height var(--morph),
     border-radius var(--morph),
     box-shadow var(--morph);
-}
-@supports (height: 100dvh) {
-  .club-dialog {
-    --menu-limit: calc(100dvh - 32px);
-  }
 }
 .club-dialog[data-from-tile],
 .club-dialog[data-ending-style] {
@@ -1290,11 +1277,8 @@ body:has(.club-dialog) [data-slot='dialog-overlay'] {
 .club-dialog.ai-dialog {
   --glow: #3b6db75e;
 }
-@media (max-height: 620px) {
-  .ai-dialog .ai-setup {
-    padding: 16px 20px;
-    gap: clamp(8px, calc(5vh - 14px), 14px);
-  }
+html[data-short] {
+  .friend-dialog [data-slot='dialog-title'],
   .ai-dialog [data-slot='dialog-title'] {
     margin: 6px 0 2px;
   }
@@ -1742,8 +1726,7 @@ html:not(:lang(zh)) .leisure-origin strong {
   justify-items: center;
   align-content: center;
   gap: 16px;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: var(--page-height);
 }
 .daily-loading .game-top-back {
   position: absolute;

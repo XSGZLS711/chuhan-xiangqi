@@ -6,6 +6,7 @@ import { installInkTouch } from '../lib/ink-touch';
 import AiGame from '../components/ai-game';
 import { applyBoardTheme } from '../lib/board-theme';
 import { holdPortrait } from '../lib/orientation';
+import { watchPageHeight } from './viewport';
 import { startServiceWorker } from '../lib/service-worker';
 import { startTelemetry } from '../lib/telemetry';
 import { LocaleProvider } from '../lib/use-locale';
@@ -22,6 +23,7 @@ puzzleTransitions('ai');
 startTelemetry('ai');
 startServiceWorker();
 holdPortrait();
+watchPageHeight();
 applyBoardTheme();
 
 installInkTouch();

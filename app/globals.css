@@ -36,6 +36,14 @@
   --font-sans: 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 :root {
+  /* Insets are inside the window with viewport-fit=cover. */
+  --page-height: 100vh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-height: calc(
+    var(--page-height) - var(--safe-top) - var(--safe-bottom)
+  );
+  --safe-center: calc(var(--safe-top) + var(--safe-height) / 2);
   color-scheme: dark;
   --background: #191c1b;
   --foreground: #e9dfcd;
@@ -67,6 +75,11 @@
   --ease-slide: cubic-bezier(0.25, 0.8, 0.3, 1);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .55' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .24 0 0 0 0 .08 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
+@supports (height: 100dvh) {
+  :root {
+    --page-height: 100dvh;
+  }
+}
 .avatar.black {
   box-shadow:
     inset 0 1px 1px #ffffff2e,
@@ -92,7 +105,7 @@
 }
 body {
   margin: 0;
-  min-height: 100dvh;
+  min-height: var(--page-height);
   background-color: var(--background);
   background-image:
     radial-gradient(900px 380px at 50% -90px, var(--glow), transparent 72%),
@@ -1522,8 +1535,7 @@ p {
   text-align: right;
   white-space: nowrap;
 }
-/* The create dialog holds everything without scrolling, down to a 320 × 568 phone: tighter
- * spacing, and on a short screen a smaller title and no explanation under each timing row. */
+/* Keep the timing hints and all choices together, even on a 320 × 568 phone. */
 .create-dialog {
   gap: 12px !important;
 }
@@ -1545,18 +1557,28 @@ p {
   min-height: 40px;
   padding-block: 5px !important;
 }
-@media (max-height: 700px) {
+html[data-compact-menu] {
   .chess-dialog.create-dialog {
-    max-height: calc(100dvh - 24px);
-    padding: 16px 22px !important;
+    max-height: var(--menu-limit, calc(var(--safe-height) - 24px));
+    padding: 14px clamp(12px, calc(11vw - 23px), 22px) !important;
     gap: 8px !important;
   }
   .chess-dialog.create-dialog [data-slot='dialog-title'] {
+    padding-right: 28px;
     font-size: 20px;
     line-height: 1.35;
   }
+  .create-dialog .timing-row {
+    gap: 6px;
+  }
+  .create-dialog .timing-label {
+    gap: 1px;
+  }
+  .create-dialog .timing-label strong {
+    font-size: 13px;
+  }
   .create-dialog .timing-label span {
-    display: none;
+    line-height: 1.2;
   }
   .create-dialog .field-label {
     margin: 2px 0 6px;
@@ -4608,7 +4630,7 @@ html {
     overscroll-behavior: none;
   }
   .app-shell.is-analysis:not(.in-room) {
-    height: 100dvh;
+    height: var(--page-height);
     display: flex;
     flex-direction: column;
     overflow: hidden;
