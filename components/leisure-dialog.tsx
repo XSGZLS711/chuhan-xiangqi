@@ -4,6 +4,7 @@ import { ArrowRight, X } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
 import { zhMessages } from '@/lib/locales/zh';
 import { ranks, type LeisureMode } from '@/lib/leisure';
+import type { Side } from '@/lib/xiangqi';
 import {
   Dialog,
   DialogContent,
@@ -77,18 +78,22 @@ export default function LeisureDialog({
   panel,
   mode,
   friend,
+  human,
   close,
   leave,
   restart,
   resign,
+  draw,
 }: {
   panel: LeisurePanel | null;
   mode: LeisureMode;
   friend?: LeisureFriend;
+  human: Side | null;
   close: () => void;
   leave: () => void;
   restart: () => void;
   resign: () => void;
+  draw: () => void;
 }) {
   const { t } = useLocale();
   const title = t(mode === 'flip' ? 'lobby.flip' : 'lobby.hidden');
@@ -105,26 +110,27 @@ export default function LeisureDialog({
     );
   } else if (panel) {
     const [heading, body, action] = prompts[panel];
+    const localDraw = !friend && panel === 'draw';
     content = (
       <>
-        <DialogTitle>{t(heading)}</DialogTitle>
+        <DialogTitle>{t(localDraw ? 'play.draw' : heading)}</DialogTitle>
         <DialogDescription>
-          {t(friend && panel === 'resign' ? 'leisure.friendResign' : body)}
+          {localDraw && human
+            ? t('room.offer.panel.draw', { side: t(`side.${human}`) })
+            : t(friend && panel === 'resign' ? 'leisure.friendResign' : body)}
         </DialogDescription>
         <div className="leisure-actions">
           <button onClick={close}>{t('analysis.cancel')}</button>
           <button
-            disabled={friend?.busy}
+            disabled={friend?.busy || !!friend?.reconnect}
             onClick={() => {
-              if (
-                friend &&
-                (panel === 'undo' || panel === 'draw' || panel === 'resign')
-              ) {
+              if (panel === 'leave') leave();
+              else if (friend && panel !== 'restart') {
                 close();
                 void friend.action(panel === 'draw' ? 'offer-draw' : panel, {
                   version: friend.room.version,
                 });
-              } else if (panel === 'leave') leave();
+              } else if (panel === 'draw') draw();
               else if (panel === 'restart') restart();
               else resign();
             }}

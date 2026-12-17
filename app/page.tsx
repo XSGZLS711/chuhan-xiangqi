@@ -169,7 +169,6 @@ const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
 const DialogTitle = fromRoomUi('DialogTitle');
 const DialogDescription = fromRoomUi('DialogDescription');
-const DropdownMenuItem = fromRoomUi('DropdownMenuItem');
 const AlertDialog = fromRoomUi('AlertDialog');
 const AlertDialogContent = fromRoomUi('AlertDialogContent');
 const AlertDialogTitle = fromRoomUi('AlertDialogTitle');
@@ -906,6 +905,17 @@ export default function Home({
     setSelected(null);
     setMessage(null);
   }
+  function undoAnalysis() {
+    if (!analysis || !analysis.moves.length) return;
+    setBoardEffect(null);
+    setAnalysis({
+      ...analysis,
+      boards: analysis.boards.slice(0, -1),
+      turns: analysis.turns.slice(0, -1),
+      moves: analysis.moves.slice(0, -1),
+    });
+    setSelected(null);
+  }
   function exitAnalysis() {
     setBoardEffect(null);
     setAnalysis(null);
@@ -1070,6 +1080,7 @@ export default function Home({
               </button>
               <button
                 className="primary-button compact"
+                disabled={!room || !started(room) || preparing}
                 onClick={startAnalysis}
               >
                 {t('play.exploreFromHere')}
@@ -1405,6 +1416,15 @@ export default function Home({
             )
           : noteText(locale, message.text.room, notation);
   const mode = room?.leisure?.position.mode ?? (lobby && leisure);
+  const connectionButton = (
+    <button
+      className={`mobile-connect connection-${connection}`}
+      aria-label={t('room.reconnect.label')}
+      onClick={reconnect}
+    >
+      {connection === 'online' ? <Wifi size={19} /> : <WifiOff size={19} />}
+    </button>
+  );
   if (opening)
     return (
       <OpeningTable
@@ -1434,18 +1454,17 @@ export default function Home({
                 closeInvite: () => setModal(null),
                 notice,
                 reconnect: connection === 'offline' ? reconnect : undefined,
+                connection: connectionButton,
                 now: tick + clockOffset,
               }
             : undefined
         }
         moveEffects={settings.moveEffects}
         resultEffects={settings.resultEffects}
-        sound={sound}
         silence={() => audioRef.current?.silence()}
         clip={(src) => {
           if (soundRef.current) audioRef.current?.clip(src);
         }}
-        onSound={toggleSound}
         unlock={unlockSound}
         play={playSound}
         onExit={() =>
@@ -1591,41 +1610,16 @@ export default function Home({
           title={t('room.friendGame')}
           tools={
             <>
-              <button
-                className={`mobile-connect connection-${connection}`}
-                aria-label={t('room.reconnect.label')}
-                onClick={reconnect}
-              >
-                {connection === 'online' ? (
-                  <Wifi size={17} />
-                ) : (
-                  <WifiOff size={17} />
-                )}
-              </button>
+              {connectionButton}
               <button
                 className="mobile-invite"
-                aria-label={t('room.invite')}
+                aria-label={t(
+                  seated(room) ? 'room.inviteSpectators' : 'room.invite',
+                )}
                 onClick={copyInvite}
               >
-                <Users size={18} />
+                <Users size={19} />
               </button>
-            </>
-          }
-          menu={
-            <>
-              {participant && rematchButton && (
-                <DropdownMenuItem
-                  disabled={rematchButton.disabled}
-                  onClick={rematch}
-                >
-                  <RefreshCw />
-                  <span>{rematchButton.label}</span>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => setModal('rules')}>
-                <BookOpen />
-                <span>{t('room.rules')}</span>
-              </DropdownMenuItem>
             </>
           }
         />
@@ -1812,17 +1806,9 @@ export default function Home({
                   {tn('play.exploring', analysis.moves.length)}
                 </span>
                 <button
+                  className={room ? 'branch-undo' : undefined}
                   disabled={analysis.boards.length < 2}
-                  onClick={() => {
-                    setBoardEffect(null);
-                    setAnalysis({
-                      ...analysis,
-                      boards: analysis.boards.slice(0, -1),
-                      turns: analysis.turns.slice(0, -1),
-                      moves: analysis.moves.slice(0, -1),
-                    });
-                    setSelected(null);
-                  }}
+                  onClick={undoAnalysis}
                 >
                   <Undo2 size={17} />
                   {t('play.backOne')}
@@ -1841,7 +1827,10 @@ export default function Home({
                 >
                   {t('play.reset')}
                 </button>
-                <button onClick={exitAnalysis}>
+                <button
+                  className={room ? 'branch-return' : undefined}
+                  onClick={exitAnalysis}
+                >
                   <ArrowLeft size={17} />
                   {t('play.backToGame')}
                 </button>
@@ -2006,6 +1995,9 @@ export default function Home({
         <>
           <MobileDock
             onRecord={() => setSheet('record')}
+            exploring={!!analysis}
+            canExplore={!preparing && started(room)}
+            onExplore={analysis ? exitAnalysis : startAnalysis}
             messages={room.chat}
             you={room.you}
             names={room.players}
@@ -2013,11 +2005,15 @@ export default function Home({
             setChat={setChat}
             participant={participant}
             busy={busy}
-            canUndo={canAct && !!room.you && canUndo(room, room.you)}
+            canUndo={
+              analysis
+                ? !!analysis.moves.length
+                : canAct && !!room.you && canUndo(room, room.you)
+            }
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
             viewportStyle={viewportStyle}
-            onUndo={() => void undoAndContinue()}
+            onUndo={analysis ? undoAnalysis : () => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}
             onResign={() => setConfirm('resign')}
             onSend={sendChat}
@@ -2030,6 +2026,35 @@ export default function Home({
             description={tn('record.description', historyMoves.length, {
               round: room.round,
             })}
+            action={
+              <div className="record-tools">
+                <button
+                  className="sheet-close-button"
+                  aria-label={t('room.rules')}
+                  title={t('room.rules')}
+                  onClick={() => {
+                    setSheet(null);
+                    setModal('rules');
+                  }}
+                >
+                  <BookOpen size={19} />
+                </button>
+                {participant && rematchButton && (
+                  <button
+                    className="sheet-close-button"
+                    aria-label={rematchButton.label}
+                    title={rematchButton.label}
+                    disabled={rematchButton.disabled}
+                    onClick={() => {
+                      setSheet(null);
+                      rematch();
+                    }}
+                  >
+                    <RefreshCw size={19} />
+                  </button>
+                )}
+              </div>
+            }
           >
             {scorePanel()}
           </GameSheet>

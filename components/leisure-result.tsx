@@ -143,7 +143,12 @@ function EndPosition({
             <button
               disabled={friend?.busy}
               onClick={
-                friend ? () => void friend.action('offer-rematch') : restart
+                friend
+                  ? () =>
+                      void friend.action('offer-rematch', {
+                        version: friend.room.version,
+                      })
+                  : restart
               }
             >
               {t('room.rematch.again')}

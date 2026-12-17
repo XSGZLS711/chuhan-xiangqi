@@ -36,9 +36,33 @@ export function dealLeisure(mode: LeisureMode, draw = random): LeisureMatch {
 
 // The board contains only open faces and the fixed starting roles.
 // Unseen is the public inventory in opening order, never in deal order.
-export function publicLeisure({ game, moves }: LeisureMatch): LeisureView {
+export function publicLeisure({
+  game,
+  moves,
+  deal,
+}: LeisureMatch): LeisureView {
   const { position, last, result, human } = game;
-  return { position, last, result, first: human, ply: moves.length };
+  // Only the first touch of a square can reveal a face. A takeback
+  // shortens moves and covers the square again. Never read a covered
+  // square or send individual piece ids in the record.
+  const touched = new Set<number>();
+  const unseen = new Set(position.unseen.map((p) => p.id));
+  function revealed(i: number) {
+    if (position.down[i] !== false || touched.has(i)) return '';
+    touched.add(i);
+    const face = deal[i];
+    return face && !unseen.has(face.id) ? face.side[0] + face.kind : '';
+  }
+  const record: LeisureView['record'] = moves.map(({ from, to }) => {
+    const face = revealed(from);
+    const taken = revealed(to);
+    return taken
+      ? [from, to, face, taken]
+      : face
+        ? [from, to, face]
+        : [from, to];
+  });
+  return { position, last, result, first: human, ply: moves.length, record };
 }
 
 function takeBack(match: LeisureMatch, count: number) {

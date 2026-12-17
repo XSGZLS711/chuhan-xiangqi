@@ -9,7 +9,6 @@ import {
   type SyntheticEvent,
 } from 'react';
 import {
-  ArrowLeft,
   Bot,
   ChevronFirst,
   ChevronLast,
@@ -1339,6 +1338,17 @@ export default function AiGame({
     setMatch(undoAiTurn);
     backToLive();
   }
+  function undoBranch() {
+    if (!branch || !branch.moves.length) return;
+    setBoardEffect(null);
+    setBranch({
+      ...branch,
+      boards: branch.boards.slice(0, -1),
+      turns: branch.turns.slice(0, -1),
+      moves: branch.moves.slice(0, -1),
+    });
+    setSelected(null);
+  }
   function offerDraw() {
     setMatch((current) => offerAiDraw(current, current.human));
     setSelected(null);
@@ -1827,13 +1837,18 @@ export default function AiGame({
     key: 'undo',
     icon: <Undo2 size={21} />,
     label: t('play.undo'),
-    onClick: undo,
-    disabled: !canUndo,
+    onClick: branch ? undoBranch : undo,
+    disabled: branch ? !branch.moves.length : !canUndo,
+  };
+  const exploreAction: GameAction = {
+    key: 'explore',
+    icon: <GitBranch size={21} />,
+    label: t(branch ? 'dock.back' : 'play.explore'),
+    onClick: branch ? backToLive : explore,
+    active: !!branch,
   };
   const actions: GameAction[] = puzzle
     ? [
-        undoAction,
-        hintAction,
         {
           key: 'answer',
           icon: <Eye size={21} />,
@@ -1842,6 +1857,8 @@ export default function AiGame({
           disabled: !puzzleTurn,
           className: 'puzzle-answer',
         },
+        hintAction,
+        undoAction,
         {
           key: 'retry',
           icon: <RotateCcw size={21} />,
@@ -1852,13 +1869,7 @@ export default function AiGame({
     : fixed
       ? [
           hintAction,
-          {
-            key: 'explore',
-            icon: <GitBranch size={21} />,
-            label: t(branch ? 'dock.back' : 'play.explore'),
-            onClick: branch ? backToLive : explore,
-            active: !!branch,
-          },
+          exploreAction,
           {
             key: 'record',
             icon: <ScrollText size={21} />,
@@ -1866,16 +1877,7 @@ export default function AiGame({
             onClick: () => setSheet('record'),
           },
         ]
-      : [
-          {
-            key: 'record',
-            icon: <ScrollText size={21} />,
-            label: t('dock.moves'),
-            onClick: () => setSheet('record'),
-          },
-          undoAction,
-          hintAction,
-        ];
+      : [hintAction, undoAction, exploreAction];
 
   if (levelPending)
     return (
@@ -1953,6 +1955,13 @@ export default function AiGame({
   const backToProfile = back === 'me';
   const backToPractice = back === 'practice';
   const backToBook = back === 'book';
+  const puzzleLabel =
+    puzzle &&
+    (daily !== null
+      ? t('growth.daily')
+      : puzzleLevel
+        ? `${t('endgames.levelShort', puzzleLevel)} ${target ?? puzzleTitle(puzzle)}`
+        : t('endgames.title'));
   const openingName = opening && t(`pattern.${opening.id}`);
   const openingSide = t(
     match.human === 'red' ? 'ai.setup.redPlain' : 'ai.setup.blackPlain',
@@ -2092,22 +2101,28 @@ export default function AiGame({
         <GameTopBar
           back={aiBack}
           title={
-            puzzle
-              ? daily !== null
-                ? t('growth.daily')
-                : puzzleLevel
-                  ? `${t('endgames.levelShort', puzzleLevel)} ${target ?? puzzleTitle(puzzle)}`
-                  : t('endgames.title')
-              : (openingName ??
-                t(
-                  imported
-                    ? room.history.length
-                      ? 'ai.imported'
-                      : 'editor.analyse'
-                    : archived
-                      ? 'ai.review'
-                      : 'ai.practice',
-                ))
+            puzzle ? (
+              <button
+                className="puzzle-record"
+                onClick={() => setSheet('record')}
+                title={t('record.title')}
+                aria-label={`${puzzleLabel} · ${t('record.title')}`}
+              >
+                {puzzleLabel}
+                <ScrollText size={15} />
+              </button>
+            ) : (
+              (openingName ??
+              t(
+                imported
+                  ? room.history.length
+                    ? 'ai.imported'
+                    : 'editor.analyse'
+                  : archived
+                    ? 'ai.review'
+                    : 'ai.practice',
+              ))
+            )
           }
           sub={
             puzzle ? (
@@ -2139,36 +2154,21 @@ export default function AiGame({
             ) : undefined
           }
           tools={
-            replayOpening ||
-            (puzzle && daily === null && (
+            puzzle &&
+            daily === null && (
               <LikeButton
                 liked={puzzleLiked}
                 onClick={likePuzzle}
                 className="game-top-like"
               />
-            ))
+            )
           }
           menu={
-            puzzle ? (
-              <>
-                <DropdownMenuItem onClick={() => setSheet('record')}>
-                  <ScrollText />
-                  <span>{t('record.title')}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={dailyEntry?.back ?? (() => location.assign('../'))}
-                >
-                  <ArrowLeft />
-                  <span>{t('ai.back')}</span>
-                </DropdownMenuItem>
-              </>
-            ) : (
+            fixed && (
               <>
                 <DropdownMenuItem onClick={() => setSetup(true)}>
                   <Settings2 />
-                  <span>
-                    {t(opening ? 'openingPractice.retry' : 'ai.newGame')}
-                  </span>
+                  <span>{t('ai.newGame')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setSheet('record')}>
                   <ScrollText />
@@ -2381,17 +2381,9 @@ export default function AiGame({
               </span>
               {branch ? (
                 <button
+                  className={fixed ? undefined : 'branch-undo'}
                   disabled={branch.boards.length < 2}
-                  onClick={() => {
-                    setBoardEffect(null);
-                    setBranch({
-                      ...branch,
-                      boards: branch.boards.slice(0, -1),
-                      turns: branch.turns.slice(0, -1),
-                      moves: branch.moves.slice(0, -1),
-                    });
-                    setSelected(null);
-                  }}
+                  onClick={undoBranch}
                 >
                   <Undo2 size={16} />
                   {t('play.backOne')}
@@ -2432,7 +2424,10 @@ export default function AiGame({
                   <ChevronLast size={18} />
                 </button>
               ) : (
-                <button onClick={backToLive}>
+                <button
+                  className={branch && !fixed ? 'branch-return' : undefined}
+                  onClick={backToLive}
+                >
                   {t(
                     imported
                       ? 'ai.backToRecord'
@@ -2588,6 +2583,14 @@ export default function AiGame({
                 >
                   <Flag />
                   {t('play.resign')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSetup(true)}>
+                  <RotateCcw />
+                  {t(opening ? 'openingPractice.retry' : 'ai.restart')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSheet('record')}>
+                  <ScrollText />
+                  {t('dock.moves')}
                 </DropdownMenuItem>
               </>
             )

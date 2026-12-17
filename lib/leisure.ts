@@ -57,6 +57,8 @@ export type LeisureGame = {
 export type LeisureView = Pick<LeisureGame, 'position' | 'last' | 'result'> & {
   first: Side | null;
   ply: number;
+  // The two optional faces are colour and kind only. Older rooms omit the log.
+  record?: [from: number, to: number, revealed?: string, taken?: string][];
 };
 
 export function leisureSide(first: Side | null, seat: Side) {
@@ -68,12 +70,18 @@ export function undoPlies(ply: number, seat: Side) {
   return ply >= count ? count : 0;
 }
 
-function shuffle(pieces: Piece[], random: () => number) {
+// A fresh shuffle from the public inventory, also used for local trials.
+export function leisureDeal(
+  { down, unseen }: LeisurePosition,
+  random = Math.random,
+): Board {
+  const pieces = [...unseen];
   for (let i = pieces.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
   }
-  return pieces;
+  let index = 0;
+  return down.map((covered) => (covered ? pieces[index++] : null));
 }
 
 export function newLeisure(
@@ -87,12 +95,6 @@ export function newLeisure(
   );
   const board: Board = flip ? Array(32).fill(null) : opening;
   const down = board.map((p) => flip || (!!p && p.kind !== 'k'));
-  const secrets: Board = Array(board.length).fill(null);
-  const bag = shuffle([...unseen], random);
-  let index = 0;
-  down.forEach((covered, i) => {
-    if (covered) secrets[i] = bag[index++];
-  });
   const human = flip ? null : 'red';
   const position: LeisurePosition = {
     mode,
@@ -104,7 +106,7 @@ export function newLeisure(
   };
   return {
     position,
-    secrets,
+    secrets: leisureDeal(position, random),
     human,
     quiet: 0,
     history: [leisureKey(position)],

@@ -892,6 +892,113 @@ async function session(task, base, rooms, states) {
         results.push({ locale, width, who, view, ...problem, screenshot });
     }
   }
+  // Check actual taps, including the one that dismisses the menu over the board.
+  async function checkDock(mode) {
+    if (!phone) return;
+    const puzzle = ['daily', 'level', 'mate'].includes(mode);
+    const leisure = mode === 'leisure';
+    const ai = mode === 'ai';
+    const bar = page.locator('.game-action-bar');
+    const buttons = bar.locator('button');
+    async function order(items, icons) {
+      const found = await items.evaluateAll(
+        (nodes, names) =>
+          nodes.map((el, i) =>
+            el.querySelector('svg.lucide-' + names[i])
+              ? names[i]
+              : el.textContent,
+          ),
+        icons,
+      );
+      checks++;
+      if (found.length !== icons.length || found.join() !== icons.join())
+        throw new Error(mode + ' 操作顺序不符 ' + found.join(' / '));
+    }
+    await order(
+      buttons,
+      puzzle
+        ? ['eye', 'lightbulb', 'undo-2', 'rotate-ccw']
+        : [
+            'ellipsis',
+            ai ? 'lightbulb' : 'message-circle',
+            'undo-2',
+            'git-branch',
+          ],
+    );
+    if (!leisure) {
+      const tools = page.locator('.game-top-bar > button:not(.game-top-back)');
+      if (mode === 'friend') {
+        if (
+          (await tools.count()) !== 2 ||
+          !(await page.locator('.mobile-connect').isVisible()) ||
+          !(await page.locator('.mobile-invite').isVisible())
+        )
+          throw new Error('好友房右上工具不符');
+      } else await order(tools, puzzle && mode !== 'daily' ? ['heart'] : []);
+    }
+    if (puzzle) {
+      await page.locator('.puzzle-record').tap();
+      await page.locator('.record-sheet').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.record-sheet').waitFor({ state: 'hidden' });
+      return;
+    }
+    await bar.locator('.game-more').tap();
+    const menu = page.locator('.game-menu-popover');
+    await menu.waitFor();
+    await finish(page);
+    await order(menu.locator('[role="menuitem"]'), [
+      'handshake',
+      'flag',
+      ...(ai || leisure ? ['rotate-ccw'] : []),
+      'scroll-text',
+    ]);
+    const covered = await menu.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const button = document
+        .querySelector('.game-more')
+        .getBoundingClientRect();
+      if (
+        Math.abs(box.left - button.left) > 2 ||
+        box.bottom > button.top - 5 ||
+        box.top < 0
+      )
+        return '菜单没有靠左向上展开';
+      for (const node of document.querySelectorAll(
+        '.player-avatar, .player-name, .presence-dot, .player-clock, .leisure-name b, .leisure-name small',
+      )) {
+        const r = node.getBoundingClientRect();
+        if (
+          r.width &&
+          r.height &&
+          r.left < box.right &&
+          r.right > box.left &&
+          r.top < box.bottom &&
+          r.bottom > box.top
+        )
+          return '菜单遮住 ' + node.className;
+      }
+      return '';
+    });
+    if (covered) throw new Error(covered);
+    const target = await buttons.last().boundingBox();
+    await page.touchscreen.tap(
+      target.x + target.width / 2,
+      target.y + target.height / 2,
+    );
+    await menu.waitFor({ state: 'hidden' });
+    if (
+      await page.locator('.analysis-controls, .leisure-table.is-trying').count()
+    )
+      throw new Error('点菜单外误入推演');
+    if (leisure) return;
+    await buttons.last().tap();
+    await page.locator('.analysis-controls').waitFor();
+    if (await buttons.nth(2).isEnabled()) throw new Error('空推演可悔棋');
+    await buttons.last().tap();
+    await page.locator('.analysis-controls').waitFor({ state: 'hidden' });
+  }
+
   async function step(view, body) {
     try {
       await body();
@@ -1018,14 +1125,13 @@ async function session(task, base, rooms, states) {
         await tap(options.nth(index));
         await page.locator('.leisure-board').waitFor();
         await check(name, null, true, true);
+        await checkDock('leisure');
         if (
           (await page.locator('.leisure-point[data-down]').count()) !==
           (index === 0 ? 32 : 30)
         )
           throw new Error(name + ' 暗子数不对');
-        await tap(page.locator('.leisure-gear'));
-        const rules = page.locator('.leisure-settings [role=menuitem]').first();
-        await tap(rules);
+        await tap(page.locator('.leisure-rule-button'));
         await page.locator('.leisure-rules').waitFor();
         await check(name + '规则', '.leisure-dialog-body', false);
         await tap(page.locator('.leisure-dialog-body .dialog-x'));
@@ -1040,6 +1146,7 @@ async function session(task, base, rooms, states) {
           }
           await page.locator('.leisure-point[data-landing]').waitFor();
           await page.locator('.leisure-point:enabled').first().waitFor();
+          await page.locator('.leisure-table .game-more').click();
           await page.locator('.leisure-resign').click();
           await page.locator('.leisure-actions button').last().click();
           await page.locator('.leisure-verdict').waitFor();
@@ -1087,6 +1194,7 @@ async function session(task, base, rooms, states) {
             await page.locator('[data-square="85"]').click();
             await page.locator('[data-square="84"]').click();
           }
+          await page.locator('.leisure-table .game-more').click();
           await page.locator('.leisure-resign').click();
           await page
             .locator('.leisure-dialog-body .leisure-actions button')
@@ -1358,6 +1466,7 @@ async function session(task, base, rooms, states) {
         .first()
         .waitFor({ state: 'attached' });
       await check('好友房');
+      await checkDock('friend');
       await checkPhone(
         '好友房',
         '.game-top-bar, .game-action-bar button, .chess-board',
@@ -1427,6 +1536,7 @@ async function session(task, base, rooms, states) {
         await page.locator(DIALOG).first().waitFor({ state: 'hidden' });
         await page.locator('.ai-room.in-room').waitFor();
         await check('AI 对局页');
+        await checkDock('ai');
         await checkPhone(
           'AI 对局页',
           '.game-top-bar, .game-action-bar button, .chess-board',
@@ -1521,20 +1631,20 @@ async function session(task, base, rooms, states) {
       await dialog('AI 认输确认', () =>
         press(page, 'lucide-flag', ['.game-more']),
       );
-      // A new game mid-game is in the phone's ⋯ menu; wide screens keep only 返回棋社 in the
+      // A new game mid-game is in the bottom menu; wide screens keep only 返回棋社 in the
       // header and start the next game from the result screen.
       if (DEVICES[widths[0]].phone)
         await dialog('AI 开局设置（对局中）', () =>
-          press(page, 'lucide-settings-2', ['.game-top-menu']),
+          press(page, 'lucide-rotate-ccw', ['.game-more']),
         );
       // Wide screens export from the record's heading; phones from the record sheet's, which
-      // the top bar's menu opens.
+      // the bottom menu opens.
       await dialog('导出棋谱', async () => {
         const button = await visible(page, [
           '.ai-record-panel .panel-heading button:has(svg.lucide-download)',
         ]);
         if (button) return tap(button);
-        await tap(page.locator('.game-top-menu'));
+        await tap(page.locator('.game-more'));
         await tap(
           page
             .locator('[role="menuitem"]:has(svg.lucide-scroll-text)')
@@ -1698,6 +1808,7 @@ async function session(task, base, rooms, states) {
         )
           throw new Error('每日挑战看不到星级');
         await check('每日挑战');
+        await checkDock('daily');
         await checkPhone(
           '每日挑战',
           '.game-top-bar, .game-action-bar button, .chess-board',
@@ -1714,6 +1825,7 @@ async function session(task, base, rooms, states) {
           .locator('.ai-room .puzzle-banner')
           .waitFor({ state: 'attached' });
         await check('残局题');
+        await checkDock('level');
       });
       await step('杀法实练', async () => {
         await page.goto('/ai/?mate=c-3fb650');
@@ -1721,6 +1833,7 @@ async function session(task, base, rooms, states) {
           .locator('.ai-room .puzzle-banner')
           .waitFor({ state: 'attached' });
         await check('杀法实练');
+        await checkDock('mate');
         await page.goto('/ai/?mate=b-8752d9');
         const points = page.locator('.ai-room .chess-board .intersection');
         await tap(

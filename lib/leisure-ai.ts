@@ -3,17 +3,44 @@ import {
   leisureKey,
   leisureCheck,
   leisureMoves,
+  leisureRemaining,
   leisureTargets,
   canTake,
   type LeisurePosition,
   type LeisureMove,
 } from './leisure';
-import { moveBoard, type Piece } from './xiangqi';
+import { moveBoard, type Piece, type Side } from './xiangqi';
 
 const values = {
   flip: { k: 75, a: 57, e: 45, r: 34, h: 24, c: 39, p: 16 },
   hidden: { k: 500, a: 23, e: 26, r: 95, h: 47, c: 51, p: 15 },
 };
+
+// Use the same public material as the move picker. As in standard play,
+// an evenly matched game has to last 40 plies before a draw is attractive.
+export function leisureAcceptsDraw(
+  pos: LeisurePosition,
+  human: Side,
+  ply: number,
+) {
+  const worth = values[pos.mode];
+  const lead = leisureRemaining(pos).reduce(
+    (sum, piece) =>
+      !piece ? sum : sum + (piece.side === human ? -1 : 1) * worth[piece.kind],
+    0,
+  );
+  if (!ply || !(lead <= -worth.h || (ply >= 40 && lead <= worth.p)))
+    return false;
+  if (pos.turn === human) return true;
+  // A direct win must be certain without looking under the moving piece.
+  // Capturing a covered target never affects the opponent's legal replies
+  // in Jieqi, and is impossible in Banqi.
+  return !leisureMoves(pos).some((move) => {
+    const wins = (face: Piece | null) =>
+      !leisureMoves(leisureAfter(pos, move, face)).length;
+    return pos.down[move.from] ? pos.unseen.every(wins) : wins(null);
+  });
+}
 
 // A starting square tells us how a covered piece moves, never its colour.
 // Losing our own piece costs just as much as taking theirs gains.
