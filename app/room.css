@@ -828,6 +828,7 @@ html:not(:lang(zh)) .in-room .ready-stamp {
   width: 40px;
   height: 40px;
 }
+.leisure-actions button,
 .window-actions button {
   display: flex;
   align-items: center;
@@ -840,6 +841,7 @@ html:not(:lang(zh)) .in-room .ready-stamp {
   font: inherit;
   cursor: pointer;
 }
+.leisure-actions button:disabled,
 .window-actions button:disabled {
   opacity: 0.45;
 }

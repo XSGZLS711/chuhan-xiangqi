@@ -419,6 +419,13 @@ async function exercise(mode, locale, width, height) {
       await gone(a, '.leisure-wait');
       await gone(b, '.leisure-offer');
     };
+    // The asker can take the request back from the waiting line.
+    await hit(a, '.leisure-undo');
+    await confirm(a);
+    await b.locator('.leisure-offer').waitFor();
+    await hit(a, '.leisure-wait button');
+    await gone(a, '.leisure-wait');
+    await gone(b, '.leisure-offer');
     await offer('.leisure-undo', false);
     assert.deepEqual((await read(b)).leisure, second.leisure);
     await offer('.leisure-undo', true);
