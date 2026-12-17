@@ -907,6 +907,8 @@ html:lang(vi) .club-dialog {
   animation: club-hop-again 0.52s cubic-bezier(0.3, 0, 0.4, 1);
 }
 [data-rest] .club-pair *,
+[data-rest] .club-pair *:before,
+[data-rest] .club-pair *:after,
 [data-rest] .club-pair:before,
 [data-rest] .club-sky,
 [data-rest] .club-sky:after {

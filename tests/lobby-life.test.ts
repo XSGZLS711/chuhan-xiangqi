@@ -24,7 +24,8 @@ const mood = (
   games: ReturnType<typeof game>[],
   days: number[] = [],
   streak = 0,
-) => lobbyMood({ games, days, streak, now });
+  visited: number | null = null,
+) => lobbyMood({ games, days, streak, visited, now });
 
 // A new player: nothing to recognise.
 assert.equal(mood([]), null);
@@ -45,4 +46,12 @@ assert.equal(mood([game(3 * day, 'black')]), 'away');
 assert.equal(mood([game(2 * day, 'black')]), null);
 assert.equal(mood([game(5 * day, 'black')], [today - 1]), null);
 assert.equal(mood([], [today - 4]), 'away');
+// Opening the lobby counts as coming back, so a player of the levels alone stays awake;
+// a first visit has nothing to doze over.
+assert.equal(mood([game(5 * day, 'black')], [], 0, now.getTime() - day), null);
+assert.equal(
+  mood([game(5 * day, 'black')], [], 0, now.getTime() - 4 * day),
+  'away',
+);
+assert.equal(mood([], [], 0, now.getTime() - 4 * day), 'away');
 console.log('lobby life checks passed');

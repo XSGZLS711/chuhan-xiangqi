@@ -28,6 +28,22 @@ import { usePuzzleTitle } from './puzzle-title';
 
 /** How long the generals keep moving with nobody touching the page. */
 const LIFE_REST_MS = 60000;
+const VISITED = 'chuhan-lobby-visited';
+let visitedBefore: number | null | undefined;
+/** When the lobby was opened before this page load, read once and then moved to now. */
+function lastVisit() {
+  if (visitedBefore === undefined) {
+    visitedBefore = null;
+    try {
+      const saved = Number(localStorage.getItem(VISITED));
+      if (saved > 0) visitedBefore = saved;
+      localStorage.setItem(VISITED, String(Date.now()));
+    } catch {
+      /* Without storage every visit is a first one. */
+    }
+  }
+  return visitedBefore;
+}
 
 function Welcome({ day, days }: { day: number; days: TrainingDays }) {
   const { locale, t } = useLocale();
@@ -35,17 +51,22 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
   // Keep whole words together for the Latin scripts.
   const parts = locale === 'zh' ? Array.from(headline) : headline.split(' ');
   const [hour, setHour] = useState(() => lobbyHour(new Date()));
-  const [games, setGames] = useState<ArchivedGame[]>([]);
+  // Unknown until the archive is read: no mood flickers in before it.
+  const [games, setGames] = useState<ArchivedGame[] | null>(null);
+  const [visited] = useState(lastVisit);
   const [awake, setAwake] = useState(false);
   const [rest, setRest] = useState(false);
   const [hop, setHop] = useState<{ side: Side; n: number } | null>(null);
   const black = useRef<HTMLDivElement>(null);
-  const mood = lobbyMood({
-    games,
-    days: days.keys(),
-    streak: streak(days, day),
-    now: new Date(),
-  });
+  const mood =
+    games &&
+    lobbyMood({
+      games,
+      days: days.keys(),
+      streak: streak(days, day),
+      visited,
+      now: new Date(),
+    });
   const dozing = mood === 'away' && !awake;
   useEffect(() => {
     let live = true;
@@ -56,7 +77,8 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
           if (live) setGames(list);
         })
         .catch(() => {
-          /* Without the archive the generals just keep playing. */
+          // Without the archive the generals still know the daily challenge.
+          if (live) setGames([]);
         });
     const update = () => {
       if (document.visibilityState !== 'visible') return;
@@ -79,9 +101,14 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let waiting: (() => void) | null = null;
-    const piece = black.current;
+    let piece: HTMLDivElement | null = null;
+    const stopWaiting = () => {
+      if (waiting) piece?.removeEventListener('animationiteration', waiting);
+      waiting = null;
+    };
     const settle = () => {
       // Stop the generals between rounds, when both stand still.
+      piece = black.current;
       if (!piece) return setRest(true);
       waiting = () => {
         waiting = null;
@@ -90,8 +117,7 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
       piece.addEventListener('animationiteration', waiting, { once: true });
     };
     const wake = () => {
-      if (waiting) piece?.removeEventListener('animationiteration', waiting);
-      waiting = null;
+      stopWaiting();
       setRest(false);
       clearTimeout(timer);
       timer = setTimeout(settle, LIFE_REST_MS);
@@ -105,12 +131,23 @@ function Welcome({ day, days }: { day: number; days: TrainingDays }) {
     document.addEventListener('visibilitychange', visible);
     return () => {
       clearTimeout(timer);
-      if (waiting) piece?.removeEventListener('animationiteration', waiting);
+      stopWaiting();
       document.removeEventListener('pointerdown', wake);
       document.removeEventListener('keydown', wake);
       document.removeEventListener('visibilitychange', visible);
     };
   }, []);
+  const round = dozing ? 'doze' : (mood ?? 'none');
+  useEffect(() => {
+    // A new mood restarts the black general's round: start the red one's with it,
+    // or the knock lands on nobody. (Chrome before 84 has no getAnimations.)
+    const pair = black.current?.closest('.club-pair');
+    pair?.querySelectorAll('.club-act, .club-ripple').forEach((act) =>
+      act.getAnimations?.().forEach((animation) => {
+        animation.currentTime = 0;
+      }),
+    );
+  }, [round]);
   useEffect(() => {
     if (!hop) return;
     const timer = setTimeout(() => setHop(null), 560);

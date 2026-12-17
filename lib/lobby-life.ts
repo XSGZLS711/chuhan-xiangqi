@@ -12,7 +12,8 @@ export function lobbyHour(date: Date): LobbyHour {
 }
 
 /** What the generals show about the player, from this device's own records:
- * a 胜 seal just after a win, a flame for a daily streak, a doze after a long absence. */
+ * a 胜 seal just after a win, a flame for a daily streak, a doze after a long absence
+ * (no lobby visit, game or daily challenge for days, so practice alone keeps it awake). */
 export type LobbyMood = 'won' | 'streak' | 'away' | null;
 export const WON_FRESH_MS = 6 * 3600000;
 export const AWAY_DAYS = 3;
@@ -20,6 +21,7 @@ export function lobbyMood({
   games,
   days,
   streak,
+  visited,
   now,
 }: {
   /** Newest first, as the archive lists them. */
@@ -27,6 +29,8 @@ export function lobbyMood({
   /** Days with a daily challenge solved. */
   days: Iterable<number>;
   streak: number;
+  /** When the lobby was last opened before this visit, if ever. */
+  visited: number | null;
   now: Date;
 }): LobbyMood {
   const newest = games[0];
@@ -41,6 +45,7 @@ export function lobbyMood({
   if (streak >= 2) return 'streak';
   let last = Number.isNaN(played) ? -Infinity : dayNumber(new Date(played));
   for (const day of days) last = Math.max(last, day);
+  if (visited !== null) last = Math.max(last, dayNumber(new Date(visited)));
   if (last > -Infinity && dayNumber(now) - last >= AWAY_DAYS) return 'away';
   return null;
 }
