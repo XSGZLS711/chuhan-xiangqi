@@ -213,7 +213,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       (event) => {
         pressed =
           event.target instanceof Element
-            ? event.target.closest('a[href], .endgame-node')
+            ? event.target.closest('a[href], [data-level]')
             : null;
       },
       true,
@@ -244,13 +244,13 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       const level = url.searchParams.get('endgame');
       if (level)
         return document.querySelector(
-          `.endgame-node[data-level="${CSS.escape(level)}"] .endgame-disc`,
+          `[data-level="${CSS.escape(level)}"] .endgame-disc`,
         );
       return [...document.querySelectorAll('.profile-page a[href]')].find(
         (a) => (a as HTMLAnchorElement).href === url.href,
       );
     }
-    if (pressed?.matches('.endgame-node'))
+    if (pressed?.matches('[data-level]'))
       return url.searchParams.has('endgame')
         ? pressed.querySelector('.endgame-disc')
         : undefined;
@@ -264,7 +264,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     if (page === 'home')
       return (
         !arriving &&
-        !!pressed?.matches('.endgame-node') &&
+        !!pressed?.matches('[data-level]') &&
         new URL(other).searchParams.has('endgame')
       );
     return (

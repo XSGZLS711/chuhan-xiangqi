@@ -115,19 +115,19 @@ const ROW = 98;
 const TOP = 65;
 const across = (i: number) => [15, 43, 23, 56, 30, 48, 18, 45][i % 8];
 
+/** A level's disc on the map (or in the liked list), which its board grows out of and back into. */
+export function levelDisc(id: string) {
+  return document.querySelector(
+    `[data-level="${CSS.escape(id)}"] .endgame-disc`,
+  );
+}
+
 /** 残局闯关: the chapters along the top, the chosen one's levels as a winding path. Levels
  * open one at a time on each track (the basic set, the classic set); passed ones show their
  * stars. The chapter of the level being played, else of the last one opened (`readLast`),
  * else of where the basic track goes on, opens first, scrolled to that level. The way back
  * to the lobby stays at the top; `onClose`, when there is a game behind the map, returns to
  * it. */
-/** A level's disc on the map, which its board grows out of and back into. */
-export function levelDisc(id: string) {
-  return document.querySelector(
-    `.endgame-node[data-level="${CSS.escape(id)}"] .endgame-disc`,
-  );
-}
-
 export default function EndgameList({
   focus,
   unsaved,
@@ -436,7 +436,11 @@ export default function EndgameList({
                     const earned = stars.get(puzzle.id);
                     const passes = records.get(puzzle.id)?.passes;
                     return (
-                      <div key={puzzle.id} className="endgame-liked-row">
+                      <div
+                        key={puzzle.id}
+                        className="endgame-liked-row"
+                        data-level={puzzle.id}
+                      >
                         <button
                           disabled={access === 'locked'}
                           onClick={() => onPick(puzzle, endgames)}
