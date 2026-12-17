@@ -264,6 +264,25 @@ test('普通落子与吃子使用不同音效', () => {
   applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
   assert.deepEqual(updateFeedback(before, snapshot(r, 2)).sounds, ['move']);
 });
+test('网络慢时两步一起到，最后一步照样出声并提示将军', () => {
+  const r = fresh(),
+    before = snapshot(r, 1);
+  applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
+  applyAction(r, 'black', { action: 'move', from: 27, to: 36 }, now);
+  assert.deepEqual(updateFeedback(before, snapshot(r, 3)).sounds, ['move']);
+  r.history[1].check = true;
+  const checked = updateFeedback(before, snapshot(r, 3));
+  assert.deepEqual(checked.sounds, ['move', 'check']);
+  assert.equal(checked.effect?.kind, 'check');
+  assert.equal(checked.effect?.side, 'black');
+  assert.equal(checked.reset, false);
+  // Back after three moves: the board is caught up with, nothing is announced late.
+  applyAction(r, 'red', { action: 'move', from: 56, to: 47 }, now);
+  r.history[2].check = true;
+  const caughtUp = updateFeedback(before, snapshot(r, 4));
+  assert.deepEqual(caughtUp.sounds, []);
+  assert.equal(caughtUp.effect, null);
+});
 test('吃子触发居中印章，相同版本与聊天不会补播', () => {
   const r = fresh(),
     before = snapshot(r, 1);

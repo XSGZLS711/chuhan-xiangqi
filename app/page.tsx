@@ -35,7 +35,7 @@ import {
 } from '@/components/result-state';
 import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
-import { House, UserRound, CircleCheck } from 'lucide-react';
+import { Check, House, UserPlus, UserRound, CircleCheck } from 'lucide-react';
 import GameLobby, { LobbyMap, type LobbyCard } from '@/components/game-lobby';
 import ProfilePage, {
   useGrowthPanel,
@@ -101,7 +101,6 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Copy,
   RotateCw,
   Volume2,
   Hourglass,
@@ -173,9 +172,6 @@ const AlertDialog = fromRoomUi('AlertDialog');
 const AlertDialogContent = fromRoomUi('AlertDialogContent');
 const AlertDialogTitle = fromRoomUi('AlertDialogTitle');
 const AlertDialogDescription = fromRoomUi('AlertDialogDescription');
-const AlertDialogFooter = fromRoomUi('AlertDialogFooter');
-const AlertDialogCancel = fromRoomUi('AlertDialogCancel');
-const AlertDialogAction = fromRoomUi('AlertDialogAction');
 const Select = fromRoomUi('Select');
 const SelectTrigger = fromRoomUi('SelectTrigger');
 const SelectValue = fromRoomUi('SelectValue');
@@ -382,6 +378,16 @@ export default function Home({
     );
     return () => clearTimeout(timer);
   }, [boardEffect]);
+  // The two stamps lift when their moment is up, not at the clock's next half-second
+  // tick, which held every start back by a different amount.
+  useEffect(() => {
+    if (!readyUntil) return;
+    const timer = setTimeout(
+      () => setReadyUntil(0),
+      Math.max(0, readyUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [readyUntil]);
   // Hints fade on their own; connection trouble stays until it is resolved.
   useEffect(() => {
     if (!message || message.sticky) return;
@@ -700,10 +706,10 @@ export default function Home({
         : null;
   // Until the first game starts, and a moment after: the bare board and the 准备 stage.
   const preparing =
-    !!room &&
-    !analysis &&
-    review === null &&
-    (!!room.ready || tick < readyUntil);
+    !!room && !analysis && review === null && (!!room.ready || readyUntil > 0);
+  // Both have pressed 准备: the set is laid out unseen under the two stamps, so that the
+  // deal a moment later starts without drawing 32 pieces in its first frame.
+  const laid = preparing && !room.ready;
   const participant = !!room?.you,
     canAct = participant && !!room && started(room) && !busy;
   // A draw offer or a request to take back from the other side asks in a small dialog in the
@@ -1218,10 +1224,12 @@ export default function Home({
                 : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
-  /** Over the bare board until the first game starts, as a friend room opens in the apps
-   * people know: the time control on a card, 准备 and 邀请 under it, and a red 已准备 stamp
-   * on the half of each player who has pressed it. When the second does, both stamps stay
-   * a moment (`READY_FLASH_MS`) and then the pieces are dealt. */
+  /** Over the bare board until the first game starts: one small window with the time
+   * control, 准备 and 邀请, the same window as a leisure table's (ReadyTable in
+   * components/leisure-friend.tsx; its look is defined once, in app/room.css), and a red
+   * 已准备 stamp on the half of each player who has pressed it. When the second does, the
+   * window goes, both stamps stay a moment (`READY_FLASH_MS`) and then the pieces are
+   * dealt. */
   function readyStage(r: PublicRoom) {
     const both = !r.ready,
       done = (s: Side) => both || !!r.ready?.[s],
@@ -1238,28 +1246,38 @@ export default function Home({
     return (
       <div className="ready-stage">
         {stamp(top)}
-        <section className="ready-card" aria-label={t('room.friendGame')}>
+        <section
+          className="ready-card"
+          aria-label={t('room.friendGame')}
+          // Out of sight it keeps its place, so the two stamps stay on their halves.
+          data-done={both || undefined}
+        >
           <h2>{t('room.friendGame')}</h2>
           <p className="ready-terms">
             {timingParts(r).map((part) => (
               <span key={part}>{part}</span>
             ))}
           </p>
+          {r.you && (
+            <div className="ready-actions">
+              <button
+                className="ready-button"
+                disabled={mine || busy}
+                onClick={() => void action('ready')}
+              >
+                <Check size={17} />
+                {t(mine ? 'room.ready.done' : 'room.ready')}
+              </button>
+              <button
+                className="ready-button ready-invite"
+                onClick={copyInvite}
+              >
+                <UserPlus size={17} />
+                {t('room.invite')}
+              </button>
+            </div>
+          )}
         </section>
-        {r.you && (
-          <div className="ready-actions">
-            <button
-              className="ready-button"
-              disabled={mine || busy}
-              onClick={() => void action('ready')}
-            >
-              {t(mine ? 'room.ready.done' : 'room.ready')}
-            </button>
-            <button className="ready-button ready-invite" onClick={copyInvite}>
-              {t('room.invite')}
-            </button>
-          </div>
-        )}
         {stamp(opposite(top))}
       </div>
     );
@@ -1382,7 +1400,7 @@ export default function Home({
               : shown === 'create'
                 ? 'dialog.create.title'
                 : shown === 'invite'
-                  ? 'dialog.invite.title'
+                  ? 'dialog.inviteLink'
                   : shown === 'name'
                     ? 'dialog.name.title'
                     : 'dialog.rules.title',
@@ -1494,6 +1512,7 @@ export default function Home({
     <main
       className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
       data-enter={lobby && intro ? '' : undefined}
+      data-preparing={(room && preparing) || undefined}
       data-club={lobby ? tab : undefined}
       data-detail={(lobby && detail) || undefined}
       style={viewportStyle}
@@ -1768,7 +1787,8 @@ export default function Home({
             {player(flipped ? 'red' : 'black')}
             <div className="board-stage">
               <ChessBoard
-                board={preparing ? bareBoard : board}
+                board={preparing && !laid ? bareBoard : board}
+                waiting={laid}
                 onDeal={() => playSound('deal')}
                 onPattern={(_, delay) => playSound('pattern', delay / 1000)}
                 selected={selected}
@@ -1792,7 +1812,7 @@ export default function Home({
                   settings,
                 )}
                 captureEffects={settings.moveEffects}
-                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing ? 'ready' : 'live'}`}
+                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing && !laid ? 'ready' : 'live'}`}
                 animate={!!analysis || review === null}
               />
               {room && preparing && readyStage(room)}
@@ -2069,7 +2089,12 @@ export default function Home({
         <ClubDialogContent
           card={card}
           source={card === 'leisure' ? leisureSource : cardSource}
-          className={`chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`}
+          // The link to copy by hand is the small window, as at a leisure table.
+          className={
+            shown === 'invite'
+              ? 'small-window'
+              : `chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`
+          }
         >
           {dialogHeading}
           {shown === 'leisure' && (
@@ -2102,7 +2127,7 @@ export default function Home({
             <DialogDescription>
               {t(
                 shown === 'invite'
-                  ? 'dialog.invite.description'
+                  ? 'msg.copyManually'
                   : 'dialog.rules.description',
               )}
             </DialogDescription>
@@ -2184,19 +2209,14 @@ export default function Home({
             </form>
           )}
           {shown === 'invite' && (
-            <>
-              <input
-                className="field-input invite-url"
-                aria-label={t('dialog.inviteLink')}
-                value={inviteUrl}
-                readOnly
-                onFocus={(e) => e.target.select()}
-              />
-              <button className="primary-button" onClick={copyInvite}>
-                <Copy size={17} />
-                {t('room.copyInvite')}
-              </button>
-            </>
+            <input
+              className="field-input invite-url"
+              aria-label={t('dialog.inviteLink')}
+              value={inviteUrl}
+              readOnly
+              onFocus={(e) => e.target.select()}
+              onClick={(e) => e.currentTarget.select()}
+            />
           )}
           {shown === 'name' && (
             <form
@@ -2246,7 +2266,14 @@ export default function Home({
           if (!open) setConfirm(null);
         }}
       >
-        <AlertDialogContent className="chess-dialog">
+        <AlertDialogContent className="small-window">
+          <button
+            className="dialog-x"
+            aria-label={t('dialog.close')}
+            onClick={() => setConfirm(null)}
+          >
+            <X size={18} />
+          </button>
           <AlertDialogTitle>
             {t(
               confirm === 'resign'
@@ -2254,16 +2281,16 @@ export default function Home({
                 : 'dialog.rematch.title',
             )}
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            {t(
-              confirm === 'resign'
-                ? 'dialog.resign.body'
-                : 'dialog.rematch.body',
-            )}
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('dialog.think')}</AlertDialogCancel>
-            <AlertDialogAction
+          {confirm === 'rematch' && (
+            <AlertDialogDescription>
+              {t('dialog.rematch.body')}
+            </AlertDialogDescription>
+          )}
+          <div className="window-actions">
+            <button onClick={() => setConfirm(null)}>
+              {t('dialog.think')}
+            </button>
+            <button
               disabled={busy}
               onClick={async () => {
                 if (
@@ -2279,8 +2306,8 @@ export default function Home({
                   ? 'dialog.resign.confirm'
                   : 'dialog.rematch.confirm',
               )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+            </button>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog
@@ -2288,7 +2315,7 @@ export default function Home({
         // Only 婉拒 or 同意 closes it; it goes once the offer has been answered or withdrawn.
         onOpenChange={() => {}}
       >
-        <AlertDialogContent className="chess-dialog offer-dialog">
+        <AlertDialogContent className="small-window offer-dialog">
           <AlertDialogTitle>
             {asked &&
               t(
@@ -2298,20 +2325,20 @@ export default function Home({
                 { side: sideName(locale, asked.side) },
               )}
           </AlertDialogTitle>
-          <AlertDialogFooter>
-            <AlertDialogCancel
+          <div className="window-actions">
+            <button
               disabled={busy}
               onClick={() => void action('respond', { accept: false })}
             >
               {t('room.offer.decline')}
-            </AlertDialogCancel>
-            <AlertDialogAction
+            </button>
+            <button
               disabled={busy}
               onClick={() => void action('respond', { accept: true })}
             >
               {t('room.offer.accept')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+            </button>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
       {resultScreen.open && room?.result && (

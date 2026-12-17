@@ -77,15 +77,42 @@
   }
 }
 /* The page's board has handed over to the screen's: only one board is seen moving, and
-   the rest of the page sinks back under the ground as it fades in. */
-:root:has(.result-screen) .board-stage .chess-board {
+   the rest of the page sinks back under the ground as it fades in. The screen marks those
+   parts itself while it is up (useResultStage in components/result-screen.tsx). Do not
+   find them from here with :has(): a `:root:has(…)` rule whose subject can be any element
+   costs a restyle of the whole page for every element added to it, with no result screen
+   anywhere. */
+.board-stage .chess-board[data-handed] {
   visibility: hidden;
 }
-:root:has(.result-screen[data-motion='on']) main > :not(.result-screen) {
+main > [data-behind='on'] {
   animation: result-recede 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @keyframes result-recede {
   to {
+    transform: scale(0.97);
+    filter: blur(2px);
+  }
+}
+/* ✕ hands the board back (handBack in components/result-screen.tsx): the ground fades with
+   what stood on it and the table comes forward again, under the board flying home. */
+.result-screen[data-leaving] {
+  pointer-events: none;
+}
+.result-screen[data-leaving]::before,
+.result-screen[data-leaving] .result-sheet::before {
+  animation: result-leave 200ms ease-in both;
+}
+main > [data-behind='leaving'] {
+  animation: result-return 260ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes result-leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes result-return {
+  from {
     transform: scale(0.97);
     filter: blur(2px);
   }
@@ -278,6 +305,14 @@ html:not(:lang(zh)) .result-tally p {
 }
 .result-board-frame {
   width: min(100cqw, 90cqh);
+}
+/* The parts that leave on their own (✕) keep a layer of their own from the start. One
+   made when the leaving begins costs a layout of the whole sheet, and with the board a
+   size container that is a fresh style for every piece on it. */
+.result-players,
+.result-board-frame,
+.result-actions {
+  isolation: isolate;
 }
 .result-board-frame .chess-board {
   pointer-events: none;

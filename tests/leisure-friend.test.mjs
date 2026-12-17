@@ -176,9 +176,10 @@ async function exercise(mode, locale, width, height) {
       checkPublic(data);
       return data;
     };
+    // Before both are ready the card holds the only two actions: no chat
+    // button waits in the corner of an empty table.
     assert.equal(await a.locator('.leisure-point').count(), 0);
-    assert.equal(await a.locator('.game-action').count(), 1);
-    assert(await a.locator('.leisure-say').isDisabled());
+    assert.equal(await a.locator('.game-action').count(), 0);
     const checkBoard = async (page) => {
       const box = await page.locator('.leisure-board').boundingBox();
       const card = (await page.locator('.leisure-card').count())
@@ -239,13 +240,42 @@ async function exercise(mode, locale, width, height) {
     await hit(a, '.leisure-dialog-body .dialog-x');
     await b.goto(shared.url);
     await b.locator('.leisure-prepare:enabled').waitFor();
-    await a.locator('.leisure-say:enabled').waitFor();
-    assert(await a.locator('.leisure-invite').isDisabled());
+    // 邀请 stays open once a friend has sat down: others can still be sent the link to watch.
+    assert(await a.locator('.leisure-invite').isEnabled());
+    assert.equal(await a.locator('.game-action').count(), 0);
+    assert.equal(await b.locator('.game-action').count(), 0);
     assert.equal((await read(b)).you, 'black');
     assert.equal((await read(watcher, true)).you, null);
     assert.equal(await b.locator('.leisure-seat.theirs b').innerText(), 'Lin');
     assert.equal(await a.locator('.leisure-seat.theirs b').innerText(), 'An');
     await shot(b, 'joined');
+    if (!flip) await hit(b, '.leisure-prepare');
+    const lastReady = flip ? b : a;
+    await lastReady.locator('.leisure-seal:not(.mine)').waitFor();
+    assert.equal(await lastReady.locator('.leisure-point').count(), 0);
+    await shot(lastReady, 'ready');
+    await hit(lastReady, '.leisure-prepare');
+    // The set is laid out under the two stamps, unseen, and dealt when they lift.
+    await lastReady
+      .locator('.leisure-board[data-waiting] .leisure-point')
+      .first()
+      .waitFor({ state: 'attached' });
+    assert.equal(
+      await lastReady.locator('.leisure-point').count(),
+      flip ? 32 : 90,
+    );
+    assert.equal(
+      await lastReady
+        .locator('.leisure-point')
+        .first()
+        .evaluate((point) => getComputedStyle(point).visibility),
+      'hidden',
+    );
+    await waitTurn(a);
+    await gone(b, '.leisure-ready');
+    assert.equal(await b.locator('.leisure-board[data-waiting]').count(), 0);
+    assert.equal(await b.locator('.leisure-point:enabled').count(), 0);
+    assert.equal(await a.locator('.game-action').count(), 4);
     await hit(b, '.leisure-say');
     await b.locator('.leisure-chat input').fill('Hello!');
     await hit(b, '.leisure-chat .chat-form button');
@@ -257,16 +287,6 @@ async function exercise(mode, locale, width, height) {
     await a.locator('.leisure-chat .phrase-list button').first().click();
     await b.locator('.theirs .avatar-bubble').waitFor();
     await gone(a, '.leisure-chat');
-    if (!flip) await hit(b, '.leisure-prepare');
-    const lastReady = flip ? b : a;
-    await lastReady.locator('.leisure-seal:not(.mine)').waitFor();
-    assert.equal(await lastReady.locator('.leisure-point').count(), 0);
-    await shot(lastReady, 'ready');
-    await hit(lastReady, '.leisure-prepare');
-    await waitTurn(a);
-    await gone(b, '.leisure-ready');
-    assert.equal(await b.locator('.leisure-point:enabled').count(), 0);
-    assert.equal(await a.locator('.game-action').count(), 4);
     assert.equal(await a.locator('.leisure-restart').count(), 0);
     assert.equal(await a.locator('.leisure-top .mobile-connect').count(), 1);
     assert.equal(
@@ -386,16 +406,26 @@ async function exercise(mode, locale, width, height) {
     const offer = async (selector, accept) => {
       if (selector === '.leisure-undo') await hit(a, selector);
       else await more(a, selector);
-      await confirm(a);
+      // A draw goes straight out; the one asking waits on a line, not in a window.
+      if (selector !== '.leisure-draw') await confirm(a);
+      await a.locator('.leisure-wait').waitFor();
+      assert.equal(await a.locator('.leisure-offer').count(), 0);
       await b.locator('.leisure-offer').waitFor();
       await shot(b, selector.slice(9));
       await hit(
         b,
         '.leisure-offer button:' + (accept ? 'last' : 'first') + '-child',
       );
-      await gone(a, '.leisure-offer');
+      await gone(a, '.leisure-wait');
       await gone(b, '.leisure-offer');
     };
+    // The asker can take the request back from the waiting line.
+    await hit(a, '.leisure-undo');
+    await confirm(a);
+    await b.locator('.leisure-offer').waitFor();
+    await hit(a, '.leisure-wait button');
+    await gone(a, '.leisure-wait');
+    await gone(b, '.leisure-offer');
     await offer('.leisure-undo', false);
     assert.deepEqual((await read(b)).leisure, second.leisure);
     await offer('.leisure-undo', true);
@@ -523,12 +553,109 @@ async function exercise(mode, locale, width, height) {
   }
 }
 
+/** The window with 准备 and 邀请 is one window: a friend room draws it as a leisure
+ * table does (app/room.css), in every measure that makes its size, shape and colour. */
+async function sameWindow(locale, width, height) {
+  const drawn = (page, card, actions) =>
+    page.evaluate(
+      ([card, actions]) => {
+        const read = (element, keys) => {
+          const style = getComputedStyle(element);
+          return Object.fromEntries(keys.map((key) => [key, style[key]]));
+        };
+        const window = document.querySelector(card),
+          row = window.querySelector(actions),
+          text = ['fontFamily', 'fontSize', 'fontWeight', 'color'],
+          button = [
+            'width',
+            'height',
+            'borderRadius',
+            'backgroundImage',
+            'backgroundColor',
+            'boxShadow',
+            'gap',
+            'opacity',
+            ...text,
+          ];
+        const [ready, invite] = row.querySelectorAll('button');
+        return {
+          window: read(window, [
+            'width',
+            'paddingTop',
+            'paddingRight',
+            'paddingBottom',
+            'paddingLeft',
+            'borderRadius',
+            'boxShadow',
+            'backgroundImage',
+            'backgroundColor',
+            'textAlign',
+            'color',
+          ]),
+          title: read(window.querySelector('h2'), [
+            'lineHeight',
+            'letterSpacing',
+            'marginTop',
+            'marginBottom',
+            ...text,
+          ]),
+          row: read(row, ['display', 'gap', 'marginTop']),
+          ready: read(ready, button),
+          invite: read(invite, button),
+          // Computed, not measured: the window may still be arriving.
+          icons: [...row.querySelectorAll('svg')].map(
+            (icon) => getComputedStyle(icon).width,
+          ),
+        };
+      },
+      [card, actions],
+    );
+  const { page: friend } = await player(locale, width, height, 'Lin');
+  const { page: leisure } = await player(locale, width, height, 'An');
+  try {
+    await friend.goto(url.href);
+    await hit(friend, '.lobby-mode-friend');
+    await hit(friend, '.create-dialog form .primary-button');
+    await friend.locator('.ready-card .ready-invite').waitFor();
+    await leisure.goto(url.href);
+    await hit(leisure, '.lobby-leisure');
+    await leisure.locator('.leisure-options button').first().click();
+    await leisure.locator('.leisure-card .leisure-invite').waitFor();
+    assert.deepEqual(
+      await drawn(friend, '.ready-card', '.ready-actions'),
+      await drawn(leisure, '.leisure-card', '.leisure-actions'),
+    );
+    // Both sit over the middle of their board, inside the screen.
+    for (const [page, card, board] of [
+      [friend, '.ready-card', '.chess-board'],
+      [leisure, '.leisure-card', '.leisure-board'],
+    ]) {
+      await page.evaluate((card) => {
+        const all = document.querySelector(card).getAnimations();
+        return Promise.all(all.map((animation) => animation.finished));
+      }, card);
+      const box = await page.locator(card).boundingBox(),
+        under = await page.locator(board).boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+      assert(
+        Math.abs(box.x + box.width / 2 - under.x - under.width / 2) < 1,
+        JSON.stringify([card, box, under]),
+      );
+    }
+    assert.deepEqual(errors, []);
+    console.log('✓', locale, width, 'ready window: friend room = leisure');
+  } finally {
+    await Promise.all([friend.context().close(), leisure.context().close()]);
+  }
+}
+
 try {
   for (const [locale, width, height] of [
     ['zh-CN', 360, 672],
     ['vi-VN', 320, 568],
     ['en-US', 1024, 768],
   ]) {
+    await sameWindow(locale, width, height);
     for (const mode of ['flip', 'hidden'])
       await exercise(mode, locale, width, height);
   }

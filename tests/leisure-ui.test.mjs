@@ -129,7 +129,16 @@ try {
         await Promise.resolve();
         return {
           rolling: !!button.querySelector('.leisure-rim'),
-          victim: !!button.querySelector('.leisure-taken img'),
+          // A covered piece that is taken is held up beside its square, turning over
+          // to its face; where nothing moves it shows its face at once.
+          held: !!document.querySelector(
+            '.leisure-trophy .leisure-roll .leisure-face',
+          ),
+          shown: !!document.querySelector(
+            '.leisure-trophy[data-still] .leisure-face',
+          ),
+          told: document.querySelector('.leisure-trophy b')?.textContent ?? '',
+          covered: !!button.querySelector('.leisure-taken'),
           neutral: document.querySelectorAll('.leisure-avatar.neutral').length,
           status: Array.from(
             document.querySelectorAll('.leisure-name small'),
@@ -232,6 +241,8 @@ try {
       await page.setViewportSize({ width, height });
       await tap('.leisure-undo');
       assert.equal(await covered(), 32);
+      // Back at the first position by a takeback: the set is not dealt a second time.
+      assert.equal(await el('.leisure-point[data-deal]').count(), 0);
       assert.equal(await el('.leisure-avatar.neutral').count(), 2);
       await el('.leisure-point[data-down]').first().click();
       await tap('.leisure-back');
@@ -313,7 +324,11 @@ try {
       assert.equal(await square(1).getAttribute('data-victim'), 'true');
       await snap('attack');
       const taken = await turn(1);
-      assert.equal(taken.victim, animated);
+      assert.equal(taken.held, animated);
+      assert.equal(taken.shown, !animated);
+      // The piece is named in the viewer's language; its back never stands in for it.
+      assert.match(taken.told, /象|elephant|tượng/i);
+      assert.equal(taken.covered, false);
       assert.equal(taken.rolling, animated);
       if (animated) assert.deepEqual(taken.status, ['', '']);
       assert.equal(await covered(), 28);
@@ -322,7 +337,13 @@ try {
           !!document.querySelector('.leisure-seat.mine .leisure-name small')
             .textContent,
       );
-      assert.equal(await el('.leisure-taken, .leisure-roll').count(), 0);
+      // The move is over on the board itself while the piece is still held up.
+      assert.equal(
+        await el('.leisure-point :is(.leisure-taken, .leisure-roll)').count(),
+        0,
+      );
+      assert.equal(await el('.leisure-trophy').count(), 1);
+      await el('.leisure-trophy').waitFor({ state: 'detached' });
       await checkLoss('black', '象', 'rgb(34, 40, 32)');
       await snap('captured');
       await ready();
