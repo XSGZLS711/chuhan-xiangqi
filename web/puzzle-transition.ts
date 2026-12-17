@@ -132,6 +132,18 @@ function changePuzzle(
   return transition.finished.then(finish, finish);
 }
 
+/** Drop a pending card change: its page is no longer the one to show. */
+export function skipPuzzle() {
+  if (!moving) return;
+  const previous = moving;
+  delete document.documentElement.dataset.puzzleTile;
+  delete document.documentElement.dataset.puzzlePage;
+  unnameCards();
+  setCorners(null);
+  moving = undefined;
+  previous.skipTransition();
+}
+
 // Direct visits still have their own document. Keep the real links, and pair only
 // the lobby and the puzzle that the player is entering or leaving.
 function card(href?: string | null) {

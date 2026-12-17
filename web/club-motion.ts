@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { changeCard } from './puzzle-transition';
+import { changeCard, skipPuzzle } from './puzzle-transition';
 
 const tabs = ['home', 'practice', 'me'];
 
@@ -8,6 +8,9 @@ type Page = { tab: string; detail: string | null };
 
 // Details that grew out of their card shrink back into it.
 const grown = new Set<string>();
+// A later visit supersedes a card change still waiting for its snapshot.
+let visits = 0;
+let cardPending = false;
 
 function changePage(
   previous: Page,
@@ -21,6 +24,11 @@ function changePage(
     flushSync(update);
     after?.();
   };
+  const visit = ++visits;
+  if (cardPending) {
+    cardPending = false;
+    skipPuzzle();
+  }
   const from = tabs.indexOf(previous.tab);
   const to = tabs.indexOf(next.tab);
   const root = document.documentElement;
@@ -55,9 +63,14 @@ function changePage(
   ) {
     const card = () => document.querySelector(`[data-detail="${detail}"]`);
     if (next.detail ? card() : grown.has(detail)) {
-      if (next.detail) grown.add(detail);
-      else grown.delete(detail);
-      void changeCard(!!next.detail, card, draw);
+      cardPending = true;
+      void changeCard(!!next.detail, card, () => {
+        cardPending = false;
+        if (visit !== visits) return;
+        if (next.detail) grown.add(detail);
+        else grown.delete(detail);
+        draw();
+      });
       return;
     }
   }
