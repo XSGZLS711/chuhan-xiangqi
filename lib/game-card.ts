@@ -98,13 +98,10 @@ export async function cardImage(
   return new File([blob], 'Chuhan-Xiangqi.png', { type: 'image/png' });
 }
 
-/** Saves the card. Phones and tablets that can share files get the system sheet, whose
- * 存储图像 / Save image puts it in the photo album; elsewhere it is downloaded. */
-export async function saveCard(file: File) {
-  if (
-    matchMedia('(pointer: coarse)').matches &&
-    navigator.canShare?.({ files: [file] })
-  )
+/** Saves the card: through the system share sheet when `sheet` (on iPhone and iPad its
+ * 存储图像 puts it in Photos), falling back to a download, which is the rest's way. */
+export async function saveCard(file: File, sheet: boolean) {
+  if (sheet && navigator.canShare?.({ files: [file] }))
     try {
       await navigator.share({ files: [file] });
       return;

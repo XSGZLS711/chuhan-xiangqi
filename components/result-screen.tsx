@@ -28,6 +28,10 @@ const pageBoard = () => document.querySelector('.board-stage .chess-board');
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' &&
   matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** iPhone and iPad, whose Safari reports itself as a Mac with a touch screen. */
+const appleTouch = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** How long ✕ takes to hand the board back (`result-return` in app/result-screen.css). */
 const LEAVE_MS = 260;
 
@@ -609,8 +613,9 @@ function Screen({
     }) +
     ' · ' +
     t('room.round', { n: round });
-  // The card is drawn once, on the first 保存 or 分享, from the board as it now stands.
+  // The card is drawn once, from the board as it now stands. `drawn` holds it once ready.
   const card = useRef<Promise<File> | null>(null);
+  const drawn = useRef<File | null>(null);
   function cardFile() {
     const frame = boardRef.current;
     if (!frame) return Promise.reject(new Error('board'));
@@ -618,20 +623,31 @@ function Screen({
       .then(({ cardImage }) =>
         cardImage(frame, { brand: t('brand.name'), result: how, seal }),
       )
-      .catch((e: unknown) => {
-        card.current = null;
-        throw e;
-      });
+      .then(
+        (file) => (drawn.current = file),
+        (e: unknown) => {
+          card.current = null;
+          throw e;
+        },
+      );
     return card.current;
   }
-  // Where the card goes out through the share sheet, it is drawn once the screen has
-  // settled: a sheet opened long after the tap is refused, and drawing takes a moment (on
-  // Safari some seconds, waiting for the images in it to decode).
+  // Safari opens the share sheet only straight from a tap, and drawing the card there takes
+  // seconds (it waits for the pictures inside to decode, mostly idle). So on iPhone and
+  // iPad the card is drawn in a quiet moment once the screen has settled; elsewhere it is
+  // drawn when asked for, which the browser's longer allowance after a tap covers.
   const prepare = useEffectEvent(() => void cardFile().catch(() => {}));
   useEffect(() => {
-    if (leaving || typeof navigator.share !== 'function') return;
-    const timer = setTimeout(prepare, 2400);
-    return () => clearTimeout(timer);
+    if (leaving || !appleTouch()) return;
+    let idle = 0;
+    const timer = setTimeout(() => {
+      idle = window.requestIdleCallback?.(prepare, { timeout: 2000 }) ?? 0;
+      if (!idle) prepare();
+    }, 2400);
+    return () => {
+      clearTimeout(timer);
+      if (idle) window.cancelIdleCallback?.(idle);
+    };
   }, [leaving]);
   async function saveCard() {
     setDrawing(true);
@@ -641,7 +657,9 @@ function Screen({
         cardFile(),
         import('@/lib/game-card'),
       ]);
-      await save(file);
+      // iPhone and iPad save pictures to Photos from the share sheet (存储图像); a
+      // download would go to Files. Everywhere else the PNG is downloaded.
+      await save(file, appleTouch());
     } catch {
       setCardError(true);
     } finally {
@@ -654,12 +672,16 @@ function Screen({
     const text = `${t('brand.name')} · ${how}`,
       url = link ?? `${location.origin}/`;
     if (navigator.share) {
-      // A sheet opened long after the tap is refused, so the card goes only if it is
-      // drawn by then; the first tap starts drawing it.
-      const file = await Promise.race([
-        cardFile().catch(() => null),
-        new Promise<null>((resolve) => setTimeout(resolve, 800, null)),
-      ]);
+      // Safari refuses a sheet opened after any wait, so there the card goes if it is
+      // already drawn (and the tap starts it otherwise); other browsers wait for it.
+      const file =
+        drawn.current ??
+        (appleTouch()
+          ? (void cardFile().catch(() => {}), null)
+          : await Promise.race([
+              cardFile().catch(() => null),
+              new Promise<null>((resolve) => setTimeout(resolve, 3000, null)),
+            ]));
       const withCard = file && navigator.canShare?.({ files: [file] });
       try {
         await navigator.share(
