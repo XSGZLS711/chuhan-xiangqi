@@ -1751,7 +1751,9 @@ async function session(task, base, rooms, states) {
               );
             });
             await press(page, 'lucide-flag', ['.game-more']);
-            await tap(page.locator('.ai-setup .primary-button'));
+            await tap(
+              page.locator('.small-window .window-actions button:last-child'),
+            );
             await result.waitFor();
             await page.waitForTimeout(1200);
             await page.evaluate(() => {
