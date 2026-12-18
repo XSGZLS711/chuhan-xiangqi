@@ -50,12 +50,19 @@ function trayFor(piece: Piece, opening = false) {
     const box = element?.getBoundingClientRect();
     return !!box && box.width > 0 && box.height > 0;
   };
+  // The box the tray sits in: a parent laid out as `display: contents` has none.
+  const holder = (tray: Element) => {
+    let parent = tray.parentElement;
+    while (parent && getComputedStyle(parent).display === 'contents')
+      parent = parent.parentElement;
+    return parent;
+  };
   for (const tray of document.querySelectorAll<HTMLElement>(
     `.captured-tray[data-side="${opposite(piece.side)}"]`,
   ))
     if (
       shown(tray) ||
-      (opening && !tray.childElementCount && shown(tray.parentElement))
+      (opening && !tray.childElementCount && shown(holder(tray)))
     )
       return tray;
   return null;

@@ -41,7 +41,7 @@ try {
     const tap = (selector) => el(selector).click();
     const square = (n) => el('[data-square="' + n + '"]');
     const covered = () => el('.leisure-point[data-down]').count();
-    // A dark page still has light wood behind both colours in the tray.
+    // The tray draws the set on the board: wood by default, its letters in their colours.
     const checkLoss = async (side, text, ink) => {
       // A piece flying to the tray shows there once it lands.
       const face = el(
@@ -260,7 +260,7 @@ try {
         assert.equal(await square(to).getAttribute('data-victim'), 'true');
         await square(to).click();
         assert.equal(await covered(), 29);
-        await checkLoss('red', to === 84 ? '仕' : '相', 'rgb(162, 34, 22)');
+        await checkLoss('red', to === 84 ? '仕' : '相', 'rgb(159, 37, 25)');
         assert.equal(await square(to).locator('.leisure-face.red').count(), 1);
         await tap('.leisure-undo');
         assert.equal(await el('.leisure-seat .capture-chip').count(), 0);
@@ -359,7 +359,7 @@ try {
       assert.equal(await el('.leisure-trophy').count(), animated ? 0 : 1);
       await el(away).waitFor({ state: 'detached' });
       assert.equal(await el('.capture-chip[data-arriving]').count(), 0);
-      await checkLoss('black', '象', 'rgb(34, 40, 32)');
+      await checkLoss('black', '象', 'rgb(34, 39, 33)');
       await snap('captured');
       await ready();
       await tap('.leisure-undo');

@@ -1225,14 +1225,6 @@ output.leisure-notice.leisure-wait {
   font:
     15px/1 'Chuhan Pieces',
     serif;
-  background: #efd5a5;
-  border: 1px solid #ccaa73;
-}
-.leisure-seat .capture-chip.black .mini-piece {
-  color: #222820;
-}
-.leisure-seat .capture-chip.red .mini-piece {
-  color: #a22216;
 }
 .leisure-seat .capture-chip small {
   font-size: 10px;
