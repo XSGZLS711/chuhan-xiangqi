@@ -900,9 +900,12 @@ test('好友房局后在准备桌换玩法：揭棋换成象棋或翻翻棋，�
     send('guest', { action: 'offer-rematch' });
     assert.deepEqual(room.ready, { red: true, black: false });
     assert(match!.game.result, 'the finished game stays on');
+    send('guest', { action: 'chat', text: 'gg' });
     send('guest', { action: 'ready' });
     assert.equal(room.ready, undefined);
     assert.equal(room.next, undefined);
+    // The finished game's chat goes with it, whichever board comes next.
+    assert.equal(room.chat.length, 0);
     assert.equal(room.round, 2);
     assert.equal(room.players.red?.id, 'guest');
     if (chosen === 'xiangqi') {

@@ -224,6 +224,16 @@ ok(
   '两边在同一版本同时点准备，各点一次就开局',
   red3.room.note.key === 'started' && black3.room.note.key === 'started',
 );
+{
+ // One changes the next game as the other presses 准备 on the same version: whichever lands
+ // second gets a 409, and a 准备 is not sent again for a game its player has not seen.
+ const [rc,bc]=await players(client(),client());const made=await lib.createRoom('红方',0,'red',transport(rc));
+ const redC=page(made.id,transport(rc)),blackC=page(made.id,transport(bc));syncs.push(redC,blackC);
+ await until(()=>blackC.room);await blackC.sync.send('join',{name:'黑方'});await until(()=>redC.room?.players.black&&blackC.room.version===redC.room.version);
+ await Promise.allSettled([redC.sync.send('settings',{mode:'flip',clockMinutes:0,undoRule:'ask'}),blackC.sync.send('ready')]);
+ await sleep(300);const seen=(await bc.request('GET',made.id)).data;
+ ok('一边换下一局、一边同时点准备：准备不会替没看到的改动重发',!!seen.ready&&!(seen.ready.red&&seen.ready.black));
+}
 ok('页面端同步（lib/room-sync.ts）走 WebSocket，入座成功',red3.sync.mode==='socket'&&black3.sync.mode==='socket'&&black3.room.you==='black');
 let after=await red3.sync.send('move',{from:70,to:67});await until(()=>black3.room.version===after.version);
 const full=(await b3.request('GET',created.id)).data;

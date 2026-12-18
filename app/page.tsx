@@ -314,6 +314,11 @@ export default function Home({
     [termsOpen, setTermsOpen] = useState(false),
     [atTable, setAtTable] = useState<string | null>(null);
   const cardSource = useRef<HTMLElement>(null);
+  const creating = useRef<{
+    timingMode: typeof timingMode;
+    timing: typeof timing;
+    createUndo: UndoRule;
+  } | null>(null);
   const leisureSource = useRef<HTMLButtonElement>(null);
   const [returnToAI, setReturnToAI] = useState(false);
   const [opening, setOpening] = useState<LeisureMode | null>(null);
@@ -802,9 +807,12 @@ export default function Home({
       if (await action('offer-rematch')) resultScreen.close();
     } else setConfirm('rematch');
   }
-  /** Opens the next game's time and take-back choices with what it is now. */
+  /** Opens the next game's time and take-back choices with what it is now. They share the
+   * create dialog's fields, whose own choices come back when this closes, so a new room
+   * still starts from them (`ask` by default). */
   function openTerms() {
     if (!room) return;
+    creating.current = { timingMode, timing, createUndo };
     const next = nextTerms(room, room.leisure?.position.mode ?? 'xiangqi');
     setTimingMode(next.clockIncrement ? 'increment' : 'classic');
     setTiming({
@@ -815,6 +823,16 @@ export default function Home({
     });
     setCreateUndo(next.undoRule);
     setTermsOpen(true);
+  }
+  function closeTerms() {
+    const kept = creating.current;
+    if (kept) {
+      setTimingMode(kept.timingMode);
+      setTiming(kept.timing);
+      setCreateUndo(kept.createUndo);
+    }
+    creating.current = null;
+    setTermsOpen(false);
   }
   async function sendChat() {
     if (!chat.trim()) return false;
@@ -1102,7 +1120,9 @@ export default function Home({
               </button>
               <button
                 className="primary-button compact"
-                disabled={!room || !started(room) || preparing}
+                disabled={
+                  !room || (!room.result && (!started(room) || preparing))
+                }
                 onClick={startAnalysis}
               >
                 {t('play.exploreFromHere')}
@@ -1502,7 +1522,7 @@ export default function Home({
     <Dialog
       open={termsOpen}
       onOpenChange={(open) => {
-        if (!open) setTermsOpen(false);
+        if (!open) closeTerms();
       }}
     >
       <DialogContent
@@ -1512,7 +1532,7 @@ export default function Home({
         <button
           className="dialog-x"
           aria-label={t('dialog.close')}
-          onClick={() => setTermsOpen(false)}
+          onClick={closeTerms}
         >
           <X size={18} />
         </button>
@@ -1531,7 +1551,7 @@ export default function Home({
                 undoRule: createUndo,
               })
             )
-              setTermsOpen(false);
+              closeTerms();
           }}
         >
           {timingFields()}
@@ -2130,7 +2150,8 @@ export default function Home({
           <MobileDock
             onRecord={() => setSheet('record')}
             exploring={!!analysis}
-            canExplore={!preparing && started(room)}
+            // The finished game stays explorable at the 准备 table until the next one starts.
+            canExplore={(!preparing && started(room)) || !!room.result}
             onExplore={analysis ? exitAnalysis : startAnalysis}
             messages={room.chat}
             you={room.you}

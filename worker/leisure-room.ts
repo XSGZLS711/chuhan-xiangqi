@@ -107,10 +107,11 @@ export function applyLeisure(
     // the seats swap and the round advances here, as for 象棋 in `applyAction`.
     if (game.result) beginNext(room, now);
     const mode = chosen ?? game.position.mode;
-    if (mode === 'xiangqi') return null;
-    if (!game.result && !chosen) return match;
+    if (!game.result && (!chosen || chosen === game.position.mode))
+      return match;
+    // A finished game's chat goes with it, whichever board comes next.
     if (game.result) room.chat = [];
-    return dealLeisure(mode);
+    return mode === 'xiangqi' ? null : dealLeisure(mode);
   }
   const seat = playerSide(room, player);
   if (!seat) throw new GameError('spectator', 403);
