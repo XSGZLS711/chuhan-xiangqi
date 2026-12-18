@@ -90,6 +90,13 @@ function pursuit(pos: LeisurePosition, { from, to }: LeisureMove) {
   return 4 * (before - after);
 }
 
+// Moves that change no face and take nothing; only these can repeat a position.
+const quietMove = (pos: LeisurePosition, { from, to }: LeisureMove) =>
+  from !== to && !pos.board[to] && !pos.down[from] && !pos.down[to];
+const lost = (ruling: ReturnType<typeof leisureRepetition>, side: Side) =>
+  !!ruling && ruling.winner !== 'draw' && ruling.winner !== side;
+const RULED_OUT = -10000;
+
 function replyScore(
   pos: LeisurePosition,
   move: LeisureMove,
@@ -98,20 +105,42 @@ function replyScore(
 ) {
   const next = leisureAfter(pos, move, face);
   if (next.takeGeneralFrom !== null) return -values.hidden.k;
+  const side = pos.turn!;
+  const quiet = !face && quietMove(pos, move) && history.length > 0;
+  const key = leisureKey(next);
+  // Never check a third time into a loss by ruling (perpetual check).
+  if (quiet && lost(leisureRepetition(history, key, side), side))
+    return RULED_OUT;
   const replies = leisureMoves(next);
   if (!replies.length) return 10000;
+  const seen = quiet ? [...history, key] : [];
   let loss = 0;
   for (const reply of replies) {
     if (reply.from !== reply.to && next.board[reply.to]) {
       loss = Math.max(loss, gain(next, reply.to));
     }
+    // The ruling usually falls on the move that evades the check, so a
+    // check that lets the other side complete the cycle loses as well.
+    if (
+      quiet &&
+      quietMove(next, reply) &&
+      lost(
+        leisureRepetition(
+          seen,
+          leisureKey(leisureAfter(next, reply, null)),
+          next.turn!,
+        ),
+        side,
+      )
+    )
+      return RULED_OUT;
   }
   const check = leisureCheck(next, next.turn);
   // Break quiet shuttles without giving up a piece to do so. A reveal
-  // or capture can never repeat a previous position.
-  const repeats =
-    !face && !pos.board[move.to] && history.includes(leisureKey(next));
-  return (check ? 8 : 0) - loss * 0.94 - (repeats ? 9 : 0);
+  // or capture can never repeat a previous position. A check that only
+  // repeats a position is no threat, so it earns nothing.
+  const repeats = quiet && history.includes(key);
+  return (check && !repeats ? 8 : 0) - loss * 0.94 - (repeats ? 9 : 0);
 }
 
 /** One reply deep. Average hypothetical reveals from the public inventory,
@@ -148,19 +177,7 @@ export function chooseLeisureMove(
           (sum, face) => sum + replyScore(pos, move, face, history),
           0,
         ) / samples.length;
-    } else {
-      score += replyScore(pos, move, null, history);
-      // Never repeat a check into a loss by ruling.
-      if (!pos.board[to] && !pos.down[to] && history.length) {
-        const ruling = leisureRepetition(
-          history,
-          leisureKey(leisureAfter(pos, move, null)),
-          pos.turn,
-        );
-        if (ruling && ruling.winner !== 'draw' && ruling.winner !== pos.turn)
-          score -= 10000;
-      }
-    }
+    } else score += replyScore(pos, move, null, history);
     if (score > high) {
       best = move;
       high = score;
