@@ -1293,17 +1293,37 @@ html:lang(vi) .club-dialog {
     transform: translate(-4px, -62px);
   }
 }
+/* Percentages of the fan's 340 × 199 painting. */
+.club-flock,
+.club-bird,
+.club-bird span,
+.club-bird svg {
+  position: absolute;
+}
 .club-flock {
-  transform: translate(134px, 120px);
+  inset: 0;
+  transform: translate(39.412%, 60.302%);
   animation: club-flight var(--club-time) linear infinite;
 }
-.club-wing-l,
-.club-wing-r {
-  transform-origin: 0 0;
-  animation: club-wing 1.36s ease-in-out var(--wing-phase, 0s) infinite;
+.club-bird {
+  width: 5.882%;
+  height: 6.03%;
+}
+.club-bird span,
+.club-bird svg {
+  inset: 0;
+}
+.club-bird svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: #352a21;
+}
+.club-wing-l {
+  animation: club-wing 13.6s ease-in-out var(--wing-phase) infinite;
 }
 .club-wing-r {
-  --mirror: -1;
+  animation: club-wing-r 13.6s ease-in-out var(--wing-phase) infinite;
 }
 @keyframes club-fan-turn {
   0%,
@@ -1323,87 +1343,543 @@ html:lang(vi) .club-dialog {
 }
 @keyframes club-flight {
   0% {
-    transform: translate(133px, 119px);
+    transform: translate(39.118%, 59.799%);
     opacity: 0.98;
   }
   16% {
-    transform: translate(170px, 108px);
+    transform: translate(50%, 54.271%);
     opacity: 1;
   }
   27% {
-    transform: translate(196px, 99px);
+    transform: translate(57.647%, 49.749%);
     opacity: 0.92;
   }
   38% {
-    transform: translate(220px, 86px);
+    transform: translate(64.706%, 43.216%);
     opacity: 0;
   }
   39%,
   79% {
-    transform: translate(91px, 144px);
+    transform: translate(26.765%, 72.362%);
     opacity: 0;
   }
   90% {
-    transform: translate(111px, 130px);
+    transform: translate(32.647%, 65.327%);
     opacity: 0.88;
   }
   100% {
-    transform: translate(133px, 119px);
+    transform: translate(39.118%, 59.799%);
     opacity: 0.98;
   }
 }
+/* Ten wing beats per loop. A page that listens for animationiteration
+   (React does) wakes the main thread on every loop of every animation. */
 @keyframes club-wing {
   0%,
   100% {
-    transform: rotate(calc(5deg * var(--mirror, 1)));
+    transform: rotate(5deg);
   }
-  19% {
-    transform: rotate(calc(-38deg * var(--mirror, 1)));
+  1.9% {
+    transform: rotate(-38deg);
   }
-  39% {
-    transform: rotate(calc(11deg * var(--mirror, 1)));
+  3.9% {
+    transform: rotate(11deg);
   }
-  56% {
-    transform: rotate(calc(-23deg * var(--mirror, 1)));
+  5.6% {
+    transform: rotate(-23deg);
   }
-  76% {
-    transform: rotate(calc(2deg * var(--mirror, 1)));
+  7.6% {
+    transform: rotate(2deg);
+  }
+  10% {
+    transform: rotate(5deg);
+  }
+  11.9% {
+    transform: rotate(-38deg);
+  }
+  13.9% {
+    transform: rotate(11deg);
+  }
+  15.6% {
+    transform: rotate(-23deg);
+  }
+  17.6% {
+    transform: rotate(2deg);
+  }
+  20% {
+    transform: rotate(5deg);
+  }
+  21.9% {
+    transform: rotate(-38deg);
+  }
+  23.9% {
+    transform: rotate(11deg);
+  }
+  25.6% {
+    transform: rotate(-23deg);
+  }
+  27.6% {
+    transform: rotate(2deg);
+  }
+  30% {
+    transform: rotate(5deg);
+  }
+  31.9% {
+    transform: rotate(-38deg);
+  }
+  33.9% {
+    transform: rotate(11deg);
+  }
+  35.6% {
+    transform: rotate(-23deg);
+  }
+  37.6% {
+    transform: rotate(2deg);
+  }
+  40% {
+    transform: rotate(5deg);
+  }
+  41.9% {
+    transform: rotate(-38deg);
+  }
+  43.9% {
+    transform: rotate(11deg);
+  }
+  45.6% {
+    transform: rotate(-23deg);
+  }
+  47.6% {
+    transform: rotate(2deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+  51.9% {
+    transform: rotate(-38deg);
+  }
+  53.9% {
+    transform: rotate(11deg);
+  }
+  55.6% {
+    transform: rotate(-23deg);
+  }
+  57.6% {
+    transform: rotate(2deg);
+  }
+  60% {
+    transform: rotate(5deg);
+  }
+  61.9% {
+    transform: rotate(-38deg);
+  }
+  63.9% {
+    transform: rotate(11deg);
+  }
+  65.6% {
+    transform: rotate(-23deg);
+  }
+  67.6% {
+    transform: rotate(2deg);
+  }
+  70% {
+    transform: rotate(5deg);
+  }
+  71.9% {
+    transform: rotate(-38deg);
+  }
+  73.9% {
+    transform: rotate(11deg);
+  }
+  75.6% {
+    transform: rotate(-23deg);
+  }
+  77.6% {
+    transform: rotate(2deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+  81.9% {
+    transform: rotate(-38deg);
+  }
+  83.9% {
+    transform: rotate(11deg);
+  }
+  85.6% {
+    transform: rotate(-23deg);
+  }
+  87.6% {
+    transform: rotate(2deg);
+  }
+  90% {
+    transform: rotate(5deg);
+  }
+  91.9% {
+    transform: rotate(-38deg);
+  }
+  93.9% {
+    transform: rotate(11deg);
+  }
+  95.6% {
+    transform: rotate(-23deg);
+  }
+  97.6% {
+    transform: rotate(2deg);
   }
 }
-.club-run {
-  opacity: 0;
-  stroke: #f3ffff;
-  stroke-width: 3.4;
-  stroke-dasharray: 19 120;
-  stroke-dashoffset: 21;
+@keyframes club-wing-r {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  1.9% {
+    transform: rotate(38deg);
+  }
+  3.9% {
+    transform: rotate(-11deg);
+  }
+  5.6% {
+    transform: rotate(23deg);
+  }
+  7.6% {
+    transform: rotate(-2deg);
+  }
+  10% {
+    transform: rotate(-5deg);
+  }
+  11.9% {
+    transform: rotate(38deg);
+  }
+  13.9% {
+    transform: rotate(-11deg);
+  }
+  15.6% {
+    transform: rotate(23deg);
+  }
+  17.6% {
+    transform: rotate(-2deg);
+  }
+  20% {
+    transform: rotate(-5deg);
+  }
+  21.9% {
+    transform: rotate(38deg);
+  }
+  23.9% {
+    transform: rotate(-11deg);
+  }
+  25.6% {
+    transform: rotate(23deg);
+  }
+  27.6% {
+    transform: rotate(-2deg);
+  }
+  30% {
+    transform: rotate(-5deg);
+  }
+  31.9% {
+    transform: rotate(38deg);
+  }
+  33.9% {
+    transform: rotate(-11deg);
+  }
+  35.6% {
+    transform: rotate(23deg);
+  }
+  37.6% {
+    transform: rotate(-2deg);
+  }
+  40% {
+    transform: rotate(-5deg);
+  }
+  41.9% {
+    transform: rotate(38deg);
+  }
+  43.9% {
+    transform: rotate(-11deg);
+  }
+  45.6% {
+    transform: rotate(23deg);
+  }
+  47.6% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+  51.9% {
+    transform: rotate(38deg);
+  }
+  53.9% {
+    transform: rotate(-11deg);
+  }
+  55.6% {
+    transform: rotate(23deg);
+  }
+  57.6% {
+    transform: rotate(-2deg);
+  }
+  60% {
+    transform: rotate(-5deg);
+  }
+  61.9% {
+    transform: rotate(38deg);
+  }
+  63.9% {
+    transform: rotate(-11deg);
+  }
+  65.6% {
+    transform: rotate(23deg);
+  }
+  67.6% {
+    transform: rotate(-2deg);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+  71.9% {
+    transform: rotate(38deg);
+  }
+  73.9% {
+    transform: rotate(-11deg);
+  }
+  75.6% {
+    transform: rotate(23deg);
+  }
+  77.6% {
+    transform: rotate(-2deg);
+  }
+  80% {
+    transform: rotate(-5deg);
+  }
+  81.9% {
+    transform: rotate(38deg);
+  }
+  83.9% {
+    transform: rotate(-11deg);
+  }
+  85.6% {
+    transform: rotate(23deg);
+  }
+  87.6% {
+    transform: rotate(-2deg);
+  }
+  90% {
+    transform: rotate(-5deg);
+  }
+  91.9% {
+    transform: rotate(38deg);
+  }
+  93.9% {
+    transform: rotate(-11deg);
+  }
+  95.6% {
+    transform: rotate(23deg);
+  }
+  97.6% {
+    transform: rotate(-2deg);
+  }
+}
+/* Each moving layer is a box over the whole painting. */
+.club-glow,
+.club-ring,
+.club-mists,
+.club-mist,
+.club-lamp {
+  position: absolute;
+  inset: 0;
+}
+/* Percentages of the chip's 257 × 199 painting; see Wires. */
+.club-circuit,
+.club-circuit-turn {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+.club-circuit {
+  transform: translate(80.156%, 64.824%) rotate(13.751deg) scale(0.94);
+}
+.club-circuit-turn {
+  transform: rotate(-90deg);
+}
+.club-wire {
+  position: absolute;
+  width: 8.949%;
   filter: drop-shadow(0 0 1.8px #60f1ff) drop-shadow(0 0 3px #30c7ff);
-  animation: club-pulse var(--club-time) linear 0s infinite;
+}
+.club-wire-22 {
+  height: 23.116%;
+}
+.club-wire-29 {
+  height: 26.633%;
+}
+.club-wire > span {
+  position: absolute;
+  inset: 0;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 23 46'%3E%3Cpath d='M0 0L11 12V34' fill='none' stroke='%23fff' stroke-width='3.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    0 0 / 100% 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 23 46'%3E%3Cpath d='M0 0L11 12V34' fill='none' stroke='%23fff' stroke-width='3.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    0 0 / 100% 100%;
+}
+.club-wire-29 > span {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 23 53'%3E%3Cpath d='M0 0L11 12V41' fill='none' stroke='%23fff' stroke-width='3.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 23 53'%3E%3Cpath d='M0 0L11 12V41' fill='none' stroke='%23fff' stroke-width='3.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.club-spark {
+  position: absolute;
+  left: 16.522%;
+  top: 1.442%;
+  width: 19.13%;
+  height: 23.202%;
+  border-radius: 99px;
+  background: #f3ffff;
+  opacity: 0;
+  animation: club-spark-22 var(--club-time) linear infinite;
+}
+.club-spark-back {
+  animation-name: club-spark-22-back;
+}
+.club-wire-29 .club-spark {
+  top: 0;
+  height: 22.647%;
+  animation-name: club-spark-29;
+}
+.club-wire-29 .club-spark-back {
+  animation-name: club-spark-29-back;
 }
 .club-glow,
 .club-ring {
   opacity: 0;
   animation: club-core var(--club-time) ease-in-out infinite;
 }
-.club-ring {
+.club-ring circle {
   filter: drop-shadow(0 0 4px #62f4ff);
 }
-@keyframes club-pulse {
+/* Generated: the light is a round-ended dash 19% of a trace long. Its
+   centre runs from -11.5% to 111.5% of the trace and it turns as it
+   passes the corner. */
+@keyframes club-spark-22 {
   0% {
     opacity: 0;
-    stroke-dashoffset: 21;
+    transform: translate(-67.604%, -30.404%) rotate(-42.51deg);
   }
   0.65% {
     opacity: 1;
-    stroke-dashoffset: 8;
+    transform: translate(8.818%, 3.966%) rotate(-42.51deg);
+  }
+  2.141% {
+    opacity: 1;
+    transform: translate(194.153%, 87.317%) rotate(-42.51deg);
+  }
+  2.59% {
+    opacity: 1;
+    transform: translate(250%, 112.433%) rotate(-21.255deg);
+  }
+  3.039% {
+    opacity: 1;
+    transform: translate(250%, 146.505%) rotate(0deg);
   }
   5% {
     opacity: 1;
-    stroke-dashoffset: -84;
+    transform: translate(250%, 295.249%) rotate(0deg);
   }
   6%,
   100% {
     opacity: 0;
-    stroke-dashoffset: -102;
+    transform: translate(250%, 359.807%) rotate(0deg);
+  }
+}
+@keyframes club-spark-22-back {
+  0% {
+    opacity: 0;
+    transform: translate(250%, 359.807%) rotate(0deg);
+  }
+  0.65% {
+    opacity: 1;
+    transform: translate(250%, 313.182%) rotate(0deg);
+  }
+  2.847% {
+    opacity: 1;
+    transform: translate(250%, 146.505%) rotate(0deg);
+  }
+  3.297% {
+    opacity: 1;
+    transform: translate(250%, 112.433%) rotate(-21.255deg);
+  }
+  3.746% {
+    opacity: 1;
+    transform: translate(194.153%, 87.317%) rotate(-42.51deg);
+  }
+  5% {
+    opacity: 1;
+    transform: translate(38.211%, 17.185%) rotate(-42.51deg);
+  }
+  6%,
+  100% {
+    opacity: 0;
+    transform: translate(-67.604%, -30.404%) rotate(-42.51deg);
+  }
+}
+@keyframes club-spark-29 {
+  0% {
+    opacity: 0;
+    transform: translate(-79.967%, -31.979%) rotate(-42.51deg);
+  }
+  0.65% {
+    opacity: 1;
+    transform: translate(10.43%, 4.171%) rotate(-42.51deg);
+  }
+  1.83% {
+    opacity: 1;
+    transform: translate(183.94%, 73.558%) rotate(-42.51deg);
+  }
+  2.279% {
+    opacity: 1;
+    transform: translate(250%, 99.975%) rotate(-21.255deg);
+  }
+  2.728% {
+    opacity: 1;
+    transform: translate(250%, 135.812%) rotate(0deg);
+  }
+  5% {
+    opacity: 1;
+    transform: translate(250%, 317.062%) rotate(0deg);
+  }
+  6%,
+  100% {
+    opacity: 0;
+    transform: translate(250%, 384.963%) rotate(0deg);
+  }
+}
+@keyframes club-spark-29-back {
+  0% {
+    opacity: 0;
+    transform: translate(250%, 384.963%) rotate(0deg);
+  }
+  0.65% {
+    opacity: 1;
+    transform: translate(250%, 335.924%) rotate(0deg);
+  }
+  3.158% {
+    opacity: 1;
+    transform: translate(250%, 135.812%) rotate(0deg);
+  }
+  3.607% {
+    opacity: 1;
+    transform: translate(250%, 99.975%) rotate(-21.255deg);
+  }
+  4.057% {
+    opacity: 1;
+    transform: translate(183.94%, 73.558%) rotate(-42.51deg);
+  }
+  5% {
+    opacity: 1;
+    transform: translate(45.199%, 18.075%) rotate(-42.51deg);
+  }
+  6%,
+  100% {
+    opacity: 0;
+    transform: translate(-79.967%, -31.979%) rotate(-42.51deg);
   }
 }
 @keyframes club-core {
@@ -1422,6 +1898,13 @@ html:lang(vi) .club-dialog {
     opacity: 0.55;
   }
 }
+/* The mist was clipped by its painting, not by its moving box. */
+.club-mists {
+  overflow: hidden;
+}
+.club-mist svg {
+  overflow: visible;
+}
 .club-far {
   opacity: 0.45;
   animation: club-clouds 12.9s ease-in-out -2.8s infinite alternate;
@@ -1432,20 +1915,22 @@ html:lang(vi) .club-dialog {
 }
 .club-lamp {
   opacity: 0;
-  filter: drop-shadow(0 0 3.4px #ffb132) drop-shadow(0 0 1.5px #fff4bd);
   animation: club-lantern var(--club-time) ease-in-out 0s infinite;
+}
+.club-lamp use {
+  filter: drop-shadow(0 0 3.4px #ffb132) drop-shadow(0 0 1.5px #fff4bd);
 }
 @keyframes club-clouds {
   0% {
-    transform: translate(-52px, 4px);
+    transform: translate(-41.6%, 0.978%);
     opacity: 0.2;
   }
   56% {
-    transform: translate(0, -3.8px);
+    transform: translate(0, -0.929%);
     opacity: 0.67;
   }
   100% {
-    transform: translate(47px, 0);
+    transform: translate(37.6%, 0);
     opacity: 0.28;
   }
 }
