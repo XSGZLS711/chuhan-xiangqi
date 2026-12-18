@@ -330,7 +330,16 @@ export class GameRoom extends DurableObject {
     try {
       if (this.leisure)
         this.leisure = applyLeisure(next, this.leisure, player, action, now);
-      else applyAction(next, player, action, now);
+      else {
+        const chosen = room.next?.mode;
+        applyAction(next, player, action, now);
+        // A leisure board chosen at the 准备 table is dealt as the game begins. Its chat
+        // starts afresh after a finished game, as a leisure rematch's does.
+        if (room.ready && !next.ready && chosen && chosen !== 'xiangqi') {
+          this.leisure = dealLeisure(chosen);
+          if (room.result) next.chat = [];
+        }
+      }
     } catch (error) {
       if (error instanceof GameError)
         return { status: error.status, code: error.code };

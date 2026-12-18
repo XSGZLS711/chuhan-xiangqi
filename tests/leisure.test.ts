@@ -4,6 +4,7 @@ import {
   dealLeisure,
   publicLeisure,
   applyLeisure,
+  type LeisureMatch,
 } from '../worker/leisure-room';
 import { chooseLeisureMove, leisureAcceptsDraw } from '../lib/leisure-ai';
 import { leisureRecord, leisureTrial } from '../lib/leisure-record';
@@ -610,7 +611,9 @@ function table(mode: LeisureMode) {
     action: string,
     params: Record<string, unknown> = {},
   ) => {
-    match = applyLeisure(room, match, who, { action, ...params }, 2000);
+    const next = applyLeisure(room, match, who, { action, ...params }, 2000);
+    assert(next, 'still a leisure table');
+    match = next;
     return publicLeisure(match);
   };
   const play = (who: string, from: number, to = from) =>
@@ -832,8 +835,16 @@ for (const mode of ['flip', 'hidden'] as const) {
       send('host', 'respond', { accept: true });
       assert.deepEqual(view().result, { winner: 'draw', reason: 'agreed' });
       assert.throws(() => send('host', 'undo'), GameError);
+      // 再来一局 goes back to the 准备 table; the finished game stays until both are ready.
       send('guest', 'offer-rematch');
-      send('host', 'respond', { accept: true });
+      assert.deepEqual(room.ready, { red: false, black: true });
+      assert.equal(room.offer, null);
+      assert.deepEqual(view().result, { winner: 'draw', reason: 'agreed' });
+      assert.throws(() => send('host', 'respond', { accept: true }), GameError);
+      // Pressed at the same time on the other side: that counts as ready.
+      send('host', 'offer-rematch');
+      assert.equal(room.ready, undefined);
+      assert.equal(room.chat.length, 0);
       assert.equal(room.round, 2);
       assert.equal(room.players.red?.id, 'guest');
       assert.deepEqual(view(), opening);
@@ -847,3 +858,67 @@ for (const mode of ['flip', 'hidden'] as const) {
     },
   );
 }
+
+test('好友房局后在准备桌换玩法：揭棋换成象棋或翻翻棋，换的人算准备，对方准备才开局', () => {
+  for (const chosen of ['xiangqi', 'flip'] as const) {
+    const room = newFriendRoom('switch', { id: 'host', name: 'A' }, 0, 1000);
+    let match: LeisureMatch | null = dealLeisure('hidden', seeded(7));
+    const send = (who: string, action: Record<string, unknown>) =>
+      (match = applyLeisure(room, match!, who, action, 2000));
+    send('guest', { action: 'join', name: 'B' });
+    send('host', { action: 'ready' });
+    send('guest', { action: 'ready' });
+    assert.throws(
+      () => send('host', { action: 'settings', mode: 'flip' }),
+      GameError,
+    );
+    send('host', { action: 'leisure-move', from: 85, to: 84 });
+    send('guest', { action: 'resign' });
+    assert(match!.game.result);
+    send('guest', { action: 'offer-rematch' });
+    assert.deepEqual(room.ready, { red: false, black: true });
+    const terms = {
+      action: 'settings',
+      mode: chosen,
+      clockMinutes: 10,
+      clockByoyomi: 30,
+      undoRule: 'never',
+    };
+    assert.throws(() => send('watch', terms), GameError);
+    assert.throws(() => send('host', { ...terms, clockMinutes: 7 }), GameError);
+    assert.throws(
+      () => send('host', { ...terms, clockIncrement: 5 }),
+      GameError,
+    );
+    assert.throws(() => send('host', { ...terms, mode: 'chess' }), GameError);
+    send('host', terms);
+    // The one who changed it is ready; the other has to see it first.
+    assert.deepEqual(room.ready, { red: true, black: false });
+    assert.equal(room.next?.by, 'red');
+    assert.equal(room.next?.mode, chosen);
+    // A 再来一局 sent before the change arrived does not agree to it.
+    send('guest', { action: 'offer-rematch' });
+    assert.deepEqual(room.ready, { red: true, black: false });
+    assert(match!.game.result, 'the finished game stays on');
+    send('guest', { action: 'chat', text: 'gg' });
+    send('guest', { action: 'ready' });
+    assert.equal(room.ready, undefined);
+    assert.equal(room.next, undefined);
+    // The finished game's chat goes with it, whichever board comes next.
+    assert.equal(room.chat.length, 0);
+    assert.equal(room.round, 2);
+    assert.equal(room.players.red?.id, 'guest');
+    if (chosen === 'xiangqi') {
+      assert.equal(match, null);
+      assert.equal(room.clockMinutes, 10);
+      assert.equal(room.clockByoyomi, 30);
+      assert.equal(room.undoRule, 'never');
+      assert.deepEqual(room.clocks, { red: 600000, black: 600000 });
+    } else {
+      assert.equal(match!.game.position.mode, 'flip');
+      assert.equal(match!.moves.length, 0);
+      assert.equal(room.clockMinutes, 0);
+      assert.equal(room.clockByoyomi, undefined);
+    }
+  }
+});

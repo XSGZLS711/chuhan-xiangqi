@@ -420,7 +420,13 @@ export function startRoomSync(
           if (latest.players.red && latest.players.black) return latest;
           return submit('join', extra);
         }
-        if (!latest.ready || !before.you || latest.ready[before.you])
+        // Nor when the next game changed in between: that 准备 was not given to it.
+        if (
+          !latest.ready ||
+          !before.you ||
+          latest.ready[before.you] ||
+          JSON.stringify(latest.next) !== JSON.stringify(before.next)
+        )
           return latest;
         return submit('ready');
       }
