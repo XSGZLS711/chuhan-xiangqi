@@ -477,39 +477,6 @@
     white-space: normal;
   }
 }
-/* Three soft dots while the engine is choosing a reply. */
-.thinking-dots {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: 6px;
-  vertical-align: middle;
-}
-.thinking-dots > i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: thinking-dot 1.2s ease-in-out infinite;
-}
-.thinking-dots > i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.thinking-dots > i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes thinking-dot {
-  0%,
-  80%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.35;
-  }
-  40% {
-    transform: translateY(-3px);
-    opacity: 1;
-  }
-}
-
 /* Landscape tablets and desktops: the side column is tight, so the analysis card is too. */
 @media (min-aspect-ratio: 23/20) and (min-width: 760px) and (min-height: 501px) {
   .app-shell.ai-room .ai-status-line {
