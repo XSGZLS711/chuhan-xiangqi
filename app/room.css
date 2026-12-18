@@ -59,50 +59,60 @@
   }
   .in-room .player-seat > .player-bar .player-clock {
     grid-area: clock;
-    justify-self: start;
+    justify-self: end;
     margin: 0;
     line-height: 1.1;
   }
-  /* A running clock is a pill: the game time by an hourglass, the move time or byoyomi by
-     a stopwatch beside it. */
+  /* A running clock is large: the game time by an hourglass, the move time or byoyomi by
+     a stopwatch in small type under it, both toward the end of the row. */
   .in-room .player-seat > .player-bar .player-clock.timed-clock {
-    display: inline-flex;
+    display: grid;
+    grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 4px;
-    justify-self: start;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--success) 13%, var(--card));
+    justify-items: end;
+    column-gap: 5px;
+    row-gap: 1px;
+    justify-self: end;
+    padding: 0;
     color: var(--foreground);
     font-family: inherit;
-    font-size: 15px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: 0;
     opacity: 1;
   }
+  /* The last half minute is red here too, with the ring round the avatar. */
+  .in-room .player-seat > .player-bar .player-clock.timed-clock.low-time {
+    color: #e5533d;
+  }
   .in-room .player-clock .clock-icon {
     display: block;
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     opacity: 0.65;
   }
   .in-room .player-clock .clock-extra {
+    grid-column: 1 / -1;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin-left: 4px;
-    padding-left: 8px;
-    border-left: 1px solid var(--border);
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.75;
+  }
+  .in-room .player-clock .clock-extra .clock-icon {
+    width: 13px;
+    height: 13px;
   }
   .in-room
     .board-stage
     + .player-seat
     > .player-bar
     .player-clock.player-clock {
-    justify-self: end;
+    grid-template-columns: auto 1fr;
+    justify-self: start;
+    justify-items: start;
   }
   .in-room .player-seat > .player-bar .captured-tray {
     grid-area: tray;
@@ -120,21 +130,18 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The seats keep to the top and the bottom, the board between them at the height its
-     width needs. */
+  /* The seats hug the board in every game, the three together in the middle of the
+     screen (Lucian, 2026-12-17). Speech comes out beside the avatar, so it needs no room
+     above or below. */
   .in-room .play-column {
     container-type: inline-size;
-    justify-content: space-between;
-  }
-  /* The AI needs no space for speech bubbles. Keep its seats close to the board. */
-  .in-room.ai-room .play-column {
     justify-content: center;
   }
   .in-room .play-column > .board-stage {
     flex: 0 1 calc(100cqw / 0.9 + 4px);
   }
   .in-room .play-column > .player-seat:first-child {
-    padding: 4px 2px 26px;
+    padding: 4px 2px 8px;
   }
   .dock-chat-button.unread::after {
     content: '';
@@ -147,15 +154,10 @@
     background: var(--primary);
     box-shadow: 0 0 0 2px var(--background);
   }
-  /* The player's own seat, under the board at the right: the top seat mirrored. */
+  /* The player's own seat, under the board at the right: the top seat mirrored, its clock
+     at the left end. */
   .in-room .play-column > .board-stage + .player-seat {
-    padding: 26px 2px 4px;
-  }
-  .in-room.ai-room .play-column > .player-seat:first-child {
-    padding-bottom: 8px;
-  }
-  .in-room.ai-room .play-column > .board-stage + .player-seat {
-    padding-top: 8px;
+    padding: 8px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -163,6 +165,25 @@
       'tray tray tray'
       'extra name avatar'
       'extra clock avatar';
+  }
+  /* A friend's seat has nothing at the end: the clock goes there, the game time large and
+     the move time or byoyomi small under it (Lucian, 2026-12-18: the time beside the name
+     was crowded). The top seat's at the right end, the player's own at the left. */
+  .in-room:not(.ai-room) .player-seat > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'avatar name clock'
+      'tray tray tray';
+  }
+  .in-room:not(.ai-room)
+    .play-column
+    > .board-stage
+    + .player-seat
+    > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'tray tray tray'
+      'clock name avatar';
   }
   .in-room
     .play-column
@@ -181,8 +202,9 @@
     justify-content: flex-end;
   }
 
-  /* Speech comes out under the top seat and over the bottom one, past the captured
-     pieces, so it never hides them. */
+  /* On a landscape phone speech comes out under the left seat and over the right one, past
+     the captured pieces, so it never hides them. Upright, it comes out beside the avatar
+     (below). */
   .in-room .player-seat > .player-bar > .avatar-bubble {
     left: 0;
     right: auto;
@@ -198,6 +220,43 @@
     top: auto;
     bottom: calc(100% + 6px);
     border-radius: 12px 12px 2px 12px;
+  }
+}
+/* Wherever the seats are rows over and under the board (all but a landscape phone's side
+   columns), speech comes out beside the avatar, over the name and the clock for the five
+   seconds it shows (Lucian, 2026-12-17): the top seat's to the right of its avatar, the
+   bottom seat's to the left. Placed in the grid area the name, the clock and the free end
+   of the row share, it never reaches the board or the captured pieces. */
+@media (max-width: 660px) and (orientation: portrait),
+  (max-width: 660px) and (min-height: 501px),
+  (max-width: 660px) and (pointer: fine),
+  (max-width: 479px),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .in-room .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name / name / clock / extra;
+    left: 0;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    min-height: 100%;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    border-radius: 2px 12px 12px 12px;
+  }
+  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name / extra / clock / name;
+    left: auto;
+    right: 0;
+    top: 50%;
+    bottom: auto;
+    border-radius: 12px 2px 12px 12px;
+  }
+  /* A friend's seat is one row with the clock at its far end (above): speech covers only
+     the name, so the time stays in sight. */
+  .in-room:not(.ai-room) .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
@@ -576,9 +635,15 @@
 }
 
 /* ==========================================================================
-   准备: until the first game starts the board is bare, with the time control
-   on a card, 准备 and 邀请 under it, and a red 已准备 stamp on the half of each
-   player who has pressed it (the opponent's above the card, one's own below).
+   准备: until the first game starts the board is bare. One small dark window
+   sits on it, with what the game will be, 准备 and 邀请, and a red 已准备 stamp
+   lands on the half of each player who has pressed it (the opponent's above
+   the window, one's own below).
+
+   The window is the same in a friend room (`readyStage` in app/page.tsx) and
+   at a leisure table (`ReadyTable` in components/leisure-friend.tsx), so its
+   look is written once, here, for both. tests/leisure-friend.test.mjs compares
+   the two as drawn.
    ========================================================================== */
 .in-room .ready-stage {
   position: absolute;
@@ -596,91 +661,192 @@
 .in-room .ready-stage > * {
   pointer-events: auto;
 }
-.in-room .ready-card {
-  width: 80cqw;
-  max-width: 420px;
-  padding: 3cqw 3.5cqw 3.5cqw;
-  display: grid;
-  justify-items: center;
-  gap: 2.4cqw;
-  color: #4a3826;
-  background: #f7f1e5;
-  border: 1px solid #d9c7a6;
-  border-radius: 10px;
+.leisure-card,
+.ready-card {
+  width: min(86vw, 288px);
+  flex: none;
+  border-radius: 16px;
+  padding: 14px;
   box-shadow:
-    inset 0 0 0 4px #f7f1e5,
-    inset 0 0 0 5px #e2d3b6,
-    0 6px 18px #3e281533;
-  animation: ready-card-in 0.32s var(--ease-out) both;
+    0 7px 25px #200e033d,
+    inset 0 0 0 1px #6e664b,
+    inset 0 0 0 4px #272b25,
+    inset 0 0 0 5px #eee5c416;
+  background:
+    radial-gradient(ellipse at 50% 0%, #343d32, transparent 85%), #242a24;
+  color: #e9dfcd;
+  text-align: center;
 }
-.in-room .ready-card h2 {
-  margin: 0;
-  padding: 3px 26px;
-  font-size: clamp(14px, 4.2cqw, 19px);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  border: 1px solid #cdb68c;
-  border-radius: 3px;
-  background: #fbf6ec;
-  /* The plaque's two pointed ends. */
-  clip-path: polygon(
-    10px 0,
-    calc(100% - 10px) 0,
-    100% 50%,
-    calc(100% - 10px) 100%,
-    10px 100%,
-    0 50%
-  );
-}
-.in-room .ready-terms {
-  width: 100%;
-  margin: 0;
-  padding: 3.4cqw 2cqw;
-  display: grid;
-  gap: 1.2cqw;
-  justify-items: center;
-  font-size: clamp(13px, 4cqw, 17px);
-  font-variant-numeric: tabular-nums;
-  background: #ece3d2;
-  border-radius: 4px;
-}
-.in-room .ready-actions {
-  width: 86cqw;
-  max-width: 460px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6cqw;
-}
-.in-room .ready-button {
-  min-height: 42px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 2px solid #c99a55;
+.leisure-card h2,
+.ready-card h2 {
   font:
-    600 clamp(15px, 4.6cqw, 20px) / 1.2 'Songti SC',
-    'STSong',
+    600 17px/1.55 'Songti SC',
+    STSong,
+    'Noto Serif CJK SC',
     serif;
-  letter-spacing: 0.12em;
-  color: #5b3a17;
-  background: linear-gradient(#fdebc0, #edc983);
-  box-shadow:
-    inset 0 1px 0 #fff8e4,
-    0 3px 6px #3e281540;
+  margin: 1px 0;
+  letter-spacing: 0.06em;
+}
+.leisure-ready .leisure-card .leisure-actions,
+.ready-card .ready-actions {
+  display: flex;
+  margin-top: 12px;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.leisure-card .leisure-actions button,
+.ready-card .ready-button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 45px;
+  border: 0;
+  border-radius: 10px;
+  padding: 5px;
+  font: inherit;
+  touch-action: manipulation;
   cursor: pointer;
 }
-html:not(:lang(zh)) .in-room .ready-button {
+.leisure-card .leisure-actions .leisure-prepare,
+.ready-card .ready-button {
+  background: linear-gradient(163deg, #c4604a, #943f30);
+  box-shadow:
+    inset 0 0 0 1px #d8836866,
+    0 2px 7px #1a141347;
+  color: #fff4e0;
+}
+.leisure-card .leisure-actions .leisure-invite,
+.ready-card .ready-invite {
+  background: #30372e;
+  box-shadow: inset 0 0 0 1px #545746;
+  color: #efe5cd;
+}
+.leisure-card .leisure-actions button:disabled,
+.ready-card .ready-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+html:not(:lang(zh)) .leisure-card h2,
+html:not(:lang(zh)) .ready-card h2 {
+  font: 600 15px/1.3 sans-serif;
   letter-spacing: 0;
 }
-.in-room .ready-button:active:not(:disabled) {
-  transform: translateY(1px);
+html:not(:lang(zh)) .leisure-card .leisure-actions,
+html:not(:lang(zh)) .ready-card .ready-actions {
+  font-size: 14px;
 }
-.in-room .ready-button:disabled {
+@media (max-height: 500px) and (orientation: landscape) {
+  .leisure-ready .leisure-card,
+  .ready-card {
+    width: min(46vw, 268px);
+    padding: 9px;
+  }
+  .leisure-ready .leisure-card .leisure-actions,
+  .ready-card .ready-actions {
+    margin-top: 5px;
+    font-size: 14px;
+  }
+}
+/* A friend room also says what was agreed when the table was set: the time control and
+   the rule for taking back, as small tags under the name. */
+.ready-terms {
+  margin: 5px 0 1px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: #d8c4a1;
+}
+.ready-terms > span {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #ffffff0b;
+  box-shadow: inset 0 0 0 1px #ffffff17;
+}
+/* The next game is chosen on the card itself (components/next-game.tsx): the three boards
+   as one segmented row, and a 象棋 game's terms as tags that open their choices. */
+.next-modes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.next-modes > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin: 8px 0 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: #0000003d;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+}
+.next-modes button {
+  min-width: 0;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  padding: 2px 4px;
+  background: transparent;
+  color: #d8c4a1b8;
+  font: inherit;
+  font-size: 14px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.next-modes button[aria-pressed='true'] {
+  background: #3b4238;
+  box-shadow: inset 0 0 0 1px #dcc08b55;
+  color: #f4e9d8;
+  font-weight: 600;
+}
+.next-modes button:disabled {
   cursor: default;
-  opacity: 1;
-  color: #857a6c;
-  border-color: #b9ae9f;
-  background: linear-gradient(#ebe5dc, #d3cabd);
-  box-shadow: inset 0 1px 0 #f7f3ee;
+}
+.ready-terms .next-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.ready-terms .next-terms > span {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #ffffff0b;
+  box-shadow: inset 0 0 0 1px #dcc08b40;
+}
+.ready-terms .next-changed {
+  background: #c4523e40;
+  box-shadow: inset 0 0 0 1px #d8836855;
+  color: #f3c7b8;
+}
+.leisure-ready .leisure-card,
+.ready-card {
+  animation: ready-card-in 0.32s var(--ease-out) both;
+}
+/* Both ready: the window goes and the two stamps stand alone until the deal, as at a
+   leisure table. It keeps its box, which holds each stamp on its own half. */
+.ready-card[data-done] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.16s ease-in,
+    visibility 0s 0.16s;
 }
 @keyframes ready-card-in {
   from {
@@ -688,34 +854,26 @@ html:not(:lang(zh)) .in-room .ready-button {
     transform: translateY(10px) scale(0.97);
   }
 }
-/* A seal pressed onto the board: red, its edges worn, a little askew. Hidden, it keeps
-   its place so nothing moves when it lands. */
+/* A seal pressed onto the board: red line work, a little askew, the same seal as a leisure
+   table's (.leisure-seal in app/leisure.css). Hidden, it keeps its place so nothing moves
+   when it lands. */
 .in-room .ready-stamp {
   visibility: hidden;
-  padding: 0.5cqw 4cqw 0.2cqw;
-  font-family: 'Chuhan Pieces', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
-  font-size: clamp(22px, 8cqw, 40px);
-  line-height: 1.2;
-  letter-spacing: 0.12em;
+  padding: 5px 9px 4px;
+  color: #972d1c;
+  font:
+    27px/1.1 'Chuhan Pieces',
+    serif;
   white-space: nowrap;
-  color: #fff4ea;
-  background: #c62a1f;
-  border-radius: 4px;
-  box-shadow:
-    inset 0 0 0 3px #c62a1f,
-    inset 0 0 0 5px #ffe6dccc;
-  transform: rotate(-5deg);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.75'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E")
-    0 0 / 120px 60px;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.75'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E")
-    0 0 / 120px 60px;
+  letter-spacing: 0.07em;
+  border: 2px solid;
+  outline: 1px solid;
+  outline-offset: -5px;
+  border-radius: 7px;
+  transform: rotate(-9deg);
 }
 html:not(:lang(zh)) .in-room .ready-stamp {
-  font-family: 'Songti SC', 'STSong', serif;
-  font-weight: 700;
-  font-size: clamp(16px, 5.6cqw, 28px);
-  line-height: 1.45;
-  letter-spacing: 0.04em;
+  font: 600 18px/1.35 sans-serif;
 }
 .in-room .ready-stamp.shown {
   visibility: visible;
@@ -727,12 +885,252 @@ html:not(:lang(zh)) .in-room .ready-stamp {
     transform: scale(1.9) rotate(-14deg);
   }
 }
+/* Three soft dots while the engine is choosing a reply, or a friend their move. */
+.thinking-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.thinking-dots > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: thinking-dot 1.2s ease-in-out infinite;
+}
+.thinking-dots > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.thinking-dots > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes thinking-dot {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+/* A friend room: 思考中 after the name of the friend to move, beside the ring round their
+   avatar (components/turn-ring.tsx). */
+.seat-thinking {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 225, 175, 0.12);
+  color: #efd5a2;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  animation: seat-thinking-in 0.3s ease-out;
+}
+.seat-thinking > .thinking-dots {
+  margin-left: 5px;
+}
+@keyframes seat-thinking-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+/* The ring takes the place of the slow light round the avatar (app/polish.css). The time
+   arc drains clockwise from the top; with no clock a quarter arc circles instead, turned on
+   the compositor. */
+.active-player .player-avatar.ringed::after {
+  display: none;
+}
+.player-avatar > .turn-ring {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+.turn-ring > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.turn-ring circle {
+  fill: none;
+  stroke-width: 6;
+}
+.turn-ring-track {
+  stroke: rgba(255, 236, 200, 0.13);
+}
+.turn-ring-arc {
+  stroke: #e8b85c;
+  stroke-linecap: round;
+}
+.turn-ring.low .turn-ring-arc {
+  stroke: #e5533d;
+}
+.turn-ring.low {
+  animation: turn-ring-beat 1s ease-in-out infinite;
+}
+.turn-ring.untimed {
+  animation: turn-ring-orbit 2.8s linear infinite;
+}
+@keyframes turn-ring-beat {
+  50% {
+    transform: rotate(-90deg) scale(1.07);
+  }
+}
+@keyframes turn-ring-orbit {
+  to {
+    transform: rotate(270deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-ring.low,
+  .turn-ring.untimed,
+  .thinking-dots > i,
+  .seat-thinking {
+    animation: none;
+  }
+  /* A still quarter arc would read as a quarter of the time left. */
+  .turn-ring.untimed .turn-ring-arc {
+    stroke-dasharray: none;
+  }
+}
+/* On the narrowest phones only the dots say a friend is thinking in the longer languages,
+   so the name keeps its room. */
+@media (max-width: 379px) {
+  html:not(:lang(zh)) .seat-thinking {
+    padding-inline: 7px;
+  }
+  html:not(:lang(zh)) .seat-thinking > .seat-thinking-text {
+    display: none;
+  }
+  html:not(:lang(zh)) .seat-thinking > .thinking-dots {
+    margin-left: 0;
+  }
+}
+
 /* No clock before the game starts; the card says the time control. */
 .in-room .player-clock.before-start {
   visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  .in-room :is(.ready-card, .ready-stamp.shown) {
+  .ready-card,
+  .in-room .ready-stamp.shown,
+  .leisure-ready .leisure-card,
+  .leisure-ready .leisure-seal {
     animation: none;
+  }
+}
+
+/* The small window: a line and two buttons, the same in every kind of game — a
+   confirmation (认输, 离开), a request received (提和, 悔棋). Windows with a form (建房, the
+   AI's settings) keep the large dialog with its title on the left. */
+.leisure-dialog-body[data-slot='dialog-content'],
+.small-window[data-slot='dialog-content'],
+.small-window[data-slot='alert-dialog-content'] {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: min(89%, 355px);
+  max-width: 100%;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: #262b26;
+  color: #efe5cd;
+  border: 1px solid #454b40;
+  border-radius: 18px;
+  padding: 20px;
+  text-align: center;
+  font:
+    14px/1.6 'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+.leisure-dialog-body [data-slot='dialog-title'],
+.small-window [data-slot='dialog-title'],
+.small-window [data-slot='alert-dialog-title'] {
+  font:
+    600 20px/1.35 'Songti SC',
+    STSong,
+    serif;
+  color: #f3e7d2;
+  margin: 0 21px;
+}
+.leisure-dialog-body [data-slot='dialog-description'],
+.small-window [data-slot='dialog-description'],
+.small-window [data-slot='alert-dialog-description'] {
+  font-size: 14px;
+  color: #d9cfbb;
+}
+.leisure-dialog-body .dialog-x,
+.small-window .dialog-x {
+  top: 8px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+}
+.leisure-actions button,
+.window-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  touch-action: manipulation;
+  font: inherit;
+  cursor: pointer;
+}
+.leisure-actions button:disabled,
+.window-actions button:disabled {
+  opacity: 0.45;
+}
+.leisure-actions,
+.window-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.leisure-actions button,
+.window-actions button {
+  min-width: 0;
+  flex: 1;
+  padding: 5px;
+  background: #30372e;
+  box-shadow: inset 0 0 0 1px #545746;
+  color: #efe5cd;
+}
+.leisure-actions button:last-child,
+.window-actions button:last-child {
+  background: linear-gradient(163deg, #c4604a, #943f30);
+  box-shadow:
+    inset 0 0 0 1px #d8836866,
+    0 2px 7px #1a141347;
+}
+.leisure-actions button:hover,
+.window-actions button:hover {
+  filter: brightness(1.09);
+}
+@supports not (translate: -50% -50%) {
+  .small-window[data-slot='dialog-content'],
+  .small-window[data-slot='alert-dialog-content'] {
+    transform: translate(-50%, -50%);
   }
 }

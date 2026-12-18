@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -25,6 +26,7 @@ import {
   undoPlies,
   leisureRemaining,
   leisureTargets,
+  leisureThreat,
   newLeisure,
   playLeisure,
   resignLeisure,
@@ -51,7 +53,14 @@ import CapturedTray from './captured-tray';
 import { LeisureBubble, useLeisureChat } from './leisure-chat';
 import type { ChatMessage } from '@/lib/quick-chat';
 import type { MoveStyle } from '@/lib/motion';
-import type { SoundKind } from '@/lib/presentation';
+import {
+  checkEffect,
+  effectDuration,
+  STAMP_TIMING,
+  stampDelay,
+  type BoardEffect,
+  type SoundKind,
+} from '@/lib/presentation';
 import { zhMessages } from '@/lib/locales/zh';
 import { BoardLines } from './chess-board';
 import { useLocale } from '@/lib/use-locale';
@@ -62,10 +71,13 @@ import LeisureTrial from './leisure-trial';
 import LeisureBoard, {
   BanqiLines,
   leisureMotion,
+  TAKEN_MS,
   useWideBoard,
+  type LeisureTaken,
 } from './leisure-board';
 import LeisureDialog, { type LeisurePanel } from './leisure-dialog';
 import LeisureResult from './leisure-result';
+import { useArriving } from './capture-flight';
 import '@/app/leisure.css';
 
 type TableProps = {
@@ -157,6 +169,9 @@ export default function LeisureTable({
   const seat = room?.you ?? 'red';
   const human = displayed ? leisureSide(displayed.first, seat) : local!.human;
   const preparing = friend?.preparing;
+  // The bar's buttons and menu arrive a frame after the table opens or the deal
+  // starts, which are busy enough.
+  const docked = useDeferredValue(!preparing, false);
   const offer = room?.you && room.offer;
   const reverse = mode === 'hidden' && seat === 'black';
   const name = (side: Side) => {
@@ -177,6 +192,14 @@ export default function LeisureTable({
     null,
   );
   const moving = motion !== null;
+  // 将军 stamps the board as on the main one, and a covered piece that is taken is held
+  // up for both players to see: its face is the news.
+  const [stamp, setStamp] = useState<{
+    effect: BoardEffect;
+    land: number;
+  } | null>(null);
+  const [taken, setTaken] = useState<LeisureTaken | null>(null);
+  const shown = useRef(0);
   // A finished room opened from a link or restored after an offer shows
   // the final position without replaying the stamp or its sound.
   const [liveEnd, setLiveEnd] = useState(false);
@@ -191,7 +214,12 @@ export default function LeisureTable({
   const chat = useLeisureChat(clip, viewport, friend);
   const wide = useWideBoard() && mode === 'flip';
   const { position, last, result } = game;
-  const finished = !!result && !moving && !offer;
+  // After 再来一局 the finished game stays until both are ready (`awaitNext` in lib/game.ts):
+  // the one who pressed it, or went to see what the other chose, is at the 准备 table.
+  const [atTable, setAtTable] = useState(false);
+  const back =
+    !!room?.ready && !!result && (atTable || (!!room.you && room.ready[seat]));
+  const finished = !!result && !moving && !offer && !back;
   const thinking = !!local && !!human && position.turn !== human && !result;
   const theirs = room ? room.turn !== seat : thinking;
   const locked =
@@ -204,7 +232,12 @@ export default function LeisureTable({
     (!!friend && (!room?.you || friend.busy || !!friend.reconnect));
   // Keep the first flip a surprise until the piece has turned over.
   const shownSide = preparing ? null : motion ? motion.before : human;
-  const remaining = leisureRemaining(motion?.previous ?? position);
+  // A piece taken this move is counted once it is flying there, the tray keeping its chip
+  // hidden till it lands (components/capture-flight.ts); with no flight, once the move lands.
+  const flying = useArriving().length > 0;
+  const remaining = leisureRemaining(
+    motion && !flying ? motion.previous : position,
+  );
   const checked = !!position.turn && leisureCheck(position, position.turn);
   const targets = selected !== null ? leisureTargets(position, selected) : [];
   const selectedMan =
@@ -239,12 +272,28 @@ export default function LeisureTable({
     const reduced = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
-    const sound = next.last.captured ? 'capture' : 'move';
-    if (reduced || !moveEffects) {
+    const { captured, tookHidden, to } = next.last;
+    const sound = captured ? 'capture' : 'move';
+    const animation =
+      reduced || !moveEffects
+        ? null
+        : leisureMotion(previous, next.last, before);
+    setStamp(null);
+    setTaken(
+      tookHidden && captured
+        ? {
+            key: ++shown.current,
+            piece: captured,
+            at: to,
+            delay: animation ? animation.impact : null,
+          }
+        : null,
+    );
+    if (!animation) {
       play(sound);
-      announce(next);
+      if (next.result) setLiveEnd(true);
+      else threaten(next.position, null);
     } else {
-      const animation = leisureMotion(previous, next.last, before);
       // The sound engine needs the flight time up front for the cannon's
       // rush and the horse's two hoofbeats.
       play(
@@ -254,6 +303,10 @@ export default function LeisureTable({
         animation.style,
       );
       setMotion(animation);
+      // A piece already face up checks as it lands. One that turns over
+      // checks once it has (`landed`).
+      if (!next.result && !animation.roll)
+        threaten(next.position, animation.impact);
     }
   }
   function choose(i: number) {
@@ -276,16 +329,27 @@ export default function LeisureTable({
     }
   }
 
-  function announce({
-    result,
-    position,
-  }: Pick<LeisureGame, 'result' | 'position'>) {
-    if (result) setLiveEnd(true);
-    else if (
-      position.takeGeneralFrom !== null ||
-      (position.turn && leisureCheck(position, position.turn))
-    )
+  /** 将军, or a general left to be taken: the gong, and with effects on the stamp, which
+   * lands `land` ms from now with the blow (null: nothing moves, the gong sounds now). */
+  function threaten(position: LeisureGame['position'], land: number | null) {
+    const threat = leisureThreat(position);
+    if (!threat) return;
+    if (land === null) {
       play('check');
+      return;
+    }
+    play('check', (stampDelay(land) + STAMP_TIMING.enterMs) / 1000);
+    setStamp({
+      effect: checkEffect(`leisure:${++shown.current}`, opposite(threat.side)),
+      land,
+    });
+  }
+  /** Whatever the last move left on the board goes with the position it belonged to. */
+  function settle() {
+    select(null);
+    setMotion(null);
+    setStamp(null);
+    setTaken(null);
   }
   // Acknowledgements, chat and presence can all repeat the same board.
   // Animate just one new ply. A reconnect across a gap snaps to the latest.
@@ -312,15 +376,29 @@ export default function LeisureTable({
       !!previous.result === !!next.result
     )
       return;
-    select(null);
-    setMotion(null);
+    settle();
     chat.dismiss();
     if (consecutive && next.ply === previous.ply + 1 && !preparing)
       animate(previous.position, leisureSide(previous.first, seat), next);
     else {
       silence();
-      if (next.ply < previous.ply) play('undo');
-      if (next.result && !previous.result && !offer) announce(next);
+      // Moves missed while the connection was away: the last of them is still played
+      // from the public record, so the board does not jump in silence.
+      const frames =
+        next.ply > previous.ply && !preparing && !offer
+          ? leisureRecord(next)
+          : [];
+      const before = frames.length === next.ply + 1 && frames[next.ply - 1];
+      if (before)
+        animate(
+          before.position,
+          next.ply > 1 ? leisureSide(next.first, seat) : null,
+          next,
+        );
+      else {
+        if (next.ply < previous.ply) play('undo');
+        if (next.result && !previous.result && !offer) setLiveEnd(true);
+      }
     }
   });
   useLayoutEffect(() => {
@@ -330,14 +408,43 @@ export default function LeisureTable({
   }, [version]);
 
   const landed = useEffectEvent(() => {
+    const turned = !!motion?.roll;
     setMotion(null);
-    announce(game);
+    if (game.result) setLiveEnd(true);
+    else if (turned) threaten(game.position, 0);
   });
   useEffect(() => {
     if (!motion) return;
     const end = setTimeout(landed, motion.duration);
     return () => clearTimeout(end);
   }, [motion]);
+  useEffect(() => {
+    if (!stamp) return;
+    const end = setTimeout(() => setStamp(null), effectDuration('check'));
+    return () => clearTimeout(end);
+  }, [stamp]);
+  useEffect(() => {
+    if (!taken) return;
+    const end = setTimeout(() => setTaken(null), (taken.delay ?? 0) + TAKEN_MS);
+    return () => clearTimeout(end);
+  }, [taken]);
+  // A set just laid out is dealt with a knock for each piece, as on the main board, and
+  // once: taking back to its first position does not deal it again.
+  const set = room ? room.round : (past[0] ?? local);
+  const [opened, setOpened] = useState<typeof set | null>(null);
+  if (last && opened !== set) setOpened(set);
+  const dealing = !last && !result && opened !== set;
+  const fresh = !preparing && dealing;
+  const knock = useEffectEvent(() => {
+    if (
+      moveEffects &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      play('deal');
+  });
+  useEffect(() => {
+    if (fresh) knock();
+  }, [fresh, room?.round]);
   const stopAudio = useEffectEvent(silence);
   useEffect(() => () => stopAudio(), []);
 
@@ -369,8 +476,7 @@ export default function LeisureTable({
     chat.dismiss();
     setPast((past) => past.slice(0, -count));
     setDeclined(false);
-    select(null);
-    setMotion(null);
+    settle();
     setGame(previous);
   }
   function restart() {
@@ -380,8 +486,7 @@ export default function LeisureTable({
     setLiveEnd(false);
     chat.reset();
     setPanel(null);
-    select(null);
-    setMotion(null);
+    settle();
     setGame(newLeisure(mode));
   }
   function resign() {
@@ -389,8 +494,7 @@ export default function LeisureTable({
     silence();
     setLiveEnd(true);
     setPanel(null);
-    select(null);
-    setMotion(null);
+    settle();
     if (local) setGame(resignLeisure(local));
   }
   function draw() {
@@ -403,8 +507,7 @@ export default function LeisureTable({
     silence();
     setDeclined(false);
     setLiveEnd(true);
-    select(null);
-    setMotion(null);
+    settle();
     setGame({ ...local, result: { winner: 'draw', reason: 'agreed' } });
   }
   useEffect(() => {
@@ -606,10 +709,18 @@ export default function LeisureTable({
               wide={wide}
               locked={locked}
               reverse={reverse}
-              preparing={preparing}
+              // Once both are ready the set is laid out under their two stamps, unseen,
+              // so that dealing it is only a change of style.
+              preparing={preparing && !!room?.ready}
+              dealt={!preparing}
+              deal={dealing}
               selected={selected}
               targets={targets}
               onPoint={choose}
+              effect={stamp?.effect}
+              effectLand={stamp?.land}
+              pressure={moveEffects}
+              taken={taken}
             />
           )}
           {friend && preparing && <ReadyTable friend={friend} />}
@@ -639,14 +750,20 @@ export default function LeisureTable({
         moreOpen={menu}
         onMoreOpenChange={setMenu}
         more={
-          !preparing && (
+          docked && (
             <>
               <DropdownMenuItem
                 className="leisure-draw"
                 disabled={noAction || moving}
                 onClick={() => {
                   setDeclined(false);
-                  setPanel('draw');
+                  // To a friend the offer goes straight out, as in the main game: it
+                  // waits on a line above the board, where it can be taken back.
+                  if (friend)
+                    void friend.action('offer-draw', {
+                      version: friend.room.version,
+                    });
+                  else setPanel('draw');
                 }}
               >
                 <Handshake />
@@ -688,7 +805,7 @@ export default function LeisureTable({
             icon: <MessageCircle size={21} />,
             label: t('dock.chat'),
             active: chat.open,
-            disabled: !!result || (!!room && (!room.you || !seated(room))),
+            disabled: !!result || (!!room && !room.you),
             onClick: () => chat.setOpen(true),
           },
           {
@@ -708,7 +825,9 @@ export default function LeisureTable({
             disabled: noStudy,
             onClick: () => study(true),
           },
-        ].slice(0, preparing ? 1 : 3)}
+          // Until both are ready the card in the middle holds 准备 and 邀请, and the
+          // bar only the chat button, as in the main game's friend room (Lucian's ask).
+        ].slice(0, docked ? 3 : 1)}
       />
       {declined && !result && (
         <output className="leisure-notice">
@@ -736,6 +855,7 @@ export default function LeisureTable({
           onStamp={play}
           leave={leave}
           restart={restart}
+          toTable={() => setAtTable(true)}
         />
       ) : (
         !result &&

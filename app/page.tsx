@@ -35,7 +35,8 @@ import {
 } from '@/components/result-state';
 import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
-import { House, UserRound, CircleCheck } from 'lucide-react';
+import TurnRing from '@/components/turn-ring';
+import { Check, House, UserPlus, UserRound, CircleCheck } from 'lucide-react';
 import GameLobby, { LobbyMap, type LobbyCard } from '@/components/game-lobby';
 import ProfilePage, {
   useGrowthPanel,
@@ -66,6 +67,7 @@ import {
   effectDuration,
   endingKey,
   LOW_CLOCK_MS,
+  turnRing,
   type BoardEffect,
   type SoundKind,
 } from '@/lib/presentation';
@@ -101,7 +103,6 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Copy,
   RotateCw,
   Volume2,
   Hourglass,
@@ -115,8 +116,9 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { startPosition } from '@/lib/position';
-import { recordText } from '@/lib/record';
+import { recordLink, recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
+import { nextTerms, spanText, termsParts } from '@/lib/room-terms';
 type RoomUi = typeof import('./room-ui');
 /** The one import of app/room-ui.ts, marked fulfilled once it lands so that `use` reads it at
  * once from then on. A failed one is forgotten, so the next part drawn tries again. */
@@ -161,6 +163,7 @@ const GameSheet = fromRoomUi('GameSheet');
 const MobileDock = fromRoomUi('MobileDock');
 const GameTopBar = fromRoomUi('GameTopBar');
 const ClubDialogContent = fromRoomUi('ClubDialogContent');
+const NextGameChoice = fromRoomUi('NextGameChoice');
 const LeisureOptions = fromRoomUi('LeisureOptions');
 const LeisureTable = fromRoomUi('LeisureTable');
 const OpeningTable = fromRoomUi('OpeningTable');
@@ -173,9 +176,6 @@ const AlertDialog = fromRoomUi('AlertDialog');
 const AlertDialogContent = fromRoomUi('AlertDialogContent');
 const AlertDialogTitle = fromRoomUi('AlertDialogTitle');
 const AlertDialogDescription = fromRoomUi('AlertDialogDescription');
-const AlertDialogFooter = fromRoomUi('AlertDialogFooter');
-const AlertDialogCancel = fromRoomUi('AlertDialogCancel');
-const AlertDialogAction = fromRoomUi('AlertDialogAction');
 const Select = fromRoomUi('Select');
 const SelectTrigger = fromRoomUi('SelectTrigger');
 const SelectValue = fromRoomUi('SelectValue');
@@ -311,8 +311,16 @@ export default function Home({
     [modal, setModal] = useState<
       LobbyCard | 'rules' | 'invite' | 'name' | null
     >(null),
-    [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null);
+    [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null),
+    // The next game's time and take-back choices, from the 准备 card.
+    [termsOpen, setTermsOpen] = useState(false),
+    [atTable, setAtTable] = useState<string | null>(null);
   const cardSource = useRef<HTMLElement>(null);
+  const creating = useRef<{
+    timingMode: typeof timingMode;
+    timing: typeof timing;
+    createUndo: UndoRule;
+  } | null>(null);
   const leisureSource = useRef<HTMLButtonElement>(null);
   const [returnToAI, setReturnToAI] = useState(false);
   const [opening, setOpening] = useState<LeisureMode | null>(null);
@@ -382,6 +390,16 @@ export default function Home({
     );
     return () => clearTimeout(timer);
   }, [boardEffect]);
+  // The two stamps lift when their moment is up, not at the clock's next half-second
+  // tick, which held every start back by a different amount.
+  useEffect(() => {
+    if (!readyUntil) return;
+    const timer = setTimeout(
+      () => setReadyUntil(0),
+      Math.max(0, readyUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [readyUntil]);
   // Hints fade on their own; connection trouble stays until it is resolved.
   useEffect(() => {
     if (!message || message.sticky) return;
@@ -700,10 +718,10 @@ export default function Home({
         : null;
   // Until the first game starts, and a moment after: the bare board and the 准备 stage.
   const preparing =
-    !!room &&
-    !analysis &&
-    review === null &&
-    (!!room.ready || tick < readyUntil);
+    !!room && !analysis && review === null && (!!room.ready || readyUntil > 0);
+  // Both have pressed 准备: the set is laid out unseen under the two stamps, so that the
+  // deal a moment later starts without drawing 32 pieces in its first frame.
+  const laid = preparing && !room.ready;
   const participant = !!room?.you,
     canAct = participant && !!room && started(room) && !busy;
   // A draw offer or a request to take back from the other side asks in a small dialog in the
@@ -772,13 +790,51 @@ export default function Home({
     if (control.intent === 'accept') void action('respond', { accept: true });
     else void undoAndContinue();
   }
-  function rematch() {
+  /** 再来一局. After a game it goes to the 准备 table, where either player can change the next
+   * game (Lucian's choice, 2026-12-18); the finished game stays on the server until both are
+   * ready, so the other is not pulled off the result screen. Once the other has pressed it,
+   * this one agrees, unless they changed the next game: then it only shows the table. */
+  async function rematch() {
     if (!room) return;
     const control = rematchControl(room, busy, locale);
     if (control.disabled) return;
-    if (control.intent === 'accept') void action('respond', { accept: true });
-    else if (room.result) void action('offer-rematch');
-    else setConfirm('rematch');
+    if (control.intent === 'table') {
+      resultScreen.close();
+      const mine = !!room.you && !!room.ready?.[room.you];
+      if (!mine && !(room.next && room.next.by !== room.you))
+        void action('ready');
+    } else if (control.intent === 'accept')
+      void action('respond', { accept: true });
+    else if (room.result) {
+      if (await action('offer-rematch')) resultScreen.close();
+    } else setConfirm('rematch');
+  }
+  /** Opens the next game's time and take-back choices with what it is now. They share the
+   * create dialog's fields, whose own choices come back when this closes, so a new room
+   * still starts from them (`ask` by default). */
+  function openTerms() {
+    if (!room) return;
+    creating.current = { timingMode, timing, createUndo };
+    const next = nextTerms(room, room.leisure?.position.mode ?? 'xiangqi');
+    setTimingMode(next.clockIncrement ? 'increment' : 'classic');
+    setTiming({
+      minutes: String(next.clockMinutes),
+      moveLimit: String(next.clockMoveLimit ?? 0),
+      byoyomi: String(next.clockByoyomi ?? 0),
+      increment: String(next.clockIncrement ?? 0),
+    });
+    setCreateUndo(next.undoRule);
+    setTermsOpen(true);
+  }
+  function closeTerms() {
+    const kept = creating.current;
+    if (kept) {
+      setTimingMode(kept.timingMode);
+      setTiming(kept.timing);
+      setCreateUndo(kept.createUndo);
+    }
+    creating.current = null;
+    setTermsOpen(false);
   }
   async function sendChat() {
     if (!chat.trim()) return false;
@@ -1011,28 +1067,15 @@ export default function Home({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   /** A move limit in minutes when it is whole minutes; byoyomi and increments in seconds. */
-  function span(secs: number, minutes = false) {
-    return minutes && !(secs % 60)
-      ? t('time.minutes', { n: secs / 60 })
-      : t('time.seconds', { n: secs });
-  }
+  const span = (secs: number, minutes = false) =>
+    spanText(secs, minutes, locale);
   /** The room's terms in one line: game time, each rule it adds, then how moves are taken
    * back (rooms made before that choice name none). */
   function timingText(r: PublicRoom) {
     return timingParts(r).join(' · ');
   }
   function timingParts(r: PublicRoom): string[] {
-    const undo = r.undoRule ? [t(`undo.part.${r.undoRule}`)] : [];
-    if (!r.clockMinutes) return [t('room.clock.unlimited'), ...undo];
-    return [
-      t('play.clock.limit', { n: r.clockMinutes }),
-      r.clockMoveLimit &&
-        t('clock.part.step', { time: span(r.clockMoveLimit, true) }),
-      r.clockByoyomi && t('clock.part.byoyomi', { time: span(r.clockByoyomi) }),
-      r.clockIncrement &&
-        t('clock.part.increment', { time: span(r.clockIncrement) }),
-      ...undo,
-    ].filter((part): part is string => !!part);
+    return termsParts(r, locale);
   }
   function scorePanel() {
     return (
@@ -1079,7 +1122,9 @@ export default function Home({
               </button>
               <button
                 className="primary-button compact"
-                disabled={!room || !started(room) || preparing}
+                disabled={
+                  !room || (!room.result && (!started(room) || preparing))
+                }
                 onClick={startAnalysis}
               >
                 {t('play.exploreFromHere')}
@@ -1116,13 +1161,18 @@ export default function Home({
         !!room &&
         started(room) &&
         !room.result;
+    const toMove = !!room && started(room) && !room.result && room.turn === s;
     return (
       <div className={`player-seat seat-${s}`}>
-        <div
-          className={`player-bar ${room && started(room) && !room.result && room.turn === s ? 'active-player' : ''}`}
-        >
-          <div className="player-avatar">
+        <div className={`player-bar ${toMove ? 'active-player' : ''}`}>
+          <div className={`player-avatar ${toMove ? 'ringed' : ''}`}>
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
+            {toMove && room && (
+              <TurnRing
+                key={room.turnAt}
+                ring={turnRing(room, s, tick + clockOffset)}
+              />
+            )}
             {emote && (
               <output
                 className="avatar-emote"
@@ -1163,6 +1213,18 @@ export default function Home({
                   ? playerName(locale, p.name)
                   : t(room || s === 'black' ? 'room.seatOpen' : 'room.you')}
               </span>
+              {toMove && !me && (
+                <span className="seat-thinking">
+                  <span className="seat-thinking-text">
+                    {t('leisure.thinking')}
+                  </span>
+                  <span className="thinking-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </span>
+              )}
               {me && <em className="player-tag">{t('room.you')}</em>}
               {me && (
                 <button
@@ -1218,10 +1280,12 @@ export default function Home({
                 : 'room.pill.connecting',
     { side: room ? sideName(locale, room.turn) : '' },
   );
-  /** Over the bare board until the first game starts, as a friend room opens in the apps
-   * people know: the time control on a card, 准备 and 邀请 under it, and a red 已准备 stamp
-   * on the half of each player who has pressed it. When the second does, both stamps stay
-   * a moment (`READY_FLASH_MS`) and then the pieces are dealt. */
+  /** Over the bare board until the first game starts: one small window with the time
+   * control, 准备 and 邀请, the same window as a leisure table's (ReadyTable in
+   * components/leisure-friend.tsx; its look is defined once, in app/room.css), and a red
+   * 已准备 stamp on the half of each player who has pressed it. When the second does, the
+   * window goes, both stamps stay a moment (`READY_FLASH_MS`) and then the pieces are
+   * dealt. */
   function readyStage(r: PublicRoom) {
     const both = !r.ready,
       done = (s: Side) => both || !!r.ready?.[s],
@@ -1238,28 +1302,40 @@ export default function Home({
     return (
       <div className="ready-stage">
         {stamp(top)}
-        <section className="ready-card" aria-label={t('room.friendGame')}>
-          <h2>{t('room.friendGame')}</h2>
-          <p className="ready-terms">
-            {timingParts(r).map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </p>
+        <section
+          className="ready-card"
+          aria-label={t('room.friendGame')}
+          // Out of sight it keeps its place, so the two stamps stay on their halves.
+          data-done={both || undefined}
+        >
+          <h2>{t(r.result ? 'room.next' : 'room.friendGame')}</h2>
+          <NextGameChoice
+            room={r}
+            current="xiangqi"
+            busy={busy}
+            action={action}
+            openTerms={openTerms}
+          />
+          {r.you && (
+            <div className="ready-actions">
+              <button
+                className="ready-button"
+                disabled={mine || busy}
+                onClick={() => void action('ready')}
+              >
+                <Check size={17} />
+                {t(mine ? 'room.ready.done' : 'room.ready')}
+              </button>
+              <button
+                className="ready-button ready-invite"
+                onClick={copyInvite}
+              >
+                <UserPlus size={17} />
+                {t('room.invite')}
+              </button>
+            </div>
+          )}
         </section>
-        {r.you && (
-          <div className="ready-actions">
-            <button
-              className="ready-button"
-              disabled={mine || busy}
-              onClick={() => void action('ready')}
-            >
-              {t(mine ? 'room.ready.done' : 'room.ready')}
-            </button>
-            <button className="ready-button ready-invite" onClick={copyInvite}>
-              {t('room.invite')}
-            </button>
-          </div>
-        )}
         {stamp(opposite(top))}
       </div>
     );
@@ -1305,6 +1381,47 @@ export default function Home({
       </div>
     );
   }
+  /** The time control as chosen in the create dialog or for the next game. */
+  function chosenClock(): TimeControl {
+    return {
+      minutes: Number(timing.minutes),
+      moveLimit: untimed ? 0 : Number(timing.moveLimit),
+      ...(untimed
+        ? {}
+        : timingMode === 'classic'
+          ? { byoyomi: Number(timing.byoyomi) }
+          : { increment: Number(timing.increment) }),
+    };
+  }
+  /** 对局用时 and 悔棋: the create dialog's, and the next game's from the 准备 card. */
+  function timingFields() {
+    return (
+      <>
+        <fieldset className="side-choice timing-choice">
+          <legend className="field-label">{t('dialog.clock')}</legend>
+          <div>
+            {(['classic', 'increment'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={timingMode === mode}
+                className={timingMode === mode ? 'selected' : ''}
+                onClick={() => setTimingMode(mode)}
+              >
+                {t(mode === 'classic' ? 'timing.classic' : 'timing.increment')}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <div className="timing-rows">
+          {timingRow('minutes')}
+          {timingRow('moveLimit')}
+          {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
+          {undoRow()}
+        </div>
+      </>
+    );
+  }
   /** 悔棋, under the time control and laid out like its rows: how the room takes back moves. */
   function undoRow() {
     const items = UNDO_RULES.map((rule) => ({
@@ -1342,9 +1459,14 @@ export default function Home({
   const rematchButton = room ? rematchControl(room, busy, locale) : null;
   const steamButton = room ? steamControl(room, busy, locale) : null;
   const ended = !!room?.result && !analysis && review === null;
+  const ending = room ? endingKey(room.id, room) : null;
+  // Once this side has pressed 再来一局 it stays at the 准备 table for that ending, a reload
+  // included, even if the other then changes the next game and so takes its 准备 back.
+  if (room?.result && room.you && room.ready?.[room.you] && atTable !== ending)
+    setAtTable(ending);
   const resultScreen = useResultScreen(
-    room ? endingKey(room.id, room) : null,
-    ended,
+    ending,
+    ended && !(room?.ready && atTable === ending),
     room?.result ?? null,
   );
   const opponent = room?.you ? room.players[opposite(room.you)] : null;
@@ -1382,7 +1504,7 @@ export default function Home({
               : shown === 'create'
                 ? 'dialog.create.title'
                 : shown === 'invite'
-                  ? 'dialog.invite.title'
+                  ? 'dialog.inviteLink'
                   : shown === 'name'
                     ? 'dialog.name.title'
                     : 'dialog.rules.title',
@@ -1414,6 +1536,51 @@ export default function Home({
               },
             )
           : noteText(locale, message.text.room, notation);
+  /** The next game's time and take-back choices, opened from the 准备 card's terms. */
+  const termsDialog = room?.you && (
+    <Dialog
+      open={termsOpen}
+      onOpenChange={(open) => {
+        if (!open) closeTerms();
+      }}
+    >
+      <DialogContent
+        className="chess-dialog create-dialog terms-dialog sm:max-w-[430px]"
+        showCloseButton={false}
+      >
+        <button
+          className="dialog-x"
+          aria-label={t('dialog.close')}
+          onClick={closeTerms}
+        >
+          <X size={18} />
+        </button>
+        <DialogTitle>{t('room.terms.title')}</DialogTitle>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const clock = chosenClock();
+            if (
+              await action('settings', {
+                mode: 'xiangqi',
+                clockMinutes: clock.minutes,
+                clockMoveLimit: clock.moveLimit,
+                clockByoyomi: clock.byoyomi,
+                clockIncrement: clock.increment,
+                undoRule: createUndo,
+              })
+            )
+              closeTerms();
+          }}
+        >
+          {timingFields()}
+          <button className="primary-button" disabled={busy}>
+            {t('room.terms.save')}
+          </button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
   const mode = room?.leisure?.position.mode ?? (lobby && leisure);
   const connectionButton = (
     <button
@@ -1437,63 +1604,68 @@ export default function Home({
     );
   if (mode)
     return (
-      <LeisureTable
-        key={room ? room.id + ':' + room.round : mode}
-        mode={mode}
-        friend={
-          room?.leisure
-            ? {
-                room,
-                view: room.leisure,
-                preparing,
-                busy,
-                action,
-                invite: copyInvite,
-                manual: modal === 'invite' ? inviteUrl : '',
-                closeInvite: () => setModal(null),
-                notice,
-                reconnect: connection === 'offline' ? reconnect : undefined,
-                connection: connectionButton,
-                now: tick + clockOffset,
+      <>
+        {termsDialog}
+        <LeisureTable
+          key={room ? room.id + ':' + room.round : mode}
+          mode={mode}
+          friend={
+            room?.leisure
+              ? {
+                  room,
+                  view: room.leisure,
+                  preparing,
+                  busy,
+                  action,
+                  invite: copyInvite,
+                  manual: modal === 'invite' ? inviteUrl : '',
+                  closeInvite: () => setModal(null),
+                  notice,
+                  reconnect: connection === 'offline' ? reconnect : undefined,
+                  connection: connectionButton,
+                  now: tick + clockOffset,
+                  terms: openTerms,
+                }
+              : undefined
+          }
+          moveEffects={settings.moveEffects}
+          resultEffects={settings.resultEffects}
+          silence={() => audioRef.current?.silence()}
+          clip={(src) => {
+            if (soundRef.current) audioRef.current?.clip(src);
+          }}
+          unlock={unlockSound}
+          play={playSound}
+          onExit={() =>
+            void changeTable(false, () => {
+              if (room) {
+                syncRef.current?.stop();
+                syncRef.current = null;
+                roomRef.current = null;
+                pendingAction.current = null;
+                setBusy(false);
+                autoJoin.current = '';
+                interrupted.current = false;
+                setMessage(null);
+                setRoom(null);
+                setRoomId('');
+                setReadyUntil(0);
+                setFlipped(false);
+                history.replaceState(null, '', location.pathname);
               }
-            : undefined
-        }
-        moveEffects={settings.moveEffects}
-        resultEffects={settings.resultEffects}
-        silence={() => audioRef.current?.silence()}
-        clip={(src) => {
-          if (soundRef.current) audioRef.current?.clip(src);
-        }}
-        unlock={unlockSound}
-        play={playSound}
-        onExit={() =>
-          void changeTable(false, () => {
-            if (room) {
-              syncRef.current?.stop();
-              syncRef.current = null;
-              roomRef.current = null;
-              pendingAction.current = null;
-              setBusy(false);
-              autoJoin.current = '';
-              interrupted.current = false;
-              setMessage(null);
-              setRoom(null);
-              setRoomId('');
-              setReadyUntil(0);
-              setFlipped(false);
-              history.replaceState(null, '', location.pathname);
-            }
-            setReturnToAI(!room);
-            setLeisure(null);
-            setModal('leisure');
-          })
-        }
-      />
+              setReturnToAI(!room);
+              setLeisure(null);
+              setModal('leisure');
+            })
+          }
+        />
+      </>
     );
   return (
     <main
-      className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
+      className={`app-shell ${lobby ? 'is-lobby' : 'table-view'} ${lobby && tab !== 'home' ? 'is-profile' : ''} ${room ? 'in-room' : ''} ${ended && !room?.ready ? 'game-ended' : ''} ${analysis ? 'is-analysis' : ''} ${review !== null && !analysis ? 'is-review' : ''}`}
       data-enter={lobby && intro ? '' : undefined}
+      data-preparing={(room && preparing) || undefined}
       data-club={lobby ? tab : undefined}
       data-detail={(lobby && detail) || undefined}
       style={viewportStyle}
@@ -1768,12 +1940,14 @@ export default function Home({
             {player(flipped ? 'red' : 'black')}
             <div className="board-stage">
               <ChessBoard
-                board={preparing ? bareBoard : board}
+                board={preparing && !laid ? bareBoard : board}
+                waiting={laid}
                 onDeal={() => playSound('deal')}
                 onPattern={(_, delay) => playSound('pattern', delay / 1000)}
                 selected={selected}
                 targets={settings.hints ? targets : []}
-                last={last}
+                // The last game's record stays in the side panel, but not on the bare board.
+                last={preparing && !laid ? null : last}
                 onSquare={square}
                 mover={
                   analysis ||
@@ -1792,7 +1966,7 @@ export default function Home({
                   settings,
                 )}
                 captureEffects={settings.moveEffects}
-                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing ? 'ready' : 'live'}`}
+                animationContext={`${room?.id ?? 'local'}:${room?.round ?? 0}:${analysis ? 'analysis' : review !== null ? 'review' : preparing && !laid ? 'ready' : 'live'}`}
                 animate={!!analysis || review === null}
               />
               {room && preparing && readyStage(room)}
@@ -1995,7 +2169,8 @@ export default function Home({
           <MobileDock
             onRecord={() => setSheet('record')}
             exploring={!!analysis}
-            canExplore={!preparing && started(room)}
+            // The finished game stays explorable at the 准备 table until the next one starts.
+            canExplore={(!preparing && started(room)) || !!room.result}
             onExplore={analysis ? exitAnalysis : startAnalysis}
             messages={room.chat}
             you={room.you}
@@ -2011,6 +2186,7 @@ export default function Home({
             }
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
+            waiting={!!preparing}
             viewportStyle={viewportStyle}
             onUndo={analysis ? undoAnalysis : () => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}
@@ -2046,7 +2222,7 @@ export default function Home({
                     disabled={rematchButton.disabled}
                     onClick={() => {
                       setSheet(null);
-                      rematch();
+                      void rematch();
                     }}
                   >
                     <RefreshCw size={19} />
@@ -2069,7 +2245,12 @@ export default function Home({
         <ClubDialogContent
           card={card}
           source={card === 'leisure' ? leisureSource : cardSource}
-          className={`chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`}
+          // The link to copy by hand is the small window, as at a leisure table.
+          className={
+            shown === 'invite'
+              ? 'small-window'
+              : `chess-dialog sm:max-w-[430px] ${shown === 'create' ? 'create-dialog' : ''}`
+          }
         >
           {dialogHeading}
           {shown === 'leisure' && (
@@ -2102,7 +2283,7 @@ export default function Home({
             <DialogDescription>
               {t(
                 shown === 'invite'
-                  ? 'dialog.invite.description'
+                  ? 'msg.copyManually'
                   : 'dialog.rules.description',
               )}
             </DialogDescription>
@@ -2113,15 +2294,7 @@ export default function Home({
                 e.preventDefault();
                 void action('create', {
                   name,
-                  clock: {
-                    minutes: Number(timing.minutes),
-                    moveLimit: untimed ? 0 : Number(timing.moveLimit),
-                    ...(untimed
-                      ? {}
-                      : timingMode === 'classic'
-                        ? { byoyomi: Number(timing.byoyomi) }
-                        : { increment: Number(timing.increment) }),
-                  } satisfies TimeControl,
+                  clock: chosenClock(),
                   side: createSide,
                   undo: createUndo,
                 });
@@ -2148,32 +2321,7 @@ export default function Home({
                   ))}
                 </div>
               </fieldset>
-              <fieldset className="side-choice timing-choice">
-                <legend className="field-label">{t('dialog.clock')}</legend>
-                <div>
-                  {(['classic', 'increment'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={timingMode === mode}
-                      className={timingMode === mode ? 'selected' : ''}
-                      onClick={() => setTimingMode(mode)}
-                    >
-                      {t(
-                        mode === 'classic'
-                          ? 'timing.classic'
-                          : 'timing.increment',
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <div className="timing-rows">
-                {timingRow('minutes')}
-                {timingRow('moveLimit')}
-                {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
-                {undoRow()}
-              </div>
+              {timingFields()}
               {message && 'error' in message.text && (
                 <p role="alert">{notice}</p>
               )}
@@ -2184,19 +2332,14 @@ export default function Home({
             </form>
           )}
           {shown === 'invite' && (
-            <>
-              <input
-                className="field-input invite-url"
-                aria-label={t('dialog.inviteLink')}
-                value={inviteUrl}
-                readOnly
-                onFocus={(e) => e.target.select()}
-              />
-              <button className="primary-button" onClick={copyInvite}>
-                <Copy size={17} />
-                {t('room.copyInvite')}
-              </button>
-            </>
+            <input
+              className="field-input invite-url"
+              aria-label={t('dialog.inviteLink')}
+              value={inviteUrl}
+              readOnly
+              onFocus={(e) => e.target.select()}
+              onClick={(e) => e.currentTarget.select()}
+            />
           )}
           {shown === 'name' && (
             <form
@@ -2246,7 +2389,14 @@ export default function Home({
           if (!open) setConfirm(null);
         }}
       >
-        <AlertDialogContent className="chess-dialog">
+        <AlertDialogContent className="small-window">
+          <button
+            className="dialog-x"
+            aria-label={t('dialog.close')}
+            onClick={() => setConfirm(null)}
+          >
+            <X size={18} />
+          </button>
           <AlertDialogTitle>
             {t(
               confirm === 'resign'
@@ -2254,16 +2404,16 @@ export default function Home({
                 : 'dialog.rematch.title',
             )}
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            {t(
-              confirm === 'resign'
-                ? 'dialog.resign.body'
-                : 'dialog.rematch.body',
-            )}
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('dialog.think')}</AlertDialogCancel>
-            <AlertDialogAction
+          {confirm === 'rematch' && (
+            <AlertDialogDescription>
+              {t('dialog.rematch.body')}
+            </AlertDialogDescription>
+          )}
+          <div className="window-actions">
+            <button onClick={() => setConfirm(null)}>
+              {t('dialog.think')}
+            </button>
+            <button
               disabled={busy}
               onClick={async () => {
                 if (
@@ -2279,8 +2429,8 @@ export default function Home({
                   ? 'dialog.resign.confirm'
                   : 'dialog.rematch.confirm',
               )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+            </button>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog
@@ -2288,7 +2438,7 @@ export default function Home({
         // Only 婉拒 or 同意 closes it; it goes once the offer has been answered or withdrawn.
         onOpenChange={() => {}}
       >
-        <AlertDialogContent className="chess-dialog offer-dialog">
+        <AlertDialogContent className="small-window offer-dialog">
           <AlertDialogTitle>
             {asked &&
               t(
@@ -2298,24 +2448,28 @@ export default function Home({
                 { side: sideName(locale, asked.side) },
               )}
           </AlertDialogTitle>
-          <AlertDialogFooter>
-            <AlertDialogCancel
+          <div className="window-actions">
+            <button
               disabled={busy}
               onClick={() => void action('respond', { accept: false })}
             >
               {t('room.offer.decline')}
-            </AlertDialogCancel>
-            <AlertDialogAction
+            </button>
+            <button
               disabled={busy}
               onClick={() => void action('respond', { accept: true })}
             >
               {t('room.offer.accept')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+            </button>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
-      {resultScreen.open && room?.result && (
+      {termsDialog}
+      {/* Stays mounted with the room: a take-back or rematch the other side agrees to
+          closes it, and it leaves the way ✕ does rather than vanishing. */}
+      {room && (
         <ResultScreen
+          open={resultScreen.open}
           board={board}
           flipped={flipped}
           last={last}
@@ -2338,6 +2492,7 @@ export default function Home({
                 }
               : null
           }
+          link={recordLink(location.origin, startPosition(room), historyMoves)}
           effect={boardEffect}
           animate={settings.resultEffects}
           onStamp={(kind, delay) => playSound(kind, delay)}

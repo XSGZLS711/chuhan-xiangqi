@@ -13,7 +13,7 @@ import {
   type Result,
   type Side,
 } from './xiangqi';
-import type { PublicRoom, Room } from './game';
+import { clockView, type PublicRoom, type Room } from './game';
 import { movePattern, type PatternId } from './patterns';
 
 /** Shared with the board and the patterns: kept here so existing imports keep working. */
@@ -169,6 +169,32 @@ export type FeedbackRoom = Pick<
 >;
 
 export const LOW_CLOCK_MS = 30_000;
+/** The ring round the avatar of the side to move turns red and beats from here. */
+export const TURN_RING_LOW_MS = 10_000;
+
+/** The ring round the avatar of `side` while it is to move in a friend room: how much is
+ * left of what it fills, the move time if the room has one, else byoyomi once the game time
+ * is gone, else the game time; `low` in its last ten seconds. What is left counts the
+ * turn's real deadline, so a move time outlasting the game time still runs out with it.
+ * Null when the room has no clock: the ring then circles. */
+export function turnRing(
+  room: Parameters<typeof clockView>[0],
+  side: Side,
+  now: number,
+): { fraction: number; low: boolean } | null {
+  const clock = clockView(room, side, now);
+  if (!clock) return null;
+  const whole =
+    clock.extra?.kind === 'step'
+      ? (room.clockMoveLimit ?? 0) * 1000
+      : clock.extra?.kind === 'byoyomi' && !clock.main
+        ? (room.clockByoyomi ?? 0) * 1000
+        : room.clockMinutes * 60_000;
+  return {
+    fraction: whole ? Math.min(1, clock.left / whole) : 0,
+    low: clock.left <= TURN_RING_LOW_MS,
+  };
+}
 
 export type SoundKind =
   | 'select'
@@ -266,6 +292,24 @@ export function captureEffect(
     locale,
   );
 }
+/** 将军: the checking side's stamp, which says who must answer. */
+export function checkEffect(
+  id: string,
+  by: Side,
+  analysis?: boolean,
+): BoardEffect {
+  return stamp({
+    id,
+    kind: 'check',
+    side: by,
+    ...(analysis ? { analysis } : null),
+    text: {
+      title: 'stamp.check',
+      detail: 'stamp.check.detail',
+      side: opposite(by),
+    },
+  });
+}
 function resultTitle(result: Result): MessageKey {
   if (result.reason === REASON.mate) return 'stamp.mate';
   if (result.winner === 'draw') return 'stamp.draw';
@@ -333,7 +377,9 @@ export function leisureResultEffect(
               ? 'stamp.resigned'
               : ending === 'blocked'
                 ? 'stamp.stalemate'
-                : 'stamp.over',
+                : ending === 'repeat'
+                  ? 'stamp.perpetual'
+                  : 'stamp.over',
         detail: side ? 'result.withReason' : 'result.reasonOnly',
         side,
         reason,
@@ -366,7 +412,12 @@ export function updateFeedback<T extends FeedbackRoom>(
     return { sounds: ['undo'], effect: null, reset: true };
   const sounds: SoundKind[] = [];
   let effect: BoardEffect | null = null;
-  const moved = next.history.length === previous.history.length + 1;
+  // A slow connection can deliver the player's own move and the reply in one snapshot.
+  // The board does not invent a path for two moves at once (`boardTransition`), but the
+  // newest move still knocks and still announces its check: it used to pass in silence.
+  // More than that is a game caught up with after time away, which stays quiet.
+  const plies = next.history.length - previous.history.length,
+    moved = plies === 1 || plies === 2;
   if (moved) {
     const move = next.history[next.history.length - 1];
     sounds.push(move.captured ? 'capture' : 'move');
@@ -377,16 +428,10 @@ export function updateFeedback<T extends FeedbackRoom>(
       );
     if (move.check && !next.result) {
       sounds.push('check');
-      effect = stamp({
-        id: `${next.id}:${next.round}:${next.version}`,
-        kind: 'check',
-        side: move.side,
-        text: {
-          title: 'stamp.check',
-          detail: 'stamp.check.detail',
-          side: next.turn,
-        },
-      });
+      effect = checkEffect(
+        `${next.id}:${next.round}:${next.version}`,
+        move.side,
+      );
     }
   }
   if (!previous.result && next.result) {
@@ -429,20 +474,7 @@ export function branchFeedback(
   }
   if (inCheck(next, nextTurn)) {
     sounds.push('check');
-    return {
-      sounds,
-      effect: stamp({
-        id,
-        kind: 'check',
-        side: turn,
-        analysis: true,
-        text: {
-          title: 'stamp.check',
-          detail: 'stamp.check.detail',
-          side: nextTurn,
-        },
-      }),
-    };
+    return { sounds, effect: checkEffect(id, turn, true) };
   }
   return { sounds, effect: board[to] ? captureEffect(id, turn, true) : null };
 }

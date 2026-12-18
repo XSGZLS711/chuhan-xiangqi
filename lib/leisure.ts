@@ -32,6 +32,8 @@ type Ending =
   | 'blocked'
   | 'mate'
   | 'general'
+  // Drawn, or with a winner when one side checked throughout (perpetual check).
+  // Older room pages know only this reason, so a ruling keeps it.
   | 'repeat'
   | 'quiet'
   | 'agreed'
@@ -185,6 +187,22 @@ export function leisureCheck(pos: LeisurePosition, side: Side) {
   );
 }
 
+/** The general under attack and the pieces attacking it, for the board to draw: the side
+ * to move's, or the one a newly uncovered piece may take on this turn. */
+export function leisureThreat(pos: LeisurePosition) {
+  if (pos.mode === 'flip' || !pos.turn) return null;
+  const sides =
+    pos.takeGeneralFrom === null ? [pos.turn] : [pos.turn, opposite(pos.turn)];
+  for (const side of sides) {
+    const king = pos.board.findIndex((p) => p?.side === side && p.kind === 'k');
+    const from = pos.board.flatMap((p, i) =>
+      king >= 0 && p && p.side !== side && attacks(pos, i, king) ? [i] : [],
+    );
+    if (from.length) return { side, king, from };
+  }
+  return null;
+}
+
 function safeLanding(
   pos: LeisurePosition,
   from: number,
@@ -242,13 +260,43 @@ export function leisureRemaining(pos: LeisurePosition): Board {
   return [...pos.unseen, ...pos.board.filter((p, i) => p && !pos.down[i])];
 }
 
+// Ends the key of a position whose side to move stands in check. Equal
+// positions always agree on it, so it never splits a repetition.
+const CHECKED = ':+';
 export function leisureKey(pos: LeisurePosition) {
   return (
     (pos.turn ? positionKey(pos.board, pos.turn) : 'start') +
     ':' +
     pos.down.map(Number).join('') +
-    (pos.takeGeneralFrom === null ? '' : ':' + pos.takeGeneralFrom)
+    (pos.takeGeneralFrom === null ? '' : ':' + pos.takeGeneralFrom) +
+    (pos.turn && leisureCheck(pos, pos.turn) ? CHECKED : '')
   );
+}
+
+/** The ruling when `mover` reaches `key` for the third time, given the keys of
+ * every position since the last capture or flip, or null before then. As in
+ * xiangqi (Competition Rules 2011, 25.1), a side that checked on every move of
+ * the cycle loses unless the other side did too. Anything else is a draw. */
+export function leisureRepetition(
+  history: readonly string[],
+  key: string,
+  mover: Side,
+): LeisureGame['result'] {
+  const seen = history.flatMap((k, i) => (k === key ? [i] : []));
+  if (seen.length < 2) return null;
+  // Every later position was reached by one move, the last by `mover`.
+  const reached = [...history.slice(seen[seen.length - 2] + 1), key];
+  const checking = (side: Side) => {
+    const own = reached.filter(
+      (_, i) =>
+        ((reached.length - 1 - i) % 2 === 0 ? mover : opposite(mover)) === side,
+    );
+    return own.length > 0 && own.every((k) => k.endsWith(CHECKED));
+  };
+  const red = checking('red');
+  if (red !== checking('black'))
+    return { winner: red ? 'black' : 'red', reason: 'repeat' };
+  return { winner: 'draw', reason: 'repeat' };
 }
 
 /** Apply a legal move with either the real face or a hypothetical face for analysis. */
@@ -299,6 +347,8 @@ export function playLeisure(game: LeisureGame, move: LeisureMove): LeisureGame {
   const key = leisureKey(next);
   const history = quiet === 0 ? [key] : [...game.history, key];
   let result: LeisureGame['result'] = null;
+  const repeated =
+    quiet && pos.turn ? leisureRepetition(game.history, key, pos.turn) : null;
   if (eliminated(next)) {
     result = {
       winner: opposite(next.turn),
@@ -309,8 +359,8 @@ export function playLeisure(game: LeisureGame, move: LeisureMove): LeisureGame {
       winner: opposite(next.turn),
       reason: leisureCheck(next, next.turn) ? 'mate' : 'blocked',
     };
-  } else if (history.filter((k) => k === key).length >= 3) {
-    result = { winner: 'draw', reason: 'repeat' };
+  } else if (repeated) {
+    result = repeated;
   } else if (quiet >= (pos.mode === 'flip' ? 60 : 120)) {
     result = { winner: 'draw', reason: 'quiet' };
   }

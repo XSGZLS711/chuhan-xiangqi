@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { pieceName, sidePieceName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import {
   leisureCheck,
+  leisureKey,
+  leisureThreat,
   type LeisureGame,
   type LeisurePosition,
 } from '@/lib/leisure';
@@ -15,10 +24,15 @@ import {
 } from '@/lib/motion';
 import BoardFx from './board-fx';
 import type { Piece, Side } from '@/lib/xiangqi';
-import { BoardLines, jolt } from './chess-board';
+import { BoardLines, bolt, jolt } from './chess-board';
 import BoardEffect from './board-effect';
-import { STAMP_TIMING, type BoardEffect as Effect } from '@/lib/presentation';
+import {
+  STAMP_TIMING,
+  stampDelay,
+  type BoardEffect as Effect,
+} from '@/lib/presentation';
 import { leisureBack } from './lobby-art';
+import { launchCapture } from './capture-flight';
 
 export function BanqiLines({ wide }: { wide: boolean }) {
   const x = wide ? 28 : 29,
@@ -134,9 +148,25 @@ function Face({ piece }: { piece: Piece }) {
   );
 }
 
+// The cover is carved wood; jade and lacquer sets paint their own (app/leisure.css).
 function Back() {
-  return <img src={leisureBack} alt="" draggable={false} />;
+  return (
+    <span className="leisure-cover">
+      <img src={leisureBack} alt="" draggable={false} />
+    </span>
+  );
 }
+
+/** A covered piece that was just taken, shown to both players: `delay` ms until the blow
+ * that turns it over, or null where nothing moves and it is simply shown. */
+export type LeisureTaken = {
+  key: number;
+  piece: Piece;
+  at: number;
+  delay: number | null;
+};
+/** How long a taken piece is held up after the blow (`leisure-trophy` in app/leisure.css). */
+export const TAKEN_MS = 1900;
 
 export default function LeisureBoard({
   position,
@@ -150,6 +180,11 @@ export default function LeisureBoard({
   targets,
   onPoint,
   effect,
+  effectLand = 0,
+  pressure,
+  taken,
+  dealt = true,
+  deal,
   shower,
 }: Pick<LeisureGame, 'position' | 'last'> & {
   motion: ReturnType<typeof leisureMotion> | null;
@@ -161,16 +196,98 @@ export default function LeisureBoard({
   targets: number[];
   onPoint: (index: number) => void;
   effect?: Effect | null;
+  /** When the move that brought `effect` lands, in ms from now; the stamp waits for it. */
+  effectLand?: number;
+  /** Draws a check as the main board does: lightning along the attack, the edges flushed. */
+  pressure?: boolean;
+  taken?: LeisureTaken | null;
+  /** False while a set laid out ahead of time waits to be dealt. */
+  dealt?: boolean;
+  /** Whether this first position is a set being dealt. Left out, every first position is. */
+  deal?: boolean;
   shower?: boolean;
 }) {
   const { t, locale } = useLocale();
+  const glow = `glow-${useId().replace(/[^a-z0-9]/gi, '')}`;
   const boardRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
-    if (effect?.kind === 'mate')
-      jolt(boardRef.current, 12, STAMP_TIMING.delayMs + STAMP_TIMING.enterMs);
-  }, [effect]);
+    if (effect?.kind === 'mate' || effect?.kind === 'check')
+      jolt(
+        boardRef.current,
+        effect.kind === 'mate' ? 12 : 6,
+        stampDelay(effectLand) + STAMP_TIMING.enterMs,
+      );
+  }, [effect, effectLand]);
+  // Laid out unseen, the set is then drawn ahead while the two stamps still
+  // show, each disc on its own layer: the deal itself only starts animations.
+  const laid = !dealt && !preparing;
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!laid || !board) return;
+    // After the second stamp has landed, while nothing else moves.
+    let idle = 0;
+    const timer = setTimeout(() => {
+      const prime = () => board.setAttribute('data-primed', '');
+      if (typeof requestIdleCallback === 'function')
+        idle = requestIdleCallback(prime, { timeout: 300 });
+      else prime();
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      if (idle) cancelIdleCallback(idle);
+    };
+  }, [laid]);
+  // A taken piece flies to its captor's tray from the blow (components/capture-flight.ts).
+  // `flown` names the move whose piece went flying, so the board does not show it too.
+  const [flown, setFlown] = useState<typeof last>(null);
+  const flights = useRef(new Set<() => void>());
+  useLayoutEffect(() => {
+    const captured = last?.captured;
+    const square = boardRef.current?.querySelector<HTMLElement>(
+      `.leisure-point[data-square="${last?.to}"]`,
+    );
+    if (!motion || !captured || !square) return;
+    const box = square.getBoundingClientRect();
+    const cancel = launchCapture({
+      piece: captured,
+      // The face sits where app/leisure.css puts .leisure-face in its square.
+      from: new DOMRect(
+        box.left + box.width * 0.08,
+        box.top + box.height * 0.05,
+        box.width * 0.84,
+        box.width * 0.84,
+      ),
+      delay: motion.impact,
+      hidden: !!last.tookHidden,
+      back: 'cover',
+      font: box.width * 0.64 + 'px',
+      letter: pieceName('zh', captured),
+    });
+    if (!cancel) return;
+    flights.current.add(cancel);
+    setFlown(last);
+    // The move's own animation ending does not stop the flight.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per move
+  }, [motion]);
+  // A board that changes without a move (a takeback, a reconnect) drops what is in the air.
+  // Chat and presence hand over the same board again, which leaves it flying.
+  const boardKey = leisureKey(position);
+  useLayoutEffect(() => {
+    if (motion) return;
+    for (const cancel of flights.current) cancel();
+    flights.current.clear();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
+  }, [boardKey]);
+  useEffect(() => {
+    const current = flights.current;
+    return () => current.forEach((cancel) => cancel());
+  }, []);
+  const flying = !!last && flown === last;
   const { mode, turn, board, down } = position;
   const squares = preparing ? [] : board;
+  // The same test as the ring on the general: nothing shows before the piece has landed
+  // and turned over.
+  const threat = pressure && !motion ? leisureThreat(position) : null;
   const flip = mode === 'flip';
   const step = flip ? 118 : 97;
   const [width, height, x, y] = !flip
@@ -200,6 +317,8 @@ export default function LeisureBoard({
     <fieldset
       ref={boardRef}
       className="leisure-board"
+      data-waiting={!dealt || undefined}
+      aria-hidden={!dealt || undefined}
       aria-label={t(flip ? 'lobby.flip' : 'lobby.hidden')}
     >
       {flip ? <BanqiLines wide={wide} /> : <BoardLines />}
@@ -291,7 +410,7 @@ export default function LeisureBoard({
             className="leisure-point"
             data-square={i}
             data-down={hidden || undefined}
-            data-deal={!last || undefined}
+            data-deal={(deal ?? !last) || undefined}
             data-vaulted={motion?.screen === i || undefined}
             data-danger={
               (!motion &&
@@ -314,11 +433,17 @@ export default function LeisureBoard({
             disabled={locked || !(canChoose || reachable)}
             onClick={() => onPoint(i)}
           >
-            {flight && last?.captured && (
-              <span className="leisure-stone leisure-taken" aria-hidden="true">
-                {last.tookHidden ? <Back /> : <Face piece={last.captured} />}
-              </span>
-            )}
+            {flight &&
+              last?.captured &&
+              (flying || !(taken && last.tookHidden)) && (
+                <span
+                  className="leisure-stone leisure-taken"
+                  data-flown={flying || undefined}
+                  aria-hidden="true"
+                >
+                  {last.tookHidden ? <Back /> : <Face piece={last.captured} />}
+                </span>
+              )}
             {(hidden || piece) && (
               <span
                 key={landing ? last.from : -1}
@@ -333,7 +458,7 @@ export default function LeisureBoard({
                   ) : (
                     piece &&
                     (flight?.roll ? (
-                      <span className="leisure-roll">
+                      <span className="leisure-roll" data-side={piece.side}>
                         {rim}
                         <span className="leisure-wood">
                           <Back />
@@ -365,7 +490,114 @@ export default function LeisureBoard({
           </button>
         );
       })}
-      {effect && <BoardEffect effect={effect} />}
+      {taken &&
+        !flying &&
+        (() => {
+          // Held up on the side of the square with more board, its name beyond it.
+          const { row, col } = project(taken.at);
+          return (
+            <span
+              key={taken.key}
+              className="leisure-trophy"
+              data-low={row < 2 || undefined}
+              data-edge={col < 2 ? 'start' : col > 6 ? 'end' : undefined}
+              data-still={taken.delay === null || undefined}
+              style={
+                {
+                  left: ((x + col * step) / width) * 100 + '%',
+                  top: ((y + row * step) / height) * 100 + '%',
+                  width: (step / width) * 100 + '%',
+                  height: (step / height) * 100 + '%',
+                  '--impact-delay': (taken.delay ?? 0) + 'ms',
+                  '--travel-time': (taken.delay ?? 0) + 'ms',
+                  '--roll-time': '420ms',
+                } as CSSProperties
+              }
+              aria-hidden="true"
+            >
+              <span className="leisure-stone">
+                <span className="leisure-disc">
+                  {taken.delay === null ? (
+                    <Face piece={taken.piece} />
+                  ) : (
+                    <span className="leisure-roll">
+                      {rim}
+                      <span className="leisure-wood">
+                        <Back />
+                      </span>
+                      <Face piece={taken.piece} />
+                    </span>
+                  )}
+                </span>
+              </span>
+              <b>
+                {t('leisure.took', {
+                  piece: sidePieceName(locale, taken.piece),
+                })}
+              </b>
+            </span>
+          );
+        })()}
+      {threat && (
+        // Check, as on the main board: lightning cracks from each attacker to the general
+        // and leaves a marching thread while the check stands, and the edges beat red.
+        <>
+          <svg
+            key={`check:${threat.king}:${threat.from.join()}`}
+            className="check-lines"
+            viewBox={`0 0 ${width} ${height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <filter id={glow} x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="6" />
+              </filter>
+            </defs>
+            {threat.from.map((from) => {
+              const a = project(from),
+                b = project(threat.king),
+                x1 = x + a.col * step,
+                y1 = y + a.row * step,
+                x2 = x + b.col * step,
+                y2 = y + b.row * step,
+                d = bolt(x1, y1, x2, y2);
+              return (
+                <g key={from}>
+                  <line
+                    className="check-thread"
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    pathLength={1}
+                  />
+                  <path
+                    className="check-bolt umbra"
+                    d={d}
+                    pathLength={1}
+                    filter={`url(#${glow})`}
+                  />
+                  <path
+                    className="check-bolt halo"
+                    d={d}
+                    pathLength={1}
+                    filter={`url(#${glow})`}
+                  />
+                  <path className="check-bolt core" d={d} pathLength={1} />
+                </g>
+              );
+            })}
+          </svg>
+          <i className="check-heartbeat" aria-hidden="true" />
+          <i
+            key={`vignette:${threat.king}:${threat.from.join()}`}
+            className="check-vignette"
+            aria-hidden="true"
+          />
+        </>
+      )}
+      {effect && <BoardEffect effect={effect} landMs={effectLand} />}
     </fieldset>
   );
 }

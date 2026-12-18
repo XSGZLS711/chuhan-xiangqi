@@ -9,6 +9,7 @@ import {
   moveStyle,
   pieceMotion,
 } from '../lib/motion';
+import { captureFlight, FLIGHT_TIMING } from '../lib/capture-flight';
 import {
   capturedBy,
   boardSignature,
@@ -25,6 +26,7 @@ import {
   stampDuration,
   tapSquare,
   TAP_REACH,
+  turnRing,
 } from '../lib/presentation';
 import {
   initialBoard,
@@ -264,6 +266,25 @@ test('普通落子与吃子使用不同音效', () => {
   applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
   assert.deepEqual(updateFeedback(before, snapshot(r, 2)).sounds, ['move']);
 });
+test('网络慢时两步一起到，最后一步照样出声并提示将军', () => {
+  const r = fresh(),
+    before = snapshot(r, 1);
+  applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
+  applyAction(r, 'black', { action: 'move', from: 27, to: 36 }, now);
+  assert.deepEqual(updateFeedback(before, snapshot(r, 3)).sounds, ['move']);
+  r.history[1].check = true;
+  const checked = updateFeedback(before, snapshot(r, 3));
+  assert.deepEqual(checked.sounds, ['move', 'check']);
+  assert.equal(checked.effect?.kind, 'check');
+  assert.equal(checked.effect?.side, 'black');
+  assert.equal(checked.reset, false);
+  // Back after three moves: the board is caught up with, nothing is announced late.
+  applyAction(r, 'red', { action: 'move', from: 56, to: 47 }, now);
+  r.history[2].check = true;
+  const caughtUp = updateFeedback(before, snapshot(r, 4));
+  assert.deepEqual(caughtUp.sounds, []);
+  assert.equal(caughtUp.effect, null);
+});
 test('吃子触发居中印章，相同版本与聊天不会补播', () => {
   const r = fresh(),
     before = snapshot(r, 1);
@@ -354,6 +375,7 @@ test('娱乐局用真实终局原因落印，吃光棋子保留重击但不写�
     ['empty', 'mate', '终局'],
     ['blocked', 'result', '困毙'],
     ['resign', 'result', '认输'],
+    ['repeat', 'result', '长将判负'],
   ] as const) {
     const effect = leisureResultEffect({ winner: 'black', reason }, title);
     assert.equal(effect.kind, kind);
@@ -526,5 +548,90 @@ test('点在自己棋子旁边，也能选中它', () => {
     tapSquare(initial, { x: 1.6, y: 7.45 }, null, [], true, 'black'),
     25,
   );
+});
+test('被吃的子沿弧线飞进吃子栏，暗子先翻开亮相', () => {
+  const plain = captureFlight({
+    dx: -106,
+    dy: 268,
+    size: 56,
+    endScale: 0.39,
+    hidden: false,
+    material: 'wood',
+  });
+  const covered = captureFlight({
+    dx: -106,
+    dy: 268,
+    size: 56,
+    endScale: 0.39,
+    hidden: true,
+    material: 'jade',
+  });
+  const seconds = (plan: typeof plain) => plan.duration / 1000;
+  const { reveal, hold, tip, fly, settle } = FLIGHT_TIMING;
+  // About a second in the air; a covered piece shows its face first, about 0.36 s.
+  assert.ok(Math.abs(seconds(plain) - (tip + fly + settle)) < 0.03);
+  assert.ok(Math.abs(seconds(covered) - (reveal + hold + fly + settle)) < 0.03);
+  assert.equal(covered.arrive - plain.arrive, (reveal + hold - tip) * 1000);
+  for (const plan of [plain, covered]) {
+    for (const frames of [
+      plan.piece,
+      plan.shadow,
+      plan.front.dark,
+      plan.back.shine,
+    ]) {
+      assert.equal(frames[0].offset, 0);
+      assert.equal(frames[frames.length - 1].offset, 1);
+      assert.ok(frames.every((f, i) => !i || f.offset > frames[i - 1].offset));
+    }
+    // It starts on its square and comes to rest flat, face up, on the chip.
+    assert.match(plan.piece[0].transform!, /^translate\(0px, 0px\)/);
+    assert.equal(
+      plan.piece[plan.piece.length - 1].transform,
+      'translate(-106px, 268px) scale3d(0.39, 0.39, 0.39) rotate3d(0, 0, 1, 0deg)',
+    );
+    assert.equal(plan.front.dark[plan.front.dark.length - 1].opacity, 0);
+  }
+  // A covered piece starts face down: its back, not its face, catches the light.
+  assert.match(covered.piece[0].transform!, /rotate3d\(1, 0, 0, 180deg\)/);
+  assert.ok(covered.back.dark[0].opacity! < covered.front.dark[0].opacity!);
+  // The arc bows to one side of the straight line and the piece rises on the way.
+  const middle = plain.piece[Math.floor(plain.piece.length / 2)].transform!;
+  const [, x, y] = middle
+    .match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)!
+    .map(Number);
+  assert.ok(Math.abs(x * 268 + y * 106) / Math.hypot(106, 268) > 10);
+  // High in the air its shadow falls away and fades.
+  assert.ok(Math.min(...plain.shadow.map((f) => f.opacity!)) < 0.45);
+});
+test('走棋方头像外的环：按步时、读秒或局时走完，最后十秒变红，不限时就转圈', () => {
+  const room = (clock: Parameters<typeof newRoom>[2]) => {
+    const r = newRoom('ring', { id: 'red', name: '红棋友' }, clock, now);
+    applyAction(r, 'black', { action: 'join', name: '黑棋友' }, now);
+    r.turnAt = now;
+    return r;
+  };
+  assert.equal(turnRing(room(0), 'red', now + 5_000), null);
+  // 步时一分钟：过了 45 秒剩四分之一，过了 51 秒进最后十秒。
+  const step = room({ minutes: 10, moveLimit: 60 });
+  assert.deepEqual(turnRing(step, 'red', now + 45_000), {
+    fraction: 0.25,
+    low: false,
+  });
+  assert.equal(turnRing(step, 'red', now + 51_000)!.low, true);
+  // 局时只剩 8 秒，步时还多：环照真正的截止时间变红。
+  step.clocks.red = 8_000;
+  assert.equal(turnRing(step, 'red', now)!.low, true);
+  // 只有局时：环跟局时走。
+  assert.equal(
+    turnRing(room({ minutes: 10 }), 'red', now + 150_000)!.fraction,
+    0.75,
+  );
+  // 局时用完进读秒：环跟这一次读秒走。
+  const byoyomi = room({ minutes: 10, byoyomi: 20 });
+  byoyomi.clocks.red = 0;
+  assert.deepEqual(turnRing(byoyomi, 'red', now + 15_000), {
+    fraction: 0.25,
+    low: true,
+  });
 });
 console.log(`\n${checks} presentation checks passed`);

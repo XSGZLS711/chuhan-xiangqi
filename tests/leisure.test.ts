@@ -4,6 +4,7 @@ import {
   dealLeisure,
   publicLeisure,
   applyLeisure,
+  type LeisureMatch,
 } from '../worker/leisure-room';
 import { chooseLeisureMove, leisureAcceptsDraw } from '../lib/leisure-ai';
 import { leisureRecord, leisureTrial } from '../lib/leisure-record';
@@ -182,6 +183,104 @@ test('翻翻棋吃光、困毙、三次重复、60 手边界，终局不可再�
   assert.equal(almost.result, null);
   assert.equal(step(almost, 31, 30).result?.reason, 'quiet');
   assert.equal(step({ ...newLeisure('flip'), quiet: 59 }, 0).quiet, 0);
+});
+
+test('揭棋长将同象棋判负，电脑不会走出长将判负的一步', () => {
+  // 红帅在 85 与 76 间躲，黑车在 72 与 81 间每步都将。
+  const start = setup('hidden', [
+    [76, 'red', 'k'],
+    [3, 'black', 'k'],
+    [72, 'black', 'r'],
+  ]);
+  let g = start;
+  const plies: [number, number][] = [
+    [76, 85],
+    [72, 81],
+    [85, 76],
+    [81, 72],
+    [76, 85],
+    [72, 81],
+    [85, 76],
+  ];
+  for (const [from, to] of plies) {
+    g = step(g, from, to);
+    assert.equal(g.result, null);
+  }
+  for (let seed = 1; seed <= 20; seed++)
+    assert.notDeepEqual(
+      chooseLeisureMove(g.position, seeded(seed), g.history),
+      { from: 81, to: 72 },
+    );
+  assert.deepEqual(step(g, 81, 72).result, {
+    winner: 'red',
+    reason: 'repeat',
+  });
+  // 不将军的往返照旧判和。
+  let idle = setup('hidden', [
+    [85, 'red', 'k'],
+    [5, 'black', 'k'],
+    [9, 'black', 'r'],
+  ]);
+  for (let cycle = 0; cycle < 2; cycle++)
+    idle = step(step(step(step(idle, 85, 84), 9, 10), 84, 85), 10, 9);
+  assert.deepEqual(idle.result, { winner: 'draw', reason: 'repeat' });
+});
+
+test('揭棋长将多由躲将的一方走成第三次重复，电脑也要提前停下', () => {
+  // 电脑自对弈实录：黑车 84↔75 来回将，红帅 85↔76 来回躲，第 39 手红方躲完判黑负。
+  const record = [
+    [70, 34],
+    [2, 22],
+    [22, 58],
+    [4, 3],
+    [87, 67],
+    [7, 24],
+    [58, 54],
+    [1, 12],
+    [85, 84],
+    [19, 55],
+    [81, 82],
+    [6, 22],
+    [54, 0],
+    [31, 40],
+    [89, 62],
+    [8, 26],
+    [34, 35],
+    [5, 13],
+    [35, 26],
+    [13, 12],
+    [84, 85],
+    [12, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+    [75, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+    [62, 79],
+    [26, 25],
+    [75, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+    [75, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+  ];
+  let g = newLeisure('hidden', seeded(14 * 7919));
+  for (const [from, to] of record.slice(0, 37)) g = step(g, from, to);
+  assert.equal(g.result, null);
+  const ended = record
+    .slice(37)
+    .reduce((x, [from, to]) => step(x, from, to), g);
+  assert.deepEqual(ended.result, { winner: 'red', reason: 'repeat' });
+  for (let seed = 1; seed <= 20; seed++)
+    assert.notDeepEqual(
+      chooseLeisureMove(g.position, seeded(seed), g.history),
+      { from: 84, to: 75 },
+    );
 });
 
 test('揭棋红黑混洗，明将帅，首手按马走，落子揭车后立即按车走', () => {
@@ -512,7 +611,9 @@ function table(mode: LeisureMode) {
     action: string,
     params: Record<string, unknown> = {},
   ) => {
-    match = applyLeisure(room, match, who, { action, ...params }, 2000);
+    const next = applyLeisure(room, match, who, { action, ...params }, 2000);
+    assert(next, 'still a leisure table');
+    match = next;
     return publicLeisure(match);
   };
   const play = (who: string, from: number, to = from) =>
@@ -734,8 +835,16 @@ for (const mode of ['flip', 'hidden'] as const) {
       send('host', 'respond', { accept: true });
       assert.deepEqual(view().result, { winner: 'draw', reason: 'agreed' });
       assert.throws(() => send('host', 'undo'), GameError);
+      // 再来一局 goes back to the 准备 table; the finished game stays until both are ready.
       send('guest', 'offer-rematch');
-      send('host', 'respond', { accept: true });
+      assert.deepEqual(room.ready, { red: false, black: true });
+      assert.equal(room.offer, null);
+      assert.deepEqual(view().result, { winner: 'draw', reason: 'agreed' });
+      assert.throws(() => send('host', 'respond', { accept: true }), GameError);
+      // Pressed at the same time on the other side: that counts as ready.
+      send('host', 'offer-rematch');
+      assert.equal(room.ready, undefined);
+      assert.equal(room.chat.length, 0);
       assert.equal(room.round, 2);
       assert.equal(room.players.red?.id, 'guest');
       assert.deepEqual(view(), opening);
@@ -749,3 +858,67 @@ for (const mode of ['flip', 'hidden'] as const) {
     },
   );
 }
+
+test('好友房局后在准备桌换玩法：揭棋换成象棋或翻翻棋，换的人算准备，对方准备才开局', () => {
+  for (const chosen of ['xiangqi', 'flip'] as const) {
+    const room = newFriendRoom('switch', { id: 'host', name: 'A' }, 0, 1000);
+    let match: LeisureMatch | null = dealLeisure('hidden', seeded(7));
+    const send = (who: string, action: Record<string, unknown>) =>
+      (match = applyLeisure(room, match!, who, action, 2000));
+    send('guest', { action: 'join', name: 'B' });
+    send('host', { action: 'ready' });
+    send('guest', { action: 'ready' });
+    assert.throws(
+      () => send('host', { action: 'settings', mode: 'flip' }),
+      GameError,
+    );
+    send('host', { action: 'leisure-move', from: 85, to: 84 });
+    send('guest', { action: 'resign' });
+    assert(match!.game.result);
+    send('guest', { action: 'offer-rematch' });
+    assert.deepEqual(room.ready, { red: false, black: true });
+    const terms = {
+      action: 'settings',
+      mode: chosen,
+      clockMinutes: 10,
+      clockByoyomi: 30,
+      undoRule: 'never',
+    };
+    assert.throws(() => send('watch', terms), GameError);
+    assert.throws(() => send('host', { ...terms, clockMinutes: 7 }), GameError);
+    assert.throws(
+      () => send('host', { ...terms, clockIncrement: 5 }),
+      GameError,
+    );
+    assert.throws(() => send('host', { ...terms, mode: 'chess' }), GameError);
+    send('host', terms);
+    // The one who changed it is ready; the other has to see it first.
+    assert.deepEqual(room.ready, { red: true, black: false });
+    assert.equal(room.next?.by, 'red');
+    assert.equal(room.next?.mode, chosen);
+    // A 再来一局 sent before the change arrived does not agree to it.
+    send('guest', { action: 'offer-rematch' });
+    assert.deepEqual(room.ready, { red: true, black: false });
+    assert(match!.game.result, 'the finished game stays on');
+    send('guest', { action: 'chat', text: 'gg' });
+    send('guest', { action: 'ready' });
+    assert.equal(room.ready, undefined);
+    assert.equal(room.next, undefined);
+    // The finished game's chat goes with it, whichever board comes next.
+    assert.equal(room.chat.length, 0);
+    assert.equal(room.round, 2);
+    assert.equal(room.players.red?.id, 'guest');
+    if (chosen === 'xiangqi') {
+      assert.equal(match, null);
+      assert.equal(room.clockMinutes, 10);
+      assert.equal(room.clockByoyomi, 30);
+      assert.equal(room.undoRule, 'never');
+      assert.deepEqual(room.clocks, { red: 600000, black: 600000 });
+    } else {
+      assert.equal(match!.game.position.mode, 'flip');
+      assert.equal(match!.moves.length, 0);
+      assert.equal(room.clockMinutes, 0);
+      assert.equal(room.clockByoyomi, undefined);
+    }
+  }
+});

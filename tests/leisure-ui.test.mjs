@@ -41,9 +41,15 @@ try {
     const tap = (selector) => el(selector).click();
     const square = (n) => el('[data-square="' + n + '"]');
     const covered = () => el('.leisure-point[data-down]').count();
-    // A dark page still has light wood behind both colours in the tray.
+    // The tray draws the set on the board: wood by default, its letters in their colours.
     const checkLoss = async (side, text, ink) => {
-      const face = el('.leisure-seat .capture-chip.' + side + ' .mini-piece');
+      // A piece flying to the tray shows there once it lands.
+      const face = el(
+        '.leisure-seat .capture-chip.' +
+          side +
+          ':not([data-arriving]) .mini-piece',
+      );
+      await face.waitFor();
       assert.equal(await face.innerText(), text);
       assert.equal(
         await face.evaluate((node) => getComputedStyle(node).color),
@@ -129,7 +135,14 @@ try {
         await Promise.resolve();
         return {
           rolling: !!button.querySelector('.leisure-rim'),
-          victim: !!button.querySelector('.leisure-taken img'),
+          // A covered piece that is taken turns over and flies to the tray; where nothing
+          // moves it is held up, its face shown.
+          held: !!document.querySelector('.capture-chip[data-arriving]'),
+          shown: !!document.querySelector(
+            '.leisure-trophy[data-still] .leisure-face',
+          ),
+          told: document.querySelector('.leisure-trophy b')?.textContent ?? '',
+          covered: !!button.querySelector('.leisure-taken'),
           neutral: document.querySelectorAll('.leisure-avatar.neutral').length,
           status: Array.from(
             document.querySelectorAll('.leisure-name small'),
@@ -232,6 +245,8 @@ try {
       await page.setViewportSize({ width, height });
       await tap('.leisure-undo');
       assert.equal(await covered(), 32);
+      // Back at the first position by a takeback: the set is not dealt a second time.
+      assert.equal(await el('.leisure-point[data-deal]').count(), 0);
       assert.equal(await el('.leisure-avatar.neutral').count(), 2);
       await el('.leisure-point[data-down]').first().click();
       await tap('.leisure-back');
@@ -245,7 +260,7 @@ try {
         assert.equal(await square(to).getAttribute('data-victim'), 'true');
         await square(to).click();
         assert.equal(await covered(), 29);
-        await checkLoss('red', to === 84 ? '仕' : '相', 'rgb(162, 34, 22)');
+        await checkLoss('red', to === 84 ? '仕' : '相', 'rgb(159, 37, 25)');
         assert.equal(await square(to).locator('.leisure-face.red').count(), 1);
         await tap('.leisure-undo');
         assert.equal(await el('.leisure-seat .capture-chip').count(), 0);
@@ -313,7 +328,19 @@ try {
       assert.equal(await square(1).getAttribute('data-victim'), 'true');
       await snap('attack');
       const taken = await turn(1);
-      assert.equal(taken.victim, animated);
+      // Flying, the piece has its place kept in the tray from the start.
+      if (animated)
+        await page.waitForFunction(
+          () => !!document.querySelector('.capture-chip[data-arriving]'),
+          null,
+          { timeout: 300 },
+        );
+      else assert.equal(taken.held, false);
+      assert.equal(taken.shown, !animated);
+      // Held up, the piece is named in the viewer's language; its back never stands in
+      // for it. Flying, its back stays on the square until the blow knocks it away.
+      if (!animated) assert.match(taken.told, /象|elephant|tượng/i);
+      assert.equal(taken.covered, animated);
       assert.equal(taken.rolling, animated);
       if (animated) assert.deepEqual(taken.status, ['', '']);
       assert.equal(await covered(), 28);
@@ -322,8 +349,17 @@ try {
           !!document.querySelector('.leisure-seat.mine .leisure-name small')
             .textContent,
       );
-      assert.equal(await el('.leisure-taken, .leisure-roll').count(), 0);
-      await checkLoss('black', '象', 'rgb(34, 40, 32)');
+      // The move is over on the board itself while the piece is still held up or flying.
+      assert.equal(
+        await el('.leisure-point :is(.leisure-taken, .leisure-roll)').count(),
+        0,
+      );
+      const away = animated ? '.capture-flight' : '.leisure-trophy';
+      assert.equal(await el(away).count(), 1);
+      assert.equal(await el('.leisure-trophy').count(), animated ? 0 : 1);
+      await el(away).waitFor({ state: 'detached' });
+      assert.equal(await el('.capture-chip[data-arriving]').count(), 0);
+      await checkLoss('black', '象', 'rgb(34, 39, 33)');
       await snap('captured');
       await ready();
       await tap('.leisure-undo');

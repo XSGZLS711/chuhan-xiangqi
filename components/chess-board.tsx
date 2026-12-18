@@ -3,6 +3,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
   type Piece,
 } from '@/lib/xiangqi';
 import { sidePieceName } from '@/lib/i18n';
+import { launchCapture } from './capture-flight';
 import { useLocale } from '@/lib/use-locale';
 import {
   boardSignature,
@@ -131,7 +133,7 @@ function cutAngle(from: number, to: number, flipped: boolean) {
   return Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 28);
 }
 /** A jagged line of light between two points, the same every time for the same pair. */
-function bolt(x1: number, y1: number, x2: number, y2: number) {
+export function bolt(x1: number, y1: number, x2: number, y2: number) {
   const length = Math.hypot(x2 - x1, y2 - y1) || 1,
     nx = -(y2 - y1) / length,
     ny = (x2 - x1) / length,
@@ -174,6 +176,7 @@ export default function ChessBoard({
   effect = null,
   animationContext = 'live',
   animate = true,
+  waiting = false,
   captureEffects = true,
   shower = true,
   arrows = [],
@@ -194,6 +197,9 @@ export default function ChessBoard({
   effect?: Effect | null;
   animationContext?: string;
   animate?: boolean;
+  /** The set is laid out but not shown yet (a friend room between the second 准备 and the
+   * deal): the pieces are drawn unseen, so that dealing them is only a change of style. */
+  waiting?: boolean;
   captureEffects?: boolean;
   /** Whether the end of the game showers the board; the loser's board stays still. */
   shower?: boolean;
@@ -321,6 +327,42 @@ export default function ChessBoard({
     if (move) onLand(move);
   }, [move]);
   const ghost = frame.ghost;
+  // The taken piece is knocked into its captor's tray when the seats show one
+  // (components/capture-flight.ts); without one it splits in two where it stood.
+  const [flown, setFlown] = useState<Frame['ghost']>(null);
+  const flights = useRef(new Set<() => void>());
+  const ghostRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const whole = ghostRef.current;
+    if (!ghost || !whole) return;
+    const cancel = launchCapture({
+      piece: ghost.piece,
+      from: whole.getBoundingClientRect(),
+      delay: ghost.delay,
+      back: 'plain',
+      font: getComputedStyle(whole).fontSize,
+    });
+    if (!cancel) return;
+    flights.current.add(cancel);
+    setFlown(ghost);
+  }, [ghost]);
+  // A board that changes other than by a move forward (a takeback of one or two moves,
+  // a jump, another game) drops what is in the air.
+  const forward = !!frame.move && !frame.revived;
+  useLayoutEffect(() => {
+    if (forward) return;
+    for (const cancel of flights.current) cancel();
+    flights.current.clear();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
+  }, [frame.sig]);
+  useLayoutEffect(() => {
+    const current = flights.current;
+    return () => {
+      for (const cancel of current) cancel();
+      current.clear();
+    };
+  }, [frame.context]);
+  const flying = !!ghost && flown === ghost;
   useEffect(() => {
     if (!ghost) return;
     shake(ghost.heavy ? 8 : 4, ghost.delay);
@@ -350,7 +392,7 @@ export default function ChessBoard({
     );
     return () => clearTimeout(timer);
   }, [pattern]);
-  const deal = frame.deal;
+  const deal = frame.deal && !waiting;
   const announceDeal = useEffectEvent(() => onDeal?.());
   useEffect(() => {
     if (!deal) return;
@@ -659,8 +701,9 @@ export default function ChessBoard({
           </svg>
         )}
         <div
-          className={`pieces-layer ${animate ? 'animate-pieces' : ''} ${frame.deal ? 'dealing' : ''}`}
+          className={`pieces-layer ${animate ? 'animate-pieces' : ''} ${deal ? 'dealing' : ''}`}
           key={`${animationContext}:${flipped}`}
+          data-waiting={waiting || undefined}
           aria-hidden="true"
         >
           {board.map((p, n) => {
@@ -746,6 +789,7 @@ export default function ChessBoard({
             <div
               key={`ghost:${ghost.key}`}
               className={`capture-ghost piece-position ${ghost.heavy ? 'heavy' : ''}`}
+              data-flown={flying || undefined}
               style={{
                 ...position(ghost.at),
                 ...css({
@@ -755,17 +799,21 @@ export default function ChessBoard({
               }}
               aria-hidden="true"
             >
-              <span className={`piece ghost-whole ${ghost.piece.side}`}>
+              <span
+                ref={ghostRef}
+                className={`piece ghost-whole ${ghost.piece.side}`}
+              >
                 <span>{label(ghost.piece)}</span>
               </span>
-              {[0, 1].map((half) => (
-                <span key={half} className={`ghost-half half-${half}`}>
-                  <span className={`piece ${ghost.piece.side}`}>
-                    <span>{label(ghost.piece)}</span>
+              {!flying &&
+                [0, 1].map((half) => (
+                  <span key={half} className={`ghost-half half-${half}`}>
+                    <span className={`piece ${ghost.piece.side}`}>
+                      <span>{label(ghost.piece)}</span>
+                    </span>
                   </span>
-                </span>
-              ))}
-              <i className="capture-slash" />
+                ))}
+              {!flying && <i className="capture-slash" />}
               <i className="capture-impact" />
               {SHARDS.map((i) => (
                 <i

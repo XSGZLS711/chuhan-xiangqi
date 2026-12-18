@@ -78,29 +78,70 @@ const PENTATONIC = [
 
 /** Every voice runs through one small wooden room (a generated impulse, no file) and a
  * gentle limiter, so stacked sounds blend instead of clipping on loud phone speakers.
+ *
+ * The impulse is over a hundred thousand samples, and a convolver given it works out its
+ * transforms there and then: tens of milliseconds on a phone, which the first sound of a
+ * game (the deal) used to spend in the middle of its own animation. So the samples are
+ * computed a slice at a time and handed over (`ready`) when the page has a quiet moment;
+ * until then the sounds play without the room. The work stops once `wanted` says no
+ * (the table was left).
  */
-function roomImpulse(c: BaseAudioContext) {
+function roomImpulse(
+  c: BaseAudioContext,
+  wanted: () => boolean,
+  ready: (impulse: AudioBuffer) => void,
+) {
   const seconds = 1.2,
     length = Math.ceil(c.sampleRate * seconds),
     impulse = c.createBuffer(2, length, c.sampleRate);
-  for (let channel = 0; channel < 2; channel++) {
-    const data = impulse.getChannelData(channel);
-    // Fixed seeds keep the room the same on every load; each ear hears its own walls.
-    let seed = 7 + channel * 101,
-      low = 0;
-    const random = () =>
-      ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
-    for (let i = 0; i < length; i++) {
-      const t = i / c.sampleRate;
-      // Wood and paper swallow the highs first: a one-pole low-pass that closes as it decays.
-      const warmth = 0.55 - 0.4 * Math.min(1, t / seconds);
-      low += (random() - low) * warmth;
-      const early = t < 0.035 && i % (211 + channel * 37) < 3 ? 0.6 : 0;
-      data[i] = (low + early) * Math.exp(-t * 5.2) * Math.min(1, t * 400);
-    }
-  }
-  return impulse;
+  // Fixed seeds keep the room the same on every load; each ear hears its own walls.
+  const walls = [0, 1].map((channel) => ({
+    data: impulse.getChannelData(channel),
+    period: 211 + channel * 37,
+    seed: 7 + channel * 101,
+    low: 0,
+  }));
+  let from = 0;
+  const slice = () => {
+    if (!wanted()) return;
+    const to = Math.min(length, from + 4096);
+    for (const wall of walls)
+      for (let i = from; i < to; i++) {
+        const t = i / c.sampleRate;
+        wall.seed = (wall.seed * 16807) % 2147483647;
+        // Wood and paper swallow the highs first: a one-pole low-pass that closes as it
+        // decays.
+        const warmth = 0.55 - 0.4 * Math.min(1, t / seconds);
+        wall.low += ((wall.seed / 2147483647) * 2 - 1 - wall.low) * warmth;
+        const early = t < 0.035 && i % wall.period < 3 ? 0.6 : 0;
+        wall.data[i] =
+          (wall.low + early) * Math.exp(-t * 5.2) * Math.min(1, t * 400);
+      }
+    from = to;
+    if (from < length) setTimeout(slice, 0);
+    else quiet(() => wanted() && ready(impulse));
+  };
+  slice();
 }
+/** Runs `work` (tens of milliseconds) when no frame is waiting on the page, or after a few
+ * seconds whatever is going on. Safari has no idle callback: it runs after a pause. */
+function quiet(work: () => void) {
+  if (typeof requestIdleCallback !== 'function') {
+    setTimeout(work, 600);
+    return;
+  }
+  const until = Date.now() + 4000;
+  const wait = (deadline: IdleDeadline) => {
+    if (deadline.timeRemaining() >= 30 || Date.now() >= until) work();
+    else
+      requestIdleCallback(wait, { timeout: Math.max(1, until - Date.now()) });
+  };
+  requestIdleCallback(wait, { timeout: 4000 });
+}
+/** What can bring an interrupted context back without a tap. */
+const WAKE_EVENTS = ['pageshow', 'focus', 'online'];
+const hidden = () =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 /** A recorded wooden knock (CC0, see public/sounds/SOURCE.md) with synthesized
  * air, drum and woodblock around it; the synthesized knock stands in until the
@@ -124,6 +165,8 @@ export class GameAudio {
   private phrases = 0;
   private calling: AudioBufferSourceNode | null = null;
   private calls = 0;
+  private listening = false;
+  private wake = () => this.revive();
   unlock(): void {
     // Our sounds play over the player's music or audiobook instead of pausing it
     // (Audio Session API, Safari 17+; elsewhere Web Audio already mixes).
@@ -133,12 +176,46 @@ export class GameAudio {
         : (navigator as { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== 'ambient') session.type = 'ambient';
     try {
-      this.context ??= new AudioContext();
+      this.context ??= this.open();
       void this.context.resume().catch(() => {});
       this.load(this.context);
+      // The room is built now, well before the first sound needs it.
+      this.output(this.context);
     } catch {
       /* Browsers without Web Audio keep the game silent. */
     }
+  }
+  /** A phone call, another app's sound, a headset or a long sleep interrupts the context,
+   * and nothing used to wake it but the player's next tap on the table: the other side's
+   * moves fell silent meanwhile, and the sound came back by itself some moves later. Now
+   * it is asked to run again as soon as it stops, and whenever the page comes back. */
+  private open() {
+    const c = new AudioContext();
+    c.onstatechange = () => {
+      if (this.context === c) this.revive();
+    };
+    if (!this.listening && typeof document !== 'undefined') {
+      this.listening = true;
+      for (const type of WAKE_EVENTS) addEventListener(type, this.wake);
+      document.addEventListener('visibilitychange', this.wake);
+    }
+    return c;
+  }
+  /** Asks a context that has stopped to run again. A browser may refuse without a tap;
+   * the next tap on the table still unlocks it. */
+  private revive() {
+    const c = this.context;
+    if (!c || c.state === 'running' || c.state === 'closed' || hidden()) return;
+    void c.resume().catch(() => {});
+  }
+  /** The context, if it can sound now. One that has stopped is asked to run, and this
+   * sound is left out: scheduled on a stopped clock it would play late, whenever the
+   * context came back. */
+  private live(): AudioContext | null {
+    const c = this.context;
+    if (c?.state === 'running') return c;
+    this.revive();
+    return null;
   }
   silence(): void {
     for (const source of this.active) {
@@ -200,8 +277,8 @@ export class GameAudio {
   /** Plays a short recording (a quick phrase), fetched once and kept; a new one cuts off the
    * one before. Before a tap has unlocked audio nothing plays. */
   clip(url: string, pan = 0): void {
-    const c = this.context;
-    if (!c || c.state !== 'running' || typeof location === 'undefined') return;
+    const c = this.live();
+    if (!c || typeof location === 'undefined') return;
     const phrase = ++this.phrases;
     void this.buffer(c, url)
       .then((buffer) => {
@@ -260,6 +337,11 @@ export class GameAudio {
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;
     this.bus = null;
+    if (this.listening) {
+      this.listening = false;
+      for (const type of WAKE_EVENTS) removeEventListener(type, this.wake);
+      document.removeEventListener('visibilitychange', this.wake);
+    }
   }
   private output(c: AudioContext) {
     if (this.bus) return this.bus;
@@ -280,7 +362,11 @@ export class GameAudio {
     if (typeof c.createConvolver === 'function') {
       const room = c.createConvolver(),
         level = c.createGain();
-      room.buffer = roomImpulse(c);
+      roomImpulse(
+        c,
+        () => this.context === c,
+        (impulse) => (room.buffer = impulse),
+      );
       level.gain.value = 0.9;
       room.connect(level);
       level.connect(out);
@@ -342,8 +428,8 @@ export class GameAudio {
   /** `pan` places the sound from -1 (left) to 1 (right); see soundPan. `style` is how
    * the piece travelled (lib/motion.ts), which adds its flight to the knock. */
   play(kind: SoundKind, delay = 0, pan = 0, style: MoveStyle = 'glide'): void {
-    const c = this.context;
-    if (!c || c.state !== 'running') return;
+    const c = this.live();
+    if (!c) return;
     this.haptic(kind, delay);
     this.call(c, kind, delay, pan);
     const motion = pieceMotion(kind === 'capture', style);
