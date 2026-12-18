@@ -51,7 +51,9 @@ result=await send(black,'respond',{accept:false});ok('对方可拒绝提和',res
 await send(black,'offer-draw');result=await send(red,'respond',{accept:true});ok('双方同意才结束为和棋',result.status===200&&state.result.winner==='draw');
 await send(red,'undo');result=await send(black,'respond',{accept:true});ok('终局后请求悔棋，对方同意即恢复',result.status===200&&state.result===null&&state.history.length===0);
 result=await send(red,'resign');ok('认输判对手获胜',result.status===200&&state.result.winner==='black');
-await send(red,'offer-rematch');result=await send(black,'respond',{accept:true});ok('再来一局交换先后手',result.status===200&&state.you==='red'&&state.round===2&&state.history.length===0);
+result=await send(red,'offer-rematch');ok('局后再来一局回到准备桌，终局留着给对方看',result.status===200&&state.ready.red&&!state.ready.black&&state.result.winner==='black');
+result=await send(black,'settings',{mode:'xiangqi',clockMinutes:20,undoRule:'ask'});ok('准备桌上两边都能改下一局，改的人算准备',result.status===200&&state.next.by==='black'&&state.next.clockMinutes===20&&!state.ready.red&&state.ready.black&&state.clockMinutes===0);
+result=await send(red,'ready');ok('再来一局交换先后手',result.status===200&&state.you==='black'&&state.round===2&&state.history.length===0&&state.clockMinutes===20&&!('next'in state));
 viewed=await red.request('GET',id);ok('原红方收到换边状态',viewed.data.you==='black');
 result=await send(red,'name',{name:'更名后的棋友'});ok('称呼修改同步',result.status===200&&state.players.black.name==='更名后的棋友');
 // The other two rules a room can be made with, and one it cannot.

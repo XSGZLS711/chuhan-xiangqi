@@ -1,6 +1,6 @@
 import { canUndo, started, type PublicRoom } from './game';
 import { t, type Locale } from './i18n';
-import type { Side } from './xiangqi';
+import { opposite, type Side } from './xiangqi';
 
 export function canPlayLive(room: PublicRoom | null, busy: boolean): boolean {
   return (
@@ -17,6 +17,19 @@ export function rematchControl(
   busy: boolean,
   locale: Locale = 'zh',
 ) {
+  // After 再来一局 the finished game stays until both are ready (`awaitNext`): the button
+  // goes to the 准备 table, agreeing to the other's next game once they have pressed it.
+  if (room.ready && room.result) {
+    const asked = !!room.you && room.ready[opposite(room.you)];
+    return {
+      label: t(
+        locale,
+        asked ? 'room.offer.acceptRematch' : 'room.rematch.again',
+      ),
+      intent: 'table' as const,
+      disabled: busy || !room.you,
+    };
+  }
   const invited =
     room.offer?.kind === 'rematch' && room.offer.side !== room.you;
   const waiting =

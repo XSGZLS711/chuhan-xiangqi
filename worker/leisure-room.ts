@@ -1,5 +1,7 @@
 import {
   applyAction,
+  awaitNext,
+  beginNext,
   GameError,
   playerSide,
   seated,
@@ -74,32 +76,60 @@ function takeBack(match: LeisureMatch, count: number) {
 }
 
 /** Room.turn, offers and chat refer to seats. Only the rules use the
- * colours assigned by the first flip. The ordinary game stays untouched. */
+ * colours assigned by the first flip. The ordinary game stays untouched.
+ * Null when the next game, chosen at the 准备 table, is 象棋. */
 export function applyLeisure(
   room: Room,
   match: LeisureMatch,
   player: string,
   action: Record<string, unknown>,
   now: number,
-): LeisureMatch {
+): LeisureMatch | null {
   const type = action.action;
   const common = () => {
     applyAction(room, player, action, now);
     return match;
   };
-  if (type === 'join' || type === 'name' || type === 'chat' || type === 'ready')
+  if (
+    type === 'join' ||
+    type === 'name' ||
+    type === 'chat' ||
+    type === 'settings'
+  )
     return common();
+  const { game, moves } = match;
+  if (type === 'ready') {
+    const chosen = room.next?.mode;
+    const waited = !!room.ready;
+    common();
+    if (!waited || room.ready) return match;
+    // Both are ready. The room has no result of its own: after a leisure game
+    // the seats swap and the round advances here, as for 象棋 in `applyAction`.
+    if (game.result) beginNext(room, now);
+    const mode = chosen ?? game.position.mode;
+    if (mode === 'xiangqi') return null;
+    if (!game.result && !chosen) return match;
+    if (game.result) room.chat = [];
+    return dealLeisure(mode);
+  }
   const seat = playerSide(room, player);
   if (!seat) throw new GameError('spectator', 403);
   if (!seated(room)) throw new GameError('waiting-for-friend');
+  // Both pressed 再来一局 at once: the second joins the first at the 准备 table, but
+  // does not agree to a change it has not seen.
+  if (type === 'offer-rematch' && room.ready && game.result)
+    return room.next && room.next.by !== seat
+      ? match
+      : applyLeisure(room, match, player, { action: 'ready' }, now);
   if (room.ready) throw new GameError('waiting-for-ready');
 
-  const { game, moves } = match;
   if (type === 'cancel-offer') return common();
   if (type === 'offer-rematch') {
     if (!game.result) throw new GameError('bad-request');
     if (room.offer) throw new GameError('offer-pending');
-    return common();
+    // Back to the 准备 table, the finished game kept until both are ready.
+    awaitNext(room, seat);
+    return match;
   }
   if (type === 'respond') {
     const offer = room.offer;

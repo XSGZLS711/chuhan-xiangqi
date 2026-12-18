@@ -214,7 +214,12 @@ export default function LeisureTable({
   const chat = useLeisureChat(clip, viewport, friend);
   const wide = useWideBoard() && mode === 'flip';
   const { position, last, result } = game;
-  const finished = !!result && !moving && !offer;
+  // After 再来一局 the finished game stays until both are ready (`awaitNext` in lib/game.ts):
+  // the one who pressed it, or went to see what the other chose, is at the 准备 table.
+  const [atTable, setAtTable] = useState(false);
+  const back =
+    !!room?.ready && !!result && (atTable || (!!room.you && room.ready[seat]));
+  const finished = !!result && !moving && !offer && !back;
   const thinking = !!local && !!human && position.turn !== human && !result;
   const theirs = room ? room.turn !== seat : thinking;
   const locked =
@@ -850,6 +855,7 @@ export default function LeisureTable({
           onStamp={play}
           leave={leave}
           restart={restart}
+          toTable={() => setAtTable(true)}
         />
       ) : (
         !result &&

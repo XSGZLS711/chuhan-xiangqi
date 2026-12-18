@@ -471,8 +471,18 @@ async function exercise(mode, locale, width, height) {
           '和棋',
         );
     }
+    // 再来一局 goes back to the 准备 table; the other's result screen invites them there.
+    const again = b.locator('.leisure-actions button:last-child');
+    const label = await again.innerText();
     await confirm(a);
-    await b.locator('.leisure-offer').waitFor();
+    await a.locator('.leisure-ready .next-modes').waitFor();
+    await b.waitForFunction(
+      ([text]) =>
+        document.querySelector('.leisure-actions button:last-child')
+          ?.textContent !== text,
+      [label],
+    );
+    assert.equal((await read(b)).leisure.result.reason, 'agreed');
     await confirm(b);
     await waitTurn(b);
     await gone(a, '.leisure-dialog-body');
@@ -498,9 +508,17 @@ async function exercise(mode, locale, width, height) {
         '认输',
       );
     await shot(a, 'result');
+    await b.reload();
+    await b
+      .locator('.leisure-end[data-motion="off"] .result-badge.won')
+      .waitFor();
+    assert.equal(await b.locator('.board-effect').count(), 0);
     if (locale === 'zh-CN' && flip) {
-      // A background tab can receive a rematch and its withdrawal
-      // between two animation frames. The same ending must stay silent.
+      // 再来一局 takes the presser back to the 准备 table. A background tab learns of it
+      // between two animation frames: its result screen stays, silent, and invites.
+      await a.locator('.leisure-end').evaluate((end) => {
+        end.dataset.kept = '';
+      });
       await a.evaluate(() => {
         const frame = window.requestAnimationFrame;
         window.requestAnimationFrame = () => 0;
@@ -510,22 +528,25 @@ async function exercise(mode, locale, width, height) {
       });
       try {
         await confirm(b);
-        await a.locator('.leisure-offer').waitFor({ state: 'attached' });
-        await hit(b, '.leisure-offer button:only-child');
-        await a.locator('.leisure-end').waitFor({ state: 'attached' });
+        await b.locator('.leisure-ready .next-modes').waitFor();
+        await a
+          .locator('.leisure-actions button:last-child', {
+            hasText: '应邀出战',
+          })
+          .waitFor({ state: 'attached' });
       } finally {
         await a.evaluate(() => window.restoreFrames());
       }
+      // The same ending, not played again.
+      assert.equal(await a.locator('.leisure-end[data-kept]').count(), 1);
       assert.equal(
-        await a.locator('.leisure-end').getAttribute('data-motion'),
-        'off',
+        await b.locator('.next-modes button[aria-pressed="true"]').innerText(),
+        '翻翻棋',
       );
+      const waiting = await read(b);
+      assert.deepEqual(waiting.ready, { red: true, black: false });
+      assert.equal(waiting.leisure.result.reason, 'resign');
     }
-    await b.reload();
-    await b
-      .locator('.leisure-end[data-motion="off"] .result-badge.won')
-      .waitFor();
-    assert.equal(await b.locator('.board-effect').count(), 0);
     await hit(a, '.leisure-dialog-body .leisure-actions button:first-child');
     await a.locator('.leisure-options').waitFor();
     assert.equal(new URL(a.url()).search, '');

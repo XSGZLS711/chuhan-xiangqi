@@ -964,7 +964,7 @@ test('房间提示：旧的纯文字原样显示，新的按语言生成', () =>
   assert.equal(noteText('en', room, 'wxf'), 'Red resigned');
   applyAction(room, 'red', { action: 'offer-rematch' }, 1000);
   assert.equal(noteText('en', room, 'wxf'), 'Red invites a restart');
-  applyAction(room, 'b', { action: 'respond', accept: true }, 1000);
+  applyAction(room, 'b', { action: 'ready' }, 1000);
   assert.equal(noteText('zh', room, 'chinese'), '交换先后手，新一局开始');
   assert.equal(
     noteText('en', room, 'wxf'),
@@ -1061,20 +1061,21 @@ test('房间提示：只弹对方婉拒提和，其余都不弹', () => {
     step(() => applyAction(room, 'b', { action: 'undo' }, 4000)),
     quiet,
   );
-  // A turned-down rematch and the swap for a new game stay quiet too.
+  // Going back to the 准备 table, changing the next game there and the swap for a new game
+  // stay quiet too.
   applyAction(room, 'b', { action: 'resign' }, 5000);
-  applyAction(room, 'b', { action: 'offer-rematch' }, 5000);
+  assert.deepEqual(
+    step(() => applyAction(room, 'b', { action: 'offer-rematch' }, 5000)),
+    quiet,
+  );
   assert.deepEqual(
     step(() =>
-      applyAction(room, 'red', { action: 'respond', accept: false }, 5000),
+      applyAction(room, 'red', { action: 'settings', mode: 'xiangqi' }, 5000),
     ),
     quiet,
   );
-  applyAction(room, 'b', { action: 'offer-rematch' }, 5000);
   assert.deepEqual(
-    step(() =>
-      applyAction(room, 'red', { action: 'respond', accept: true }, 5000),
-    ),
+    step(() => applyAction(room, 'b', { action: 'ready' }, 5000)),
     quiet,
   );
   // A first look at a room, or another room, tells nothing.

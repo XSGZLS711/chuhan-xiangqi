@@ -94,13 +94,22 @@ test('发出再战邀请后我方等待，对方按钮改为应邀出战', () =>
     disabled: false,
   });
 });
-test('应邀出战接受现有邀请并交换红黑，不发起第二次邀请', () => {
+test('局后再来一局回到准备桌：对方按钮改为应邀出战，准备后交换红黑', () => {
   const r = fresh();
   applyAction(r, 'red', { action: 'resign' }, now);
   applyAction(r, 'red', { action: 'offer-rematch' }, now);
-  const control = rematchControl(publicRoom(r, 'black'), false);
-  assert.equal(control.intent, 'accept');
-  applyAction(r, 'black', { action: 'respond', accept: true }, now);
+  assert.deepEqual(rematchControl(publicRoom(r, 'black'), false), {
+    label: '应邀出战',
+    intent: 'table',
+    disabled: false,
+  });
+  assert.deepEqual(rematchControl(publicRoom(r, 'red'), false), {
+    label: '再来一局',
+    intent: 'table',
+    disabled: false,
+  });
+  assert.equal(rematchControl(publicRoom(r, null), false).disabled, true);
+  applyAction(r, 'black', { action: 'ready' }, now);
   assert.equal(r.round, 2);
   assert.equal(r.players.red?.id, 'black');
   assert.equal(r.result, null);

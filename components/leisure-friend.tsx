@@ -4,6 +4,7 @@ import type { PublicRoom } from '@/lib/game';
 import type { LeisureView } from '@/lib/leisure';
 import { useLocale } from '@/lib/use-locale';
 import { opposite } from '@/lib/xiangqi';
+import NextGameChoice from './next-game';
 import {
   Dialog,
   DialogContent,
@@ -24,11 +25,13 @@ export type LeisureFriend = {
   connection: ReactNode;
   reconnect?: () => void;
   now: number;
+  /** Opens the time and take-back choices, should the next game be 象棋. */
+  terms?: () => void;
 };
 
 export function ReadyTable({ friend }: { friend: LeisureFriend }) {
   const { t } = useLocale();
-  const { room, action, busy, invite } = friend;
+  const { room, action, busy, invite, view, terms } = friend;
   const bottom = room.you ?? 'red';
   const mine = room.ready?.[bottom] && room.you;
   return (
@@ -39,6 +42,13 @@ export function ReadyTable({ friend }: { friend: LeisureFriend }) {
       {room.ready && (
         <section className="leisure-card">
           <h2>{t(mine ? 'leisure.waiting' : 'leisure.both')}</h2>
+          <NextGameChoice
+            room={room}
+            current={view.position.mode}
+            busy={busy}
+            action={action}
+            openTerms={terms}
+          />
           {room.you && (
             <div className="leisure-actions">
               <button
