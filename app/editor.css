@@ -1545,11 +1545,11 @@
     flex: 1 0 0;
     text-align: center;
   }
-  .daily-head {
-    padding-block: 6px;
-  }
+  /* The head takes the space over the board and the spacer as much under it, so the board
+     stands where it does in every other game (the seats there are the same height). */
+  .daily-head,
   .daily-spacer {
-    max-height: 118px;
+    padding-block: 6px;
   }
   .game-top-title .star-row svg:not(.on) {
     color: #b5a27c;
