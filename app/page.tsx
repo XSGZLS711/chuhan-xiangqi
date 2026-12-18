@@ -1178,7 +1178,9 @@ export default function Home({
               </span>
               {toMove && !me && (
                 <span className="seat-thinking">
-                  {t('leisure.thinking')}
+                  <span className="seat-thinking-text">
+                    {t('leisure.thinking')}
+                  </span>
                   <span className="thinking-dots" aria-hidden="true">
                     <i />
                     <i />

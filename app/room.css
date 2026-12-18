@@ -7,16 +7,16 @@
 @media (max-width: 660px),
   (max-height: 500px) and (pointer: coarse),
   (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  /* A seat: the avatar and the name; at the far end of the row the clock (Lucian,
-     2026-12-18: the time beside the name was crowded), or what the game puts there (the
-     AI game's 局势 button); the captured pieces on a row of their own, kept even while
+  /* A seat: the avatar, then the name over the clock; at the end, what the game puts there
+     (the AI game's 局势 button); the captured pieces on a row of their own, kept even while
      empty, toward the board. */
   .in-room .player-seat > .player-bar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'avatar name extra clock'
-      'tray tray tray tray';
+      'avatar name extra'
+      'avatar clock extra'
+      'tray tray tray';
     align-items: center;
     column-gap: 9px;
     row-gap: 1px;
@@ -160,10 +160,30 @@
     padding: 8px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'tray tray tray tray'
-      'clock extra name avatar';
+      'tray tray tray'
+      'extra name avatar'
+      'extra clock avatar';
+  }
+  /* A friend's seat has nothing at the end: the clock goes there, the game time large and
+     the move time or byoyomi small under it (Lucian, 2026-12-18: the time beside the name
+     was crowded). The top seat's at the right end, the player's own at the left. */
+  .in-room:not(.ai-room) .player-seat > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'avatar name clock'
+      'tray tray tray';
+  }
+  .in-room:not(.ai-room)
+    .play-column
+    > .board-stage
+    + .player-seat
+    > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'tray tray tray'
+      'clock name avatar';
   }
   .in-room
     .play-column
@@ -232,6 +252,11 @@
     top: 50%;
     bottom: auto;
     border-radius: 12px 2px 12px 12px;
+  }
+  /* A friend's seat is one row with the clock at its far end (above): speech covers only
+     the name, so the time stays in sight. */
+  .in-room:not(.ai-room) .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
@@ -863,11 +888,14 @@ html:not(:lang(zh)) .in-room .ready-stamp {
 .player-avatar > .turn-ring {
   position: absolute;
   inset: -6px;
-  width: calc(100% + 12px);
-  height: calc(100% + 12px);
-  overflow: visible;
   pointer-events: none;
   transform: rotate(-90deg);
+}
+.turn-ring > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 .turn-ring circle {
   fill: none;
@@ -879,9 +907,6 @@ html:not(:lang(zh)) .in-room .ready-stamp {
 .turn-ring-arc {
   stroke: #e8b85c;
   stroke-linecap: round;
-  transition:
-    stroke-dashoffset 0.5s linear,
-    stroke 0.3s;
 }
 .turn-ring.low .turn-ring-arc {
   stroke: #e5533d;
@@ -908,6 +933,23 @@ html:not(:lang(zh)) .in-room .ready-stamp {
   .thinking-dots > i,
   .seat-thinking {
     animation: none;
+  }
+  /* A still quarter arc would read as a quarter of the time left. */
+  .turn-ring.untimed .turn-ring-arc {
+    stroke-dasharray: none;
+  }
+}
+/* On the narrowest phones only the dots say a friend is thinking in the longer languages,
+   so the name keeps its room. */
+@media (max-width: 379px) {
+  html:not(:lang(zh)) .seat-thinking {
+    padding-inline: 7px;
+  }
+  html:not(:lang(zh)) .seat-thinking > .seat-thinking-text {
+    display: none;
+  }
+  html:not(:lang(zh)) .seat-thinking > .thinking-dots {
+    margin-left: 0;
   }
 }
 
