@@ -361,6 +361,106 @@ output.leisure-notice.leisure-wait {
   height: 95.55%;
   filter: drop-shadow(0.5px 1.8px 1.35px #34190587);
 }
+/* The back of a covered piece: the carved wooden cover, or on jade a plain polished
+   back and on lacquer black with a gold line. `--u` is a 56th of the disc. */
+.leisure-cover {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+/* In flight (components/capture-flight.ts) the piece sets its own. */
+.leisure-stone .leisure-cover {
+  --u: calc(var(--cell) * 0.015);
+}
+:is([data-board-theme='jade'], [data-board-theme='ink']) .leisure-cover img {
+  display: none;
+}
+[data-board-theme='jade'] .leisure-cover {
+  background: radial-gradient(
+    circle at 34% 24%,
+    #fbfdf2,
+    #e1e8d3 46%,
+    #b9c6ad 92%
+  );
+  box-shadow:
+    inset 0 calc(var(--u) * 2) var(--u) #fff,
+    inset 0 calc(var(--u) * -3) calc(var(--u) * 5) #8b9a8270,
+    inset 0 0 0 calc(var(--u) * 4.5) #c9d3bb,
+    inset 0 0 0 calc(var(--u) * 5.5) #a9b79e70;
+}
+[data-board-theme='ink'] .leisure-cover {
+  background: radial-gradient(
+    circle at 34% 24%,
+    #4b504d,
+    #222624 50%,
+    #0f1110 95%
+  );
+  box-shadow:
+    inset 0 calc(var(--u) * 2) var(--u) #ffffff40,
+    inset 0 0 0 calc(var(--u) * 4) #1a1c1a,
+    inset 0 0 0 calc(var(--u) * 5) #d7b46a,
+    inset 0 0 0 calc(var(--u) * 6) #1a1c1a;
+}
+:is([data-board-theme='jade'], [data-board-theme='ink']) .leisure-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--grain-cool) 0 0 / 180% 180%;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+}
+[data-board-theme='ink'] .leisure-cover::after {
+  opacity: 0.12;
+  mix-blend-mode: screen;
+}
+/* Lying on the board it takes the face's place and stands on its own edge. */
+[data-board-theme='jade'] .leisure-stone .leisure-cover {
+  top: 5%;
+  left: 8%;
+  width: 84%;
+  height: 84%;
+  box-shadow:
+    inset 0 calc(var(--u) * 2) var(--u) #fff,
+    inset 0 calc(var(--u) * -3) calc(var(--u) * 5) #8b9a8270,
+    inset 0 0 0 calc(var(--u) * 4.5) #c9d3bb,
+    inset 0 0 0 calc(var(--u) * 5.5) #a9b79e70,
+    0 calc(var(--u) * 2.5) 0 #a99f81,
+    0 calc(var(--u) * 4) calc(var(--u) * 5) #0005;
+}
+[data-board-theme='ink'] .leisure-stone .leisure-cover {
+  top: 5%;
+  left: 8%;
+  width: 84%;
+  height: 84%;
+  box-shadow:
+    inset 0 calc(var(--u) * 2) var(--u) #ffffff30,
+    inset 0 0 0 calc(var(--u) * 4) #1a1c1a,
+    inset 0 0 0 calc(var(--u) * 5) #d7b46a,
+    inset 0 0 0 calc(var(--u) * 6) #1a1c1a,
+    0 calc(var(--u) * 4) 0 #050505,
+    0 calc(var(--u) * 6) calc(var(--u) * 6) #000a;
+}
+/* Turning over, it is the disc's own back: no edge of its own. */
+.leisure-stone .leisure-wood .leisure-cover {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+[data-board-theme='jade'] .leisure-stone .leisure-wood .leisure-cover {
+  box-shadow:
+    inset 0 calc(var(--u) * 2) var(--u) #fff,
+    inset 0 calc(var(--u) * -3) calc(var(--u) * 5) #8b9a8270,
+    inset 0 0 0 calc(var(--u) * 4.5) #c9d3bb,
+    inset 0 0 0 calc(var(--u) * 5.5) #a9b79e70;
+}
+[data-board-theme='ink'] .leisure-stone .leisure-wood .leisure-cover {
+  box-shadow:
+    inset 0 calc(var(--u) * 2) var(--u) #ffffff40,
+    inset 0 0 0 calc(var(--u) * 4) #1a1c1a,
+    inset 0 0 0 calc(var(--u) * 5) #d7b46a,
+    inset 0 0 0 calc(var(--u) * 6) #1a1c1a;
+}
 .leisure-face {
   position: absolute;
   display: grid;
@@ -475,6 +575,15 @@ output.leisure-notice.leisure-wait {
 }
 .leisure-taken {
   animation: leisure-contact 155ms ease-out var(--impact-delay) forwards;
+}
+/* Knocked away at the blow: from there it is the flight (components/capture-flight.ts). */
+.leisure-taken[data-flown] {
+  animation: leisure-knocked 1ms linear var(--impact-delay) forwards;
+}
+@keyframes leisure-knocked {
+  to {
+    visibility: hidden;
+  }
 }
 /* A covered piece that is taken (LeisureTaken in components/leisure-board.tsx) is the news
    of the move: the blow knocks it off its square and turns it over, and it is held up
@@ -603,15 +712,7 @@ output.leisure-notice.leisure-wait {
   --depth: calc(var(--cell) * 0.05);
   --half: calc(var(--cell) * 0.08);
   --view: calc(var(--cell) * 7);
-  --side: linear-gradient(
-    #66341a,
-    #c47c3a 10%,
-    #efb36c 22%,
-    #b86c31 44%,
-    #8c4820 70%,
-    #592911 91%,
-    #3b1c10
-  );
+  --side: var(--rim-black);
   position: absolute;
   width: 84%;
   height: 84%;
@@ -619,6 +720,9 @@ output.leisure-notice.leisure-wait {
   left: 8%;
   transform-style: preserve-3d;
   animation: leisure-roll var(--roll-time) var(--travel-time) linear both;
+}
+.leisure-roll[data-side='red'] {
+  --side: var(--rim-red);
 }
 .leisure-rim {
   position: absolute;
@@ -649,6 +753,12 @@ output.leisure-notice.leisure-wait {
   overflow: hidden;
   transform: translateZ(var(--half));
   box-shadow: 0 var(--depth) #67341d;
+}
+[data-board-theme='jade'] .leisure-wood {
+  box-shadow: 0 var(--depth) #a99f81;
+}
+[data-board-theme='ink'] .leisure-wood {
+  box-shadow: 0 var(--depth) #050505;
 }
 .leisure-wood img {
   top: -4.55%;

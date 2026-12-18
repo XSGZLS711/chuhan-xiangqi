@@ -9,6 +9,7 @@ import {
   moveStyle,
   pieceMotion,
 } from '../lib/motion';
+import { captureFlight, FLIGHT_TIMING } from '../lib/capture-flight';
 import {
   capturedBy,
   boardSignature,
@@ -545,5 +546,59 @@ test('点在自己棋子旁边，也能选中它', () => {
     tapSquare(initial, { x: 1.6, y: 7.45 }, null, [], true, 'black'),
     25,
   );
+});
+test('被吃的子沿弧线飞进吃子栏，暗子先翻开亮相', () => {
+  const plain = captureFlight({
+    dx: -106,
+    dy: 268,
+    size: 56,
+    endScale: 0.39,
+    hidden: false,
+    material: 'wood',
+  });
+  const covered = captureFlight({
+    dx: -106,
+    dy: 268,
+    size: 56,
+    endScale: 0.39,
+    hidden: true,
+    material: 'jade',
+  });
+  const seconds = (plan: typeof plain) => plan.duration / 1000;
+  const { reveal, hold, tip, fly, settle } = FLIGHT_TIMING;
+  // About a second in the air; a covered piece shows its face first, about 0.36 s.
+  assert.ok(Math.abs(seconds(plain) - (tip + fly + settle)) < 0.03);
+  assert.ok(Math.abs(seconds(covered) - (reveal + hold + fly + settle)) < 0.03);
+  assert.equal(covered.arrive - plain.arrive, (reveal + hold - tip) * 1000);
+  for (const plan of [plain, covered]) {
+    for (const frames of [
+      plan.piece,
+      plan.shadow,
+      plan.front.dark,
+      plan.back.shine,
+    ]) {
+      assert.equal(frames[0].offset, 0);
+      assert.equal(frames[frames.length - 1].offset, 1);
+      assert.ok(frames.every((f, i) => !i || f.offset > frames[i - 1].offset));
+    }
+    // It starts on its square and comes to rest flat, face up, on the chip.
+    assert.match(plan.piece[0].transform!, /^translate\(0px, 0px\)/);
+    assert.equal(
+      plan.piece[plan.piece.length - 1].transform,
+      'translate(-106px, 268px) scale3d(0.39, 0.39, 0.39) rotate3d(0, 0, 1, 0deg)',
+    );
+    assert.equal(plan.front.dark[plan.front.dark.length - 1].opacity, 0);
+  }
+  // A covered piece starts face down: its back, not its face, catches the light.
+  assert.match(covered.piece[0].transform!, /rotate3d\(1, 0, 0, 180deg\)/);
+  assert.ok(covered.back.dark[0].opacity! < covered.front.dark[0].opacity!);
+  // The arc bows to one side of the straight line and the piece rises on the way.
+  const middle = plain.piece[Math.floor(plain.piece.length / 2)].transform!;
+  const [, x, y] = middle
+    .match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)!
+    .map(Number);
+  assert.ok(Math.abs(x * 268 + y * 106) / Math.hypot(106, 268) > 10);
+  // High in the air its shadow falls away and fades.
+  assert.ok(Math.min(...plain.shadow.map((f) => f.opacity!)) < 0.45);
 });
 console.log(`\n${checks} presentation checks passed`);
