@@ -952,15 +952,18 @@ try {
       addEventListener('pagereveal', (event) => {
         const height = () =>
           document.documentElement.style.getPropertyValue('--page-height');
-        const lobby = () =>
-          document.querySelector('.app-shell.is-lobby')?.getBoundingClientRect()
-            .height;
+        // The lobby, or the AI table, which measures the window itself.
+        const shell = () =>
+          Math.round(
+            document.querySelector('main.app-shell')?.getBoundingClientRect()
+              .height ?? 0,
+          );
         window.heldHeight = event.viewTransition?.ready
           .then(async () => {
-            const during = [height(), Math.round(lobby() ?? 0)];
+            const during = [height(), shell()];
             await event.viewTransition.finished;
             await new Promise((resolve) => setTimeout(resolve, 100));
-            return { during, after: [height(), Math.round(lobby() ?? 0)] };
+            return { during, after: [height(), shell()] };
           })
           .catch(() => null);
       });
@@ -969,16 +972,25 @@ try {
     await page.locator('.endgame-node').first().waitFor();
     await page.locator('.game-top-back').tap();
     await page.locator('.club-nav').waitFor();
-    const held = await page.evaluate(() => window.heldHeight);
     const rest = VIEWPORT.height - 40;
-    check(
-      '跨页转场期间新页面沿用上一页的高度，转场结束后交还给浏览器',
+    const kept = (held) =>
       !!held &&
-        held.during[0] === `${rest}px` &&
-        held.during[1] === rest &&
-        held.after[0] !== `${rest}px` &&
-        held.after[1] === VIEWPORT.height,
-      JSON.stringify(held),
+      held.during[0] === `${rest}px` &&
+      held.during[1] === rest &&
+      held.after[0] !== `${rest}px` &&
+      held.after[1] === VIEWPORT.height;
+    const home = await page.evaluate(() => window.heldHeight);
+    await page.locator('.lobby-mode-ai').tap();
+    await page
+      .locator(DIALOG)
+      .getByRole('button', { name: '开始对弈' })
+      .tap({ timeout: 30000 });
+    await page.locator('.ai-room .chess-board').waitFor();
+    const table = await page.evaluate(() => window.heldHeight);
+    check(
+      '跨页转场期间新页面沿用上一页的高度，转场结束后交还给浏览器（地图回棋社、棋社进人机对局）',
+      kept(home) && kept(table),
+      JSON.stringify({ home, table }),
     );
     await context.close();
   }
