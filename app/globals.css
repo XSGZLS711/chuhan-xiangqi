@@ -74,6 +74,8 @@
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
   --ease-slide: cubic-bezier(0.25, 0.8, 0.3, 1);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .55' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .24 0 0 0 0 .08 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  /* The same grain in a cool grey-green, on jade and lacquer covers. */
+  --grain-cool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .55' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .66 0 0 0 0 .55 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 @supports (height: 100dvh) {
   :root {
@@ -1368,43 +1370,11 @@ p {
 }
 /* A friend's or the AI's request (提和, 悔棋) asks one line, and should not take over the screen:
    a lighter veil and blur keep the board readable, and the box is only the line and two buttons. */
-[data-slot='alert-dialog-overlay']:has(~ .offer-dialog) {
+[data-slot='alert-dialog-overlay']:has(~ .offer-dialog),
+[data-slot='dialog-overlay']:has(~ .leisure-offer) {
   background: color-mix(in srgb, #24160a 20%, transparent) !important;
   -webkit-backdrop-filter: blur(1.5px);
   backdrop-filter: blur(1.5px);
-}
-.chess-dialog.offer-dialog {
-  max-width: 340px;
-  padding: 18px 22px !important;
-  gap: 12px !important;
-}
-.chess-dialog.offer-dialog [data-slot='alert-dialog-title'] {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.4;
-  padding-right: 0;
-}
-.offer-dialog [data-slot='alert-dialog-footer'] {
-  margin: 0 -22px -18px;
-  padding: 10px 22px;
-}
-@media (max-width: 660px) {
-  .chess-dialog.offer-dialog {
-    max-width: 248px;
-    padding: 14px 16px !important;
-    gap: 10px !important;
-  }
-  .chess-dialog.offer-dialog [data-slot='alert-dialog-title'] {
-    font-size: 17px;
-    text-align: center;
-  }
-  .offer-dialog [data-slot='alert-dialog-footer'] {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin: 0 -16px -14px;
-    padding: 10px 16px;
-  }
 }
 .dialog-x {
   position: absolute;
@@ -1940,6 +1910,10 @@ html[data-compact-menu] {
 .capture-ghost .ghost-whole {
   grid-area: 1 / 1;
   animation: ghost-vanish 1ms linear calc(var(--impact-delay) + 50ms) forwards;
+}
+/* Knocked away into the tray (components/capture-flight.ts) the moment it is hit. */
+.capture-ghost[data-flown] .ghost-whole {
+  animation-delay: var(--impact-delay);
 }
 @keyframes ghost-vanish {
   to {
@@ -2628,6 +2602,124 @@ html[data-compact-menu] {
     opacity: 1;
     transform: none;
   }
+}
+/* A piece flying in (components/capture-flight.ts) is counted at once and keeps its
+   place, but shows only as it lands, without a drop of its own. */
+.capture-chip[data-pending] {
+  animation-duration: 0s;
+}
+.capture-chip[data-arriving] {
+  visibility: hidden;
+}
+
+/* The taken piece's flight to the tray: a disc with a rim, lit by the frames in
+   lib/capture-flight.ts. Over the whole page, under dialogs and the result screen. */
+.capture-flight {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 900px;
+  visibility: hidden;
+}
+.flight-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #000b, #0006 72%, #0000);
+}
+.flight-piece {
+  --half: calc(var(--u) * 5.33);
+  --side: var(--rim-black);
+  position: absolute;
+  transform-style: preserve-3d;
+}
+.flight-piece[data-side='red'] {
+  --side: var(--rim-red);
+}
+.flight-rim {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.flight-rim i {
+  position: absolute;
+  left: 43%;
+  width: 14%;
+  top: calc(50% - var(--half));
+  height: calc(var(--half) * 2);
+  background: var(--side);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.flight-piece .flight-front,
+.flight-back,
+.flight-piece .flight-back > * {
+  position: absolute;
+  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.flight-front,
+.flight-back {
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.flight-piece .flight-front {
+  display: grid;
+  place-items: center;
+  font:
+    400 1em/1 'Chuhan Pieces',
+    serif;
+  transform: translateZ(var(--half));
+  box-shadow: var(--piece-bevel);
+  outline: none;
+}
+.flight-back {
+  transform: rotateY(180deg) translateZ(var(--half));
+}
+.flight-piece .flight-back > .leisure-face {
+  box-shadow: var(--piece-bevel);
+}
+.flight-back .leisure-cover img {
+  position: absolute;
+  top: -4.55%;
+  left: -4.55%;
+  width: 109.1%;
+  max-width: none;
+  height: 114.55%;
+  filter: none;
+}
+.flight-dark,
+.flight-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+}
+.flight-dark {
+  background: radial-gradient(circle at 60% 70%, #0b0603, #140b05e6);
+}
+.flight-shine {
+  overflow: hidden;
+}
+.flight-shine i {
+  position: absolute;
+  left: -50%;
+  top: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    90deg,
+    transparent 35%,
+    var(--flight-band) 50%,
+    transparent var(--flight-band-end)
+  );
 }
 
 /* Our own ink stamp, shared by captures, checks and results. Timeline from the
@@ -5193,6 +5285,60 @@ html:not(:lang(zh)) .header-tools .text-button {
 }
 .board-lines {
   opacity: 0.8;
+}
+
+/* The rim of a piece seen edge on as it turns over, and the light across a turning face
+   (capture flights and covered pieces turning over). */
+:root,
+[data-board-theme='wood'] {
+  --rim-black: linear-gradient(
+    #66341a,
+    #c47c3a 10%,
+    #efb36c 22%,
+    #b86c31 44%,
+    #8c4820 70%,
+    #592911 91%,
+    #3b1c10
+  );
+  --rim-red: var(--rim-black);
+  --flight-band: #fff1cc99;
+  --flight-band-end: 65%;
+}
+[data-board-theme='jade'] {
+  --rim-black: linear-gradient(
+    #8d9c86,
+    #d9e2cc 10%,
+    #fbfdf1 22%,
+    #cfd8c0 44%,
+    #b3c0a6 70%,
+    #93a18c 91%,
+    #76846f
+  );
+  --rim-red: var(--rim-black);
+  --flight-band: #ffffffcc;
+  --flight-band-end: 65%;
+}
+[data-board-theme='ink'] {
+  --rim-black: linear-gradient(
+    #000,
+    #272b28 10%,
+    #6a6f68 22%,
+    #2a2e2b 44%,
+    #171a18 70%,
+    #0b0c0b 91%,
+    #000
+  );
+  --rim-red: linear-gradient(
+    #250603,
+    #6f1a10 10%,
+    #c45a3c 22%,
+    #7a1b10 44%,
+    #5a140b 70%,
+    #3a0c06 91%,
+    #1e0402
+  );
+  --flight-band: #ffffffcc;
+  --flight-band-end: 58%;
 }
 
 /* Disc edge stays the same material through selection, movement and landing.

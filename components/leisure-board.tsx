@@ -1,8 +1,16 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { pieceName, sidePieceName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 import {
   leisureCheck,
+  leisureKey,
   leisureThreat,
   type LeisureGame,
   type LeisurePosition,
@@ -24,6 +32,7 @@ import {
   type BoardEffect as Effect,
 } from '@/lib/presentation';
 import { leisureBack } from './lobby-art';
+import { launchCapture } from './capture-flight';
 
 export function BanqiLines({ wide }: { wide: boolean }) {
   const x = wide ? 28 : 29,
@@ -139,8 +148,13 @@ function Face({ piece }: { piece: Piece }) {
   );
 }
 
+// The cover is carved wood; jade and lacquer sets paint their own (app/leisure.css).
 function Back() {
-  return <img src={leisureBack} alt="" draggable={false} />;
+  return (
+    <span className="leisure-cover">
+      <img src={leisureBack} alt="" draggable={false} />
+    </span>
+  );
 }
 
 /** A covered piece that was just taken, shown to both players: `delay` ms until the blow
@@ -223,6 +237,52 @@ export default function LeisureBoard({
       if (idle) cancelIdleCallback(idle);
     };
   }, [laid]);
+  // A taken piece flies to its captor's tray from the blow (components/capture-flight.ts).
+  // `flown` names the move whose piece went flying, so the board does not show it too.
+  const [flown, setFlown] = useState<typeof last>(null);
+  const flights = useRef(new Set<() => void>());
+  useLayoutEffect(() => {
+    const captured = last?.captured;
+    const square = boardRef.current?.querySelector<HTMLElement>(
+      `.leisure-point[data-square="${last?.to}"]`,
+    );
+    if (!motion || !captured || !square) return;
+    const box = square.getBoundingClientRect();
+    const cancel = launchCapture({
+      piece: captured,
+      // The face sits where app/leisure.css puts .leisure-face in its square.
+      from: new DOMRect(
+        box.left + box.width * 0.08,
+        box.top + box.height * 0.05,
+        box.width * 0.84,
+        box.width * 0.84,
+      ),
+      delay: motion.impact,
+      hidden: !!last.tookHidden,
+      back: 'cover',
+      font: box.width * 0.64 + 'px',
+      letter: pieceName('zh', captured),
+    });
+    if (!cancel) return;
+    flights.current.add(cancel);
+    setFlown(last);
+    // The move's own animation ending does not stop the flight.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per move
+  }, [motion]);
+  // A board that changes without a move (a takeback, a reconnect) drops what is in the air.
+  // Chat and presence hand over the same board again, which leaves it flying.
+  const boardKey = leisureKey(position);
+  useLayoutEffect(() => {
+    if (motion) return;
+    for (const cancel of flights.current) cancel();
+    flights.current.clear();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
+  }, [boardKey]);
+  useEffect(() => {
+    const current = flights.current;
+    return () => current.forEach((cancel) => cancel());
+  }, []);
+  const flying = !!last && flown === last;
   const { mode, turn, board, down } = position;
   const squares = preparing ? [] : board;
   // The same test as the ring on the general: nothing shows before the piece has landed
@@ -373,11 +433,17 @@ export default function LeisureBoard({
             disabled={locked || !(canChoose || reachable)}
             onClick={() => onPoint(i)}
           >
-            {flight && last?.captured && !(taken && last.tookHidden) && (
-              <span className="leisure-stone leisure-taken" aria-hidden="true">
-                {last.tookHidden ? <Back /> : <Face piece={last.captured} />}
-              </span>
-            )}
+            {flight &&
+              last?.captured &&
+              (flying || !(taken && last.tookHidden)) && (
+                <span
+                  className="leisure-stone leisure-taken"
+                  data-flown={flying || undefined}
+                  aria-hidden="true"
+                >
+                  {last.tookHidden ? <Back /> : <Face piece={last.captured} />}
+                </span>
+              )}
             {(hidden || piece) && (
               <span
                 key={landing ? last.from : -1}
@@ -392,7 +458,7 @@ export default function LeisureBoard({
                   ) : (
                     piece &&
                     (flight?.roll ? (
-                      <span className="leisure-roll">
+                      <span className="leisure-roll" data-side={piece.side}>
                         {rim}
                         <span className="leisure-wood">
                           <Back />
@@ -425,6 +491,7 @@ export default function LeisureBoard({
         );
       })}
       {taken &&
+        !flying &&
         (() => {
           // Held up on the side of the square with more board, its name beyond it.
           const { row, col } = project(taken.at);
