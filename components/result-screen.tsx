@@ -305,6 +305,8 @@ type ScreenProps = {
   /** This game's archive id, the opponent's name and which saved games count towards
    * the record (`opponentScope`). */
   record: { id: string; name: string; scope: string } | null;
+  /** A link that opens this game for replay and analysis (`recordLink`), sent with 分享. */
+  link?: string;
   /** The board on the page, which this screen's board takes over from. */
   from?: () => Element | null;
   /** The end's stamp, played on this board once it has settled. */
@@ -392,6 +394,7 @@ function Screen({
   players,
   round,
   record,
+  link,
   from = pageBoard,
   effect,
   animate,
@@ -606,37 +609,73 @@ function Screen({
     }) +
     ' · ' +
     t('room.round', { n: round });
+  // The card is drawn once, on the first 保存 or 分享, from the board as it now stands.
+  const card = useRef<Promise<File> | null>(null);
+  function cardFile() {
+    const frame = boardRef.current;
+    if (!frame) return Promise.reject(new Error('board'));
+    card.current ??= import('@/lib/game-card')
+      .then(({ cardImage }) =>
+        cardImage(frame, { brand: t('brand.name'), result: how, seal }),
+      )
+      .catch((e: unknown) => {
+        card.current = null;
+        throw e;
+      });
+    return card.current;
+  }
+  // Where the card goes out through the share sheet, it is drawn once the screen has
+  // settled: a sheet opened long after the tap is refused, and drawing takes a moment (on
+  // Safari some seconds, waiting for the images in it to decode).
+  const prepare = useEffectEvent(() => void cardFile().catch(() => {}));
+  useEffect(() => {
+    if (leaving || typeof navigator.share !== 'function') return;
+    const timer = setTimeout(prepare, 2400);
+    return () => clearTimeout(timer);
+  }, [leaving]);
   async function saveCard() {
     setDrawing(true);
     setCardError(false);
     try {
-      const { downloadCard } = await import('@/lib/game-card');
-      await downloadCard({
-        board,
-        last,
-        brand: t('brand.name'),
-        result: how,
-        seal,
-      });
+      const [file, { saveCard: save }] = await Promise.all([
+        cardFile(),
+        import('@/lib/game-card'),
+      ]);
+      await save(file);
     } catch {
       setCardError(true);
     } finally {
       setDrawing(false);
     }
   }
-  /** The system share sheet where there is one; elsewhere the line and link are copied. */
+  /** The system share sheet where there is one, with the card and a link that opens this
+   * game for replay; elsewhere the line and the link are copied. */
   async function share() {
     const text = `${t('brand.name')} · ${how}`,
-      url = `${location.origin}/`;
-    try {
-      if (navigator.share) await navigator.share({ text, url });
-      else {
-        await navigator.clipboard.writeText(`${text} ${url}`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
+      url = link ?? `${location.origin}/`;
+    if (navigator.share) {
+      // A sheet opened long after the tap is refused, so the card goes only if it is
+      // drawn by then; the first tap starts drawing it.
+      const file = await Promise.race([
+        cardFile().catch(() => null),
+        new Promise<null>((resolve) => setTimeout(resolve, 800, null)),
+      ]);
+      const withCard = file && navigator.canShare?.({ files: [file] });
+      try {
+        await navigator.share(
+          withCard ? { files: [file], text: `${text} ${url}` } : { text, url },
+        );
+        return;
+      } catch (e) {
+        if ((e as { name?: string } | null)?.name === 'AbortError') return;
       }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
     } catch {
-      // Dismissed, or no clipboard: nothing to undo.
+      // No clipboard: nothing to undo.
     }
   }
   const actions = [

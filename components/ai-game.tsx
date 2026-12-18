@@ -2728,6 +2728,7 @@ export default function AiGame({
                 scope: `ai:${match.level}`,
               }
         }
+        link={recordLink(location.origin, startPosition(room), room.history)}
         effect={boardEffect}
         animate={settings.resultEffects}
         onStamp={(kind, delay) => playSound(kind, delay)}
