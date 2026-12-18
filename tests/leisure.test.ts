@@ -225,6 +225,63 @@ test('揭棋长将同象棋判负，电脑不会走出长将判负的一步', ()
   assert.deepEqual(idle.result, { winner: 'draw', reason: 'repeat' });
 });
 
+test('揭棋长将多由躲将的一方走成第三次重复，电脑也要提前停下', () => {
+  // 电脑自对弈实录：黑车 84↔75 来回将，红帅 85↔76 来回躲，第 39 手红方躲完判黑负。
+  const record = [
+    [70, 34],
+    [2, 22],
+    [22, 58],
+    [4, 3],
+    [87, 67],
+    [7, 24],
+    [58, 54],
+    [1, 12],
+    [85, 84],
+    [19, 55],
+    [81, 82],
+    [6, 22],
+    [54, 0],
+    [31, 40],
+    [89, 62],
+    [8, 26],
+    [34, 35],
+    [5, 13],
+    [35, 26],
+    [13, 12],
+    [84, 85],
+    [12, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+    [75, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+    [62, 79],
+    [26, 25],
+    [75, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+    [75, 84],
+    [85, 76],
+    [84, 75],
+    [76, 85],
+  ];
+  let g = newLeisure('hidden', seeded(14 * 7919));
+  for (const [from, to] of record.slice(0, 37)) g = step(g, from, to);
+  assert.equal(g.result, null);
+  const ended = record
+    .slice(37)
+    .reduce((x, [from, to]) => step(x, from, to), g);
+  assert.deepEqual(ended.result, { winner: 'red', reason: 'repeat' });
+  for (let seed = 1; seed <= 20; seed++)
+    assert.notDeepEqual(
+      chooseLeisureMove(g.position, seeded(seed), g.history),
+      { from: 84, to: 75 },
+    );
+});
+
 test('揭棋红黑混洗，明将帅，首手按马走，落子揭车后立即按车走', () => {
   const g = newLeisure('hidden', seeded(7));
   assert.equal(g.human, 'red');
