@@ -240,7 +240,8 @@ async function exercise(mode, locale, width, height) {
     await hit(a, '.leisure-dialog-body .dialog-x');
     await b.goto(shared.url);
     await b.locator('.leisure-prepare:enabled').waitFor();
-    await a.locator('.leisure-invite:disabled').waitFor();
+    // 邀请 stays open once a friend has sat down: others can still be sent the link to watch.
+    assert(await a.locator('.leisure-invite').isEnabled());
     assert.equal(await a.locator('.game-action').count(), 0);
     assert.equal(await b.locator('.game-action').count(), 0);
     assert.equal((await read(b)).you, 'black');
@@ -405,16 +406,26 @@ async function exercise(mode, locale, width, height) {
     const offer = async (selector, accept) => {
       if (selector === '.leisure-undo') await hit(a, selector);
       else await more(a, selector);
-      await confirm(a);
+      // A draw goes straight out; the one asking waits on a line, not in a window.
+      if (selector !== '.leisure-draw') await confirm(a);
+      await a.locator('.leisure-wait').waitFor();
+      assert.equal(await a.locator('.leisure-offer').count(), 0);
       await b.locator('.leisure-offer').waitFor();
       await shot(b, selector.slice(9));
       await hit(
         b,
         '.leisure-offer button:' + (accept ? 'last' : 'first') + '-child',
       );
-      await gone(a, '.leisure-offer');
+      await gone(a, '.leisure-wait');
       await gone(b, '.leisure-offer');
     };
+    // The asker can take the request back from the waiting line.
+    await hit(a, '.leisure-undo');
+    await confirm(a);
+    await b.locator('.leisure-offer').waitFor();
+    await hit(a, '.leisure-wait button');
+    await gone(a, '.leisure-wait');
+    await gone(b, '.leisure-offer');
     await offer('.leisure-undo', false);
     assert.deepEqual((await read(b)).leisure, second.leisure);
     await offer('.leisure-undo', true);

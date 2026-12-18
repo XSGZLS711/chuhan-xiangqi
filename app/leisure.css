@@ -74,8 +74,7 @@
 .leisure-back span {
   display: none;
 }
-.leisure-top button,
-.leisure-actions button {
+.leisure-top button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -243,6 +242,28 @@ html:not(:lang(zh)) .leisure-seal {
 }
 output.leisure-notice {
   pointer-events: none;
+}
+/* The waiting line holds 撤回, so it takes taps where a plain notice lets them through. */
+output.leisure-notice.leisure-wait {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 15px;
+}
+.leisure-wait button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: #30372e;
+  box-shadow: inset 0 0 0 1px #545746;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.leisure-wait button:disabled {
+  opacity: 0.45;
 }
 .leisure-board {
   margin: 0;
@@ -738,50 +759,8 @@ output.leisure-notice {
   }
 }
 
-.leisure-dialog-body[data-slot='dialog-content'] {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  z-index: 55;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  width: min(89%, 355px);
-  max-width: 100%;
-  max-height: 90vh;
-  max-height: 90dvh;
-  overflow-y: auto;
-  background: #262b26;
-  color: #efe5cd;
-  border: 1px solid #454b40;
-  border-radius: 18px;
-  padding: 20px;
-  text-align: center;
-  font:
-    14px/1.6 'PingFang SC',
-    'Microsoft YaHei',
-    sans-serif;
-}
-.leisure-dialog-body [data-slot='dialog-title'] {
-  font:
-    600 20px/1.35 'Songti SC',
-    STSong,
-    serif;
-  color: #f3e7d2;
-  margin: 0 21px;
-}
-.leisure-dialog-body [data-slot='dialog-description'] {
-  font-size: 14px;
-  color: #d9cfbb;
-}
-.leisure-dialog-body .dialog-x {
-  top: 8px;
-  right: 6px;
-  width: 40px;
-  height: 40px;
-}
+/* The small window itself (one line, two buttons) is in app/room.css: the main game's
+   confirmations and requests are the same window. */
 .leisure-dialog-body.is-rules {
   width: min(100%, 390px);
   text-align: left;
@@ -840,28 +819,6 @@ output.leisure-notice {
 }
 .leisure-example svg {
   flex: none;
-}
-.leisure-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 6px;
-}
-.leisure-actions button {
-  min-width: 0;
-  flex: 1;
-  padding: 5px;
-  background: #30372e;
-  box-shadow: inset 0 0 0 1px #545746;
-  color: #efe5cd;
-}
-.leisure-actions button:last-child {
-  background: linear-gradient(163deg, #c4604a, #943f30);
-  box-shadow:
-    inset 0 0 0 1px #d8836866,
-    0 2px 7px #1a141347;
-}
-.leisure-actions button:hover {
-  filter: brightness(1.09);
 }
 /* Keep the final board's own aspect and cell size inside the same result
    sheet as a regular game. A landscape flip board is nearly twice as wide. */
@@ -1406,5 +1363,146 @@ output.leisure-notice {
   .leisure-roll *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* An upright phone lays the table out as every other game does (app/room.css): the seats
+   hug the board, each the avatar and the name in a row with the captured pieces on a row
+   of their own toward the board, kept while empty; the 揭棋 board spans the screen as the
+   main board does. Measured against the AI game, the boards and the avatars stand on the
+   same pixels (Lucian, 2026-12-17). */
+@media (max-width: 649px) and (orientation: portrait) {
+  .leisure-table {
+    /* The bars of every other game: 48px on top, the buttons 63px with the home indicator
+       in their bottom padding when there is one. */
+    --bar: 48px;
+    --dock: calc(57px + max(0px, 6px - var(--bottom)));
+    /* A seat's row: the avatar, a pixel, the captured pieces, 2px around both. */
+    --avatar: 46px;
+    --tray: 20px;
+    --seat-gap: 8px;
+    --seat-row: calc(var(--avatar) + var(--tray) + 5px);
+    /* The room each seat takes from the screen: its row, the gap to the board and 4px
+       beyond, as a seat in app/room.css. */
+    --seat: calc(var(--seat-row) + var(--seat-gap) + 4px);
+    --edge: max(
+      env(safe-area-inset-left, 0px),
+      env(safe-area-inset-right, 0px)
+    );
+    --height: calc(var(--room) - 2 * var(--seat));
+  }
+  .leisure-table[data-mode='hidden'],
+  .leisure-table[data-friend][data-mode='hidden'] {
+    --span-board: min(
+      calc(100vw - 2 * var(--edge)),
+      calc(var(--height) * 0.93)
+    );
+  }
+  .leisure-table[data-friend][data-mode='flip'] {
+    --height: calc(var(--room) - 2 * var(--seat));
+  }
+  /* The frame runs to the screen's edges, past the table's padding. */
+  .leisure-table[data-mode='hidden'] .leisure-set {
+    margin-inline: calc(var(--edge) - var(--pad));
+  }
+  .leisure-seat,
+  .leisure-table[data-friend] .leisure-seat {
+    left: calc((100% - 100vw) / 2 + var(--edge) + 10px);
+    right: calc((100% - 100vw) / 2 + var(--edge) + 10px);
+    height: auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: var(--avatar) var(--tray);
+    grid-template-areas:
+      'avatar name'
+      'tray tray';
+    column-gap: 9px;
+    row-gap: 1px;
+    padding: 2px 0;
+  }
+  .leisure-seat.theirs,
+  .leisure-table[data-friend][data-mode] .leisure-seat.theirs {
+    top: auto;
+    bottom: calc(100% + var(--seat-gap));
+  }
+  .leisure-seat.mine,
+  .leisure-table[data-friend][data-mode] .leisure-seat.mine {
+    top: calc(100% + var(--seat-gap));
+    bottom: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: var(--tray) var(--avatar);
+    grid-template-areas:
+      'tray tray'
+      'name avatar';
+  }
+  .leisure-seat .player-avatar {
+    grid-area: avatar;
+  }
+  .leisure-seat .leisure-details {
+    display: contents;
+  }
+  .leisure-seat .leisure-name {
+    grid-area: name;
+    min-width: 0;
+  }
+  .leisure-seat.mine .leisure-name {
+    justify-content: flex-start;
+  }
+  .leisure-avatar,
+  .leisure-table[data-friend] .leisure-avatar {
+    width: var(--avatar);
+    height: var(--avatar);
+    font-size: 30px;
+  }
+  .leisure-seat b,
+  .leisure-table[data-friend] .leisure-seat b {
+    font-size: 17px;
+  }
+  .leisure-seat .captured-tray {
+    grid-area: tray;
+    align-self: center;
+    min-width: 0;
+    /* One row, as the main game's: a 揭棋 side can lose pieces of both colours, up to 14
+       kinds, which fit across the seat at this size without wrapping out of sight. */
+    flex-wrap: nowrap;
+    gap: 3px;
+    overflow: hidden;
+  }
+  .leisure-seat.mine .captured-tray {
+    justify-content: flex-end;
+  }
+  .leisure-seat .mini-piece {
+    width: 17px;
+    height: 17px;
+    font-size: 14px;
+  }
+  /* Speech starts where the name does, so no letter of it shows beside the balloon. */
+  .leisure-seat .avatar-bubble {
+    left: calc(100% + 9px);
+  }
+  .leisure-seat.mine .avatar-bubble {
+    left: auto;
+    right: calc(100% + 9px);
+  }
+}
+/* A short phone shrinks the seats as the AI game does (app/ai.css). */
+@media (max-width: 649px) and (orientation: portrait) and (max-height: 680px) {
+  .leisure-table {
+    --avatar: 35px;
+    --tray: 16px;
+    --seat-gap: 5px;
+  }
+  .leisure-avatar,
+  .leisure-table[data-friend] .leisure-avatar {
+    font-size: 23px;
+  }
+  .leisure-seat b,
+  .leisure-table[data-friend] .leisure-seat b {
+    font-size: 14px;
+  }
+  .leisure-seat .mini-piece {
+    width: 15px;
+    height: 15px;
+    font-size: 12px;
   }
 }

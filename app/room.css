@@ -120,21 +120,18 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
-  /* The seats keep to the top and the bottom, the board between them at the height its
-     width needs. */
+  /* The seats hug the board in every game, the three together in the middle of the
+     screen (Lucian, 2026-12-17). Speech comes out beside the avatar, so it needs no room
+     above or below. */
   .in-room .play-column {
     container-type: inline-size;
-    justify-content: space-between;
-  }
-  /* The AI needs no space for speech bubbles. Keep its seats close to the board. */
-  .in-room.ai-room .play-column {
     justify-content: center;
   }
   .in-room .play-column > .board-stage {
     flex: 0 1 calc(100cqw / 0.9 + 4px);
   }
   .in-room .play-column > .player-seat:first-child {
-    padding: 4px 2px 26px;
+    padding: 4px 2px 8px;
   }
   .dock-chat-button.unread::after {
     content: '';
@@ -149,13 +146,7 @@
   }
   /* The player's own seat, under the board at the right: the top seat mirrored. */
   .in-room .play-column > .board-stage + .player-seat {
-    padding: 26px 2px 4px;
-  }
-  .in-room.ai-room .play-column > .player-seat:first-child {
-    padding-bottom: 8px;
-  }
-  .in-room.ai-room .play-column > .board-stage + .player-seat {
-    padding-top: 8px;
+    padding: 8px 2px 4px;
   }
   .in-room .play-column > .board-stage + .player-seat > .player-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -181,8 +172,9 @@
     justify-content: flex-end;
   }
 
-  /* Speech comes out under the top seat and over the bottom one, past the captured
-     pieces, so it never hides them. */
+  /* On a landscape phone speech comes out under the left seat and over the right one, past
+     the captured pieces, so it never hides them. Upright, it comes out beside the avatar
+     (below). */
   .in-room .player-seat > .player-bar > .avatar-bubble {
     left: 0;
     right: auto;
@@ -198,6 +190,38 @@
     top: auto;
     bottom: calc(100% + 6px);
     border-radius: 12px 12px 2px 12px;
+  }
+}
+/* Wherever the seats are rows over and under the board (all but a landscape phone's side
+   columns), speech comes out beside the avatar, over the name and the clock for the five
+   seconds it shows (Lucian, 2026-12-17): the top seat's to the right of its avatar, the
+   bottom seat's to the left. Placed in the grid area the name, the clock and the free end
+   of the row share, it never reaches the board or the captured pieces. */
+@media (max-width: 660px) and (orientation: portrait),
+  (max-width: 660px) and (min-height: 501px),
+  (max-width: 660px) and (pointer: fine),
+  (max-width: 479px),
+  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
+  .in-room .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name / name / clock / extra;
+    left: 0;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    min-height: 100%;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    border-radius: 2px 12px 12px 12px;
+  }
+  .in-room .board-stage + .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name / extra / clock / name;
+    left: auto;
+    right: 0;
+    top: 50%;
+    bottom: auto;
+    border-radius: 12px 2px 12px 12px;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
@@ -730,34 +754,26 @@ html:not(:lang(zh)) .ready-card .ready-actions {
     transform: translateY(10px) scale(0.97);
   }
 }
-/* A seal pressed onto the board: red, its edges worn, a little askew. Hidden, it keeps
-   its place so nothing moves when it lands. */
+/* A seal pressed onto the board: red line work, a little askew, the same seal as a leisure
+   table's (.leisure-seal in app/leisure.css). Hidden, it keeps its place so nothing moves
+   when it lands. */
 .in-room .ready-stamp {
   visibility: hidden;
-  padding: 0.5cqw 4cqw 0.2cqw;
-  font-family: 'Chuhan Pieces', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
-  font-size: clamp(22px, 8cqw, 40px);
-  line-height: 1.2;
-  letter-spacing: 0.12em;
+  padding: 5px 9px 4px;
+  color: #972d1c;
+  font:
+    27px/1.1 'Chuhan Pieces',
+    serif;
   white-space: nowrap;
-  color: #fff4ea;
-  background: #c62a1f;
-  border-radius: 4px;
-  box-shadow:
-    inset 0 0 0 3px #c62a1f,
-    inset 0 0 0 5px #ffe6dccc;
-  transform: rotate(-5deg);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.75'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E")
-    0 0 / 120px 60px;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.75'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E")
-    0 0 / 120px 60px;
+  letter-spacing: 0.07em;
+  border: 2px solid;
+  outline: 1px solid;
+  outline-offset: -5px;
+  border-radius: 7px;
+  transform: rotate(-9deg);
 }
 html:not(:lang(zh)) .in-room .ready-stamp {
-  font-family: 'Songti SC', 'STSong', serif;
-  font-weight: 700;
-  font-size: clamp(16px, 5.6cqw, 28px);
-  line-height: 1.45;
-  letter-spacing: 0.04em;
+  font: 600 18px/1.35 sans-serif;
 }
 .in-room .ready-stamp.shown {
   visibility: visible;
@@ -780,4 +796,114 @@ html:not(:lang(zh)) .in-room .ready-stamp {
   .leisure-ready .leisure-seal {
     animation: none;
   }
+}
+
+/* The small window: a line and two buttons, the same in every kind of game — a
+   confirmation (认输, 离开), a request received (提和, 悔棋). Windows with a form (建房, the
+   AI's settings) keep the large dialog with its title on the left. */
+.leisure-dialog-body[data-slot='dialog-content'],
+.small-window[data-slot='dialog-content'],
+.small-window[data-slot='alert-dialog-content'] {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: min(89%, 355px);
+  max-width: 100%;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: #262b26;
+  color: #efe5cd;
+  border: 1px solid #454b40;
+  border-radius: 18px;
+  padding: 20px;
+  text-align: center;
+  font:
+    14px/1.6 'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+.leisure-dialog-body [data-slot='dialog-title'],
+.small-window [data-slot='dialog-title'],
+.small-window [data-slot='alert-dialog-title'] {
+  font:
+    600 20px/1.35 'Songti SC',
+    STSong,
+    serif;
+  color: #f3e7d2;
+  margin: 0 21px;
+}
+.leisure-dialog-body [data-slot='dialog-description'],
+.small-window [data-slot='dialog-description'],
+.small-window [data-slot='alert-dialog-description'] {
+  font-size: 14px;
+  color: #d9cfbb;
+}
+.leisure-dialog-body .dialog-x,
+.small-window .dialog-x {
+  top: 8px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+}
+.leisure-actions button,
+.window-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  touch-action: manipulation;
+  font: inherit;
+  cursor: pointer;
+}
+.leisure-actions button:disabled,
+.window-actions button:disabled {
+  opacity: 0.45;
+}
+.leisure-actions,
+.window-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.leisure-actions button,
+.window-actions button {
+  min-width: 0;
+  flex: 1;
+  padding: 5px;
+  background: #30372e;
+  box-shadow: inset 0 0 0 1px #545746;
+  color: #efe5cd;
+}
+.leisure-actions button:last-child,
+.window-actions button:last-child {
+  background: linear-gradient(163deg, #c4604a, #943f30);
+  box-shadow:
+    inset 0 0 0 1px #d8836866,
+    0 2px 7px #1a141347;
+}
+.leisure-actions button:hover,
+.window-actions button:hover {
+  filter: brightness(1.09);
+}
+@supports not (translate: -50% -50%) {
+  .small-window[data-slot='dialog-content'],
+  .small-window[data-slot='alert-dialog-content'] {
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Before both are ready the bar offers only what works: 聊天. The other three keep their
+   places unseen, so nothing moves when the game starts. */
+.app-shell[data-preparing] .game-action-bar button:disabled {
+  visibility: hidden;
 }

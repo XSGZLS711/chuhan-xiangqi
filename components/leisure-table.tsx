@@ -742,7 +742,13 @@ export default function LeisureTable({
                 disabled={noAction || moving}
                 onClick={() => {
                   setDeclined(false);
-                  setPanel('draw');
+                  // To a friend the offer goes straight out, as in the main game: it
+                  // waits on a line above the board, where it can be taken back.
+                  if (friend)
+                    void friend.action('offer-draw', {
+                      version: friend.room.version,
+                    });
+                  else setPanel('draw');
                 }}
               >
                 <Handshake />
