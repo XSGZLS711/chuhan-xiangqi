@@ -1,8 +1,78 @@
+<div align="center">
+
+<img src="public/icons/icon-192.png" width="84" alt="楚汉棋社">
+
 # 楚汉棋社
+
+**今天，和谁下盘棋？**
+
+发一个链接就能和朋友对弈，也能和九档电脑棋手过招、闯残局、复盘找错。<br>
+不用注册，装到桌面后断网也能下。中文 · English · Tiếng Việt。
+
+<a href="https://chuhanxiangqi.com"><img alt="在线试玩 chuhanxiangqi.com" src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-chuhanxiangqi.com-913b31?style=for-the-badge"></a>
+
+<a href="https://github.com/XSGZLS711/chuhan-xiangqi/actions/workflows/deploy.yml"><img alt="Test and deploy" src="https://github.com/XSGZLS711/chuhan-xiangqi/actions/workflows/deploy.yml/badge.svg"></a>
+<a href="LICENSE"><img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-2f6f5e"></a>
+<img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?logo=react">
+<img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers%20%C2%B7%20D1%20%C2%B7%20Durable%20Objects-f38020?logo=cloudflare&logoColor=white">
+<img alt="Fairy-Stockfish WebAssembly" src="https://img.shields.io/badge/Fairy--Stockfish-WebAssembly-654ff0?logo=webassembly&logoColor=white">
+<img alt="PWA" src="https://img.shields.io/badge/PWA-%E7%A6%BB%E7%BA%BF%E5%8F%AF%E7%8E%A9-5a0fc8?logo=pwa">
+
+[看看界面](#界面一览) · [功能清单](#已实现) · [本地开发](#开发与验证) · [部署](#部署到-cloudflare) · [许可](#许可) · [English](#english)
+
+<br>
+
+<img src="docs/readme/hero.webp" width="860" alt="楚汉棋社首页：电脑与手机">
+
+</div>
+
+## 界面一览
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/readme/friend.webp" width="250" alt="好友对弈"><br><b>好友对弈</b><br><sub>发链接邀请，双方准备后开局，快捷短语和表情聊天</sub></td>
+    <td align="center" width="33%"><img src="docs/readme/ai.webp" width="250" alt="人机对弈"><br><b>人机对弈</b><br><sub>小白到特级大师九档，引擎在本机运行，随时看局势</sub></td>
+    <td align="center" width="33%"><img src="docs/readme/review.webp" width="250" alt="复盘分析"><br><b>复盘分析</b><br><sub>局势图、关键失误、推荐着法，错着回到局面再练</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/readme/endgames.webp" width="250" alt="残局闯关"><br><b>残局闯关</b><br><sub>入门杀法与古谱名局两条路线，逐关解锁、按提示用量给星</sub></td>
+    <td align="center"><img src="docs/readme/practice.webp" width="250" alt="练习"><br><b>练习</b><br><sub>杀法专练、错题本、经典棋形图鉴、摆棋与导入棋谱</sub></td>
+    <td align="center"><img src="docs/readme/jieqi.webp" width="250" alt="揭棋"><br><b>揭棋与翻翻棋</b><br><sub>娱乐玩法，可以和好友或电脑下，不计入战绩</sub></td>
+  </tr>
+</table>
+
+### 会动的棋盘
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/readme/opening-brush.webp" width="400" alt="走出当头炮时，名称以毛笔字写在河界上"><br><sub>认得九种布局：走出「当头炮」，名字一笔写在河界上，电脑应以「列炮」</sub></td>
+    <td align="center" width="50%"><img src="docs/readme/endgame-stars.webp" width="240" alt="残局一步绝杀，盖印后三颗星依次落下"><br><sub>残局一步绝杀：盖下「绝杀」印章，三颗星依次砸下来</sub></td>
+  </tr>
+</table>
+
+### 电脑与平板
+
+<p align="center">
+  <img src="docs/readme/desktop-ai.webp" width="49%" alt="电脑上的人机对局：棋盘占满高度，局势、棋谱和操作在右栏">
+  <img src="docs/readme/desktop-review.webp" width="49%" alt="电脑上的复盘分析：箭头标出推荐着法，右栏讲解问题在哪">
+</p>
+
+### 三种语言
+
+<p align="center">
+  <img src="docs/readme/languages.webp" width="640" alt="首页的中文、英文、越南文界面">
+</p>
+
+<p align="center"><sub>英文棋谱用 WXF 记法，越南文用本地记法；棋子字形和楚河汉界保持原样。</sub></p>
+
+## 关于
 
 可通过邀请链接进入的中国象棋好友对战网页。无需注册，匿名座位身份由 HttpOnly Cookie 保存，棋室在 Durable Object 里，账号与对局存档在 D1。两位玩家入座并准备后开始，后续访客以观战身份进入。
 
 ## 已实现
+
+<details>
+<summary>展开完整功能清单</summary>
 
 - 首页的五格分别是好友对弈、人机对弈、残局闯关、每日挑战和娱乐。娱乐里的翻翻棋和揭棋均可与好友或电脑对弈，支持本局聊天和悔棋。好友局通过链接邀请，双方准备后发子，悔棋需对方同意。电脑局在本机运行，离线也能玩。两种娱乐玩法均不计入普通战绩、棋谱或练习记录。底部导航可切换棋社、练习和我的。
 - 中国象棋合法走棋、将军、将死、困毙、超时判负。
@@ -28,6 +98,8 @@
 - 实时同步：每个棋室一个 Durable Object，通过 WebSocket 推送，服务器的闹钟判超时；连不上 WebSocket 时退回长轮询。配合服务器版本比较，避免并发操作覆盖。
 - 三次重复局面时，按 2011 年《象棋竞赛规则》第 24 至 26 条的核心条款裁决：一方循环里每步都是将、捉或杀的判负（长将、长捉、长杀），双方都是或都不是则判和；60 回合未吃子判和；双方都没有车、马、炮、兵（卒）时立即判和。
 - 可安装为应用（PWA，桌面与安卓 Chrome）：断网也能打开大厅与 `/ai/` 人机对局，引擎在第一次打开 `/ai/` 时存到设备上；好友房间需要联网，断网时提示打不开，不显示旧棋局。
+
+</details>
 
 ## 棋力成长
 
@@ -112,6 +184,12 @@ npm run preview      # 本地预览构建结果
 
 旧的 GitHub Pages 前端与旧后端互相独立：本版本不再向 Pages 发布，旧站停留在最后一次发布的状态；新旧站点使用各自的数据库，棋局不会迁移。
 
+## English
+
+Chuhan Xiangqi is a free Chinese chess (xiangqi) site at **[chuhanxiangqi.com](https://chuhanxiangqi.com)**. Send a link to play a friend, or play nine levels of Fairy-Stockfish running in your browser. It also has endgame levels, a daily puzzle, game review with an engine, mate drills and a mistake book, plus the jieqi and flip-chess variants. No sign-up needed. Signing in with Google keeps your games and progress across devices. It installs as an app and plays the computer offline. The interface is in Chinese, English (WXF notation) and Vietnamese.
+
+It is a Vite + React app with one Cloudflare Worker (Hono). Durable Objects run friend rooms and D1 stores accounts. See [开发与验证](#开发与验证) for commands and [许可](#许可) for licences.
+
 ## 许可
 
 - 娱乐入口插画和无字胡桃木棋背（`assets/leisure-back.svg`）为项目原创素材，随项目采用 AGPL-3.0-or-later。
@@ -131,6 +209,8 @@ npm run preview      # 本地预览构建结果
 - 快捷短语的语音 `public/sounds/phrases/`：我们用开源语音模型 Kokoro-82M（Apache-2.0）生成，随本项目许可，生成方法见该目录的 `SOURCE.md`。
 - 吃子、将军时喊的「吃」「将军」`public/sounds/calls/`：我们用开源语音模型 CosyVoice 2（Apache-2.0）生成，声线提示音来自 Kokoro-82M，随本项目许可，生成方法见 `public/sounds/SOURCE.md`。
 - 打包进页面的 npm 依赖：各自的许可，构建时汇总到 `dist/client/third-party-licenses.md`。
+
+`docs/readme/` 里的截图和动图录自本项目界面，随项目采用 AGPL-3.0-or-later，但其中出现的名字和印章同样适用下面这条。
 
 名字和标志不随代码授权（AGPL 第 7 条第 e 款）：「楚汉棋社」「Chuhan Xiangqi」两个名字、印章标志（`public/icon.svg`、由它导出的应用图标 `public/icons/` 与页头的「楚」字印章）和分享图（`assets/og-image.svg`、`public/og-image.png`）。发布改过的版本请换上自己的名字和标志；如实写明「基于楚汉棋社」不受限制。
 
