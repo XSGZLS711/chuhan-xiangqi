@@ -1568,6 +1568,20 @@ async function session(task, base, rooms, states) {
       await step('好友房终局', async () => {
         await page.goto(`/?room=${rooms.ended}`);
         await page.locator('.game-ended').waitFor({ state: 'attached' });
+        // The result screen opens over the finished game a moment later. Measure it once
+        // it has settled: SVG text (the river on a board in flight) measures out of place
+        // mid-animation, and a slow runner caught it there.
+        await page.locator('.result-screen').waitFor();
+        await page.waitForFunction(() =>
+          document
+            .querySelector('.result-screen')
+            ?.getAnimations({ subtree: true })
+            .every(
+              (a) =>
+                a.playState !== 'running' ||
+                a.effect?.getComputedTiming().iterations === Infinity,
+            ),
+        );
         await check('好友房终局');
       });
     }
