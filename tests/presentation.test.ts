@@ -374,6 +374,7 @@ test('娱乐局用真实终局原因落印，吃光棋子保留重击但不写�
     ['empty', 'mate', '终局'],
     ['blocked', 'result', '困毙'],
     ['resign', 'result', '认输'],
+    ['perpetual', 'result', '长将判负'],
   ] as const) {
     const effect = leisureResultEffect({ winner: 'black', reason }, title);
     assert.equal(effect.kind, kind);
