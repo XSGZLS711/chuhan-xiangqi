@@ -351,7 +351,9 @@ export function leisureResultEffect(
               ? 'stamp.resigned'
               : ending === 'blocked'
                 ? 'stamp.stalemate'
-                : 'stamp.over',
+                : ending === 'repeat'
+                  ? 'stamp.perpetual'
+                  : 'stamp.over',
         detail: side ? 'result.withReason' : 'result.reasonOnly',
         side,
         reason,

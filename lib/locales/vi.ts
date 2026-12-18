@@ -223,7 +223,7 @@ const messages: Record<MessageKey, string> = {
     'Quân mở đi đúng loại quân. Sĩ được ra khỏi cung, Tượng được qua sông. Có thể ăn bất kỳ quân úp nào, kể cả quân mình. Cả hai bên cùng thấy quân bị ăn.',
   'leisure.ending': 'Thắng, thua và hòa',
   'leisure.hiddenEnd':
-    'Hai Tướng không được đối mặt. Nếu mở ra quân địch chiếu mình, đối thủ phải ăn Tướng ngay nước sau mới thắng theo cách này. Các trường hợp khác, bị chiếu bí hoặc hết nước đi là thua. Hòa nếu thế cờ lặp ba lần với cùng bên đến lượt hoặc sau 120 lượt không ăn quân.',
+    'Hai Tướng không được đối mặt. Nếu mở ra quân địch chiếu mình, đối thủ phải ăn Tướng ngay nước sau mới thắng theo cách này. Các trường hợp khác, bị chiếu bí hoặc hết nước đi là thua. Khi thế cờ lặp ba lần với cùng bên đến lượt, bên nào nước nào cũng chiếu thì thua (chiếu dai); nếu không thì hòa. Hòa sau 120 lượt không ăn quân.',
   'leisure.canTake': 'Ăn {piece}',
   'leisure.losses': '{side} mất {n} quân',
   'leisure.chat': 'Trò chuyện với máy',

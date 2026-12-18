@@ -184,6 +184,47 @@ test('翻翻棋吃光、困毙、三次重复、60 手边界，终局不可再�
   assert.equal(step({ ...newLeisure('flip'), quiet: 59 }, 0).quiet, 0);
 });
 
+test('揭棋长将同象棋判负，电脑不会走出长将判负的一步', () => {
+  // 红帅在 85 与 76 间躲，黑车在 72 与 81 间每步都将。
+  const start = setup('hidden', [
+    [76, 'red', 'k'],
+    [3, 'black', 'k'],
+    [72, 'black', 'r'],
+  ]);
+  let g = start;
+  const plies: [number, number][] = [
+    [76, 85],
+    [72, 81],
+    [85, 76],
+    [81, 72],
+    [76, 85],
+    [72, 81],
+    [85, 76],
+  ];
+  for (const [from, to] of plies) {
+    g = step(g, from, to);
+    assert.equal(g.result, null);
+  }
+  for (let seed = 1; seed <= 20; seed++)
+    assert.notDeepEqual(
+      chooseLeisureMove(g.position, seeded(seed), g.history),
+      { from: 81, to: 72 },
+    );
+  assert.deepEqual(step(g, 81, 72).result, {
+    winner: 'red',
+    reason: 'repeat',
+  });
+  // 不将军的往返照旧判和。
+  let idle = setup('hidden', [
+    [85, 'red', 'k'],
+    [5, 'black', 'k'],
+    [9, 'black', 'r'],
+  ]);
+  for (let cycle = 0; cycle < 2; cycle++)
+    idle = step(step(step(step(idle, 85, 84), 9, 10), 84, 85), 10, 9);
+  assert.deepEqual(idle.result, { winner: 'draw', reason: 'repeat' });
+});
+
 test('揭棋红黑混洗，明将帅，首手按马走，落子揭车后立即按车走', () => {
   const g = newLeisure('hidden', seeded(7));
   assert.equal(g.human, 'red');

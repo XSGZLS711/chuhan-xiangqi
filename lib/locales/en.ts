@@ -227,7 +227,7 @@ const messages: Record<MessageKey, string> = {
     'Revealed pieces move as themselves. Advisors may leave the palace and elephants may cross the river. Either side can take any covered piece, even their own. Both see what it was.',
   'leisure.ending': 'Win, loss and draw',
   'leisure.hiddenEnd':
-    'Generals may not face each other. If you reveal an enemy piece that checks you, your opponent must take your general on the next move to win that way. Otherwise, checkmate or no legal moves loses. Three repeats with the same side to move or 120 turns without a capture draw the game.',
+    'Generals may not face each other. If you reveal an enemy piece that checks you, your opponent must take your general on the next move to win that way. Otherwise, checkmate or no legal moves loses. When the same position occurs three times with the same side to move, a side that checked on every move loses (perpetual check); otherwise the game is drawn. 120 turns without a capture is a draw.',
   'leisure.canTake': 'Take the {piece}',
   'leisure.losses': 'Pieces lost by {side} · {n}',
   'leisure.chat': 'Chat with the computer',

@@ -1,6 +1,7 @@
 import {
   leisureAfter,
   leisureKey,
+  leisureRepetition,
   leisureCheck,
   leisureMoves,
   leisureRemaining,
@@ -147,7 +148,19 @@ export function chooseLeisureMove(
           (sum, face) => sum + replyScore(pos, move, face, history),
           0,
         ) / samples.length;
-    } else score += replyScore(pos, move, null, history);
+    } else {
+      score += replyScore(pos, move, null, history);
+      // Never repeat a check into a loss by ruling.
+      if (!pos.board[to] && !pos.down[to] && history.length) {
+        const ruling = leisureRepetition(
+          history,
+          leisureKey(leisureAfter(pos, move, null)),
+          pos.turn,
+        );
+        if (ruling && ruling.winner !== 'draw' && ruling.winner !== pos.turn)
+          score -= 10000;
+      }
+    }
     if (score > high) {
       best = move;
       high = score;

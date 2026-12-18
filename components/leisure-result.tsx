@@ -62,7 +62,7 @@ function EndPosition({
     blocked: 'leisure.blocked',
     mate: 'reason.mate',
     general: 'leisure.took',
-    repeat: 'reason.repetition',
+    repeat: result.winner === 'draw' ? 'reason.repetition' : 'reason.perpetual',
     quiet: mode === 'flip' ? 'leisure.quietFlip' : 'leisure.quietHidden',
     agreed: 'reason.agreed',
     resign:
