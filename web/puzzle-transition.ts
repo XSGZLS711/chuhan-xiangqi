@@ -1,5 +1,6 @@
 import '../app/puzzle-transition.css';
 import { loadedEndgames, seedEndgames, type Endgame } from '../lib/endgames';
+import { handPageHeight, holdPageHeight } from './viewport';
 
 // The map needs no engine. Within the lobby document we can take both
 // snapshots here, using the same card and viewport as a real page change.
@@ -313,6 +314,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       transition.skipTransition();
       return;
     }
+    if (arriving) holdPageHeight(transition.finished);
     const root = document.documentElement;
     const attr = page === 'home' ? 'data-puzzle-tile' : 'data-puzzle-page';
     if (byCard) {
@@ -349,6 +351,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     void transition.finished.then(reset, reset);
   }
   window.addEventListener('pageswap', (event) => {
+    handPageHeight();
     const to = event.activation?.entry.url;
     if (
       page === 'home' &&

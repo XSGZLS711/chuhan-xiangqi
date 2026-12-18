@@ -4,7 +4,13 @@ import { nextGameViewport, type GameViewport } from './game-viewport';
 
 function measure(previous?: GameViewport) {
   const visible = window.visualViewport;
-  const height = visible?.height ?? window.innerHeight;
+  // A page arriving through a view transition keeps the height of the page
+  // it came from until the transition ends (web/viewport.ts).
+  const held = Number(document.documentElement.dataset.heldHeight);
+  const height = Math.min(
+    visible?.height ?? window.innerHeight,
+    held > 0 ? held : Infinity,
+  );
   const top = visible?.offsetTop ?? 0;
   const focused = document.activeElement;
   const editing =

@@ -1,3 +1,58 @@
+// Chrome on Android can lay out a document that arrives through a view
+// transition as if it had the whole screen, then fit it to the visible area
+// once the transition ends: the page jumps. The page it came from was already
+// at rest in the same window, so the arriving page starts from its height.
+const HANDED = 'chuhan-page-height';
+let held: number | null = null;
+let remeasure: (() => void) | undefined;
+function restingHeight() {
+  const visible = window.visualViewport;
+  if (visible && Math.abs(visible.scale - 1) > 0.01) return 0;
+  return Math.min(window.innerHeight, visible?.height ?? window.innerHeight);
+}
+/** Leaving: tell the next document how tall this window is at rest. */
+export function handPageHeight() {
+  try {
+    const height = restingHeight();
+    if (height > 0) sessionStorage.setItem(HANDED, `${innerWidth} ${height}`);
+    else sessionStorage.removeItem(HANDED);
+  } catch {
+    // Blocked storage: the page keeps its own height.
+  }
+}
+/** Arriving through a transition: keep that height until it has finished. */
+export function holdPageHeight(transition: Promise<unknown>) {
+  let handed = '';
+  try {
+    handed = sessionStorage.getItem(HANDED) ?? '';
+    sessionStorage.removeItem(HANDED);
+  } catch {
+    return;
+  }
+  const [width, height] = handed.split(' ').map(Number);
+  const own = restingHeight();
+  // A rotated or zoomed window is not the one that was handed over.
+  if (!(height > 0) || width !== innerWidth || !(own > 0)) return;
+  // The address bar may have come back with the navigation: never taller
+  // than this document can already see.
+  const px = Math.min(height, own);
+  const root = document.documentElement;
+  held = px;
+  // The game table measures the window itself (lib/use-game-viewport.ts).
+  root.dataset.heldHeight = String(px);
+  root.style.setProperty('--page-height', `${px}px`);
+  const release = () => {
+    if (held !== px) return;
+    held = null;
+    delete root.dataset.heldHeight;
+    if (remeasure) remeasure();
+    else root.style.removeProperty('--page-height');
+    // Resizes during the transition were put off until now.
+    window.dispatchEvent(new Event('resize'));
+  };
+  void transition.then(release, release);
+}
+
 /** Prefer native dynamic viewport units. Only override them when the visible
  * area is smaller, or the browser has no dvh support. */
 export function watchPageHeight() {
@@ -26,6 +81,7 @@ export function watchPageHeight() {
     frame = 0;
     // Preserve the current layout during pinch zoom.
     if (visible && Math.abs(visible.scale - 1) > 0.01) return;
+    if (held !== null) return;
     const layout = window.innerHeight;
     const height = Math.min(layout, visible?.height ?? layout);
     if (height <= 0) return;
@@ -37,6 +93,7 @@ export function watchPageHeight() {
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(measure);
   };
+  remeasure = measure;
   measure();
   observer?.observe(probe);
   visible?.addEventListener('resize', schedule);

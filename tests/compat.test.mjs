@@ -927,6 +927,62 @@ try {
     await context.close();
   }
 
+  // ── A page arriving through a view transition keeps the height of the page it left ──
+  // Chrome on Android lays the arriving page out a bar taller while the
+  // transition runs and fits it to the screen afterwards, so the lobby jumped
+  // on the way back from the map. Hand over a shorter resting height than this
+  // window has, so the held value can be told apart from the browser's own.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const proto = Storage.prototype;
+      const set = Object.getOwnPropertyDescriptor(proto, 'setItem').value;
+      proto.setItem = function (key, value) {
+        if (key === 'chuhan-page-height')
+          value = value.replace(/ [\d.]+$/, (h) => ` ${Number(h) - 40}`);
+        return Reflect.apply(set, this, [key, value]);
+      };
+      addEventListener('pagereveal', (event) => {
+        const height = () =>
+          document.documentElement.style.getPropertyValue('--page-height');
+        const lobby = () =>
+          document.querySelector('.app-shell.is-lobby')?.getBoundingClientRect()
+            .height;
+        window.heldHeight = event.viewTransition?.ready
+          .then(async () => {
+            const during = [height(), Math.round(lobby() ?? 0)];
+            await event.viewTransition.finished;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            return { during, after: [height(), Math.round(lobby() ?? 0)] };
+          })
+          .catch(() => null);
+      });
+    });
+    await page.goto(base + '/ai/?endgames');
+    await page.locator('.endgame-node').first().waitFor();
+    await page.locator('.game-top-back').tap();
+    await page.locator('.club-nav').waitFor();
+    const held = await page.evaluate(() => window.heldHeight);
+    const rest = VIEWPORT.height - 40;
+    check(
+      '跨页转场期间新页面沿用上一页的高度，转场结束后交还给浏览器',
+      !!held &&
+        held.during[0] === `${rest}px` &&
+        held.during[1] === rest &&
+        held.after[0] !== `${rest}px` &&
+        held.after[1] === VIEWPORT.height,
+      JSON.stringify(held),
+    );
+    await context.close();
+  }
+
   // ── A slow line: the engine is ready in time ──
   {
     // The service worker saves files on a first visit too; it is left out so the line carries
