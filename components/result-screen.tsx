@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Download, X } from 'lucide-react';
 import ChessBoard from '@/components/chess-board';
 import { isEndEffect } from '@/components/result-state';
@@ -91,7 +92,28 @@ export type ResultAction = {
   disabled?: boolean;
   /** Replaces the usual label, as a friend room's rematch does while it waits. */
   label?: string;
+  /** The button leaves the screen as ✕ does, with `onClick` in place of `onLeave`. */
+  leave?: boolean;
+  /** The button opens a screen in place of the table (the review): this board grows
+   * into that screen's board while the rest cross-fades (with result effects on). */
+  turn?: boolean;
 };
+
+/** A screen that replaces the table has no table for the board to fly home to. Where the
+ * browser can, the two screens change as one view transition instead: the result's board
+ * becomes the new screen's (app/result-screen.css). Elsewhere the screen changes at once. */
+function turnPage(draw: () => void) {
+  if (!document.startViewTransition || reducedMotion()) {
+    draw();
+    return;
+  }
+  const root = document.documentElement;
+  root.dataset.resultTurn = '';
+  const transition = document.startViewTransition(() => flushSync(draw));
+  void transition.ready.catch(() => {});
+  const clear = () => delete root.dataset.resultTurn;
+  void transition.finished.then(clear, clear);
+}
 type Seat = { name: string; tag?: string };
 
 type StageProps = {
@@ -270,32 +292,7 @@ export function ResultPlayers({
   );
 }
 
-/** The screen after a game, on the lines of the big xiangqi apps: the controls of the game
- * step back and the final position shrinks a little into the middle of the card, where the
- * end's stamp (绝杀, 认输, ...) then lands; the two players slide in from the sides with a
- * seal between them (胜, 负 or 和 for a player; the winning side for a spectator), how the
- * game ended, the viewer's record against this opponent with this game counted, and four
- * next steps. ✕ closes it onto the board, which it hands back the way it took it. */
-export default function ResultScreen({
-  board,
-  flipped,
-  last,
-  checkSide,
-  result,
-  viewer,
-  players,
-  round,
-  record,
-  from = pageBoard,
-  effect,
-  animate,
-  onStamp,
-  steam,
-  rematch,
-  review,
-  onLeave,
-  onClose,
-}: {
+type ScreenProps = {
   board: Board;
   flipped: boolean;
   last: { from: number; to: number } | null;
@@ -322,10 +319,100 @@ export default function ResultScreen({
   onLeave?: () => void;
   /** The screen has left. */
   onClose: () => void;
+};
+
+const samePosition = (a: Board, b: Board) =>
+  a === b ||
+  (a.length === b.length &&
+    a.every(
+      (piece, i) => piece?.side === b[i]?.side && piece?.kind === b[i]?.kind,
+    ));
+
+/** The screen after a game, on the lines of the big xiangqi apps: the controls of the game
+ * step back and the final position shrinks a little into the middle of the card, where the
+ * end's stamp (绝杀, 认输, ...) then lands; the two players slide in from the sides with a
+ * seal between them (胜, 负 or 和 for a player; the winning side for a spectator), how the
+ * game ended, the viewer's record against this opponent with this game counted, and four
+ * next steps. ✕ closes it onto the board, which it hands back the way it took it.
+ *
+ * Every other way out leaves the same way. A button marked `leave` goes as ✕ does. When
+ * the page closes the screen itself (`open` turns false: a take-back or rematch the other
+ * side agreed to, the review stepping back), the screen stays up with the game it showed
+ * and leaves from there, rather than vanishing onto the bare table for a frame. */
+export default function ResultScreen(
+  props: Omit<ScreenProps, 'result'> & { open: boolean; result: Result | null },
+) {
+  const { open, result, onClose } = props;
+  const live = open && !!result;
+  // What the screen showed last while it was open, kept for its way out. Kept as the
+  // page's props object, which stays the same through this component's own updates.
+  const [kept, setKept] = useState(live ? props : null);
+  if (live && kept !== props) setKept(props);
+  const [up, setUp] = useState(live);
+  const [wasOpen, setWasOpen] = useState(live);
+  // Each opening is a new screen, even one that comes while the last is leaving.
+  const [run, setRun] = useState(0);
+  if (live !== wasOpen) {
+    setWasOpen(live);
+    if (live) {
+      setUp(true);
+      setRun(run + 1);
+    }
+  }
+  const shown = live ? props : kept;
+  if (!up || !shown?.result) return null;
+  return (
+    <Screen
+      key={run}
+      {...shown}
+      result={shown.result}
+      closed={!live}
+      // The page already shows another position: its board fades in under the one
+      // flying home, which fades out as it lands.
+      changed={
+        !live &&
+        (props.flipped !== shown.flipped ||
+          !samePosition(props.board, shown.board))
+      }
+      onClose={() => {
+        setUp(false);
+        onClose();
+      }}
+    />
+  );
+}
+
+function Screen({
+  board,
+  flipped,
+  last,
+  checkSide,
+  result,
+  viewer,
+  players,
+  round,
+  record,
+  from = pageBoard,
+  effect,
+  animate,
+  onStamp,
+  steam,
+  rematch,
+  review,
+  onLeave,
+  onClose,
+  closed,
+  changed,
+}: ScreenProps & {
+  /** The page has closed the screen: leave now. */
+  closed: boolean;
+  /** The page's board shows another position than this screen's. */
+  changed: boolean;
 }) {
   const { locale, t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [leaving, setLeaving] = useState(false);
+  const [left, setLeaving] = useState(false);
+  const leaving = left || closed;
   const { boardRef, motion, stamp, landed, me, outcome, seal } = useResultStage(
     {
       viewer,
@@ -381,12 +468,18 @@ export default function ResultScreen({
   useLayoutEffect(() => {
     gone.current = onClose;
   });
-  function close() {
+  /** `then` is what follows the screen: ✕'s `onLeave`, a leaving button's action, or
+   * nothing when the page has closed the screen itself. */
+  function close(then: (() => void) | undefined = onLeave) {
     if (leaving || exit.current) return;
-    if (!motion && !onLeave) {
+    if (!motion && !then) {
       onClose();
       return;
     }
+    depart(then);
+    setLeaving(true);
+  }
+  function depart(then?: () => void) {
     // The flight is measured and set going first, with the page still as it was drawn.
     // After `onLeave` the page has changed, and measuring then made the browser lay out
     // both boards again on the spot, more than once: the tap answered a third of a second
@@ -396,8 +489,7 @@ export default function ResultScreen({
       page = from();
     const flight =
       motion && screen && frame && page ? handBack(screen, frame, page) : null;
-    onLeave?.();
-    setLeaving(true);
+    then?.();
     // The flight keeps the time: its clock starts with its first frame, which a busy
     // phone draws late, and a timer would take the screen away with it barely begun. With
     // nothing to move, the screen still waits for what opened to cover it.
@@ -417,7 +509,32 @@ export default function ResultScreen({
     },
     [],
   );
-  const escape = useEffectEvent(close);
+  const escape = useEffectEvent(() => close());
+  // Closed by the page: the screen is already leaving (`leaving` counts it), and goes
+  // from what it last showed.
+  const shut = useEffectEvent(() => {
+    if (exit.current) return;
+    if (motion) depart();
+    else onClose();
+  });
+  useLayoutEffect(() => {
+    if (closed) shut();
+  }, [closed]);
+  // A changed position cross-fades as the board lands: the page's board, hidden while
+  // the screen is up, fades in under the one flying home.
+  useLayoutEffect(() => {
+    if (!leaving || !changed || !motion) return;
+    const page = from();
+    page?.setAttribute('data-handed', 'fading');
+    boardRef.current?.animate(
+      { opacity: [1, 0] },
+      { duration: LEAVE_MS, easing: 'ease-in', fill: 'forwards' },
+    );
+    return () => {
+      if (page?.getAttribute('data-handed') === 'fading')
+        page.removeAttribute('data-handed');
+    };
+  }, [leaving, changed, motion, from, boardRef]);
 
   // The table stays mounted behind this screen. Keep Tab on the result
   // actions, but let a friend's take-back dialog above it own its keys.
@@ -551,7 +668,7 @@ export default function ResultScreen({
           className="result-close"
           aria-label={t('result.close')}
           title={t('result.close')}
-          onClick={close}
+          onClick={() => close()}
         >
           <X size={18} />
         </button>
@@ -620,7 +737,13 @@ export default function ResultScreen({
               }
               style={{ '--i': i } as CSSProperties}
               disabled={action.disabled}
-              onClick={action.onClick}
+              onClick={
+                'leave' in action && action.leave
+                  ? () => close(action.onClick)
+                  : 'turn' in action && action.turn && motion
+                    ? () => turnPage(action.onClick)
+                    : action.onClick
+              }
             >
               {action.label}
             </button>

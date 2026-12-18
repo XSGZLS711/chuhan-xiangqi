@@ -1707,6 +1707,97 @@ async function session(task, base, rooms, states) {
           if (left.marks || left.board !== 'visible')
             throw new Error('结算页走后，对局页没有恢复原样');
         });
+      // The result's other ways out leave as ✕ does. 再蒸一下 takes the move back under
+      // the screen, which must still be leaving when the position changes; 复盘 replaces
+      // the table, and the result's board turns into the review's.
+      if (phone && locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('结算页其余按钮也离场', async () => {
+          const result = page.locator('.result-screen[data-motion="on"]');
+          const actions = result.locator('.result-actions button');
+          for (const [i, name] of [
+            [0, '再蒸一下'],
+            [3, '复盘'],
+          ]) {
+            await page.goto('/ai/');
+            await page
+              .locator('.ai-setup .primary-button:not([disabled])')
+              .click();
+            await page.locator('.ai-setup').waitFor({ state: 'detached' });
+            const points = page.locator('.ai-room .chess-board .intersection');
+            // Where the pieces stand on the page's board, square by square.
+            await page.evaluate(() => {
+              window.__position = () =>
+                [
+                  ...document.querySelectorAll(
+                    '.board-stage .chess-board .intersection',
+                  ),
+                ]
+                  .map((point) => point.getAttribute('aria-label'))
+                  .join();
+            });
+            await points.nth(70).dispatchEvent('click');
+            await points.nth(67).dispatchEvent('click');
+            // The AI answers before the game is resigned, so there is a move to take back.
+            await page.waitForFunction(() => {
+              const to = document.querySelector(
+                '.board-stage .chess-board .intersection.last-to',
+              );
+              return (
+                to &&
+                to !==
+                  document.querySelectorAll(
+                    '.board-stage .chess-board .intersection',
+                  )[67]
+              );
+            });
+            await press(page, 'lucide-flag', ['.game-more']);
+            await tap(
+              page.locator('.small-window .window-actions button:last-child'),
+            );
+            await result.waitFor();
+            await page.waitForTimeout(1200);
+            await page.evaluate(() => {
+              const before = window.__position();
+              window.__handover = null;
+              new MutationObserver((_, observer) => {
+                if (window.__position() === before) return;
+                observer.disconnect();
+                window.__handover = {
+                  leaving: !!document.querySelector(
+                    '.result-screen[data-leaving]',
+                  ),
+                  turning:
+                    document.documentElement.hasAttribute('data-result-turn'),
+                };
+              }).observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['aria-label'],
+              });
+            });
+            await tap(actions.nth(i));
+            await page.waitForFunction(() => window.__handover);
+            const seen = await page.evaluate(() => window.__handover);
+            checks++;
+            if (i === 0 && !seen.leaving)
+              throw new Error(`${name}：棋盘变了时结算页已经没了，一步切走`);
+            if (i === 3 && !seen.turning)
+              throw new Error(`${name}：结算页一步切到复盘，棋盘没有接过去`);
+            await result.waitFor({ state: 'detached' });
+            await page.waitForFunction(
+              () => !document.documentElement.hasAttribute('data-result-turn'),
+            );
+            if (
+              await page.evaluate(
+                () =>
+                  document.querySelectorAll('[data-behind], [data-handed]')
+                    .length,
+              )
+            )
+              throw new Error(`${name}：结算页走后，标记没有清掉`);
+          }
+        });
       // The AI's turn, held there: its seat (phones) or the status line says it is thinking.
       await step('AI 思考中', async () => {
         await page.goto('/ai/');

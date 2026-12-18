@@ -117,6 +117,31 @@ main > [data-behind='leaving'] {
     filter: blur(2px);
   }
 }
+/* The page moved on while the screen was up (a take-back, a rematch, the review): its
+   board, now showing another position, fades in under the one flying home. */
+.board-stage .chess-board[data-handed='fading'] {
+  visibility: visible;
+  animation: result-board-in 260ms ease-out both;
+}
+@keyframes result-board-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The review replaces the table (turnPage in components/result-screen.tsx): the result's
+   board becomes the review's, and the rest cross-fades. */
+:root[data-result-turn] .result-board-frame .chess-board,
+:root[data-result-turn] .review-board .chess-board {
+  view-transition-name: result-board;
+}
+:root[data-result-turn]::view-transition-group(result-board) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.33, 0.75, 0.25, 1);
+}
+:root[data-result-turn]::view-transition-old(root),
+:root[data-result-turn]::view-transition-new(root) {
+  animation-duration: 240ms;
+}
 
 .result-close {
   position: absolute;
