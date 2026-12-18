@@ -3393,6 +3393,13 @@ html {
 .game-action-bar {
   display: none;
 }
+/* Before a friend room starts the chat button is alone on the bar (Lucian's ask): it keeps
+   the size of one of the four places, in the middle. */
+.game-action-bar > .game-action:only-child {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(25% - 2px);
+}
 .player-avatar {
   position: relative;
   flex-shrink: 0;

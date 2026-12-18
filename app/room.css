@@ -901,9 +901,3 @@ html:not(:lang(zh)) .in-room .ready-stamp {
     transform: translate(-50%, -50%);
   }
 }
-
-/* Before both are ready the bar offers only what works: 聊天. The other three keep their
-   places unseen, so nothing moves when the game starts. */
-.app-shell[data-preparing] .game-action-bar button:disabled {
-  visibility: hidden;
-}

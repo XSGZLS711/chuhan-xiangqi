@@ -176,10 +176,12 @@ async function exercise(mode, locale, width, height) {
       checkPublic(data);
       return data;
     };
-    // Before both are ready the card holds the only two actions: no chat
-    // button waits in the corner of an empty table.
+    // Before both are ready the card holds 准备 and 邀请, and the bar only the
+    // chat button, in the middle.
     assert.equal(await a.locator('.leisure-point').count(), 0);
-    assert.equal(await a.locator('.game-action').count(), 0);
+    assert.equal(await a.locator('.game-action').count(), 1);
+    assert.equal(await a.locator('.game-more').count(), 0);
+    assert(await a.locator('.leisure-say').isEnabled());
     const checkBoard = async (page) => {
       const box = await page.locator('.leisure-board').boundingBox();
       const card = (await page.locator('.leisure-card').count())
@@ -242,8 +244,13 @@ async function exercise(mode, locale, width, height) {
     await b.locator('.leisure-prepare:enabled').waitFor();
     // 邀请 stays open once a friend has sat down: others can still be sent the link to watch.
     assert(await a.locator('.leisure-invite').isEnabled());
-    assert.equal(await a.locator('.game-action').count(), 0);
-    assert.equal(await b.locator('.game-action').count(), 0);
+    assert.equal(await a.locator('.game-action').count(), 1);
+    assert.equal(await b.locator('.game-action').count(), 1);
+    // They can talk while they wait.
+    await hit(b, '.leisure-say');
+    await b.locator('.leisure-chat .phrase-list button').first().click();
+    await a.locator('.theirs .avatar-bubble').waitFor();
+    await gone(b, '.leisure-chat');
     assert.equal((await read(b)).you, 'black');
     assert.equal((await read(watcher, true)).you, null);
     assert.equal(await b.locator('.leisure-seat.theirs b').innerText(), 'Lin');
@@ -313,7 +320,7 @@ async function exercise(mode, locale, width, height) {
       await hit(page, selector);
     };
     const start = await read(a);
-    assert.equal(start.chat.length, 2);
+    assert.equal(start.chat.length, 3);
     await gone(a, '.mine .avatar-bubble');
     await more(a, '.leisure-record');
     await hit(a, '.is-replaying .leisure-back');
@@ -438,7 +445,7 @@ async function exercise(mode, locale, width, height) {
     await more(a, '.leisure-record');
     assert.equal(await a.locator('.leisure-steps button').count(), 1);
     await hit(a, '.is-replaying .leisure-back');
-    assert.equal((await read(b)).chat.length, 2);
+    assert.equal((await read(b)).chat.length, 3);
     await first();
     assert.deepEqual((await read(b)).leisure, after.leisure);
     await b.evaluate(() => sessionStorage.setItem('poll', '1'));

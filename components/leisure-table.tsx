@@ -800,7 +800,7 @@ export default function LeisureTable({
             icon: <MessageCircle size={21} />,
             label: t('dock.chat'),
             active: chat.open,
-            disabled: !!result || (!!room && (!room.you || !seated(room))),
+            disabled: !!result || (!!room && !room.you),
             onClick: () => chat.setOpen(true),
           },
           {
@@ -820,9 +820,9 @@ export default function LeisureTable({
             disabled: noStudy,
             onClick: () => study(true),
           },
-          // Nothing to do at the table until both are ready: the card in the middle
-          // holds the only two actions.
-        ].slice(0, docked ? 3 : 0)}
+          // Until both are ready the card in the middle holds 准备 and 邀请, and the
+          // bar only the chat button, as in the main game's friend room (Lucian's ask).
+        ].slice(0, docked ? 3 : 1)}
       />
       {declined && !result && (
         <output className="leisure-notice">
