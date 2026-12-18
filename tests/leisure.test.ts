@@ -205,11 +205,14 @@ test('揭棋长将同象棋判负，电脑不会走出长将判负的一步', ()
     g = step(g, from, to);
     assert.equal(g.result, null);
   }
-  const choice = chooseLeisureMove(g.position, seeded(3), g.history);
-  assert.notDeepEqual(choice, { from: 81, to: 72 });
+  for (let seed = 1; seed <= 20; seed++)
+    assert.notDeepEqual(
+      chooseLeisureMove(g.position, seeded(seed), g.history),
+      { from: 81, to: 72 },
+    );
   assert.deepEqual(step(g, 81, 72).result, {
     winner: 'red',
-    reason: 'perpetual',
+    reason: 'repeat',
   });
   // 不将军的往返照旧判和。
   let idle = setup('hidden', [

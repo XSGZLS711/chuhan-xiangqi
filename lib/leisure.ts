@@ -32,8 +32,9 @@ type Ending =
   | 'blocked'
   | 'mate'
   | 'general'
+  // Drawn, or with a winner when one side checked throughout (perpetual check).
+  // Older room pages know only this reason, so a ruling keeps it.
   | 'repeat'
-  | 'perpetual'
   | 'quiet'
   | 'agreed'
   | 'resign';
@@ -294,7 +295,7 @@ export function leisureRepetition(
   };
   const red = checking('red');
   if (red !== checking('black'))
-    return { winner: red ? 'black' : 'red', reason: 'perpetual' };
+    return { winner: red ? 'black' : 'red', reason: 'repeat' };
   return { winner: 'draw', reason: 'repeat' };
 }
 

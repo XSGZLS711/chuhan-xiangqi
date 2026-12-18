@@ -62,8 +62,7 @@ function EndPosition({
     blocked: 'leisure.blocked',
     mate: 'reason.mate',
     general: 'leisure.took',
-    repeat: 'reason.repetition',
-    perpetual: 'reason.perpetual',
+    repeat: result.winner === 'draw' ? 'reason.repetition' : 'reason.perpetual',
     quiet: mode === 'flip' ? 'leisure.quietFlip' : 'leisure.quietHidden',
     agreed: 'reason.agreed',
     resign:
@@ -73,10 +72,7 @@ function EndPosition({
   };
 
   const captured = last?.captured ? sidePieceName(locale, last.captured) : '';
-  // A ruling added after this page was built still gets a plain result.
-  const reason = t(reasons[result.reason] ?? 'stamp.over', {
-    piece: captured,
-  });
+  const reason = t(reasons[result.reason], { piece: captured });
   const effect = live ? leisureResultEffect(result, reason, locale) : null;
   const { boardRef, motion, landed, stamp, me, outcome, seal } = useResultStage(
     {
