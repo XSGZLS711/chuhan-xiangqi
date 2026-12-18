@@ -668,6 +668,7 @@ console.log(
 );
 
 const drawn: string[] = [];
+const pictures: unknown[] = [];
 const ctx = new Proxy(
   {},
   {
@@ -676,21 +677,21 @@ const ctx = new Proxy(
         return (text: string) => {
           drawn.push(text);
         };
+      if (prop === 'drawImage')
+        return (picture: unknown) => {
+          pictures.push(picture);
+        };
       if (prop === 'createLinearGradient' || prop === 'createRadialGradient')
         return () => ({ addColorStop() {} });
       return () => {};
     },
   },
 ) as CanvasRenderingContext2D;
-drawCard(ctx, {
-  board: room.board,
-  last: engineMove(moves[3]),
-  brand: 'brand',
-  result: 'how',
-  seal: 'seal',
-});
-assert.equal(drawn.length, room.board.filter(Boolean).length + 3);
-assert(
-  !drawn.some((text) => text.includes('Private') || text.includes(game.id)),
+// The board comes drawn from the result screen (`boardPicture`), theme and all.
+const picture = { width: 480, height: 530 } as unknown as HTMLCanvasElement;
+drawCard(ctx, { board: picture, brand: 'brand', result: 'how', seal: 'seal' });
+assert.deepEqual(drawn, ['brand', 'seal', 'how']);
+assert.deepEqual(pictures, [picture]);
+console.log(
+  "✓ Anonymous game card shows the screen's own board and no player data",
 );
-console.log('✓ Anonymous game card draws the real pieces and no player data');

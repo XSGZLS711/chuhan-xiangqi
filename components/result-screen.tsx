@@ -28,6 +28,10 @@ const pageBoard = () => document.querySelector('.board-stage .chess-board');
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' &&
   matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** iPhone and iPad, whose Safari reports itself as a Mac with a touch screen. */
+const appleTouch = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** How long ✕ takes to hand the board back (`result-return` in app/result-screen.css). */
 const LEAVE_MS = 260;
 
@@ -305,6 +309,8 @@ type ScreenProps = {
   /** This game's archive id, the opponent's name and which saved games count towards
    * the record (`opponentScope`). */
   record: { id: string; name: string; scope: string } | null;
+  /** A link that opens this game for replay and analysis (`recordLink`), sent with 分享. */
+  link?: string;
   /** The board on the page, which this screen's board takes over from. */
   from?: () => Element | null;
   /** The end's stamp, played on this board once it has settled. */
@@ -392,6 +398,7 @@ function Screen({
   players,
   round,
   record,
+  link,
   from = pageBoard,
   effect,
   animate,
@@ -606,37 +613,91 @@ function Screen({
     }) +
     ' · ' +
     t('room.round', { n: round });
+  // The card is drawn once, from the board as it now stands. `drawn` holds it once ready.
+  const card = useRef<Promise<File> | null>(null);
+  const drawn = useRef<File | null>(null);
+  function cardFile() {
+    const frame = boardRef.current;
+    if (!frame) return Promise.reject(new Error('board'));
+    card.current ??= import('@/lib/game-card')
+      .then(({ cardImage }) =>
+        cardImage(frame, { brand: t('brand.name'), result: how, seal }),
+      )
+      .then(
+        (file) => (drawn.current = file),
+        (e: unknown) => {
+          card.current = null;
+          throw e;
+        },
+      );
+    return card.current;
+  }
+  // Safari opens the share sheet only straight from a tap, and drawing the card there takes
+  // seconds (it waits for the pictures inside to decode, mostly idle). So on iPhone and
+  // iPad the card is drawn in a quiet moment once the screen has settled; elsewhere it is
+  // drawn when asked for, which the browser's longer allowance after a tap covers.
+  const prepare = useEffectEvent(() => void cardFile().catch(() => {}));
+  useEffect(() => {
+    if (leaving || !appleTouch()) return;
+    let idle = 0;
+    const timer = setTimeout(() => {
+      idle = window.requestIdleCallback?.(prepare, { timeout: 2000 }) ?? 0;
+      if (!idle) prepare();
+    }, 2400);
+    return () => {
+      clearTimeout(timer);
+      if (idle) window.cancelIdleCallback?.(idle);
+    };
+  }, [leaving]);
   async function saveCard() {
     setDrawing(true);
     setCardError(false);
     try {
-      const { downloadCard } = await import('@/lib/game-card');
-      await downloadCard({
-        board,
-        last,
-        brand: t('brand.name'),
-        result: how,
-        seal,
-      });
+      const [file, { saveCard: save }] = await Promise.all([
+        cardFile(),
+        import('@/lib/game-card'),
+      ]);
+      // iPhone and iPad save pictures to Photos from the share sheet (存储图像); a
+      // download would go to Files. Everywhere else the PNG is downloaded.
+      await save(file, appleTouch());
     } catch {
       setCardError(true);
     } finally {
       setDrawing(false);
     }
   }
-  /** The system share sheet where there is one; elsewhere the line and link are copied. */
+  /** The system share sheet where there is one, with the card and a link that opens this
+   * game for replay; elsewhere the line and the link are copied. */
   async function share() {
     const text = `${t('brand.name')} · ${how}`,
-      url = `${location.origin}/`;
-    try {
-      if (navigator.share) await navigator.share({ text, url });
-      else {
-        await navigator.clipboard.writeText(`${text} ${url}`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
+      url = link ?? `${location.origin}/`;
+    if (navigator.share) {
+      // Safari refuses a sheet opened after any wait, so there the card goes if it is
+      // already drawn (and the tap starts it otherwise); other browsers wait for it.
+      const file =
+        drawn.current ??
+        (appleTouch()
+          ? (void cardFile().catch(() => {}), null)
+          : await Promise.race([
+              cardFile().catch(() => null),
+              new Promise<null>((resolve) => setTimeout(resolve, 3000, null)),
+            ]));
+      const withCard = file && navigator.canShare?.({ files: [file] });
+      try {
+        await navigator.share(
+          withCard ? { files: [file], text: `${text} ${url}` } : { text, url },
+        );
+        return;
+      } catch (e) {
+        if ((e as { name?: string } | null)?.name === 'AbortError') return;
       }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
     } catch {
-      // Dismissed, or no clipboard: nothing to undo.
+      // No clipboard: nothing to undo.
     }
   }
   const actions = [

@@ -114,7 +114,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { startPosition } from '@/lib/position';
-import { recordText } from '@/lib/record';
+import { recordLink, recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
 type RoomUi = typeof import('./room-ui');
 /** The one import of app/room-ui.ts, marked fulfilled once it lands so that `use` reads it at
@@ -2369,6 +2369,7 @@ export default function Home({
                 }
               : null
           }
+          link={recordLink(location.origin, startPosition(room), historyMoves)}
           effect={boardEffect}
           animate={settings.resultEffects}
           onStamp={(kind, delay) => playSound(kind, delay)}
