@@ -26,6 +26,7 @@ import {
   stampDuration,
   tapSquare,
   TAP_REACH,
+  turnRing,
 } from '../lib/presentation';
 import {
   initialBoard,
@@ -601,5 +602,36 @@ test('被吃的子沿弧线飞进吃子栏，暗子先翻开亮相', () => {
   assert.ok(Math.abs(x * 268 + y * 106) / Math.hypot(106, 268) > 10);
   // High in the air its shadow falls away and fades.
   assert.ok(Math.min(...plain.shadow.map((f) => f.opacity!)) < 0.45);
+});
+test('走棋方头像外的环：按步时、读秒或局时走完，最后十秒变红，不限时就转圈', () => {
+  const room = (clock: Parameters<typeof newRoom>[2]) => {
+    const r = newRoom('ring', { id: 'red', name: '红棋友' }, clock, now);
+    applyAction(r, 'black', { action: 'join', name: '黑棋友' }, now);
+    r.turnAt = now;
+    return r;
+  };
+  assert.equal(turnRing(room(0), 'red', now + 5_000), null);
+  // 步时一分钟：过了 45 秒剩四分之一，过了 51 秒进最后十秒。
+  const step = room({ minutes: 10, moveLimit: 60 });
+  assert.deepEqual(turnRing(step, 'red', now + 45_000), {
+    fraction: 0.25,
+    low: false,
+  });
+  assert.equal(turnRing(step, 'red', now + 51_000)!.low, true);
+  // 局时只剩 8 秒，步时还多：环照真正的截止时间变红。
+  step.clocks.red = 8_000;
+  assert.equal(turnRing(step, 'red', now)!.low, true);
+  // 只有局时：环跟局时走。
+  assert.equal(
+    turnRing(room({ minutes: 10 }), 'red', now + 150_000)!.fraction,
+    0.75,
+  );
+  // 局时用完进读秒：环跟这一次读秒走。
+  const byoyomi = room({ minutes: 10, byoyomi: 20 });
+  byoyomi.clocks.red = 0;
+  assert.deepEqual(turnRing(byoyomi, 'red', now + 15_000), {
+    fraction: 0.25,
+    low: true,
+  });
 });
 console.log(`\n${checks} presentation checks passed`);

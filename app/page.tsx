@@ -35,6 +35,7 @@ import {
 } from '@/components/result-state';
 import type { QuickSay } from '@/components/quick-chat';
 import { SideStone } from '@/components/club-marks';
+import TurnRing from '@/components/turn-ring';
 import { Check, House, UserPlus, UserRound, CircleCheck } from 'lucide-react';
 import GameLobby, { LobbyMap, type LobbyCard } from '@/components/game-lobby';
 import ProfilePage, {
@@ -66,6 +67,7 @@ import {
   effectDuration,
   endingKey,
   LOW_CLOCK_MS,
+  turnRing,
   type BoardEffect,
   type SoundKind,
 } from '@/lib/presentation';
@@ -1159,13 +1161,18 @@ export default function Home({
         !!room &&
         started(room) &&
         !room.result;
+    const toMove = !!room && started(room) && !room.result && room.turn === s;
     return (
       <div className={`player-seat seat-${s}`}>
-        <div
-          className={`player-bar ${room && started(room) && !room.result && room.turn === s ? 'active-player' : ''}`}
-        >
-          <div className="player-avatar">
+        <div className={`player-bar ${toMove ? 'active-player' : ''}`}>
+          <div className={`player-avatar ${toMove ? 'ringed' : ''}`}>
             <span className={`avatar ${s}`}>{s === 'red' ? '帅' : '将'}</span>
+            {toMove && room && (
+              <TurnRing
+                key={room.turnAt}
+                ring={turnRing(room, s, tick + clockOffset)}
+              />
+            )}
             {emote && (
               <output
                 className="avatar-emote"
@@ -1206,6 +1213,18 @@ export default function Home({
                   ? playerName(locale, p.name)
                   : t(room || s === 'black' ? 'room.seatOpen' : 'room.you')}
               </span>
+              {toMove && !me && (
+                <span className="seat-thinking">
+                  <span className="seat-thinking-text">
+                    {t('leisure.thinking')}
+                  </span>
+                  <span className="thinking-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </span>
+              )}
               {me && <em className="player-tag">{t('room.you')}</em>}
               {me && (
                 <button

@@ -13,7 +13,7 @@ import {
   type Result,
   type Side,
 } from './xiangqi';
-import type { PublicRoom, Room } from './game';
+import { clockView, type PublicRoom, type Room } from './game';
 import { movePattern, type PatternId } from './patterns';
 
 /** Shared with the board and the patterns: kept here so existing imports keep working. */
@@ -169,6 +169,32 @@ export type FeedbackRoom = Pick<
 >;
 
 export const LOW_CLOCK_MS = 30_000;
+/** The ring round the avatar of the side to move turns red and beats from here. */
+export const TURN_RING_LOW_MS = 10_000;
+
+/** The ring round the avatar of `side` while it is to move in a friend room: how much is
+ * left of what it fills, the move time if the room has one, else byoyomi once the game time
+ * is gone, else the game time; `low` in its last ten seconds. What is left counts the
+ * turn's real deadline, so a move time outlasting the game time still runs out with it.
+ * Null when the room has no clock: the ring then circles. */
+export function turnRing(
+  room: Parameters<typeof clockView>[0],
+  side: Side,
+  now: number,
+): { fraction: number; low: boolean } | null {
+  const clock = clockView(room, side, now);
+  if (!clock) return null;
+  const whole =
+    clock.extra?.kind === 'step'
+      ? (room.clockMoveLimit ?? 0) * 1000
+      : clock.extra?.kind === 'byoyomi' && !clock.main
+        ? (room.clockByoyomi ?? 0) * 1000
+        : room.clockMinutes * 60_000;
+  return {
+    fraction: whole ? Math.min(1, clock.left / whole) : 0,
+    low: clock.left <= TURN_RING_LOW_MS,
+  };
+}
 
 export type SoundKind =
   | 'select'

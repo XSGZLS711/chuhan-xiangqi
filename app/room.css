@@ -59,50 +59,60 @@
   }
   .in-room .player-seat > .player-bar .player-clock {
     grid-area: clock;
-    justify-self: start;
+    justify-self: end;
     margin: 0;
     line-height: 1.1;
   }
-  /* A running clock is a pill: the game time by an hourglass, the move time or byoyomi by
-     a stopwatch beside it. */
+  /* A running clock is large: the game time by an hourglass, the move time or byoyomi by
+     a stopwatch in small type under it, both toward the end of the row. */
   .in-room .player-seat > .player-bar .player-clock.timed-clock {
-    display: inline-flex;
+    display: grid;
+    grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 4px;
-    justify-self: start;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--success) 13%, var(--card));
+    justify-items: end;
+    column-gap: 5px;
+    row-gap: 1px;
+    justify-self: end;
+    padding: 0;
     color: var(--foreground);
     font-family: inherit;
-    font-size: 15px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: 0;
     opacity: 1;
   }
+  /* The last half minute is red here too, with the ring round the avatar. */
+  .in-room .player-seat > .player-bar .player-clock.timed-clock.low-time {
+    color: #e5533d;
+  }
   .in-room .player-clock .clock-icon {
     display: block;
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     opacity: 0.65;
   }
   .in-room .player-clock .clock-extra {
+    grid-column: 1 / -1;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin-left: 4px;
-    padding-left: 8px;
-    border-left: 1px solid var(--border);
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.75;
+  }
+  .in-room .player-clock .clock-extra .clock-icon {
+    width: 13px;
+    height: 13px;
   }
   .in-room
     .board-stage
     + .player-seat
     > .player-bar
     .player-clock.player-clock {
-    justify-self: end;
+    grid-template-columns: auto 1fr;
+    justify-self: start;
+    justify-items: start;
   }
   .in-room .player-seat > .player-bar .captured-tray {
     grid-area: tray;
@@ -144,7 +154,8 @@
     background: var(--primary);
     box-shadow: 0 0 0 2px var(--background);
   }
-  /* The player's own seat, under the board at the right: the top seat mirrored. */
+  /* The player's own seat, under the board at the right: the top seat mirrored, its clock
+     at the left end. */
   .in-room .play-column > .board-stage + .player-seat {
     padding: 8px 2px 4px;
   }
@@ -154,6 +165,25 @@
       'tray tray tray'
       'extra name avatar'
       'extra clock avatar';
+  }
+  /* A friend's seat has nothing at the end: the clock goes there, the game time large and
+     the move time or byoyomi small under it (Lucian, 2026-12-18: the time beside the name
+     was crowded). The top seat's at the right end, the player's own at the left. */
+  .in-room:not(.ai-room) .player-seat > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'avatar name clock'
+      'tray tray tray';
+  }
+  .in-room:not(.ai-room)
+    .play-column
+    > .board-stage
+    + .player-seat
+    > .player-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'tray tray tray'
+      'clock name avatar';
   }
   .in-room
     .play-column
@@ -222,6 +252,11 @@
     top: 50%;
     bottom: auto;
     border-radius: 12px 2px 12px 12px;
+  }
+  /* A friend's seat is one row with the clock at its far end (above): speech covers only
+     the name, so the time stays in sight. */
+  .in-room:not(.ai-room) .player-seat > .player-bar > .avatar-bubble {
+    grid-area: name;
   }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
@@ -850,6 +885,139 @@ html:not(:lang(zh)) .in-room .ready-stamp {
     transform: scale(1.9) rotate(-14deg);
   }
 }
+/* Three soft dots while the engine is choosing a reply, or a friend their move. */
+.thinking-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.thinking-dots > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: thinking-dot 1.2s ease-in-out infinite;
+}
+.thinking-dots > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.thinking-dots > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes thinking-dot {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+/* A friend room: 思考中 after the name of the friend to move, beside the ring round their
+   avatar (components/turn-ring.tsx). */
+.seat-thinking {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 225, 175, 0.12);
+  color: #efd5a2;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  animation: seat-thinking-in 0.3s ease-out;
+}
+.seat-thinking > .thinking-dots {
+  margin-left: 5px;
+}
+@keyframes seat-thinking-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+/* The ring takes the place of the slow light round the avatar (app/polish.css). The time
+   arc drains clockwise from the top; with no clock a quarter arc circles instead, turned on
+   the compositor. */
+.active-player .player-avatar.ringed::after {
+  display: none;
+}
+.player-avatar > .turn-ring {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+.turn-ring > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.turn-ring circle {
+  fill: none;
+  stroke-width: 6;
+}
+.turn-ring-track {
+  stroke: rgba(255, 236, 200, 0.13);
+}
+.turn-ring-arc {
+  stroke: #e8b85c;
+  stroke-linecap: round;
+}
+.turn-ring.low .turn-ring-arc {
+  stroke: #e5533d;
+}
+.turn-ring.low {
+  animation: turn-ring-beat 1s ease-in-out infinite;
+}
+.turn-ring.untimed {
+  animation: turn-ring-orbit 2.8s linear infinite;
+}
+@keyframes turn-ring-beat {
+  50% {
+    transform: rotate(-90deg) scale(1.07);
+  }
+}
+@keyframes turn-ring-orbit {
+  to {
+    transform: rotate(270deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-ring.low,
+  .turn-ring.untimed,
+  .thinking-dots > i,
+  .seat-thinking {
+    animation: none;
+  }
+  /* A still quarter arc would read as a quarter of the time left. */
+  .turn-ring.untimed .turn-ring-arc {
+    stroke-dasharray: none;
+  }
+}
+/* On the narrowest phones only the dots say a friend is thinking in the longer languages,
+   so the name keeps its room. */
+@media (max-width: 379px) {
+  html:not(:lang(zh)) .seat-thinking {
+    padding-inline: 7px;
+  }
+  html:not(:lang(zh)) .seat-thinking > .seat-thinking-text {
+    display: none;
+  }
+  html:not(:lang(zh)) .seat-thinking > .thinking-dots {
+    margin-left: 0;
+  }
+}
+
 /* No clock before the game starts; the card says the time control. */
 .in-room .player-clock.before-start {
   visibility: hidden;
