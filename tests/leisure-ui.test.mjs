@@ -43,7 +43,13 @@ try {
     const covered = () => el('.leisure-point[data-down]').count();
     // A dark page still has light wood behind both colours in the tray.
     const checkLoss = async (side, text, ink) => {
-      const face = el('.leisure-seat .capture-chip.' + side + ' .mini-piece');
+      // A piece flying to the tray shows there once it lands.
+      const face = el(
+        '.leisure-seat .capture-chip.' +
+          side +
+          ':not([data-arriving]) .mini-piece',
+      );
+      await face.waitFor();
       assert.equal(await face.innerText(), text);
       assert.equal(
         await face.evaluate((node) => getComputedStyle(node).color),
@@ -129,11 +135,9 @@ try {
         await Promise.resolve();
         return {
           rolling: !!button.querySelector('.leisure-rim'),
-          // A covered piece that is taken is held up beside its square, turning over
-          // to its face; where nothing moves it shows its face at once.
-          held: !!document.querySelector(
-            '.leisure-trophy .leisure-roll .leisure-face',
-          ),
+          // A covered piece that is taken turns over and flies to the tray; where nothing
+          // moves it is held up, its face shown.
+          held: !!document.querySelector('.capture-chip[data-arriving]'),
           shown: !!document.querySelector(
             '.leisure-trophy[data-still] .leisure-face',
           ),
@@ -324,11 +328,19 @@ try {
       assert.equal(await square(1).getAttribute('data-victim'), 'true');
       await snap('attack');
       const taken = await turn(1);
-      assert.equal(taken.held, animated);
+      // Flying, the piece has its place kept in the tray from the start.
+      if (animated)
+        await page.waitForFunction(
+          () => !!document.querySelector('.capture-chip[data-arriving]'),
+          null,
+          { timeout: 300 },
+        );
+      else assert.equal(taken.held, false);
       assert.equal(taken.shown, !animated);
-      // The piece is named in the viewer's language; its back never stands in for it.
-      assert.match(taken.told, /象|elephant|tượng/i);
-      assert.equal(taken.covered, false);
+      // Held up, the piece is named in the viewer's language; its back never stands in
+      // for it. Flying, its back stays on the square until the blow knocks it away.
+      if (!animated) assert.match(taken.told, /象|elephant|tượng/i);
+      assert.equal(taken.covered, animated);
       assert.equal(taken.rolling, animated);
       if (animated) assert.deepEqual(taken.status, ['', '']);
       assert.equal(await covered(), 28);
@@ -337,13 +349,16 @@ try {
           !!document.querySelector('.leisure-seat.mine .leisure-name small')
             .textContent,
       );
-      // The move is over on the board itself while the piece is still held up.
+      // The move is over on the board itself while the piece is still held up or flying.
       assert.equal(
         await el('.leisure-point :is(.leisure-taken, .leisure-roll)').count(),
         0,
       );
-      assert.equal(await el('.leisure-trophy').count(), 1);
-      await el('.leisure-trophy').waitFor({ state: 'detached' });
+      const away = animated ? '.capture-flight' : '.leisure-trophy';
+      assert.equal(await el(away).count(), 1);
+      assert.equal(await el('.leisure-trophy').count(), animated ? 0 : 1);
+      await el(away).waitFor({ state: 'detached' });
+      assert.equal(await el('.capture-chip[data-arriving]').count(), 0);
       await checkLoss('black', '象', 'rgb(34, 40, 32)');
       await snap('captured');
       await ready();
