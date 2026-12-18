@@ -2569,23 +2569,41 @@ html[data-compact-menu] {
   gap: 2px;
   animation: capture-count 0.42s var(--ease-spring);
 }
+/* Taken pieces are small pieces of the set on the board: wood, jade or lacquer. */
 .mini-piece {
+  --piece-paint: var(--piece-paint-black);
+  --piece-letter: var(--piece-letter-black);
+  --piece-wall: var(--piece-wall-black);
+  position: relative;
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 1px solid var(--border);
   border-radius: 50%;
   font-family: 'STKaiti', 'KaiTi', 'Songti SC', serif;
   font-size: 16px;
-  background: var(--card);
+  background: var(--piece-paint);
+  color: var(--piece-letter);
+  box-shadow:
+    0 1px 0 var(--piece-wall),
+    0 1px 2px 0.5px #0006;
   line-height: 1;
 }
-.capture-chip.red .mini-piece {
-  color: var(--emphasis);
+.mini-piece::after {
+  content: '';
+  position: absolute;
+  top: 9%;
+  right: 9%;
+  bottom: 9%;
+  left: 9%;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0.4;
 }
-.capture-chip.black .mini-piece {
-  color: var(--foreground);
+.capture-chip.red .mini-piece {
+  --piece-paint: var(--piece-paint-red);
+  --piece-letter: var(--piece-letter-red);
+  --piece-wall: var(--piece-wall-red);
 }
 .capture-chip small {
   color: var(--muted-foreground);
