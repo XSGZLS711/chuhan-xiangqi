@@ -2031,6 +2031,7 @@ export default function Home({
             }
             canDraw={canAct && !room.result && !room.offer}
             canResign={canAct && !room.result}
+            waiting={!!preparing}
             viewportStyle={viewportStyle}
             onUndo={analysis ? undoAnalysis : () => void undoAndContinue()}
             onDraw={() => void action('offer-draw')}

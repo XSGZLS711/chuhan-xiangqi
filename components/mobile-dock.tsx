@@ -34,6 +34,7 @@ export default function MobileDock({
   canUndo,
   canDraw,
   canResign,
+  waiting,
   viewportStyle,
   onRecord,
   exploring,
@@ -55,6 +56,8 @@ export default function MobileDock({
   canUndo: boolean;
   canDraw: boolean;
   canResign: boolean;
+  /** Before both players press 准备 the bar holds the chat button alone (Lucian's ask). */
+  waiting: boolean;
   viewportStyle?: CSSProperties;
   onRecord: () => void;
   exploring: boolean;
@@ -89,20 +92,22 @@ export default function MobileDock({
       <GameActionBar
         label={t('dock.toolbar')}
         more={
-          <>
-            <DropdownMenuItem disabled={!canDraw} onClick={onDraw}>
-              <Handshake />
-              {t('play.draw')}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!canResign} onClick={onResign}>
-              <Flag />
-              {t('play.resign')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onRecord}>
-              <ScrollText />
-              {t('dock.moves')}
-            </DropdownMenuItem>
-          </>
+          !waiting && (
+            <>
+              <DropdownMenuItem disabled={!canDraw} onClick={onDraw}>
+                <Handshake />
+                {t('play.draw')}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!canResign} onClick={onResign}>
+                <Flag />
+                {t('play.resign')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onRecord}>
+                <ScrollText />
+                {t('dock.moves')}
+              </DropdownMenuItem>
+            </>
+          )
         }
         actions={[
           {
@@ -128,7 +133,7 @@ export default function MobileDock({
             disabled: !canExplore,
             onClick: onExplore,
           },
-        ]}
+        ].slice(0, waiting ? 1 : 3)}
       />
       <Sheet open={chatOpen} onOpenChange={changeChatOpen}>
         <SheetContent
