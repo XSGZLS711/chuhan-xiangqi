@@ -1,4 +1,4 @@
-import './polyfills';
+import { whenReady } from './ready';
 import { puzzleTransitions, takeEndgames } from './puzzle-transition';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -37,5 +37,4 @@ const render = () =>
     </LocaleProvider>,
   );
 // The page must already be drawn when the browser captures it.
-if (arriving) flushSync(render);
-else render();
+whenReady(() => (arriving ? flushSync(render) : render()));

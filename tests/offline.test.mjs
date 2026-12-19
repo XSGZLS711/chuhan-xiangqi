@@ -3,7 +3,9 @@
 // build (`vite preview`). Online it opens /ai/ once, then a friend room and the lobby; then
 // the server stops and the browser goes offline, and /ai/ must still load cross-origin
 // isolated with a working engine, the lobby must open, and the friend room must say it
-// cannot connect rather than show the game it saw. No /api/ response may ever be saved.
+// cannot connect rather than show the game it saw, and the language must switch to ones it
+// never downloaded online. No /api/ response may ever be saved. Before all that, each page
+// must download only the dictionary of the language it opens in.
 // Last, the off switch as a browser that has the worker meets it: once /sw.js is the
 // switched-off version, the next page load must remove the worker and its saved files. Only
 // dist/client/sw.js is changed for that (the pages of a real off build also stop
@@ -256,6 +258,47 @@ try {
     );
   }
 
+  // ── Each page downloads only the dictionary it shows (lib/locale-loader.ts) ──
+  for (const [locale, saved, expected] of [
+    ['zh-CN', null, 'zh'],
+    ['en-US', null, 'en'],
+    ['vi-VN', null, 'vi'],
+    ['fr-FR', null, 'en'],
+    ['en-US', 'vi', 'vi'],
+    ['vi-VN', 'zh', 'zh'],
+  ]) {
+    const context = await browser.newContext({
+      locale,
+      serviceWorkers: 'block',
+    });
+    if (saved)
+      await context.addInitScript(
+        (value) => localStorage.setItem('chuhan-locale', value),
+        saved,
+      );
+    for (const path of ['/', '/ai/']) {
+      const page = await context.newPage();
+      const loaded = [];
+      page.on('request', (request) => {
+        const file = request.url().match(/\/assets\/(en|vi|legacy-polyfills)-/);
+        if (file) loaded.push(file[1]);
+      });
+      await page.goto(base + path);
+      await page
+        .locator(path === '/' ? '.lobby-welcome' : '.ai-room')
+        .waitFor();
+      const lang = await page.evaluate(() => document.documentElement.lang);
+      check(
+        `${locale}${saved ? `（存过 ${saved}）` : ''} 打开 ${path}：显示 ${expected}，只下载这一种词典`,
+        lang.startsWith(expected) &&
+          loaded.join() === (expected === 'zh' ? '' : expected),
+        `lang=${lang}，下载了 ${loaded.join(' ') || '无'}`,
+      );
+      await page.close();
+    }
+    await context.close();
+  }
+
   // ── Online: a friend room with a move in it, both ready ──
   const red = player(base);
   const black = player(base);
@@ -415,6 +458,32 @@ try {
     '断网后大厅外壳能打开（带查询参数也行）',
     !!response?.fromServiceWorker(),
   );
+  // Switching language offline: Chinese is always there, Vietnamese was never shown online
+  // and comes from what the worker saved at install.
+  for (const [name, lang, title] of [
+    ['中文', 'zh-CN', '楚汉棋社 · 好友象棋对战'],
+    ['Tiếng Việt', 'vi', 'Chuhan Xiangqi · Chơi cờ tướng cùng bạn bè'],
+    ['English', 'en', 'Chuhan Xiangqi · Play Xiangqi with Friends'],
+  ]) {
+    await page.locator('.locale-menu summary').click();
+    await page.locator('.locale-panel').getByRole('button', { name }).click();
+    const switched = await page
+      .waitForFunction(
+        ([lang, title]) =>
+          document.documentElement.lang === lang && document.title === title,
+        [lang, title],
+        { timeout: 10000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `断网时把语言切换成 ${name}`,
+      switched,
+      await page.evaluate(
+        () => `${document.documentElement.lang} ${document.title}`,
+      ),
+    );
+  }
   await page.locator('.lobby-endgames-map').click();
   await page.locator('.endgame-node.current').waitFor();
   await page.locator('.map-continue button').click();

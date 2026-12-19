@@ -37,6 +37,10 @@ import {
   type Side,
 } from '../lib/xiangqi';
 import { newRoom, applyAction, type Room, type PublicRoom } from '../lib/game';
+// The pages download English and Vietnamese when chosen (lib/locale-loader.ts); here every
+// language is loaded up front.
+import '../lib/locales/en';
+import '../lib/locales/vi';
 
 let checks = 0;
 function test(name: string, run: () => void) {

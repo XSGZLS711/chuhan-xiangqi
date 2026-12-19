@@ -1,4 +1,4 @@
-import './polyfills';
+import { whenReady } from './ready';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -29,5 +29,4 @@ installInkTouch();
 const root = createRoot(document.getElementById('root')!);
 const render = () => root.render(<Club returning={returning} />);
 // The card must already be laid out when the browser captures its destination.
-if (returning) flushSync(render);
-else render();
+whenReady(() => (returning ? flushSync(render) : render()));

@@ -2,7 +2,8 @@
 // The production build (`vite preview`) in Chromium as the harder browsers and lines meet it.
 // Old browsers: the functions newer than BROWSER_TARGETS in vite.config.ts are taken away
 // before the page runs (WeakRef, which Base UI's dialogs use, among them), and the lobby's 建房,
-// 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. A slow line: on a
+// 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. Only such a browser
+// downloads the polyfills (web/legacy-polyfills.ts), alongside its dictionary. A slow line: on a
 // first visit at 1.2 Mbps the AI room's engine must be ready before its 20 s run out, which it
 // was not while the xiangqi network downloaded alongside it.
 import { spawn } from 'node:child_process';
@@ -141,6 +142,10 @@ try {
     await page.addInitScript(oldBrowser);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    let polyfills = false;
+    page.on('request', (request) => {
+      if (/\/assets\/legacy-polyfills-/.test(request.url())) polyfills = true;
+    });
     await page.goto(base + path, { waitUntil: 'networkidle' });
     await open(page);
     await sleep(800);
@@ -149,6 +154,42 @@ try {
       `老浏览器：${String(name)}，页面没出错也没变白`,
       !errors.length && text > 50,
       errors.join('；') || `页面只剩 ${text} 个字`,
+    );
+    check(`老浏览器：${String(name)}，下载了补丁`, polyfills);
+    await context.close();
+  }
+
+  // An old browser in English waits for its polyfills and its dictionary together
+  // (web/ready.ts); a current one downloads no polyfills.
+  for (const old of [true, false]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'en-US',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    if (old) await page.addInitScript(oldBrowser);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const files = [];
+    page.on('request', (request) => {
+      const file = request.url().match(/\/assets\/(en|vi|legacy-polyfills)-/);
+      if (file) files.push(file[1]);
+    });
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    const welcome = await page
+      .locator('.lobby-mode-friend')
+      .innerText()
+      .catch(() => '');
+    const expected = old ? 'legacy-polyfills en' : 'en';
+    check(
+      `${old ? '老' : '新'}浏览器英文大厅：显示英文，下载 ${expected}`,
+      !errors.length &&
+        /[a-z]/i.test(welcome) &&
+        !/[\u4e00-\u9fff]/.test(welcome) &&
+        files.length === expected.split(' ').length &&
+        expected.split(' ').every((file) => files.includes(file)),
+      errors.join('；') || `「${welcome}」，下载了 ${files.join(' ')}`,
     );
     await context.close();
   }
