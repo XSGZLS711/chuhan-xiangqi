@@ -284,8 +284,9 @@ try {
     await context.close();
   }
 
-  // An English page waits for its dictionary; arriving through a card it must still be drawn
-  // before the browser captures it, as the Chinese one is.
+  // An English page waits for its dictionary at its first render. From the map a level now
+  // opens in the same document (web/router.ts), so no page arrives through a cross-document
+  // transition: the level must be drawn in the page's language without a new page.
   for (const locale of ['zh-CN', 'en-US']) {
     const context = await browser.newContext({
       viewport: VIEWPORT,
@@ -295,30 +296,23 @@ try {
       serviceWorkers: 'block',
     });
     const page = await context.newPage();
-    await page.addInitScript(() => {
-      addEventListener('pagereveal', (event) => {
-        if (location.pathname === '/ai/')
-          sessionStorage.setItem(
-            'reveal',
-            JSON.stringify({
-              transition: !!event.viewTransition,
-              text: document.getElementById('root')?.innerText.length ?? 0,
-            }),
-          );
-      });
-    });
     await page.goto(base + '/');
     await page.locator('.lobby-endgames-map').click();
+    await page.evaluate(() => (window.sameDocument = true));
     await page.locator('.map-continue button').click();
     await page.waitForURL('**/ai/?endgame=**');
     await page.locator('.chess-board').waitFor();
-    const reveal = JSON.parse(
-      (await page.evaluate(() => sessionStorage.getItem('reveal'))) ?? '{}',
-    );
+    const opened = await page.evaluate(() => ({
+      same: window.sameDocument === true,
+      lang: document.documentElement.lang,
+      text: document.getElementById('root')?.innerText.length ?? 0,
+    }));
     check(
-      `${locale} 从地图进关卡：转场截图前新页已画好`,
-      reveal.transition && reveal.text > 50,
-      JSON.stringify(reveal),
+      `${locale} 从地图进关卡：不换网页，关卡按页面语言画好`,
+      opened.same &&
+        opened.lang.startsWith(locale.slice(0, 2)) &&
+        opened.text > 50,
+      JSON.stringify(opened),
     );
     await context.close();
   }
