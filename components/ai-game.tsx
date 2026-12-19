@@ -194,6 +194,8 @@ import {
   readPractised,
   savePractised,
   isOpen,
+  readAttempt,
+  saveAttempt,
   saveHelp,
   saveLast,
   savePass,
@@ -201,6 +203,7 @@ import {
   toggleLiked,
   type Cooling,
   type Endgame,
+  type LevelAttempt,
   type Stars,
 } from '@/lib/endgames';
 import RecordExport from './record-export';
@@ -251,6 +254,26 @@ function withMove(text: string, move: string) {
 
 function puzzleMatch(puzzle: Endgame) {
   return createAiMatch('red', 'grandmaster', 1, parseFen(puzzle.fen));
+}
+/** A level as its try left it (`saveAttempt`), when every move kept still plays. */
+function resumedMatch(puzzle: Endgame, moves: LevelAttempt['moves']) {
+  let match = puzzleMatch(puzzle);
+  for (const [from, to] of moves) {
+    const { room } = match;
+    if (room.result || !legalMove(room.board, from, to, room.turn)) return null;
+    match = playAiMove(match, from, to);
+  }
+  return match;
+}
+type Resumed = { attempt: LevelAttempt; match: ReturnType<typeof puzzleMatch> };
+/** Whether the browser loaded this page again in place (a reload, a page the phone had put
+ * away while the app was out of sight, a step through history) instead of following a link.
+ * Safari before 15 does not say, and starts the level over as it always did. */
+function loadedAgain() {
+  const entry = performance.getEntriesByType?.('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  return entry?.type === 'reload' || entry?.type === 'back_forward';
 }
 function dailyHelp(day: number, puzzle: Endgame) {
   const cap = dailyCap(trainingStorage(), day, puzzle.id);
@@ -716,6 +739,29 @@ export default function AiGame({
     unsaved,
     room.result,
   ]);
+  // The try as it stands, for a page the phone loads again (`leftAttempt`). Practice and the
+  // daily challenge start over, as they keep their own marks.
+  const moves = room.history;
+  useEffect(() => {
+    if (!puzzle || daily !== null || mateDrill) return;
+    saveAttempt(trainingStorage(), {
+      id: puzzle.id,
+      moves: moves.map((move) => [move.from, move.to]),
+      hint: help.hint,
+      answer: help.answer,
+      game: sessionId,
+      session: drillSession,
+    });
+  }, [
+    puzzle,
+    daily,
+    mateDrill,
+    moves,
+    help.hint,
+    help.answer,
+    sessionId,
+    drillSession,
+  ]);
   // The level's end opens once its stamp has landed on the board; it belongs to that try.
   const puzzleDecided = puzzleState === 'solved' || puzzleState === 'failed';
   const puzzleOutcome =
@@ -1167,8 +1213,11 @@ export default function AiGame({
     next: Endgame,
     day: number | null = null,
     drill: MateDrill | null = null,
+    /** The try this level was left in, to go on with it (`leftAttempt`). */
+    left: Resumed | null = null,
   ) {
-    countedWin.current = null;
+    // A pass already on the board was counted before the page went away.
+    countedWin.current = left?.match.room.result ?? null;
     setPuzzleResult(null);
     setTipAt(null);
     setAnswerOpen(false);
@@ -1196,8 +1245,14 @@ export default function AiGame({
       saveLast(store, next.id);
       endgamesChanged();
     }
+    if (left) {
+      setHelp({ hint: left.attempt.hint, answer: left.attempt.answer });
+      // The same game in 最近对局, and no sound or stamp for moves played before.
+      setSessionId(left.attempt.game);
+      feedbackRef.current = null;
+    }
     setPuzzle(next);
-    setMatch(puzzleMatch(next));
+    setMatch(left?.match ?? puzzleMatch(next));
     setHuman('red');
     setLevel('grandmaster');
     setAnalysisOn(false);
@@ -1228,7 +1283,18 @@ export default function AiGame({
           : `?endgame=${encodeURIComponent(next.id)}`,
     );
   }
-  function enterLevel(next: Endgame, list: readonly Endgame[]) {
+  /** The try `next` was left in, when this browser kept one that still plays. */
+  function leftAttempt(next: Endgame): Resumed | null {
+    const attempt = readAttempt(trainingStorage(), next.id, drillSession);
+    const match = attempt && resumedMatch(next, attempt.moves);
+    return match ? { attempt, match } : null;
+  }
+  function enterLevel(
+    next: Endgame,
+    list: readonly Endgame[],
+    /** The page was loaded again in place: the level goes on from where it was. */
+    again = false,
+  ) {
     const store = trainingStorage();
     const access = levelAccess(
       list,
@@ -1241,11 +1307,9 @@ export default function AiGame({
       setListing(true);
       return false;
     }
-    startPuzzle(
-      next,
-      null,
-      access === 'practice' ? { fromMap: true, band: 0 } : null,
-    );
+    if (access === 'practice')
+      startPuzzle(next, null, { fromMap: true, band: 0 });
+    else startPuzzle(next, null, null, again ? leftAttempt(next) : null);
     return true;
   }
   // A direct link grants exactly the same access as selecting the level on the map.
@@ -1267,7 +1331,7 @@ export default function AiGame({
       if (!found) setListing(true);
       else if (day !== null) startPuzzle(found, day);
       else if (mateId === null) {
-        if (enterLevel(found, list)) return;
+        if (enterLevel(found, list, loadedAgain())) return;
         // On a fresh device the library can arrive before the first sync.
         // Retry the link once, unless the player already started using the map.
         const unsubscribe = onEndgamesSynced(() => {

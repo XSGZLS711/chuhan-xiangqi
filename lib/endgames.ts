@@ -606,6 +606,61 @@ export function applyProgress(
   writeMeta(storage, meta);
 }
 
+// The try being played: the level, both sides' moves and the help it has had. A phone puts a
+// page away while its app is out of sight and loads it again on the way back; the level then
+// goes on from here instead of from its first position (`leftAttempt` in
+// components/ai-game.tsx). Only this browser keeps it, and only the newest one.
+export const ATTEMPT_KEY = 'chuhan-endgames-attempt';
+export type LevelAttempt = {
+  id: string;
+  /** Every move so far as its two squares, red's and the AI's alike. */
+  moves: [number, number][];
+  hint: boolean;
+  answer: boolean;
+  /** The game's id in 最近对局, so that a pass saved a second time replaces itself. */
+  game: string;
+  /** `trainingSession` as it was: a try is not handed past a sign-out. */
+  session: string | null;
+};
+export function saveAttempt(
+  storage: Pick<Storage, 'setItem'> | null,
+  attempt: LevelAttempt,
+) {
+  writeObject(storage, ATTEMPT_KEY, attempt);
+}
+const isSquare = (n: unknown) =>
+  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 90;
+/** The try left on level `id` in this `session`, if that is the one kept. */
+export function readAttempt(
+  storage: Pick<Storage, 'getItem'> | null,
+  id: string,
+  session: string | null,
+): LevelAttempt | null {
+  const raw = readObject(storage, ATTEMPT_KEY);
+  const moves: unknown = raw.moves;
+  if (
+    raw.id !== id ||
+    (raw.session ?? null) !== session ||
+    typeof raw.game !== 'string' ||
+    !/^[\w-]{1,64}$/.test(raw.game) ||
+    !Array.isArray(moves) ||
+    moves.length > 400 ||
+    !moves.every(
+      (move) =>
+        Array.isArray(move) && move.length === 2 && move.every(isSquare),
+    )
+  )
+    return null;
+  return {
+    id,
+    moves: moves as [number, number][],
+    hint: raw.hint === true,
+    answer: raw.answer === true,
+    game: raw.game,
+    session,
+  };
+}
+
 /** Signing out: the progress, which the account keeps, leaves this browser, so whoever signs in
  * here next neither sees it nor gets it merged into their own account. */
 export function forgetEndgameProgress(
@@ -619,6 +674,7 @@ export function forgetEndgameProgress(
     COOLING_KEY,
     LIKED_KEY,
     LAST_KEY,
+    ATTEMPT_KEY,
     SYNC_KEY,
   ])
     try {
