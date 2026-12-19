@@ -385,7 +385,9 @@ export default function LeisureTable({
     if (same) return;
     settle();
     chat.dismiss();
-    if (step.kind === 'forward' && step.plies === 1 && !preparing)
+    // Under an offer the board snaps into place: a move cannot be made while one is open
+    // (worker/leisure-room.ts), so this move came before it, unseen.
+    if (step.kind === 'forward' && step.plies === 1 && !preparing && !offer)
       animate(previous.position, leisureSide(previous.first, seat), next);
     else {
       silence();
