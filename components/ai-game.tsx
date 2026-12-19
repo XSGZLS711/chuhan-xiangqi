@@ -290,7 +290,8 @@ export default function AiGame({
   dailyEntry?: { library: readonly Endgame[]; back: () => void };
   /** Shown as a screen of the site (web/club.tsx), which takes the way back
    * to the lobby and leaves history to the editor while it holds entries of
-   * its own. `restored`: this is the page the document loaded on. */
+   * its own. `restored`: loaded again in place or by a step through history,
+   * so a level goes on from where it was. */
   hosted?: {
     leave: (to: string) => void;
     hold: (held: boolean) => void;
@@ -1340,9 +1341,7 @@ export default function AiGame({
       if (!found) setListing(true);
       else if (day !== null) startPuzzle(found, day);
       else if (mateId === null) {
-        if (
-          enterLevel(found, list, (!hosted || hosted.restored) && loadedAgain())
-        )
+        if (enterLevel(found, list, hosted ? hosted.restored : loadedAgain()))
           return;
         // On a fresh device the library can arrive before the first sync.
         // Retry the link once, unless the player already started using the map.

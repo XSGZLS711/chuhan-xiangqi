@@ -29,17 +29,12 @@ export type How = {
 
 type Serve = (to: URL, how: How) => boolean;
 let serving: Serve | null = null;
-// Whether this document has added a history entry of its own.
-let pushed = false;
 
 /** Changes the address for a screen change, as a new entry or in place. */
 export function moveTo(to: URL, replace = false) {
   const path = to.pathname + to.search + to.hash;
   if (replace) history.replaceState(null, '', path);
-  else {
-    history.pushState(null, '', path);
-    pushed = true;
-  }
+  else history.pushState(null, '', path);
 }
 
 /** The program takes the navigations it can show itself. */
@@ -77,24 +72,23 @@ type Navigation = {
 };
 
 /** Back to `to`: through history when the entry before this one is that
- * screen in this document (its scroll and state come back with it), else as a
- * new entry. Browsers without the Navigation API go back whenever this
- * document has history of its own. */
-export function backTo(to: string) {
+ * screen in this document (`accept` widens which screens count), so its
+ * scroll and state come back with it; else as a new entry. Without the
+ * Navigation API this document cannot see the entry before, so it always
+ * adds one rather than risk leaving the site. */
+export function backTo(to: string, accept?: (url: URL) => boolean) {
   const target = new URL(to, location.href);
   const nav = (window as Window & { navigation?: Navigation }).navigation;
   const at = nav?.currentEntry?.index;
-  const entries = nav?.entries?.();
-  if (entries && at !== undefined) {
-    const before = entries[at - 1];
-    const url = before?.url ? new URL(before.url) : null;
-    if (
-      before?.sameDocument &&
-      url &&
-      url.pathname === target.pathname &&
-      url.search === target.search
-    )
-      return history.back();
-  } else if (history.length > 1 && pushed) return history.back();
+  const before = at ? nav?.entries?.()[at - 1] : undefined;
+  const url = before?.sameDocument && before.url ? new URL(before.url) : null;
+  if (
+    url &&
+    url.origin === target.origin &&
+    (accept
+      ? accept(url)
+      : url.pathname === target.pathname && url.search === target.search)
+  )
+    return history.back();
   navigate(target.href);
 }

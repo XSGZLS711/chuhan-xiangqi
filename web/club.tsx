@@ -25,6 +25,15 @@ type HomeModule = typeof import('@/app/home-ui');
 /** What the entry brought, ready for the first render (web/start.tsx). */
 export type Screens = { home?: HomeModule; game?: GameModule };
 
+/** Whether the browser loaded this document again in place (a reload, a page
+ * the phone had put away, a step through history) rather than by a link. */
+function loadedAgain() {
+  const entry = performance.getEntriesByType?.('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  return entry?.type === 'reload' || entry?.type === 'back_forward';
+}
+
 /** A module or the library: undefined until it arrives, null if it failed. */
 type Loaded<T> = { current: T | null | undefined };
 
@@ -121,6 +130,9 @@ export default function App({
   useEffect(() => {
     // Once this screen is up: from the lobby, what its cards open; from a
     // page, the lobby it goes back to (the engine's files come first there).
+    // The screen itself first: /ai/ also shows the lobby's map, and the
+    // daily board, which wait for their code here.
+    void need(booted);
     const later = window.setTimeout(() => {
       if (booted === 'home') void need('daily');
       else void need('home');
@@ -137,16 +149,26 @@ export default function App({
   const opener = useRef({ link: '', bare: false });
   const leavingDaily = useRef(false);
   const waiting = useRef(0);
+  // Screen changes drawn so far, and the visit a history step drew.
+  const drawn = useRef(0);
+  const restoredVisit = useRef(-1);
 
-  function draw() {
+  /** `traversal`: drawn by a step through history, as a page the browser
+   * keeps would come back. */
+  function draw(traversal = false) {
     turning.current = null;
     held.current = false;
+    leavingDaily.current = false;
+    drawn.current++;
     // Back may have come before the snapshot: draw what the URL says.
     const now = routeOf(location);
     const lobby = now === 'home' && shown.current !== 'home';
     shown.current = now;
     flushSync(() =>
-      setView((v) => ({ screen: now, returning: true, visit: v.visit + 1 })),
+      setView((v) => {
+        if (traversal) restoredVisit.current = v.visit + 1;
+        return { screen: now, returning: true, visit: v.visit + 1 };
+      }),
     );
     // The map scrolls to its level itself.
     if (now !== 'home') window.scrollTo(0, 0);
@@ -187,13 +209,14 @@ export default function App({
     if (turn) settling.current = turn;
   }
   /** Shows the screen the address now names. */
-  function change(how: How = {}, link?: Element) {
+  function change(how: How = {}, link?: Element, traversal = false) {
     const next = routeOf(location);
     const from = turning.current ?? shown.current;
+    const show = () => draw(traversal);
     if (next === from) {
       // The editor moves between its own entries by itself; the lobby follows
       // its own tabs and map.
-      if (next === 'page' && turning.current === null && !held.current) draw();
+      if (next === 'page' && turning.current === null && !held.current) show();
       return;
     }
     // The daily board opens at once, waiting in place for its code; another
@@ -202,7 +225,7 @@ export default function App({
       const wait = ++waiting.current;
       void need(next).then(() => {
         if (wait === waiting.current && routeOf(location) === next)
-          change(how, link);
+          change(how, link, traversal);
       });
       return;
     }
@@ -212,6 +235,15 @@ export default function App({
       return showDaily(next === 'daily', from);
     const opening = next === 'page';
     turning.current = next;
+    // A turn dropped before it drew (another one took its place) still
+    // leaves the screen the address names.
+    const before = drawn.current;
+    const settle = (turn: Promise<unknown> | undefined) => {
+      settling.current = turn ?? Promise.resolve();
+      void settling.current.finally(() => {
+        if (drawn.current === before && turning.current === next) show();
+      });
+    };
     if (opening && how.table) {
       // The setup dialog becomes the table. The game opens its sound once the
       // turn is over: opening the audio device can stall the animation.
@@ -221,9 +253,9 @@ export default function App({
       let done = () => {};
       if (animated)
         setAiTableReady(new Promise<void>((resolve) => (done = resolve)));
-      void changeTable(true, draw);
+      void changeTable(true, show);
       const finished = tableTurn() ?? Promise.resolve();
-      settling.current = finished;
+      settle(finished);
       void finished.finally(() => {
         if (animated) setAiTableReady(undefined);
         done();
@@ -234,8 +266,7 @@ export default function App({
     const kind =
       how.kind ??
       (link?.closest('[data-level], .endgame-disc') ? 'level' : 'card');
-    const turn = changeCard(opening, card, draw, kind);
-    if (turn) settling.current = turn;
+    settle(changeCard(opening, card, show, kind));
   }
   /** Takes a navigation to a screen of this program; false for another
    * document. */
@@ -246,6 +277,18 @@ export default function App({
     if (turning.current !== null) return true;
     const from = shown.current;
     const next = routeOf(to);
+    // Code still on its way: the address changes once the screen can be
+    // drawn, and taps wait meanwhile.
+    if (next !== 'daily' && !ready(next)) {
+      const wait = ++waiting.current;
+      turning.current = from;
+      void need(next).then(() => {
+        if (wait !== waiting.current) return;
+        turning.current = null;
+        take(to, how, link);
+      });
+      return true;
+    }
     if (from === 'home' && next !== 'home') {
       lobbyScroll.current = window.scrollY;
       opener.current = {
@@ -267,7 +310,12 @@ export default function App({
   useEffect(() => {
     const follow = () => {
       leavingDaily.current = false;
-      latest.current.change();
+      // A step through history drops a navigation still waiting for code.
+      if (turning.current === shown.current) {
+        waiting.current++;
+        turning.current = null;
+      }
+      latest.current.change({}, undefined, true);
     };
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
@@ -296,12 +344,13 @@ export default function App({
   function dailyBack() {
     if (leavingDaily.current || routeOf(location) !== 'daily') return;
     leavingDaily.current = true;
-    backTo('/');
+    // Back to the lobby or its map, whichever opened the board.
+    backTo('/', (url) => routeOf(url) === 'home');
   }
 
   const { screen, visit } = view;
   // The styles the document loaded on are surely here.
-  const waitingStyle = booted === 'home' ? 'daily-loading' : 'puzzle-loading';
+  const waitingStyle = first.home ? 'daily-loading' : 'puzzle-loading';
   const Game = game.current?.default;
   const Home = home.current?.default;
   return (
@@ -333,8 +382,11 @@ export default function App({
             hold: (on) => {
               held.current = on;
             },
-            // Only the page this document loaded on goes on from where it was.
-            restored: booted === 'page' && visit === 0,
+            // The page this document loaded on again, or one reached by a step
+            // through history, goes on from where it was.
+            restored:
+              visit === restoredVisit.current ||
+              (booted === 'page' && visit === 0 && loadedAgain()),
           }}
         />
       ) : (
