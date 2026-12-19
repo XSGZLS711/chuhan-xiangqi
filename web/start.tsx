@@ -19,7 +19,8 @@ import '../app/result-screen.css';
  * web/ai.tsx for /ai/) only brings the screen it opens on, so its first render
  * needs no further download; the other screen loads when it is first shown. */
 export function start(first: Screens) {
-  const page = location.pathname === '/ai/' ? 'ai' : 'home';
+  // The document the visit loaded, even at /ai or /ai/index.html.
+  const page = first.game ? 'ai' : 'home';
   const arriving = puzzleTransitions(page);
   if (page === 'ai') takeEndgames();
   startTelemetry(page);
