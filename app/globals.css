@@ -3130,12 +3130,6 @@ html[data-compact-menu] {
     display: none;
   }
 }
-@keyframes fade-rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.9cqw);
-  }
-}
 
 .mobile-game-actions {
   display: none;
@@ -3452,22 +3446,6 @@ html {
   min-width: 0;
   position: relative;
   z-index: 1;
-}
-@keyframes endgame-enter {
-  from {
-    opacity: 0;
-    transform: translateY(22px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes button-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.94);
-  }
 }
 .record-sheet-actions {
   display: none;
@@ -4643,70 +4621,6 @@ html {
 .board-stage {
   position: relative;
 }
-.effect-settings {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 12;
-}
-.effect-settings summary {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  cursor: pointer;
-  background: var(--card);
-  color: var(--foreground);
-  list-style: none;
-}
-.effect-settings summary::-webkit-details-marker {
-  display: none;
-}
-.effect-settings summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.effect-settings fieldset {
-  position: absolute;
-  right: 0;
-  top: 36px;
-  width: 220px;
-  margin: 0;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow: 0 6px 22px #30251722;
-}
-.effect-settings-title {
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 0 0 6px;
-}
-.effect-settings label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 40px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.effect-settings input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--emphasis);
-}
-/* The phone's game menu carries these switches, so the board has no button on a phone. */
-@media (max-width: 660px),
-  (max-height: 500px) and (pointer: coarse),
-  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  .effect-settings {
-    display: none;
-  }
-}
 /* 我的: signed in, the name's first character in a seal (`components/account-menu.tsx`). */
 .account-button {
   text-decoration: none;
@@ -5000,7 +4914,6 @@ html:lang(vi) body {
 }
 html:lang(vi)
   :is(
-    .table-heading h1,
     h2,
     .panel-heading h3,
     .panel-heading [data-slot='tabs-trigger'],
@@ -5010,7 +4923,6 @@ html:lang(vi)
     .game-sheet-heading [data-slot='sheet-title'],
     .account-initial,
     .avatar,
-    .lobby-intro h1,
     .ink-word
   ) {
   font-family: 'Times New Roman', 'Noto Serif', 'Songti SC', serif;
@@ -5093,25 +5005,7 @@ html:not(:lang(zh)) .header-tools .text-button {
   }
 }
 
-/* Palette for the lobby illustration. */
-:root,
-[data-board-theme='wood'] {
-  --piece-start: #e8cf9b;
-  --piece-center: #d9b87f;
-  --piece-end: #bd9054;
-}
-[data-board-theme='jade'] {
-  --piece-start: #ffffef;
-  --piece-center: #e4ead5;
-  --piece-end: #b5c5aa;
-}
-[data-board-theme='ink'] {
-  --piece-start: #fff5df;
-  --piece-center: #f2ddba;
-  --piece-end: #c9ac7b;
-}
-/* The playing surfaces and their settings previews share these material colors.
-   The lobby illustrations keep their own palette above. */
+/* The playing surfaces and their settings previews share these material colors. */
 :root,
 [data-board-theme='wood'] {
   --table-frame: repeating-linear-gradient(

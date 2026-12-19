@@ -1,11 +1,9 @@
 import { useId, type CSSProperties } from 'react';
-import { ratingLabel, type AnalysisScore } from '@/lib/game-analysis';
+import { ratingLabel } from '@/lib/game-analysis';
 import { useLocale } from '@/lib/use-locale';
 import {
   phaseLabel,
   phaseOf,
-  redShare,
-  scoreParts,
   scoreText,
   type GamePhases,
   type ReviewPoint,
@@ -160,30 +158,6 @@ export function EvalChart({
         <span>{phaseLabel(locale, phaseOf(ply + 1, phases))}</span>
         <span>{t('chart.ply', { ply, total: series.length - 1 })}</span>
       </div>
-    </div>
-  );
-}
-
-/** Vertical advantage bar beside the board; red's share faces red's side. */
-export function EvalBar({
-  score,
-  flipped,
-}: {
-  score: AnalysisScore | null;
-  flipped: boolean;
-}) {
-  const { locale, t } = useLocale();
-  const share = redShare(score);
-  const { label: side, value } = scoreParts(score, locale);
-  return (
-    <div className={`eval-bar ${flipped ? 'flipped' : ''}`}>
-      <div className="eval-bar-track" aria-hidden="true">
-        <span style={css({ '--share': `${share * 100}%` })} />
-      </div>
-      <output aria-label={t('chart.bar', { score: scoreText(score, locale) })}>
-        <b>{side}</b>
-        {value && <small>{value}</small>}
-      </output>
     </div>
   );
 }

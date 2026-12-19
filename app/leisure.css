@@ -19,7 +19,6 @@
   --span-board: min(var(--span), calc(var(--height) * 0.53), 400px);
   --board-height: calc(var(--span-board) / 0.53);
   --cell: calc(var(--span-board) * 0.22264);
-  --serif: 'Songti SC', STSong, 'Noto Serif CJK SC', serif;
   color: #e9dfcd;
   position: fixed;
   top: var(--game-top, 0px);

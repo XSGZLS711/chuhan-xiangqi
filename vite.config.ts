@@ -68,7 +68,6 @@ const serviceWorker: Plugin = {
       '/icon.svg',
       '/art/generals.webp',
       '/art/crossing.svg',
-      '/art/trail.svg',
       '/art/streak.svg',
       '/sounds/move.mp3',
       '/sounds/calls/capture.mp3',
