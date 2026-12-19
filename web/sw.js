@@ -37,9 +37,9 @@ const BUILD = {
 //   chuhan-build name in its <meta>, see vite.config.ts). This version then marks its copy
 //   of that page stale and answers loads of it from the network first, as if it saved
 //   none, until a new version takes over (or the server sends this build again); and it
-//   asks the browser to look for that version now. A new version that cannot install (a file that will not download, a deploy half
-//   done) so leaves no one on the old site: they get the new pages from the network, and
-//   the old copy only offline.
+//   asks the browser to look for that version now. A new version that cannot install (a
+//   file that will not download, a deploy half done) so leaves no one on the old site:
+//   they get the new pages from the network, and the old copy only offline.
 // A page the old version opened keeps loading the hashed files it asks for later (the lazy
 // parts of the app) after the takeover: the new version keeps the old version's files until
 // the next update takes over, and answers any /assets/ file from them.
@@ -206,8 +206,9 @@ async function stale(path) {
 
 /** Compares the build of the page the server sent for `path` with the saved page's, and
  * notes the outcome: another build asks the browser to look for the new version and marks
- * the copy stale (see "Updates"); the same build takes the mark off. An answer that is not one of these
- * pages (an error, a redirect, the sign-in page of a café's Wi-Fi) changes nothing. */
+ * the copy stale (see "Updates"); the same build takes the mark off. An answer that is
+ * not one of these pages (an error, a redirect, the sign-in page of a café's Wi-Fi)
+ * changes nothing. */
 async function compare(path, fresh) {
   try {
     const response = await fresh;
