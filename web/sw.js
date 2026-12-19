@@ -66,7 +66,9 @@ const assetsOf = (html) => [
  * is told by its hashed files; neither, and it is not one of these pages (''). */
 const buildOf = (html) =>
   (html.match(/<meta name="chuhan-build" content="(\w+)">/) || [])[1] ||
-  assetsOf(html).sort().join(' ');
+  assetsOf(html)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .join(' ');
 
 /** The saved page that stands in for `path` when the network fails. */
 const savedPage = (path) =>
