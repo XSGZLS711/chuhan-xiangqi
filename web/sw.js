@@ -33,11 +33,11 @@ const BUILD = {
 // saved copy just after a deploy is the old build that once, and the next load is the new
 // one, whichever of two ways gets there first:
 // - the new worker has taken over, and answers with its own copy;
-// - the page request that went out alongside came back from another build (it loads other
-//   hashed files). This version then marks its copy of that page stale and answers loads
-//   of it from the network first, as if it saved none, until a new version takes over (or
-//   the server sends this build again); and it asks the browser to look for that version
-//   now. A new version that cannot install (a file that will not download, a deploy half
+// - the page request that went out alongside came back from another build (another
+//   chuhan-build name in its <meta>, see vite.config.ts). This version then marks its copy
+//   of that page stale and answers loads of it from the network first, as if it saved
+//   none, until a new version takes over (or the server sends this build again); and it
+//   asks the browser to look for that version now. A new version that cannot install (a file that will not download, a deploy half
 //   done) so leaves no one on the old site: they get the new pages from the network, and
 //   the old copy only offline.
 // A page the old version opened keeps loading the hashed files it asks for later (the lazy
@@ -55,10 +55,15 @@ const PAGES = ['/', '/ai/'];
 const STALE = '/sw-note/stale';
 const KEPT = '/sw-note/kept';
 
-/** The hashed files a page loads, which tell which build it is from. */
+/** The hashed files a page loads. */
 const assetsOf = (html) => [
   ...new Set(html.match(/\/assets\/[^"'\s)?#]+/g) || []),
 ];
+/** The build a page is from: the name vite.config.ts writes into it, which changes with the
+ * page's text and public/_headers. Nothing else in the page is compared, since a proxy may
+ * add its own scripts to each copy. */
+const buildOf = (html) =>
+  (html.match(/<meta name="chuhan-build" content="(\w+)">/) || [])[1];
 
 /** The saved page that stands in for `path` when the network fails. */
 const savedPage = (path) =>
@@ -140,7 +145,10 @@ self.addEventListener('activate', (event) => {
       if (!BUILD.on) return removeAll();
       // Marked by a version that took over while this one installed (two deploys close
       // together): these files are the current ones now.
-      await (await caches.open(SHELL_CACHE)).delete(KEPT);
+      await caches
+        .open(SHELL_CACHE)
+        .then((cache) => cache.delete(KEPT))
+        .catch(() => {});
       for (const key of await caches.keys()) {
         if (
           !key.startsWith(PREFIX) ||
@@ -150,14 +158,20 @@ self.addEventListener('activate', (event) => {
           continue;
         // The files of the version taking leave stay one more update, for the pages it
         // opened; the ones kept last time go now.
-        if (key.startsWith(`${PREFIX}shell-`)) {
-          const cache = await caches.open(key);
-          if (!(await cache.match(KEPT))) {
-            await cache.put(KEPT, new Response(''));
-            continue;
+        // One that cannot be marked (storage full) goes too, and nothing here keeps the
+        // takeover below from happening.
+        try {
+          if (key.startsWith(`${PREFIX}shell-`)) {
+            const cache = await caches.open(key);
+            if (!(await cache.match(KEPT))) {
+              await cache.put(KEPT, new Response(''));
+              continue;
+            }
           }
+          await caches.delete(key);
+        } catch {
+          await caches.delete(key).catch(() => {});
         }
-        await caches.delete(key);
       }
       // Each page request starts while the worker wakes up: it checks the build of a page
       // answered from the copy (see "Updates"), and costs no wait when the network answers.
@@ -190,26 +204,24 @@ async function stale(path) {
   }
 }
 
-/** Compares the page the server sent for `path` with the saved one, and notes the outcome:
- * another build marks the copy stale and asks the browser to look for the new version
- * (see "Updates"); the same build takes the mark off. An answer that is not one of these
+/** Compares the build of the page the server sent for `path` with the saved page's, and
+ * notes the outcome: another build asks the browser to look for the new version and marks
+ * the copy stale (see "Updates"); the same build takes the mark off. An answer that is not one of these
  * pages (an error, a redirect, the sign-in page of a café's Wi-Fi) changes nothing. */
 async function compare(path, fresh) {
   try {
     const response = await fresh;
     if (!response || !response.ok || response.redirected) return;
-    const theirs = assetsOf(await response.text());
+    const theirs = buildOf(await response.text());
     const saved = await caches.match(path, { cacheName: SHELL_CACHE });
-    if (!theirs.length || !saved) return;
-    const ours = assetsOf(await saved.text());
-    const same =
-      ours.length === theirs.length && ours.every((f) => theirs.includes(f));
+    if (!theirs || !saved) return;
+    const same = buildOf(await saved.text()) === theirs;
     const cache = await caches.open(SHELL_CACHE);
     if (same) await cache.delete(STALE + path);
     else {
-      await cache.put(STALE + path, new Response(''));
       // The browser's own check on this load may have found nothing yet, or failed.
       self.registration.update().catch(() => {});
+      await cache.put(STALE + path, new Response(''));
     }
   } catch {
     // Offline, or the cache could not be read: nothing learnt.

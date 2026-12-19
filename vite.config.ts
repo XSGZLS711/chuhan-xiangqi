@@ -57,9 +57,18 @@ const serviceWorker: Plugin = {
       for (const part of parts) sha.update(part);
       return sha.digest('hex').slice(0, 16);
     };
+    // Each page names its build, headers included: a saved page whose name differs from
+    // the server's is out of date (compare in web/sw.js), even when only its text or
+    // public/_headers changed.
+    const headers = file('/public/_headers');
     const html = ['index.html', 'ai/index.html'].map((name) => {
       const page = bundle[name];
       if (page?.type !== 'asset') throw new Error(`没有 ${name}`);
+      const source = page.source.toString();
+      page.source = source.replace(
+        '</head>',
+        `<meta name="chuhan-build" content="${hash([source, headers])}"></head>`,
+      );
       return page.source;
     });
     // The public files the pages load: the tab icon, the move sound and the called 吃 and 将军

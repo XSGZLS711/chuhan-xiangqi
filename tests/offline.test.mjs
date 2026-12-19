@@ -519,12 +519,19 @@ try {
   await other.close();
 
   // ── The next deploy, first one whose worker cannot install ──
-  // The lobby page names one more hashed file, so it is from another build, and the
-  // worker's list names a file the server does not have.
-  const nextLobby = originalLobby.replace(
-    '</head>',
-    `<meta name="deploy-check" content="2"><link rel="prefetch" href="${NEXT_FILE}"></head>`,
-  );
+  // The lobby page has another build name and loads one more hashed file, and the worker's
+  // list names a file the server does not have.
+  const nextLobby = originalLobby
+    .replace(
+      /<meta name="chuhan-build" content="\w+">/,
+      '<meta name="chuhan-build" content="deploycheck">',
+    )
+    .replace(
+      '</head>',
+      `<meta name="deploy-check" content="2"><link rel="prefetch" href="${NEXT_FILE}"></head>`,
+    );
+  if (!nextLobby.includes('content="deploycheck"'))
+    throw new Error('index.html 里找不到 chuhan-build');
   const worker = (version, shell) =>
     original.replace(
       /^const BUILD = \{.*\};$/m,
