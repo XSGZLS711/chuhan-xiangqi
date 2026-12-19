@@ -1,9 +1,5 @@
 import './polyfills';
-import {
-  puzzleTransitions,
-  returnByLinks,
-  takeEndgames,
-} from './puzzle-transition';
+import { puzzleTransitions, takeEndgames } from './puzzle-transition';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -26,7 +22,6 @@ import '../app/editor.css';
 
 const arriving = puzzleTransitions('ai');
 takeEndgames();
-returnByLinks();
 startTelemetry('ai');
 startServiceWorker();
 holdPortrait();

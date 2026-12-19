@@ -117,7 +117,7 @@ import {
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
-import { aiTableReady, changeCard, leaveFor } from '@/web/puzzle-transition';
+import { aiTableReady, changeCard, returnTo } from '@/web/puzzle-transition';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -290,7 +290,7 @@ export default function AiGame({
   hosted?: { leave: (to: string) => void; hold: (held: boolean) => void };
 }) {
   const goHome = (to: string) =>
-    hosted ? hosted.leave(to) : leaveFor('..' + to);
+    hosted ? hosted.leave(to) : window.location.assign('..' + to);
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -1114,7 +1114,7 @@ export default function AiGame({
   function closeSetup() {
     if (editor.choosing) window.history.back();
     else if (started) setSetup(false);
-    else leaveFor('../');
+    else window.location.assign('../');
   }
   function start() {
     if (editor.choosing || (editor.draft && imported)) {
@@ -1618,7 +1618,7 @@ export default function AiGame({
   /** The map, at this level. */
   function puzzleMap() {
     if (dailyEntry) return dailyEntry.back();
-    if (daily !== null) return leaveFor('../');
+    if (daily !== null) return window.location.assign('../');
     if (mateDrill && !mateDrill.fromMap && puzzle)
       return goHome('/?practice=mates&' + mateQuery(puzzle, mateDrill.band));
     const back = () => {
@@ -1985,6 +1985,19 @@ export default function AiGame({
       <EndgameList
         focus={puzzle?.id}
         unsaved={unsaved}
+        onBack={(event) => {
+          // Back to the lobby this page was opened from: it can come back
+          // as it was left, without loading again.
+          if (
+            event.button === 0 &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey &&
+            returnTo(event.currentTarget.href)
+          )
+            event.preventDefault();
+        }}
         onPick={(next, list) =>
           void changeCard(
             true,

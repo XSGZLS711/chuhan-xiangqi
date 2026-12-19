@@ -39,12 +39,18 @@ function subscribe(listener: () => void) {
     )
       reload();
   };
+  // A page back from the back-forward cache missed changes made meanwhile.
+  const onShow = (event: PageTransitionEvent) => {
+    if (event.persisted) reload();
+  };
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', onShow);
   media.addEventListener('change', reload);
   return () => {
     listeners.delete(listener);
     window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', onShow);
     media.removeEventListener('change', reload);
   };
 }
