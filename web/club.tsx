@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import Home from '@/app/page';
 import { findEndgame, loadEndgames } from '@/lib/endgames';
 import { LocaleProvider, useLocale } from '@/lib/use-locale';
 import { changeCard, changeDaily } from './puzzle-transition';
 
-async function prepareDaily() {
+type GameModule = typeof import('@/app/daily-ui');
+type HomeModule = typeof import('@/app/home-ui');
+/** What the entry brought, ready for the first render (web/start.tsx). */
+export type Screens = { home?: HomeModule; game?: GameModule };
+
+async function prepareDaily(game?: GameModule) {
   const [ui, library] = await Promise.all([
-    import('@/app/daily-ui'),
+    game ?? import('@/app/daily-ui'),
     loadEndgames(),
   ]);
   return { Game: ui.default, library };
@@ -51,9 +55,33 @@ function Waiting({ back, failed }: { back: () => void; failed: boolean }) {
   );
 }
 
+/** The one root of both addresses. A visit that starts on /ai/ still shows
+ * only the game there; links between the two load the other address. */
+export default function App({
+  first,
+  returning,
+}: {
+  first: Screens;
+  returning: boolean;
+}) {
+  if (first.game)
+    return (
+      <LocaleProvider page="ai">
+        <first.game.default />
+      </LocaleProvider>
+    );
+  return <Club Home={first.home!.default} returning={returning} />;
+}
+
 // A direct daily link still opens the isolated AI document. When the
 // lobby itself is isolated we can swap the two roots without a page load.
-export default function Club({ returning }: { returning: boolean }) {
+function Club({
+  Home,
+  returning,
+}: {
+  Home: HomeModule['default'];
+  returning: boolean;
+}) {
   const [screen, setScreen] = useState({
     daily: false,
     page: false,

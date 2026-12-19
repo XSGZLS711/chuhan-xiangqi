@@ -1,33 +1,6 @@
+// The lobby's entry (index.html): web/start.tsx with the lobby ready to draw.
 import './polyfills';
-import React from 'react';
-import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
-import { puzzleTransitions } from './puzzle-transition';
-import { installInkTouch } from '../lib/ink-touch';
-import Club from './club';
-import { applyBoardTheme } from '../lib/board-theme';
-import { holdPortrait } from '../lib/orientation';
-import { watchPageHeight } from './viewport';
-import { startServiceWorker } from '../lib/service-worker';
-import { startTelemetry } from '../lib/telemetry';
-import '../app/globals.css';
-import '../app/patterns.css';
-import '../app/polish.css';
-import '../app/room.css';
-import '../app/result-screen.css';
-import '../app/profile.css';
-import '../app/lobby.css';
+import * as home from '../app/home-ui';
+import { start } from './start';
 
-const returning = puzzleTransitions('home');
-startTelemetry('home');
-startServiceWorker();
-holdPortrait();
-watchPageHeight();
-applyBoardTheme();
-
-installInkTouch();
-const root = createRoot(document.getElementById('root')!);
-const render = () => root.render(<Club returning={returning} />);
-// The card must already be laid out when the browser captures its destination.
-if (returning) flushSync(render);
-else render();
+start({ home });
