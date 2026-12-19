@@ -535,7 +535,7 @@ try {
   const worker = (version, shell) =>
     original.replace(
       /^const BUILD = \{.*\};$/m,
-      `const BUILD = ${JSON.stringify({ ...BUILD, version, shell })};`,
+      `const BUILD = ${JSON.stringify({ ...BUILD, version, shell, pages: { ...BUILD.pages, '/': 'deploycheck' } })};`,
     );
   await writeFile(LOBBY_FILE, nextLobby);
   await writeFile(`dist/client${NEXT_FILE}`, '/* next deploy */');

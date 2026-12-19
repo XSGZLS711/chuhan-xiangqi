@@ -61,13 +61,16 @@ const serviceWorker: Plugin = {
     // the server's is out of date (compare in web/sw.js), even when only its text or
     // public/_headers changed.
     const headers = file('/public/_headers');
+    const pages: Record<string, string> = {};
     const html = ['index.html', 'ai/index.html'].map((name) => {
       const page = bundle[name];
       if (page?.type !== 'asset') throw new Error(`没有 ${name}`);
       const source = page.source.toString();
+      const id = hash([source, headers]);
+      pages[name === 'index.html' ? '/' : '/ai/'] = id;
       page.source = source.replace(
         '</head>',
-        `<meta name="chuhan-build" content="${hash([source, headers])}"></head>`,
+        `<meta name="chuhan-build" content="${id}"></head>`,
       );
       return page.source;
     });
@@ -113,6 +116,7 @@ const serviceWorker: Plugin = {
             engineVersion,
           ]),
           shell,
+          pages,
           engine,
           engineVersion,
         }
@@ -120,6 +124,7 @@ const serviceWorker: Plugin = {
           on: false,
           version: 'off',
           shell: [],
+          pages: {},
           engine: [],
           engineVersion: 'off',
         };

@@ -1,8 +1,9 @@
-/** @type {{ on: boolean, version: string, shell: string[], engine: string[], engineVersion: string }} */
+/** @type {{ on: boolean, version: string, shell: string[], pages: Record<string, string>, engine: string[], engineVersion: string }} */
 const BUILD = {
   on: true,
   version: 'dev',
   shell: [],
+  pages: {},
   engine: [],
   engineVersion: 'dev',
 };
@@ -59,11 +60,13 @@ const KEPT = '/sw-note/kept';
 const assetsOf = (html) => [
   ...new Set(html.match(/\/assets\/[^"'\s)?#]+/g) || []),
 ];
-/** The build a page is from: the name vite.config.ts writes into it, which changes with the
- * page's text and public/_headers. Nothing else in the page is compared, since a proxy may
- * add its own scripts to each copy. */
+/** The build a page is from: the name vite.config.ts writes into it (BUILD.pages), which
+ * changes with the page's text and public/_headers. Nothing else in the page is compared,
+ * since a proxy may add its own scripts to each copy. A page built before there were names
+ * is told by its hashed files; neither, and it is not one of these pages (''). */
 const buildOf = (html) =>
-  (html.match(/<meta name="chuhan-build" content="(\w+)">/) || [])[1];
+  (html.match(/<meta name="chuhan-build" content="(\w+)">/) || [])[1] ||
+  assetsOf(html).sort().join(' ');
 
 /** The saved page that stands in for `path` when the network fails. */
 const savedPage = (path) =>
@@ -87,12 +90,15 @@ async function saveShell() {
       });
       if (!response.ok) throw new Error(`${path}: ${response.status}`);
     }
-    // A page from another deploy would ask for files this version does not have: fail the
-    // install, and the browser tries again on a later load.
+    // A page from another deploy (another build name, files this version does not have):
+    // fail the install, and the browser tries again on a later load.
     if (PAGES.includes(path)) {
-      for (const file of assetsOf(await response.clone().text()))
-        if (!BUILD.shell.includes(file))
-          throw new Error(`${path} is from another build`);
+      const html = await response.clone().text();
+      if (
+        buildOf(html) !== BUILD.pages[path] ||
+        assetsOf(html).some((file) => !BUILD.shell.includes(file))
+      )
+        throw new Error(`${path} is from another build`);
     }
     await cache.put(path, response);
   }
