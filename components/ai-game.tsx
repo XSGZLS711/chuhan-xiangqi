@@ -1242,8 +1242,12 @@ export default function AiGame({
       if (next.id !== puzzle?.id || daily !== null || mateDrill !== null)
         setHelp({ hint: false, answer: false });
       setCooling(readCooling(store).get(next.id) ?? null);
-      saveLast(store, next.id);
-      endgamesChanged();
+      // A try gone on with was opened before: 继续 stays where its pass, if it has one,
+      // put it.
+      if (!left) {
+        saveLast(store, next.id);
+        endgamesChanged();
+      }
     }
     if (left) {
       setHelp({ hint: left.attempt.hint, answer: left.attempt.answer });

@@ -2225,6 +2225,10 @@ async function session(task, base, rooms, states) {
           await page.locator('.puzzle-result').waitFor();
           if ((await passes()) !== before + 1)
             throw new Error('过关没有记上一次');
+          const goOn = () =>
+            page.evaluate(() => localStorage.getItem('chuhan-endgames-last'));
+          const next = await goOn();
+          if (next === level) throw new Error('过关后「继续」没有指向下一关');
           await page.reload();
           await open();
           if ((await lastTo()) !== 50)
@@ -2232,6 +2236,8 @@ async function session(task, base, rooms, states) {
           await page.locator('.puzzle-result .primary-button').waitFor();
           if ((await passes()) !== before + 1)
             throw new Error('重新加载后同一次过关又记了一次');
+          if ((await goOn()) !== next)
+            throw new Error('重新加载后「继续」被指回已经过的这一关');
           await page.goto('/ai/?endgames');
           await page.locator('.endgame-node').first().waitFor();
           await page.goto('/ai/?endgame=' + level);
