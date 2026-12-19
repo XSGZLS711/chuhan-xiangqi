@@ -1,6 +1,5 @@
 import { engineMove } from './ai-game';
 import {
-  scoreToWinProbability,
   type AnalysisScore,
   type GameAnalysis,
   type MoveAnalysis,
@@ -34,7 +33,7 @@ export function scoreValue(score: AnalysisScore): number {
   if (score.winner === 'draw') return 0;
   return score.winner === 'red' ? SCORE_CAP : -SCORE_CAP;
 }
-/** The score as a label and, for centipawns, the amount: the advantage bar sets them apart. */
+/** The score as a label and, for centipawns, the amount. */
 export function scoreParts(
   score: AnalysisScore | null,
   locale: Locale = 'zh',
@@ -73,9 +72,6 @@ export function scoreText(
   const { label, value } = scoreParts(score, locale);
   return value ? `${label} ${value}` : label;
 }
-/** Red's share of the advantage bar, 0..1. */
-export const redShare = (score: AnalysisScore | null) =>
-  score ? scoreToWinProbability(score, 'red') : 0.5;
 
 function completed(analysis: GameAnalysis | null, index: number) {
   const entry = analysis?.moves[index];

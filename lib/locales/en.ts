@@ -1,7 +1,6 @@
-import type { LocaleBundle } from '../i18n';
-import type { MessageKey } from './zh';
+import { addMessages, type Messages } from '../i18n';
 
-const messages: Record<MessageKey, string> = {
+export const en: Messages = {
   // Brand and page metadata
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Play Xiangqi with Friends',
@@ -104,8 +103,6 @@ const messages: Record<MessageKey, string> = {
   'err.room-changed':
     'The game just changed and is now in sync. Please try again.',
   'err.room-changed-retry': 'The game just changed. Please try again shortly.',
-  'err.opponent-acted':
-    'Your opponent just acted and the game is now in sync. Please try again.',
   'err.join-failed': 'Could not take the seat. Please reconnect.',
   'err.connection-lost': 'Lost the connection to the room. Reconnecting…',
   'err.action-failed': 'That did not go through.',
@@ -235,8 +232,6 @@ const messages: Record<MessageKey, string> = {
   'leisure.simulated':
     'Hidden pieces are random in Explore and independent of the live game.',
   'leisure.return': 'Back to board',
-  'leisure.on': 'On',
-  'leisure.off': 'Off',
   'leisure.restart': 'Start over?',
   'leisure.start': 'Start over',
   'leisure.restartBody':
@@ -260,11 +255,6 @@ const messages: Record<MessageKey, string> = {
   'practice.band.3': '7+ moves',
   'practice.resume': 'Continue · {name} puzzle {n}',
   'practice.startAt': 'Start · {name} puzzle {n}',
-  'practice.finished': 'Set complete · {n} / {total} unaided',
-  'practice.tryMate': 'Choose a red piece and try to checkmate in one move.',
-  'practice.destination': 'Now choose where to move it.',
-  'practice.againMate': 'That move doesn’t win. Try again.',
-  'practice.anotherSet': 'Practise again',
   'recent.prev': 'Previous page',
   'recent.next': 'Next page',
   'lobby.title': 'Who are you playing today?',
@@ -299,10 +289,7 @@ const messages: Record<MessageKey, string> = {
   'growth.title': 'My progress',
   'growth.daily': 'Daily challenge',
   'growth.streak': 'Streak · {n} d',
-  'growth.stars': 'Stars · {n}',
-  'growth.begin': 'Play today’s puzzle',
   'growth.replay': 'Best today · {n} / 3 · Try again',
-  'growth.dailySaved': 'Saved to your progress. Chapter levels are unchanged.',
   'growth.noSave': 'This browser could not save your progress.',
   'growth.book': 'Mistake book',
   'book.noGames':
@@ -326,7 +313,6 @@ const messages: Record<MessageKey, string> = {
   'growth.unavailable': 'Your progress could not be loaded.',
   'growth.retryMove': 'Practise this move',
   'growth.turningPoint': 'Key mistake · Move {n} · {rating}',
-  'growth.more': 'Show more',
   'growth.reviewLast': 'Review the latest unanalysed game',
   'growth.trend': 'Accuracy trend',
   'growth.noTrend': 'Review a standard game to see your move accuracy here.',
@@ -350,15 +336,11 @@ const messages: Record<MessageKey, string> = {
   'growth.ink': 'Red & Ink Lacquer',
   'growth.card': 'Save game card',
   'growth.cardError': 'Could not create the game card. Try again.',
-  'growth.preview': 'Preview level',
 
   'profile.title': 'Profile',
   'profile.guest': 'Guest · games and progress stay on this device',
   'profile.synced': 'Games and endgame progress are saved to your account',
   'profile.games': 'Games',
-  'profile.won': '{n} won',
-  'profile.drawnLost': '{drawn} drawn · {lost} lost',
-  'profile.endgames': 'Endgame levels passed: {n}',
   'account.notice.signin': 'Google sign-in did not finish. Please try again.',
   'account.notice.signout': 'Could not sign out. Please try again.',
   'account.notice.delete': 'Could not delete the account. Please try again.',
@@ -369,7 +351,6 @@ const messages: Record<MessageKey, string> = {
     'This game was not saved: browser storage is unavailable or full.',
 
   // Effect settings
-  'fx.title': 'Game settings',
   'fx.sound': 'Sound',
   'fx.hints': 'Move hints',
   'fx.moveEffects': 'Capture and check effects',
@@ -418,7 +399,6 @@ const messages: Record<MessageKey, string> = {
   'room.youPlay.meta': 'You play {side} · {time}',
   'room.rematch': 'Restart',
   'room.copyRoomLink': 'Copy room link',
-  'room.copyInvite': 'Copy invite link',
   'room.createGame': 'Create a friend game',
   'room.aiEntry': 'Play the computer and analyze positions',
   'room.waitingReply': 'Waiting for your friend to reply',
@@ -542,11 +522,8 @@ const messages: Record<MessageKey, string> = {
   // Dialogs
   'dialog.close': 'Close',
   'dialog.create.title': 'Set the table, invite a friend.',
-  'dialog.invite.title': 'The table is set. Invite a friend.',
   'dialog.name.title': 'What should we call you?',
   'dialog.rules.title': 'Friend game rules',
-  'dialog.invite.description':
-    'Send the link below to a friend. The first visitor takes the other seat automatically; anyone after that can watch.',
   'dialog.rules.description': 'Red moves first, and players take turns.',
   'dialog.yourName': 'Your name',
   'dialog.clock': 'Time control',
@@ -581,8 +558,6 @@ const messages: Record<MessageKey, string> = {
   'dialog.saveName': 'Save name',
   'dialog.resign.title': 'Resign the game?',
   'dialog.rematch.title': 'Invite your friend to restart?',
-  'dialog.resign.body':
-    'Your opponent will win this game. You can still undo moves afterwards, or invite them to play again.',
   'dialog.rematch.body':
     "If your friend agrees, this game's record is cleared and you swap sides. To keep this game, export the record first.",
   'dialog.think': 'Not yet',
@@ -675,7 +650,6 @@ const messages: Record<MessageKey, string> = {
   'ai.startPlaying': 'Play the computer',
   'ai.restart': 'Restart',
   'ai.newGame': 'New game',
-  'ai.newGame.label': 'New game settings',
   'ai.review': 'Game review',
   'ai.practice': 'Practice',
   'ai.engineLoading': 'Getting the engine ready…',
@@ -702,8 +676,6 @@ const messages: Record<MessageKey, string> = {
   'ai.eval.off': 'Analysis off',
   'ai.eval.better': 'Better than the last move',
   'ai.eval.worse': 'Worse than the last move',
-  'ai.eval.note':
-    'Updated after every move: above the middle line Red is better, below it Black. The recommended move is drawn on the board only when you tap Hint.',
   'ai.dock.toolbar': 'Game toolbar',
   'ai.dock.analysisOn': 'Analysis on',
   'ai.dock.analysisOff': 'Turn on analysis',
@@ -765,8 +737,6 @@ const messages: Record<MessageKey, string> = {
   'phase.end': 'Endgame',
   'line.pause': 'Pause the line',
   'line.play': 'Play the line',
-  'line.prev': 'Previous move in the line',
-  'line.next': 'Next move in the line',
   'line.back': 'Back to the game position',
   'review.problem': 'What went wrong',
   'review.why': 'Why {move} is better',
@@ -825,7 +795,6 @@ const messages: Record<MessageKey, string> = {
   'chart.value': 'Move {ply} · {score}',
   'chart.start': 'Start',
   'chart.ply': 'Move {ply} / {total}',
-  'chart.bar': 'Position: {score}',
   'analysis.title': 'Whole-game analysis',
   'analysis.stopping': 'Stopping…',
   'analysis.cancel': 'Cancel',
@@ -938,7 +907,6 @@ const messages: Record<MessageKey, string> = {
     'The horse checks from the advisor’s corner; the general’s own advisors hem it in.',
   // Setting up a position, importing and exporting a record
   'lobby.setup': 'Set up · Import',
-  'ai.edit': 'Set up',
   'ai.edit.label': 'Set up a position or import a game',
   'ai.imported': 'Game record',
   'ai.imported.banner.one': 'Imported game · {n} move',
@@ -972,7 +940,6 @@ const messages: Record<MessageKey, string> = {
   'editor.clear': 'Clear',
   'editor.flip': 'Flip the board',
   'editor.fen': 'Position code (FEN)',
-  'editor.fen.load': 'Load',
   'editor.import': 'Import a game',
   'editor.import.placeholder':
     'Paste a FEN, a record in Chinese, WXF or Vietnamese notation, or a share link',
@@ -992,7 +959,6 @@ const messages: Record<MessageKey, string> = {
   'export.dialog.download': 'Download the record',
   // Endgame puzzles
   'lobby.endgames': 'Endgame levels',
-  'ai.endgames': 'Endgame levels',
   'endgames.title': 'Endgame levels',
   'endgames.mateIn': 'Mate in {n}',
   'endgames.won': 'Solved!',
@@ -1003,10 +969,8 @@ const messages: Record<MessageKey, string> = {
   'lobby.endgames.go': 'Continue',
   'endgames.totals': 'Passed {passed} · ★ {stars}',
   'endgames.chapters': 'Chapters',
-  'endgames.chapter': 'Chapter {n}',
   'endgames.chapter.classic': 'Mate in {n}',
   'endgames.chapter.classicUpTo': 'Mate in {n} or less',
-  'endgames.chapter.progress': '{passed} of {total} passed · ★ {stars}',
   'endgames.level': 'Level {n}',
   'endgames.levelTitle': 'Chapter {chapter} · Level {n}',
   'endgames.levelShort': '{chapter}-{n}',
@@ -1061,13 +1025,5 @@ const messages: Record<MessageKey, string> = {
     'Won positions from Ming and Qing manuals such as Shiqing Yaqu and Mengru Shenji, collected by the open-source canju12 project; the engine worked out each mate and its length.',
 };
 
-export const en: LocaleBundle = {
-  meta: {
-    name: 'English',
-    htmlLang: 'en',
-    intl: 'en',
-    dateOptions: { dateStyle: 'medium', timeStyle: 'short' },
-    notation: 'wxf',
-  },
-  messages,
-};
+// Downloaded only when this language is chosen (lib/locale-loader.ts); loading it is enough.
+addMessages('en', en);

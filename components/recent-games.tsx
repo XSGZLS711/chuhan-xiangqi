@@ -1,4 +1,4 @@
-/* oxlint-disable next/no-html-link-for-pages -- Archive review opens the isolated AI document. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { archiveLabel, type ArchivedGame } from '@/lib/archive';

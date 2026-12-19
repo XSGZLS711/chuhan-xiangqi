@@ -1,4 +1,4 @@
-/* oxlint-disable next/no-html-link-for-pages -- Reviews run in the isolated AI document. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,

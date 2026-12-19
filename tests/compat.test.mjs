@@ -2,10 +2,14 @@
 // The production build (`vite preview`) in Chromium as the harder browsers and lines meet it.
 // Old browsers: the functions newer than BROWSER_TARGETS in vite.config.ts are taken away
 // before the page runs (WeakRef, which Base UI's dialogs use, among them), and the lobby's 建房,
-// 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. A slow line: on a
+// 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. Only such a browser
+// downloads the polyfills (web/legacy-polyfills.ts), alongside its dictionary. A slow line: on a
 // first visit at 1.2 Mbps the AI room's engine must be ready before its 20 s run out, which it
-// was not while the xiangqi network downloaded alongside it.
-import { spawn } from 'node:child_process';
+// was not while the xiangqi network downloaded alongside it. One window height: Chrome 80 drops
+// a dvh declaration, and 100dvh disagreed with var(--page-height) whenever web/viewport.ts sets it
+// (the keyboard open, a page transition holding the height), so no sheet uses viewport units.
+import { spawn, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { chromium } from 'playwright';
 
@@ -87,6 +91,42 @@ function oldBrowser() {
 const VIEWPORT = { width: 390, height: 844 };
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
 
+// ── One window height: --page-height is the only source (.stylelintrc.json) ──
+{
+  const lint = spawnSync(
+    'npx',
+    ['stylelint', 'app/**/*.css', '--formatter', 'unix'],
+    { encoding: 'utf8' },
+  );
+  const sources =
+    lint.status === 0
+      ? []
+      : `${lint.stdout}${lint.stderr}`
+          .split('\n')
+          .filter((line) => /\.css:\d+:\d+: /.test(line))
+          .map((line) => line.split(': ')[0].replace(`${process.cwd()}/`, ''));
+  if (lint.status !== 0 && !sources.length)
+    sources.push(`stylelint ${lint.status}`);
+  // The built sheets also hold the utility classes the components use.
+  const units = /(?<![\w.#%-])[\d.]+(?:[dsl]?v[hb]|vmin|vmax)\b/g;
+  const built = readdirSync('dist/client/assets')
+    .filter((name) => name.endsWith('.css'))
+    .flatMap((name) =>
+      (
+        readFileSync(`dist/client/assets/${name}`, 'utf8')
+          .replace(/url\([^)]*\)/g, '')
+          .replace(/--page-height:100d?vh/g, '')
+          .replace(/@supports \(height:100dvh\)/g, '')
+          .match(units) ?? []
+      ).map((unit) => `${name} ${unit}`),
+    );
+  check(
+    '样式里的屏幕高度只来自 --page-height（不直接写 vh/dvh/svh）',
+    !sources.length && !built.length,
+    [...sources, ...built].join('，'),
+  );
+}
+
 let server, browser;
 try {
   server = await startPreview(await freePort());
@@ -141,6 +181,10 @@ try {
     await page.addInitScript(oldBrowser);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    let polyfills = false;
+    page.on('request', (request) => {
+      if (/\/assets\/legacy-polyfills-/.test(request.url())) polyfills = true;
+    });
     await page.goto(base + path, { waitUntil: 'networkidle' });
     await open(page);
     await sleep(800);
@@ -149,6 +193,126 @@ try {
       `老浏览器：${String(name)}，页面没出错也没变白`,
       !errors.length && text > 50,
       errors.join('；') || `页面只剩 ${text} 个字`,
+    );
+    check(`老浏览器：${String(name)}，下载了补丁`, polyfills);
+    await context.close();
+  }
+
+  // An old browser in English waits for its polyfills and its dictionary together
+  // (web/ready.ts); a current one downloads no polyfills.
+  for (const old of [true, false]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'en-US',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    if (old) await page.addInitScript(oldBrowser);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const files = [];
+    page.on('request', (request) => {
+      const file = request.url().match(/\/assets\/(en|vi|legacy-polyfills)-/);
+      if (file) files.push(file[1]);
+    });
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    const welcome = await page
+      .locator('.lobby-mode-friend')
+      .innerText()
+      .catch(() => '');
+    const expected = old ? 'legacy-polyfills en' : 'en';
+    check(
+      `${old ? '老' : '新'}浏览器英文大厅：显示英文，下载 ${expected}`,
+      !errors.length &&
+        /[a-z]/i.test(welcome) &&
+        !/[\u4e00-\u9fff]/.test(welcome) &&
+        files.length === expected.split(' ').length &&
+        expected.split(' ').every((file) => files.includes(file)),
+      errors.join('；') || `「${welcome}」，下载了 ${files.join(' ')}`,
+    );
+    await context.close();
+  }
+
+  // A file that fails once: a tab opened before a deploy asks for the old build's dictionary,
+  // a poor line drops an old browser's polyfills. Either way the page loads again once and
+  // then works (lib/use-locale.ts, web/ready.ts).
+  // Every request for the file fails while the first document is open.
+  for (const [name, file, old] of [
+    ['发布后旧标签页切换到越南语', /\/assets\/vi-/, false],
+    ['老浏览器补丁第一次没下载下来', /\/assets\/legacy-polyfills-/, true],
+  ]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    if (old) await page.addInitScript(oldBrowser);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    let loads = 0;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) loads++;
+    });
+    let failed = 0;
+    await context.route(file, (route) =>
+      loads < 2 ? (failed++, route.abort()) : route.continue(),
+    );
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    if (!old) {
+      await page.locator('.locale-menu summary').click();
+      await page
+        .locator('.locale-panel')
+        .getByRole('button', { name: 'Tiếng Việt' })
+        .click();
+    }
+    const opened = await page
+      .waitForFunction(
+        (lang) =>
+          document.documentElement.lang === lang &&
+          !!document.querySelector('.lobby-mode-friend'),
+        old ? 'zh-CN' : 'vi',
+        { timeout: 15000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `${name}：重新载入一次后正常`,
+      opened && failed > 0 && loads === 2 && !errors.length,
+      `失败请求 ${failed} 次，载入 ${loads} 次，${errors.join('；') || '无报错'}`,
+    );
+    await context.close();
+  }
+
+  // An English page waits for its dictionary at its first render. From the map a level now
+  // opens in the same document (web/router.ts), so no page arrives through a cross-document
+  // transition: the level must be drawn in the page's language without a new page.
+  for (const locale of ['zh-CN', 'en-US']) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.goto(base + '/');
+    await page.locator('.lobby-endgames-map').click();
+    await page.evaluate(() => (window.sameDocument = true));
+    await page.locator('.map-continue button').click();
+    await page.waitForURL('**/ai/?endgame=**');
+    await page.locator('.chess-board').waitFor();
+    const opened = await page.evaluate(() => ({
+      same: window.sameDocument === true,
+      lang: document.documentElement.lang,
+      text: document.getElementById('root')?.innerText.length ?? 0,
+    }));
+    check(
+      `${locale} 从地图进关卡：不换网页，关卡按页面语言画好`,
+      opened.same &&
+        opened.lang.startsWith(locale.slice(0, 2)) &&
+        opened.text > 50,
+      JSON.stringify(opened),
     );
     await context.close();
   }
@@ -477,8 +641,9 @@ try {
     await page.close();
   }
 
-  // Starting in the lobby crosses into the isolated document exactly once.
-  // Even without the stored preference, the AI must play first for black.
+  // Starting in the lobby stays in the same document (web/club.tsx). The
+  // game comes from the address alone: without the stored preference, the AI
+  // must still play first for black.
   {
     const context = await browser.newContext({
       viewport: VIEWPORT,
@@ -486,14 +651,19 @@ try {
     });
     const page = await context.newPage();
     await page.addInitScript(oldBrowser);
-    await page.addInitScript(() => {
-      if (location.pathname === '/ai/')
-        localStorage.removeItem('chuhan-ai-setup');
-    });
     await page.goto(base + '/');
     await page.locator('.lobby-mode-ai').click();
     await page.locator('.ai-dialog .ai-choice-row button').nth(1).click();
     await page.getByRole('slider').press('Home');
+    await page.evaluate(() => {
+      window.sameDocument = true;
+      localStorage.removeItem('chuhan-ai-setup');
+      const proto = Storage.prototype;
+      const set = Object.getOwnPropertyDescriptor(proto, 'setItem').value;
+      proto.setItem = function (key, value) {
+        if (key !== 'chuhan-ai-setup') Reflect.apply(set, this, [key, value]);
+      };
+    });
     await page.locator('.ai-dialog .primary-button').click();
     await page
       .locator('.ai-room.in-room .intersection.last-to')
@@ -505,7 +675,10 @@ try {
           '小白' &&
         !(await page.locator('.ai-setup').count()) &&
         (await page.evaluate(
-          () => crossOriginIsolated && !localStorage.getItem('chuhan-ai-setup'),
+          () =>
+            window.sameDocument &&
+            crossOriginIsolated &&
+            !localStorage.getItem('chuhan-ai-setup'),
         )),
     );
     await context.close();
@@ -556,7 +729,6 @@ try {
           })
           .catch(() => null);
       };
-      addEventListener('pagereveal', (event) => capture(event.viewTransition));
       const start = document.startViewTransition.bind(document);
       window.mapSnapshots = [];
       document.startViewTransition = (update) => {
@@ -915,7 +1087,7 @@ try {
     const library = '**/assets/endgames-*.js';
     await page.route(library, (route) => route.fulfill({ status: 404 }));
     await page.goto(base + '/ai/?daily');
-    const retry = page.locator('.puzzle-loading button');
+    const retry = page.locator('.puzzle-loading .secondary-button');
     await retry.waitFor();
     await page.unroute(library);
     await retry.click();
@@ -923,6 +1095,85 @@ try {
     check(
       '题库加载失败后可重试原来的每日题',
       await page.locator('.chess-board').isVisible(),
+    );
+    await context.close();
+  }
+
+  // ── The map, the lobby and the AI table are one document ──
+  // A page arriving through a cross-document transition used to be laid out a
+  // bar taller on Chrome for Android, then jump. Between these screens there
+  // is no document change any more: each turn keeps the window's height.
+  // Beside the board on a landscape tablet, the AI table once took its height
+  // from 100dvh and so ignored the page's height.
+  for (const { device, viewport, map } of [
+    { device: '手机', viewport: VIEWPORT, map: true },
+    { device: '横屏平板', viewport: { width: 1180, height: 820 }, map: false },
+  ]) {
+    const context = await browser.newContext({
+      viewport,
+      locale: 'zh-CN',
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.turns = [];
+      window.revealed = 0;
+      addEventListener('pagereveal', (event) => {
+        if (event.viewTransition) window.revealed++;
+      });
+      const start = document.startViewTransition.bind(document);
+      // The lobby, or the AI table, which measures the window itself.
+      const shell = () =>
+        Math.round(
+          document.querySelector('main.app-shell')?.getBoundingClientRect()
+            .height ?? 0,
+        );
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        window.turns.push(
+          transition.ready
+            .then(async () => {
+              const during = shell();
+              await transition.finished;
+              await new Promise((resolve) => setTimeout(resolve, 100));
+              return [during, shell()];
+            })
+            .catch(() => null),
+        );
+        return transition;
+      };
+    });
+    if (map) {
+      await page.goto(base + '/ai/?endgames');
+      await page.locator('.endgame-node').first().waitFor();
+      await page.evaluate(() => (window.sameDocument = true));
+      await page.locator('.game-top-back').tap();
+    } else {
+      await page.goto(base + '/');
+      await page.evaluate(() => (window.sameDocument = true));
+    }
+    await page.locator('.club-nav').waitFor();
+    await page.locator('.lobby-mode-ai').tap();
+    await page
+      .locator(DIALOG)
+      .getByRole('button', { name: '开始对弈' })
+      .tap({ timeout: 30000 });
+    await page.locator('.ai-room .chess-board').waitFor();
+    const heights = await page.evaluate(async () => [
+      window.sameDocument && !window.revealed,
+      await Promise.all(window.turns),
+    ]);
+    check(
+      `${device}${map ? '地图回棋社、' : ''}棋社进人机对局都不换网页，转场中和转场后都是窗口高度`,
+      heights[0] &&
+        heights[1].length >= (map ? 2 : 1) &&
+        heights[1].every(
+          (turn) =>
+            !!turn && turn.every((height) => height === viewport.height),
+        ),
+      JSON.stringify(heights),
     );
     await context.close();
   }

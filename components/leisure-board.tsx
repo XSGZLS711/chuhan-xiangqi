@@ -27,6 +27,7 @@ import type { Piece, Side } from '@/lib/xiangqi';
 import { BoardLines, bolt, jolt } from './chess-board';
 import BoardEffect from './board-effect';
 import {
+  gameStep,
   STAMP_TIMING,
   stampDelay,
   type BoardEffect as Effect,
@@ -237,9 +238,20 @@ export default function LeisureBoard({
       if (idle) cancelIdleCallback(idle);
     };
   }, [laid]);
+  // The board shown, as `gameStep` compares it: chat and presence hand over a copy of the
+  // same board, whose `last` is another object, and that is no new step.
+  const frame = { game: position.mode, key: leisureKey(position) };
+  const [shown, setShown] = useState(frame);
   // A taken piece flies to its captor's tray from the blow (components/capture-flight.ts).
-  // `flown` names the move whose piece went flying, so the board does not show it too.
-  const [flown, setFlown] = useState<typeof last>(null);
+  // `flown` names the board whose taken piece went flying, so the board does not show it too.
+  const [flown, setFlown] = useState<string | null>(null);
+  // Another board: the same capture played again after a takeback flies, or is held up,
+  // on its own.
+  if (gameStep(shown, frame).kind !== 'same') {
+    setShown(frame);
+    setFlown(null);
+  }
+  const boardKey = shown.key;
   const flights = useRef(new Set<() => void>());
   useLayoutEffect(() => {
     const captured = last?.captured;
@@ -265,24 +277,23 @@ export default function LeisureBoard({
     });
     if (!cancel) return;
     flights.current.add(cancel);
-    setFlown(last);
+    setFlown(boardKey);
     // The move's own animation ending does not stop the flight.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per move
   }, [motion]);
   // A board that changes without a move (a takeback, a reconnect) drops what is in the air.
   // Chat and presence hand over the same board again, which leaves it flying.
-  const boardKey = leisureKey(position);
   useLayoutEffect(() => {
     if (motion) return;
     for (const cancel of flights.current) cancel();
     flights.current.clear();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
-  }, [boardKey]);
+  }, [shown]);
   useEffect(() => {
     const current = flights.current;
     return () => current.forEach((cancel) => cancel());
   }, []);
-  const flying = !!last && flown === last;
+  const flying = !!last?.captured && flown === boardKey;
   const { mode, turn, board, down } = position;
   const squares = preparing ? [] : board;
   // The same test as the ring on the general: nothing shows before the piece has landed

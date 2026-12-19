@@ -15,6 +15,9 @@ import {
   endgameChapters,
   endgameState,
   forgetEndgameProgress,
+  ATTEMPT_KEY,
+  readAttempt,
+  saveAttempt,
   findEndgame,
   isOpen,
   levelId,
@@ -546,7 +549,39 @@ assert.equal(readLast(null), null);
   sync(shared);
   assert(readPractised(shared).has(four));
   assert(readStars(shared).size > 0);
+  // The try being played is kept for a page the phone loads again: for that level and that
+  // sign-in only, and nothing that is not a list of squares.
+  const attempt = {
+    id: five,
+    moves: [
+      [53, 49],
+      [4, 5],
+    ] as [number, number][],
+    hint: true,
+    answer: false,
+    game: 'd49a62bd-922c-4ec0-9db4-e871b806c008',
+    session: '',
+  };
+  saveAttempt(shared, attempt);
+  assert.deepEqual(readAttempt(shared, five, ''), attempt);
+  assert.equal(readAttempt(shared, four, ''), null);
+  assert.equal(readAttempt(shared, five, 'after a sign-out'), null);
+  for (const broken of [
+    { ...attempt, moves: [[53, 90]] },
+    { ...attempt, moves: [[53]] },
+    { ...attempt, moves: 'i5e5' },
+    { ...attempt, moves: Array.from({ length: 401 }, () => [53, 49]) },
+    { ...attempt, game: '<script>' },
+    { ...attempt, game: 7 },
+  ]) {
+    shared.setItem(ATTEMPT_KEY, JSON.stringify(broken));
+    assert.equal(readAttempt(shared, five, ''), null);
+  }
+  shared.setItem(ATTEMPT_KEY, '{');
+  assert.equal(readAttempt(shared, five, ''), null);
+  saveAttempt(shared, attempt);
   forgetEndgameProgress(shared);
+  assert.equal(readAttempt(shared, five, ''), null);
   assert.equal(readPractised(shared).size, 0);
   assert.equal(readStars(shared).size, 0);
   assert.deepEqual(readLiked(shared), []);

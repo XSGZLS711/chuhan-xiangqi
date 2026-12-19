@@ -8,6 +8,10 @@ import {
   REPORTS_PER_MINUTE,
 } from '../worker/client-error';
 import { visit, VISITS_PER_MINUTE } from '../worker/visit';
+// The pages download English and Vietnamese when chosen (lib/locale-loader.ts); here every
+// language is loaded up front.
+import '../lib/locales/en';
+import '../lib/locales/vi';
 
 let checks = 0;
 async function test(name: string, run: () => void | Promise<void>) {

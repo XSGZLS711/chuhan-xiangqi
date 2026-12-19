@@ -3,17 +3,28 @@
 // build (`vite preview`). Online it opens /ai/ once, then a friend room and the lobby; then
 // the server stops and the browser goes offline, and /ai/ must still load cross-origin
 // isolated with a working engine, the lobby must open, and the friend room must say it
-// cannot connect rather than show the game it saw. No /api/ response may ever be saved.
+// cannot connect rather than show the game it saw, and the language must switch to ones it
+// never downloaded online. No /api/ response may ever be saved. Before all that, each page
+// must download only the dictionary of the language it opens in.
+// Then two deploys, made by changing dist/client in place: the lobby opens from the saved
+// copy first, so the first load after a deploy is the old page; the next load must be the
+// new one, also when the new worker cannot install (it then comes from the network), and
+// after the new worker takes over, a file only the old build had still loads.
 // Last, the off switch as a browser that has the worker meets it: once /sw.js is the
 // switched-off version, the next page load must remove the worker and its saved files. Only
 // dist/client/sw.js is changed for that (the pages of a real off build also stop
-// registering it), and it is put back afterwards.
+// registering it). Every file changed is put back afterwards.
 import { spawn } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { chromium } from 'playwright';
 
 const SW_FILE = 'dist/client/sw.js';
+const LOBBY_FILE = 'dist/client/index.html';
+/** A file of the next deploy, and one the next deploy no longer has: a hashed name changes
+ * with its content. */
+const NEXT_FILE = '/assets/next-deploy-check.css';
+const MISSING_FILE = '/assets/missing-deploy-check.js';
 const ENGINE = [
   '/ai/engine-host.js',
   '/ai/engine/stockfish.js',
@@ -207,7 +218,32 @@ const apiSaved = (files) =>
     .filter((file) => file.path.startsWith('/api/'))
     .map((file) => file.path);
 
+/** Runs in the page: whether a shell cache holds a note of web/sw.js (`/sw-note/stale/`,
+ * the lobby's copy is stale, or `/sw-note/kept`), by cache name. */
+function notes(note) {
+  return (async () => {
+    const found = {};
+    for (const name of await caches.keys())
+      if (name.startsWith('chuhan-shell-'))
+        found[name] = !!(await (await caches.open(name)).match(note));
+    return found;
+  })();
+}
+
 const original = await readFile(SW_FILE, 'utf8');
+const originalLobby = await readFile(LOBBY_FILE, 'utf8');
+const BUILD = JSON.parse(original.match(/^const BUILD = (\{.*\});$/m)[1]);
+const OLD_CACHE = `chuhan-shell-${BUILD.version}`;
+const aiPage = await readFile('dist/client/ai/index.html', 'utf8');
+/** A lazy part of the app (in neither page's HTML) that the next deploy drops. */
+const dropped = BUILD.shell.find(
+  (path) =>
+    path.startsWith('/assets/') &&
+    path.endsWith('.js') &&
+    !originalLobby.includes(path) &&
+    !aiPage.includes(path),
+);
+let droppedMoved = false;
 const port = await freePort();
 let preview = await startPreview(port);
 const { base } = preview;
@@ -254,6 +290,47 @@ try {
       `${path} 的 <head> 引用 manifest`,
       html.includes('<link rel="manifest" href="/manifest.webmanifest"'),
     );
+  }
+
+  // ── Each page downloads only the dictionary it shows (lib/locale-loader.ts) ──
+  for (const [locale, saved, expected] of [
+    ['zh-CN', null, 'zh'],
+    ['en-US', null, 'en'],
+    ['vi-VN', null, 'vi'],
+    ['fr-FR', null, 'en'],
+    ['en-US', 'vi', 'vi'],
+    ['vi-VN', 'zh', 'zh'],
+  ]) {
+    const context = await browser.newContext({
+      locale,
+      serviceWorkers: 'block',
+    });
+    if (saved)
+      await context.addInitScript(
+        (value) => localStorage.setItem('chuhan-locale', value),
+        saved,
+      );
+    for (const path of ['/', '/ai/']) {
+      const page = await context.newPage();
+      const loaded = [];
+      page.on('request', (request) => {
+        const file = request.url().match(/\/assets\/(en|vi|legacy-polyfills)-/);
+        if (file) loaded.push(file[1]);
+      });
+      await page.goto(base + path);
+      await page
+        .locator(path === '/' ? '.lobby-welcome' : '.ai-room')
+        .waitFor();
+      const lang = await page.evaluate(() => document.documentElement.lang);
+      check(
+        `${locale}${saved ? `（存过 ${saved}）` : ''} 打开 ${path}：显示 ${expected}，只下载这一种词典`,
+        lang.startsWith(expected) &&
+          loaded.join() === (expected === 'zh' ? '' : expected),
+        `lang=${lang}，下载了 ${loaded.join(' ') || '无'}`,
+      );
+      await page.close();
+    }
+    await context.close();
   }
 
   // ── Online: a friend room with a move in it, both ready ──
@@ -415,6 +492,32 @@ try {
     '断网后大厅外壳能打开（带查询参数也行）',
     !!response?.fromServiceWorker(),
   );
+  // Switching language offline: Chinese is always there, Vietnamese was never shown online
+  // and comes from what the worker saved at install.
+  for (const [name, lang, title] of [
+    ['中文', 'zh-CN', '楚汉棋社 · 好友象棋对战'],
+    ['Tiếng Việt', 'vi', 'Chuhan Xiangqi · Chơi cờ tướng cùng bạn bè'],
+    ['English', 'en', 'Chuhan Xiangqi · Play Xiangqi with Friends'],
+  ]) {
+    await page.locator('.locale-menu summary').click();
+    await page.locator('.locale-panel').getByRole('button', { name }).click();
+    const switched = await page
+      .waitForFunction(
+        ([lang, title]) =>
+          document.documentElement.lang === lang && document.title === title,
+        [lang, title],
+        { timeout: 10000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `断网时把语言切换成 ${name}`,
+      switched,
+      await page.evaluate(
+        () => `${document.documentElement.lang} ${document.title}`,
+      ),
+    );
+  }
   await page.locator('.lobby-endgames-map').click();
   await page.locator('.endgame-node.current').waitFor();
   await page.locator('.map-continue button').click();
@@ -484,12 +587,121 @@ try {
   check('断网后没存过的页面不拿大厅冒充', privacy !== 'opened', privacy);
   await other.close();
 
+  // ── The next deploy, first one whose worker cannot install ──
+  // The lobby page has another build name and loads one more hashed file, and the worker's
+  // list names a file the server does not have.
+  const nextLobby = originalLobby
+    .replace(
+      /<meta name="chuhan-build" content="\w+">/,
+      '<meta name="chuhan-build" content="deploycheck">',
+    )
+    .replace(
+      '</head>',
+      `<meta name="deploy-check" content="2"><link rel="prefetch" href="${NEXT_FILE}"></head>`,
+    );
+  if (!nextLobby.includes('content="deploycheck"'))
+    throw new Error('index.html 里找不到 chuhan-build');
+  const worker = (version, shell) =>
+    original.replace(
+      /^const BUILD = \{.*\};$/m,
+      `const BUILD = ${JSON.stringify({ ...BUILD, version, shell, pages: { ...BUILD.pages, '/': 'deploycheck' } })};`,
+    );
+  await writeFile(LOBBY_FILE, nextLobby);
+  await writeFile(`dist/client${NEXT_FILE}`, '/* next deploy */');
+  await writeFile(
+    SW_FILE,
+    worker('deploy-check-broken', [...BUILD.shell, NEXT_FILE, MISSING_FILE]),
+  );
+  preview = await startPreview(port);
+  await context.setOffline(false);
+  const isNew = () =>
+    page
+      .locator('meta[name="deploy-check"]')
+      .count()
+      .then((n) => n > 0);
+  response = await page.goto(`${base}/`);
+  await page.locator('.lobby-welcome').waitFor();
+  check(
+    '联网时大厅先用存下的页面打开（部署后第一次打开仍是旧页面）',
+    !!response?.fromServiceWorker() && !(await isNew()),
+  );
+  let marked = {};
+  for (let tries = 0; tries < 60 && !marked[OLD_CACHE]; tries++) {
+    await sleep(250);
+    marked = await page.evaluate(notes, '/sw-note/stale/');
+  }
+  check(
+    '后台发现服务器换了版本，把存的页面记为过期',
+    marked[OLD_CACHE] === true,
+    JSON.stringify(marked),
+  );
+  await page.goto(`${base}/`);
+  await page.locator('.lobby-welcome').waitFor();
+  check(
+    '新版本装不上时，第二次打开从网络拿到新页面，不卡在旧版',
+    await isNew(),
+  );
+  check(
+    '装不上的新版本没有接管（仍是原来的版本在答）',
+    await page.evaluate(
+      async (cache) =>
+        (await caches.keys()).includes(cache) &&
+        (await (await caches.open(cache)).match('/')) !== undefined,
+      OLD_CACHE,
+    ),
+  );
+
+  // ── The same deploy fixed: its worker installs, and drops a file of the old build ──
+  if (!dropped) throw new Error('找不到可以拿掉的懒加载文件');
+  await preview.stop();
+  await rename(`dist/client${dropped}`, `dist/client${dropped}.away`);
+  droppedMoved = true;
+  await writeFile(
+    SW_FILE,
+    worker('deploy-check', [
+      ...BUILD.shell.filter((path) => path !== dropped),
+      NEXT_FILE,
+    ]),
+  );
+  preview = await startPreview(port);
+  await page.goto(`${base}/`);
+  let kept = {};
+  for (let tries = 0; tries < 120 && !kept[OLD_CACHE]; tries++) {
+    await sleep(250);
+    kept = await page.evaluate(notes, '/sw-note/kept');
+  }
+  check(
+    '新版本装好后接管，旧版本的文件留到下次更新',
+    kept[OLD_CACHE] === true && kept['chuhan-shell-deploy-check'] === false,
+    JSON.stringify(kept),
+  );
+  response = await page.goto(`${base}/`);
+  await page.locator('.lobby-welcome').waitFor();
+  const staleNow = await page.evaluate(notes, '/sw-note/stale/');
+  check(
+    '接管后大厅从新版本存的页面打开，不再记为过期',
+    !!response?.fromServiceWorker() &&
+      (await isNew()) &&
+      staleNow['chuhan-shell-deploy-check'] === false,
+    JSON.stringify(staleNow),
+  );
+  const onServer = (await fetch(base + dropped)).status;
+  const fromPage = await page.evaluate(
+    (path) => fetch(path).then((r) => r.status),
+    dropped,
+  );
+  check(
+    '旧页面要的、新部署已没有的文件仍从留下的副本打开',
+    onServer === 404 && fromPage === 200,
+    `服务器 ${onServer}，页面 ${fromPage}`,
+  );
+  await preview.stop();
+
   // ── The off switch: the same build, its worker switched off ──
   const switchedOff = original.replace('"on":true', '"on":false');
   if (switchedOff === original) throw new Error('sw.js 里找不到 "on":true');
   await writeFile(SW_FILE, switchedOff);
   preview = await startPreview(port);
-  await context.setOffline(false);
   const trouble = [];
   page.on('requestfailed', (request) =>
     trouble.push(`${request.url()} ${request.failure()?.errorText}`),
@@ -544,6 +756,10 @@ try {
   await browser.close();
   await preview.stop();
   await writeFile(SW_FILE, original);
+  await writeFile(LOBBY_FILE, originalLobby);
+  await rm(`dist/client${NEXT_FILE}`, { force: true });
+  if (droppedMoved)
+    await rename(`dist/client${dropped}.away`, `dist/client${dropped}`);
 }
 
 console.log(

@@ -11,6 +11,11 @@ export function stopTableTurn() {
   delete document.documentElement.dataset.tableView;
 }
 
+/** The end of the turn under way, if one is. */
+export function tableTurn(): Promise<unknown> | undefined {
+  return moving?.finished;
+}
+
 export function afterTableTurn(run: () => void) {
   let cancelled = false;
   let frame = 0;

@@ -19,14 +19,19 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((restricted) => {
       const log = (window.sounds = { opens: [], finished: false, notes: 0 });
-      window.addEventListener('pagereveal', (event) => {
-        if (!event.viewTransition) return;
-        event.viewTransition.ready.then(
+      // The setup dialog turns into the table in the same document
+      // (web/club.tsx). Follow the last turn.
+      const turn = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) => {
+        const transition = turn(update);
+        log.finished = false;
+        transition.ready.then(
           () => (log.ready = true),
           () => (log.ready = false),
         );
-        void event.viewTransition.finished.then(() => (log.finished = true));
-      });
+        void transition.finished.then(() => (log.finished = true));
+        return transition;
+      };
       let gesture;
       for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
         window.addEventListener(

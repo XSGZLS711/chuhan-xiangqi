@@ -1245,8 +1245,43 @@ async function session(task, base, rooms, states) {
           const before = await records();
           if (index === 0) await page.locator('[data-square="14"]').click();
           else {
-            await page.locator('[data-square="85"]').click();
-            await page.locator('[data-square="84"]').click();
+            // The cannon takes a covered piece, and the friend speaks while it is in the
+            // air. The room hands the same board over again for the chat, which used to
+            // bring back the piece held up beside its square (2026-12).
+            await page.evaluate(() => {
+              window.__heldUp = 0;
+              const watch = () => {
+                if (document.querySelector('.leisure-trophy'))
+                  window.__heldUp++;
+                if (window.__heldUp >= 0) requestAnimationFrame(watch);
+              };
+              requestAnimationFrame(watch);
+            });
+            await page.locator('[data-square="64"]').click();
+            await page.locator('[data-square="1"]').click();
+            await page
+              .locator('.capture-flight')
+              .waitFor({ state: 'attached' });
+            const flying = await guest.request('GET', '/api/game?room=' + room);
+            await guest.request('POST', '/api/game', {
+              room,
+              action: 'chat',
+              emote: 'smile',
+              version: flying.version,
+            });
+            await page.locator('.avatar-emote').waitFor();
+            await page
+              .locator('.capture-flight')
+              .waitFor({ state: 'detached' });
+            const heldUp = await page.evaluate(() => {
+              const frames = window.__heldUp;
+              window.__heldUp = -1;
+              return frames;
+            });
+            if (heldUp)
+              throw new Error(
+                `揭棋好友局：吃子飞行时对方说话，棋子又被举起（${heldUp} 帧）`,
+              );
           }
           await page.locator('.leisure-table .game-more').click();
           await page.locator('.leisure-resign').click();
@@ -2146,6 +2181,73 @@ async function session(task, base, rooms, states) {
           await page.waitForTimeout(1500);
           if ((await lastTo()) !== answer)
             throw new Error('没解开之后关掉弹窗还能走棋');
+        });
+      // A phone puts the page away while the app is out of sight and loads it again on the
+      // way back: the level goes on from where it was, its end still showing, and a pass is
+      // not counted twice. A link to the level starts it over.
+      if (locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('残局重新加载后接着下', async () => {
+          const level = 'b-285a41';
+          const points = page.locator('.ai-room .chess-board .intersection');
+          const lastTo = () =>
+            points.evaluateAll((els) =>
+              els.findIndex((el) => el.matches('.last-to')),
+            );
+          const open = () =>
+            page
+              .locator('.ai-room .puzzle-banner')
+              .waitFor({ state: 'attached' });
+          const passes = () =>
+            page.evaluate(
+              (id) =>
+                JSON.parse(
+                  localStorage.getItem('chuhan-endgames-record') ?? '{}',
+                )[id]?.passes ?? 0,
+              level,
+            );
+          await page.goto('/ai/?endgame=' + level);
+          await open();
+          await points.nth(85).dispatchEvent('click');
+          await points.nth(76).dispatchEvent('click');
+          await page.locator('.puzzle-result').waitFor();
+          const answer = await lastTo();
+          await page.reload();
+          await open();
+          if ((await lastTo()) !== answer)
+            throw new Error('重新加载后没解开的局面被重置');
+          await page.locator('.puzzle-result').waitFor();
+          await tap(page.locator('.puzzle-result .secondary-button'));
+          await page.locator('.puzzle-result').waitFor({ state: 'detached' });
+          const before = await passes();
+          // The chariot h5 to f5: the mate in 1.
+          await points.nth(52).dispatchEvent('click');
+          await points.nth(50).dispatchEvent('click');
+          await page.locator('.puzzle-result').waitFor();
+          if ((await passes()) !== before + 1)
+            throw new Error('过关没有记上一次');
+          const goOn = () =>
+            page.evaluate(() => localStorage.getItem('chuhan-endgames-last'));
+          const next = await goOn();
+          if (next === level) throw new Error('过关后「继续」没有指向下一关');
+          await page.reload();
+          await open();
+          if ((await lastTo()) !== 50)
+            throw new Error('重新加载后过关的局面被重置成从头开始');
+          await page.locator('.puzzle-result .primary-button').waitFor();
+          if ((await passes()) !== before + 1)
+            throw new Error('重新加载后同一次过关又记了一次');
+          if ((await goOn()) !== next)
+            throw new Error('重新加载后「继续」被指回已经过的这一关');
+          await page.goto('/ai/?endgames');
+          await page.locator('.endgame-node').first().waitFor();
+          await page.goto('/ai/?endgame=' + level);
+          await open();
+          await page.waitForTimeout(300);
+          if (
+            (await lastTo()) !== -1 ||
+            (await page.locator('.puzzle-result').count())
+          )
+            throw new Error('从链接进入关卡应从头开始');
         });
     }
     await step('复盘页', async () => {

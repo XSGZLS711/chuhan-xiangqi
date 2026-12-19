@@ -1,7 +1,6 @@
-import type { LocaleBundle } from '../i18n';
-import type { MessageKey } from './zh';
+import { addMessages, type Messages } from '../i18n';
 
-const messages: Record<MessageKey, string> = {
+export const vi: Messages = {
   // Brand and page metadata
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Chơi cờ tướng cùng bạn bè',
@@ -105,8 +104,6 @@ const messages: Record<MessageKey, string> = {
   'err.bad-clock': 'Hãy chọn thời gian hợp lệ cho ván cờ.',
   'err.room-changed': 'Ván cờ vừa thay đổi và đã được đồng bộ. Hãy thử lại.',
   'err.room-changed-retry': 'Ván cờ vừa thay đổi. Hãy thử lại sau giây lát.',
-  'err.opponent-acted':
-    'Đối thủ vừa thao tác và ván cờ đã được đồng bộ. Hãy thử lại.',
   'err.join-failed': 'Chưa vào được bàn. Hãy kết nối lại.',
   'err.connection-lost': 'Mất kết nối với phòng cờ. Đang kết nối lại…',
   'err.action-failed': 'Thao tác chưa thành công.',
@@ -231,8 +228,6 @@ const messages: Record<MessageKey, string> = {
   'leisure.simulated':
     'Khi thử nước, các quân úp được tạo ngẫu nhiên, độc lập với ván thật.',
   'leisure.return': 'Về bàn cờ',
-  'leisure.on': 'Bật',
-  'leisure.off': 'Tắt',
   'leisure.restart': 'Chơi lại?',
   'leisure.start': 'Chơi lại',
   'leisure.restartBody': 'Ván này sẽ kết thúc và các quân úp sẽ được trộn lại.',
@@ -255,11 +250,6 @@ const messages: Record<MessageKey, string> = {
   'practice.band.3': 'Từ 7 nước',
   'practice.resume': 'Tiếp tục · {name} bài {n}',
   'practice.startAt': 'Bắt đầu · {name} bài {n}',
-  'practice.finished': 'Hoàn tất · Tự giải {n} / {total}',
-  'practice.tryMate': 'Chọn một quân Đỏ để chiếu bí trong một nước.',
-  'practice.destination': 'Chọn điểm muốn đi đến.',
-  'practice.againMate': 'Nước này chưa thắng. Hãy thử lại.',
-  'practice.anotherSet': 'Luyện lại',
   'recent.prev': 'Trang trước',
   'recent.next': 'Trang sau',
   'lobby.title': 'Hôm nay, chơi cờ với ai?',
@@ -294,11 +284,7 @@ const messages: Record<MessageKey, string> = {
   'growth.title': 'Tiến bộ của tôi',
   'growth.daily': 'Thử thách ngày',
   'growth.streak': 'Chuỗi {n} ngày',
-  'growth.stars': '{n} sao',
-  'growth.begin': 'Giải thế cờ hôm nay',
   'growth.replay': 'Hôm nay đạt {n} / 3 sao · Thử lại',
-  'growth.dailySaved':
-    'Đã lưu vào mục tiến bộ. Tiến độ vượt ải không thay đổi.',
   'growth.noSave': 'Trình duyệt này không lưu được tiến độ.',
   'growth.book': 'Sổ nước sai',
   'book.noGames':
@@ -322,7 +308,6 @@ const messages: Record<MessageKey, string> = {
   'growth.unavailable': 'Tạm thời không tải được tiến độ luyện tập.',
   'growth.retryMove': 'Luyện lại nước này',
   'growth.turningPoint': 'Sai lầm chính · Nước {n} · {rating}',
-  'growth.more': 'Xem thêm',
   'growth.reviewLast': 'Phân tích ván gần nhất chưa xem',
   'growth.trend': 'Xu hướng độ chính xác',
   'growth.noTrend': 'Phân tích một ván tiêu chuẩn để xem độ chính xác của bạn.',
@@ -347,15 +332,11 @@ const messages: Record<MessageKey, string> = {
   'growth.ink': 'Sơn son và sơn đen',
   'growth.card': 'Lưu ảnh ván đấu',
   'growth.cardError': 'Không tạo được ảnh ván đấu. Vui lòng thử lại.',
-  'growth.preview': 'Xem trước ải',
 
   'profile.title': 'Hồ sơ',
   'profile.guest': 'Khách · ván cờ và tiến độ chỉ lưu trên thiết bị này',
   'profile.synced': 'Ván cờ và tiến độ tàn cuộc đã lưu vào tài khoản',
   'profile.games': 'Ván',
-  'profile.won': '{n} thắng',
-  'profile.drawnLost': '{drawn} hòa · {lost} thua',
-  'profile.endgames': 'Đã qua {n} ải tàn cuộc',
   'account.notice.signin': 'Đăng nhập Google chưa hoàn tất. Hãy thử lại.',
   'account.notice.signout': 'Chưa đăng xuất được. Hãy thử lại.',
   'account.notice.delete': 'Chưa xóa được tài khoản. Hãy thử lại.',
@@ -366,7 +347,6 @@ const messages: Record<MessageKey, string> = {
     'Ván cờ này chưa được lưu: bộ nhớ trình duyệt không dùng được hoặc đã đầy.',
 
   // Effect settings
-  'fx.title': 'Cài đặt ván cờ',
   'fx.sound': 'Âm thanh',
   'fx.hints': 'Gợi ý nước đi',
   'fx.moveEffects': 'Hiệu ứng ăn quân và chiếu',
@@ -415,7 +395,6 @@ const messages: Record<MessageKey, string> = {
   'room.youPlay.meta': 'Bạn cầm {side} · {time}',
   'room.rematch': 'Chơi lại',
   'room.copyRoomLink': 'Sao chép liên kết phòng',
-  'room.copyInvite': 'Sao chép liên kết mời',
   'room.createGame': 'Tạo ván với bạn',
   'room.aiEntry': 'Chơi với máy và phân tích thế cờ',
   'room.waitingReply': 'Đang chờ bạn cờ trả lời',
@@ -539,11 +518,8 @@ const messages: Record<MessageKey, string> = {
   // Dialogs
   'dialog.close': 'Đóng',
   'dialog.create.title': 'Bày bàn cờ, mời bạn chơi.',
-  'dialog.invite.title': 'Bàn cờ đã sẵn sàng. Mời bạn vào bàn.',
   'dialog.name.title': 'Gọi bạn là gì nhỉ?',
   'dialog.rules.title': 'Luật ván với bạn',
-  'dialog.invite.description':
-    'Gửi liên kết dưới đây cho bạn cờ. Người đầu tiên vào sẽ tự động ngồi vào ghế còn lại; những người vào sau có thể xem.',
   'dialog.rules.description': 'Đỏ đi trước, hai bên lần lượt đi.',
   'dialog.yourName': 'Tên của bạn',
   'dialog.clock': 'Thời gian ván cờ',
@@ -578,8 +554,6 @@ const messages: Record<MessageKey, string> = {
   'dialog.saveName': 'Lưu tên',
   'dialog.resign.title': 'Xin thua ván này?',
   'dialog.rematch.title': 'Mời bạn cờ chơi lại từ đầu?',
-  'dialog.resign.body':
-    'Đối thủ sẽ thắng ván này. Sau đó bạn vẫn có thể đi lại, hoặc mời chơi ván nữa.',
   'dialog.rematch.body':
     'Nếu bạn cờ đồng ý, biên bản ván này sẽ bị xóa và hai bên đổi màu quân. Muốn giữ ván này, hãy xuất biên bản trước.',
   'dialog.think': 'Để nghĩ thêm',
@@ -672,7 +646,6 @@ const messages: Record<MessageKey, string> = {
   'ai.startPlaying': 'Chơi với máy',
   'ai.restart': 'Chơi lại',
   'ai.newGame': 'Ván mới',
-  'ai.newGame.label': 'Thiết lập ván mới',
   'ai.review': 'Xem lại ván cờ',
   'ai.practice': 'Luyện tập',
   'ai.engineLoading': 'Đang chuẩn bị máy cờ…',
@@ -699,8 +672,6 @@ const messages: Record<MessageKey, string> = {
   'ai.eval.off': 'Đã tắt phân tích',
   'ai.eval.better': 'Tốt hơn nước trước',
   'ai.eval.worse': 'Kém hơn nước trước',
-  'ai.eval.note':
-    'Cập nhật sau mỗi nước: trên đường giữa là Đỏ hơn, dưới là Đen hơn. Nước gợi ý chỉ được vẽ lên bàn cờ khi bạn bấm Gợi ý.',
   'ai.dock.toolbar': 'Thanh công cụ ván với máy',
   'ai.dock.analysisOn': 'Đang phân tích',
   'ai.dock.analysisOff': 'Bật phân tích',
@@ -762,8 +733,6 @@ const messages: Record<MessageKey, string> = {
   'phase.end': 'Tàn cuộc',
   'line.pause': 'Tạm dừng biến',
   'line.play': 'Chạy biến',
-  'line.prev': 'Nước trước trong biến',
-  'line.next': 'Nước sau trong biến',
   'line.back': 'Về thế cờ thực chiến',
   'review.problem': 'Sai ở đâu',
   'review.why': 'Vì sao {move} tốt hơn',
@@ -821,7 +790,6 @@ const messages: Record<MessageKey, string> = {
   'chart.value': 'Nước {ply} · {score}',
   'chart.start': 'Đầu ván',
   'chart.ply': 'Nước {ply} / {total}',
-  'chart.bar': 'Thế cờ: {score}',
   'analysis.title': 'Phân tích cả ván',
   'analysis.stopping': 'Đang dừng…',
   'analysis.cancel': 'Hủy',
@@ -933,7 +901,6 @@ const messages: Record<MessageKey, string> = {
     'Mã chiếu từ góc sĩ; hai sĩ của chính tướng vây tướng lại.',
   // Setting up a position, importing and exporting a record
   'lobby.setup': 'Xếp cờ · Nhập ván',
-  'ai.edit': 'Xếp cờ',
   'ai.edit.label': 'Xếp thế cờ hoặc nhập ván cờ',
   'ai.imported': 'Biên bản',
   'ai.imported.banner.one': 'Ván đã nhập · {n} nước',
@@ -967,7 +934,6 @@ const messages: Record<MessageKey, string> = {
   'editor.clear': 'Xoá hết',
   'editor.flip': 'Lật bàn cờ',
   'editor.fen': 'Mã thế cờ (FEN)',
-  'editor.fen.load': 'Nạp',
   'editor.import': 'Nhập ván cờ',
   'editor.import.placeholder':
     'Dán FEN, biên bản theo ký hiệu Trung Quốc, WXF hoặc Việt Nam, hay liên kết chia sẻ',
@@ -987,7 +953,6 @@ const messages: Record<MessageKey, string> = {
   'export.dialog.download': 'Tải biên bản về',
   // Endgame puzzles
   'lobby.endgames': 'Vượt ải tàn cuộc',
-  'ai.endgames': 'Vượt ải tàn cuộc',
   'endgames.title': 'Vượt ải tàn cuộc',
   'endgames.mateIn': 'Chiếu hết sau {n} nước',
   'endgames.won': 'Đã giải!',
@@ -998,10 +963,8 @@ const messages: Record<MessageKey, string> = {
   'lobby.endgames.go': 'Tiếp tục',
   'endgames.totals': 'Đã qua {passed} ải · ★ {stars}',
   'endgames.chapters': 'Các chương',
-  'endgames.chapter': 'Chương {n}',
   'endgames.chapter.classic': 'Hết cờ sau {n} nước',
   'endgames.chapter.classicUpTo': 'Hết cờ trong {n} nước',
-  'endgames.chapter.progress': 'Đã qua {passed}/{total} ải · ★ {stars}',
   'endgames.level': 'Ải {n}',
   'endgames.levelTitle': 'Chương {chapter} · Ải {n}',
   'endgames.levelShort': '{chapter}-{n}',
@@ -1055,13 +1018,5 @@ const messages: Record<MessageKey, string> = {
     'Các thế thắng trong kỳ phổ cổ thời Minh, Thanh như Thích Tình Nhã Thú, Mộng Nhập Thần Cơ, do dự án mã nguồn mở canju12 sưu tầm; đòn hết cờ và số nước do máy tính toán.',
 };
 
-export const vi: LocaleBundle = {
-  meta: {
-    name: 'Tiếng Việt',
-    htmlLang: 'vi',
-    intl: 'vi',
-    dateOptions: { dateStyle: 'medium', timeStyle: 'short' },
-    notation: 'vietnamese',
-  },
-  messages,
-};
+// Downloaded only when this language is chosen (lib/locale-loader.ts); loading it is enough.
+addMessages('vi', vi);

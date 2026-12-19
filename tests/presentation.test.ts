@@ -18,6 +18,8 @@ import {
   checkLines,
   effectDuration,
   endingKey,
+  gameStep,
+  roomFrame,
   updateFeedback,
   resultEffect,
   leisureResultEffect,
@@ -37,6 +39,10 @@ import {
   type Side,
 } from '../lib/xiangqi';
 import { newRoom, applyAction, type Room, type PublicRoom } from '../lib/game';
+// The pages download English and Vietnamese when chosen (lib/locale-loader.ts); here every
+// language is loaded up front.
+import '../lib/locales/en';
+import '../lib/locales/vi';
 
 let checks = 0;
 function test(name: string, run: () => void) {
@@ -633,5 +639,106 @@ test('走棋方头像外的环：按步时、读秒或局时走完，最后十�
     fraction: 0.25,
     low: true,
   });
+});
+test('「新的一步」只算一次：同一盘棋重发、聊天、两条一起到都不是新的一步', () => {
+  const r = fresh(),
+    opening = snapshot(r, 1);
+  const step = (a: PublicRoom | null, b: PublicRoom) =>
+    gameStep(a && roomFrame(a), roomFrame(b));
+  assert.equal(step(null, opening).kind, 'new');
+  // 整份重发（新对象、同一版本或更新的版本）：棋盘没变就不是新的一步。
+  assert.equal(step(opening, structuredClone(opening)).kind, 'same');
+  applyAction(r, 'red', { action: 'chat', text: '你好' }, now);
+  const chatted = snapshot(r, 2);
+  assert.deepEqual(step(opening, chatted), {
+    kind: 'same',
+    plies: 0,
+    ended: false,
+    reopened: false,
+  });
+  // 下一个版本多一步：这一步就是在看到的棋盘上走的。
+  capture(r);
+  const captured = snapshot(r, 3);
+  assert.deepEqual(step(chatted, captured), {
+    kind: 'forward',
+    plies: 1,
+    ended: false,
+    reopened: false,
+  });
+  // 吃子后对方连发两句话，同一帧到：还是同一步，飞行和举子不重放。
+  applyAction(r, 'black', { action: 'chat', text: '好棋' }, now + 2000);
+  applyAction(r, 'black', { action: 'chat', text: '再来' }, now + 4000);
+  assert.equal(step(captured, snapshot(r, 5)).kind, 'same');
+  // 中间夹着聊天的一步、慢网两步一起到：按记录认，仍是接着走。
+  assert.deepEqual(step(chatted, snapshot(r, 5)), {
+    kind: 'forward',
+    plies: 1,
+    ended: false,
+    reopened: false,
+  });
+  applyAction(r, 'black', { action: 'move', from: 27, to: 36 }, now);
+  applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
+  const twoLater = snapshot(r, 7);
+  assert.equal(step(captured, twoLater).kind, 'forward');
+  assert.equal(step(captured, twoLater).plies, 2);
+  // 悔棋：步数变少。
+  const before = snapshot(r, 7);
+  applyAction(r, 'red', { action: 'undo' }, now);
+  const undone = snapshot(r, 8);
+  assert.equal(step(before, undone).kind, 'back');
+  // 悔了又走了另一步（断线时错过）：步数一样、棋盘不同，不当成刚走的一步。
+  applyAction(r, 'red', { action: 'move', from: 56, to: 47 }, now);
+  const other = snapshot(r, 9);
+  assert.equal(step(before, other).kind, 'jump');
+  // 悔棋后走了两步（版本跳过）：步数多了，但不是接着看到的棋盘走的。
+  applyAction(r, 'black', { action: 'move', from: 19, to: 22 }, now);
+  assert.equal(step(before, snapshot(r, 10)).plies, 1);
+  assert.equal(step(before, snapshot(r, 10)).kind, 'jump');
+  // 认输：棋盘没变，但这一局结束了。
+  const playing = snapshot(r, 10);
+  applyAction(r, 'black', { action: 'resign' }, now);
+  const resigned = step(playing, snapshot(r, 11));
+  assert.equal(resigned.kind, 'same');
+  assert.equal(resigned.ended, true);
+  // 再来一局：另一盘棋，什么都不补播。
+  assert.equal(
+    step(playing, { ...playing, round: 2, version: 13 }).kind,
+    'new',
+  );
+  // 只看棋盘（标准棋盘部件）：不知道步数，只按棋子认。
+  const board = (key: Board, game = 'live') => ({
+    game,
+    key: boardSignature(key),
+  });
+  const moved = moveBoard(initial, 54, 45);
+  assert.equal(
+    gameStep(board(initial), board(structuredClone(initial))).kind,
+    'same',
+  );
+  assert.equal(gameStep(board(initial), board(moved)).kind, 'jump');
+  assert.equal(
+    gameStep(board(initial, 'live:false'), board(initial, 'review:false')).kind,
+    'new',
+  );
+});
+test('断线错过的一步之后另一条线不再响「落子」，旧印章清掉', () => {
+  const r = fresh();
+  applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
+  const before = snapshot(r, 2);
+  applyAction(r, 'red', { action: 'undo' }, now);
+  applyAction(r, 'red', { action: 'move', from: 56, to: 47 }, now);
+  const feedback = updateFeedback(before, snapshot(r, 4));
+  assert.deepEqual(feedback.sounds, []);
+  assert.equal(feedback.reset, true);
+  // 算好的一步传进来，跟自己算的一样。
+  const after = snapshot(r, 4);
+  assert.deepEqual(
+    updateFeedback(
+      before,
+      after,
+      gameStep(roomFrame(before), roomFrame(after)),
+    ),
+    feedback,
+  );
 });
 console.log(`\n${checks} presentation checks passed`);

@@ -1,5 +1,5 @@
 'use client';
-/* oxlint-disable next/no-html-link-for-pages -- AI isolation requires full document navigation; this component is also a standalone Pages entry. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import {
   useEffect,
   useLayoutEffect,
@@ -117,7 +117,9 @@ import {
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
-import { aiTableReady, changeCard } from '@/web/puzzle-transition';
+import { changeCard } from '@/web/puzzle-transition';
+import { tableTurn } from '@/web/table-transition';
+import { navigate as goTo } from '@/web/router';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -194,13 +196,18 @@ import {
   readPractised,
   savePractised,
   isOpen,
+  readAttempt,
+  saveAttempt,
   saveHelp,
   saveLast,
   savePass,
   starsFor,
+  keepUnsaved,
+  unsavedStars,
   toggleLiked,
   type Cooling,
   type Endgame,
+  type LevelAttempt,
   type Stars,
 } from '@/lib/endgames';
 import RecordExport from './record-export';
@@ -252,6 +259,26 @@ function withMove(text: string, move: string) {
 function puzzleMatch(puzzle: Endgame) {
   return createAiMatch('red', 'grandmaster', 1, parseFen(puzzle.fen));
 }
+/** A level as its try left it (`saveAttempt`), when every move kept still plays. */
+function resumedMatch(puzzle: Endgame, moves: LevelAttempt['moves']) {
+  let match = puzzleMatch(puzzle);
+  for (const [from, to] of moves) {
+    const { room } = match;
+    if (room.result || !legalMove(room.board, from, to, room.turn)) return null;
+    match = playAiMove(match, from, to);
+  }
+  return match;
+}
+type Resumed = { attempt: LevelAttempt; match: ReturnType<typeof puzzleMatch> };
+/** Whether the browser loaded this page again in place (a reload, a page the phone had put
+ * away while the app was out of sight, a step through history) instead of following a link.
+ * Safari before 15 does not say, and starts the level over as it always did. */
+function loadedAgain() {
+  const entry = performance.getEntriesByType?.('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  return entry?.type === 'reload' || entry?.type === 'back_forward';
+}
 function dailyHelp(day: number, puzzle: Endgame) {
   const cap = dailyCap(trainingStorage(), day, puzzle.id);
   return { hint: cap < 3, answer: cap === 1 };
@@ -262,12 +289,15 @@ export default function AiGame({
   hosted,
 }: {
   dailyEntry?: { library: readonly Endgame[]; back: () => void };
-  /** Shown inside the lobby document, which takes the way back there and
-   * leaves history to the editor while it holds entries of its own. */
-  hosted?: { leave: (to: string) => void; hold: (held: boolean) => void };
+  /** Shown as a page of the site (web/club.tsx), which leaves history to
+   * the editor while it holds entries of its own. `restored`: loaded again in
+   * place or by a step through history, so a level goes on from where it was. */
+  hosted?: {
+    hold: (held: boolean) => void;
+    restored: boolean;
+  };
 }) {
-  const goHome = (to: string) =>
-    hosted ? hosted.leave(to) : window.location.assign('..' + to);
+  const goHome = (to: string) => goTo(to);
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -330,10 +360,9 @@ export default function AiGame({
   const [custom, setCustom] = useState<Position | null>(null);
   const [fromCustom, setFromCustom] = useState(false);
   const [exporting, setExporting] = useState(false);
-  // 残局练习: the list (`?endgames`) and the puzzle being played (`?endgame=<id>`).
-  const [listing, setListing] = useState(() => search().has('endgames'));
-  // Opened as the map, from the lobby: until a level starts there is nothing to close it to.
-  const [mapFirst] = useState(listing);
+  // 残局练习: the puzzle being played (`?endgame=<id>`), and the list when a
+  // link can't open it. The lobby shows the map itself (`?endgames`).
+  const [listing, setListing] = useState(false);
   // Opened at a level (the lobby's 继续): nothing shows until the library has it, rather
   // than the AI page for a moment.
   const [levelPending, setLevelPending] = useState(
@@ -361,9 +390,8 @@ export default function AiGame({
   /** Help seen on this level before, until other levels are passed (`saveHelp`). */
   const [cooling, setCooling] = useState<Cooling | null>(null);
   const [priorBest, setPriorBest] = useState<Stars | null>(null);
-  const [unsaved, setUnsaved] = useState<ReadonlyMap<string, Stars>>(
-    () => new Map(),
-  );
+  const [unsaved, setUnsaved] =
+    useState<ReadonlyMap<string, Stars>>(unsavedStars);
   const inTraining = !!archiveId || !!puzzle || listing || levelPending;
   useEffect(() => {
     if (inTraining) return watchTrainingSession(drillSession);
@@ -691,9 +719,7 @@ export default function AiGame({
     if ((passed.get(puzzle.id) ?? 0) < puzzleStars) {
       passed.set(puzzle.id, puzzleStars);
       // Keep this tab playable even if the browser rejected the write.
-      queueMicrotask(() =>
-        setUnsaved((earlier) => new Map(earlier).set(puzzle.id, puzzleStars)),
-      );
+      queueMicrotask(() => setUnsaved(keepUnsaved(puzzle.id, puzzleStars)));
     }
     // The lobby's 继续 goes on to the next level once this one is passed; the level's end,
     // which opens a second later, shows the pass.
@@ -715,6 +741,29 @@ export default function AiGame({
     library,
     unsaved,
     room.result,
+  ]);
+  // The try as it stands, for a page the phone loads again (`leftAttempt`). Practice and the
+  // daily challenge start over, as they keep their own marks.
+  const moves = room.history;
+  useEffect(() => {
+    if (!puzzle || daily !== null || mateDrill) return;
+    saveAttempt(trainingStorage(), {
+      id: puzzle.id,
+      moves: moves.map((move) => [move.from, move.to]),
+      hint: help.hint,
+      answer: help.answer,
+      game: sessionId,
+      session: drillSession,
+    });
+  }, [
+    puzzle,
+    daily,
+    mateDrill,
+    moves,
+    help.hint,
+    help.answer,
+    sessionId,
+    drillSession,
   ]);
   // The level's end opens once its stamp has landed on the board; it belongs to that try.
   const puzzleDecided = puzzleState === 'solved' || puzzleState === 'failed';
@@ -796,11 +845,13 @@ export default function AiGame({
   useLayoutEffect(() => {
     if (!launch) return;
     if (!opening) window.history.replaceState(null, '', location.pathname);
-    if (opening || !aiTableReady) {
+    // The lobby's AI setup turning into this table (web/club.tsx).
+    const tableReady = tableTurn();
+    if (opening || !tableReady) {
       unlockSound();
       return;
     }
-    // Opening the audio device can block the entire cross-page animation.
+    // Opening the audio device can block the entire animation.
     // The pieces are already moving, so subtract the elapsed deal time,
     // capped at the first landing (the central soldier on square 31).
     let active = true;
@@ -814,7 +865,7 @@ export default function AiGame({
         playSound('deal', -Math.min(elapsed, first) / 1000);
       }
     };
-    void aiTableReady.then(start, start);
+    void tableReady.then(start, start);
     return () => {
       active = false;
     };
@@ -859,6 +910,7 @@ export default function AiGame({
       history: next.history,
       result: next.result,
       turn: next.turn,
+      board: next.board,
     };
     const previous = feedbackRef.current;
     feedbackRef.current = current;
@@ -877,11 +929,7 @@ export default function AiGame({
       setBoardEffect(feedback.effect);
   }, [match]);
 
-  // A direct map link (including a reload to retry a missing chunk) has
-  // no board to play on yet. Keep the engine once a level has started.
-  const waitingForLevel = mapFirst && !started;
   useEffect(() => {
-    if (waitingForLevel) return;
     let disposed = false;
     let engine: BrowserEngine | undefined;
     void (async () => {
@@ -909,7 +957,7 @@ export default function AiGame({
       engine?.dispose();
       if (engineRef.current === engine) engineRef.current = null;
     };
-  }, [engineAttempt, waitingForLevel]);
+  }, [engineAttempt]);
 
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -1068,7 +1116,7 @@ export default function AiGame({
   function closeSetup() {
     if (editor.choosing) window.history.back();
     else if (started) setSetup(false);
-    else window.location.assign('../');
+    else goHome('/');
   }
   function start() {
     if (editor.choosing || (editor.draft && imported)) {
@@ -1167,8 +1215,11 @@ export default function AiGame({
     next: Endgame,
     day: number | null = null,
     drill: MateDrill | null = null,
+    /** The try this level was left in, to go on with it (`leftAttempt`). */
+    left: Resumed | null = null,
   ) {
-    countedWin.current = null;
+    // A pass already on the board was counted before the page went away.
+    countedWin.current = left?.match.room.result ?? null;
     setPuzzleResult(null);
     setTipAt(null);
     setAnswerOpen(false);
@@ -1193,11 +1244,21 @@ export default function AiGame({
       if (next.id !== puzzle?.id || daily !== null || mateDrill !== null)
         setHelp({ hint: false, answer: false });
       setCooling(readCooling(store).get(next.id) ?? null);
-      saveLast(store, next.id);
-      endgamesChanged();
+      // A try gone on with was opened before: 继续 stays where its pass, if it has one,
+      // put it.
+      if (!left) {
+        saveLast(store, next.id);
+        endgamesChanged();
+      }
+    }
+    if (left) {
+      setHelp({ hint: left.attempt.hint, answer: left.attempt.answer });
+      // The same game in 最近对局, and no sound or stamp for moves played before.
+      setSessionId(left.attempt.game);
+      feedbackRef.current = null;
     }
     setPuzzle(next);
-    setMatch(puzzleMatch(next));
+    setMatch(left?.match ?? puzzleMatch(next));
     setHuman('red');
     setLevel('grandmaster');
     setAnalysisOn(false);
@@ -1228,7 +1289,18 @@ export default function AiGame({
           : `?endgame=${encodeURIComponent(next.id)}`,
     );
   }
-  function enterLevel(next: Endgame, list: readonly Endgame[]) {
+  /** The try `next` was left in, when this browser kept one that still plays. */
+  function leftAttempt(next: Endgame): Resumed | null {
+    const attempt = readAttempt(trainingStorage(), next.id, drillSession);
+    const match = attempt && resumedMatch(next, attempt.moves);
+    return match ? { attempt, match } : null;
+  }
+  function enterLevel(
+    next: Endgame,
+    list: readonly Endgame[],
+    /** The page was loaded again in place: the level goes on from where it was. */
+    again = false,
+  ) {
     const store = trainingStorage();
     const access = levelAccess(
       list,
@@ -1241,15 +1313,13 @@ export default function AiGame({
       setListing(true);
       return false;
     }
-    startPuzzle(
-      next,
-      null,
-      access === 'practice' ? { fromMap: true, band: 0 } : null,
-    );
+    if (access === 'practice')
+      startPuzzle(next, null, { fromMap: true, band: 0 });
+    else startPuzzle(next, null, null, again ? leftAttempt(next) : null);
     return true;
   }
   // A direct link grants exactly the same access as selecting the level on the map.
-  // A layout effect: with the library already here (handed over by the lobby),
+  // A layout effect: with the library already here (the lobby read it),
   // the level is drawn before the first frame, which a transition captures.
   useLayoutEffect(() => {
     if (initialDaily) return;
@@ -1267,7 +1337,8 @@ export default function AiGame({
       if (!found) setListing(true);
       else if (day !== null) startPuzzle(found, day);
       else if (mateId === null) {
-        if (enterLevel(found, list)) return;
+        if (enterLevel(found, list, hosted ? hosted.restored : loadedAgain()))
+          return;
         // On a fresh device the library can arrive before the first sync.
         // Retry the link once, unless the player already started using the map.
         const unsubscribe = onEndgamesSynced(() => {
@@ -1550,7 +1621,7 @@ export default function AiGame({
   /** The map, at this level. */
   function puzzleMap() {
     if (dailyEntry) return dailyEntry.back();
-    if (daily !== null) return window.location.assign('../');
+    if (daily !== null) return goHome('/');
     if (mateDrill && !mateDrill.fromMap && puzzle)
       return goHome('/?practice=mates&' + mateQuery(puzzle, mateDrill.band));
     const back = () => {
@@ -1558,13 +1629,13 @@ export default function AiGame({
       setListing(true);
     };
     if (!puzzle) return back();
-    // The board shrinks back into its level on the map.
-    void changeCard(
-      false,
-      () => levelDisc(puzzle.id),
-      () => flushSync(back),
-      'level',
-    );
+    // The lobby's map, in this level's place in history (it took the map's
+    // entry), the board shrinking back into its level there.
+    goTo('/ai/?endgames', {
+      replace: true,
+      kind: 'level',
+      card: () => levelDisc(puzzle.id),
+    });
   }
   /** The 局势 curve: the engine's view at each of the player's turns, the plies between
    * drawn straight across. */
@@ -1928,14 +1999,10 @@ export default function AiGame({
             'level',
           )
         }
-        onClose={
-          started || !mapFirst
-            ? () => {
-                setListing(false);
-                if (!started) setSetup(true);
-              }
-            : undefined
-        }
+        onClose={() => {
+          setListing(false);
+          if (!started) setSetup(true);
+        }}
       />
     );
   if (editing)
@@ -2373,7 +2440,7 @@ export default function AiGame({
             <ChessBoard
               board={board}
               onDeal={() => {
-                if (aiTableReady && !audioRef.current && soundRef.current)
+                if (tableTurn() && !audioRef.current && soundRef.current)
                   pendingDeal.current = performance.now();
                 else playSound('deal');
               }}

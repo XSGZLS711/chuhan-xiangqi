@@ -1,13 +1,22 @@
 // Functions newer than the oldest browsers we build for (BROWSER_TARGETS in vite.config.ts):
 // the Baidu app, phone WebViews that are not updated and other in-app browsers run an older
-// Chromium, where one missing function blanks the page. Each core-js module installs itself
-// only where the browser lacks it. Imported first by both pages.
-import 'core-js/actual/array/at';
-import 'core-js/actual/array/find-last';
-import 'core-js/actual/array/find-last-index';
-import 'core-js/actual/object/has-own';
-import 'core-js/actual/string/at';
-import 'core-js/actual/string/replace-all';
+// Chromium, where one missing function blanks the page. Imported first by both pages, through
+// web/ready.ts.
+//
+// The core-js modules are in web/legacy-polyfills.ts, downloaded only by a browser that lacks
+// one of them; web/ready.ts holds the first render until they are in. So no module may call
+// these functions while it loads, only once the page runs (test:compat takes them away).
+// The page's head asks for that file early in such a browser (`localePreload` in
+// vite.config.ts, which repeats this test).
+export const needsLegacyPolyfills = () =>
+  !(
+    'at' in Array.prototype &&
+    'findLast' in Array.prototype &&
+    'findLastIndex' in Array.prototype &&
+    'hasOwn' in Object &&
+    'at' in String.prototype &&
+    'replaceAll' in String.prototype
+  );
 
 // WeakRef (Chrome 84, Safari 14.1), which no polyfill can make weak: Base UI's dialogs keep
 // the element that had focus in one, and a missing WeakRef blanked the page as a dialog

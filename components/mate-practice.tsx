@@ -1,4 +1,4 @@
-/* oxlint-disable next/no-html-link-for-pages -- The playing board runs in the isolated AI document. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {

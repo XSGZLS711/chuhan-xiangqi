@@ -33,9 +33,11 @@ import {
   type LeisureGame,
   type LeisureMode,
   type LeisureMove,
+  type LeisureView,
 } from '@/lib/leisure';
 import { chooseLeisureMove, leisureAcceptsDraw } from '@/lib/leisure-ai';
 import {
+  leisureFrame,
   leisureRecord,
   leisureTrial,
   type LeisureFrame,
@@ -56,6 +58,7 @@ import type { MoveStyle } from '@/lib/motion';
 import {
   checkEffect,
   effectDuration,
+  gameStep,
   STAMP_TIMING,
   stampDelay,
   type BoardEffect,
@@ -162,6 +165,9 @@ export default function LeisureTable({
   const [snapshot, setSnapshot] = useState(
     () => friend && { view: friend.view, version: friend.room.version },
   );
+  /** The room's game as `gameStep` compares it; the table opens afresh for every round. */
+  const frameOf = (view: LeisureView, version: number) =>
+    leisureFrame(`${friend?.room.id}:${friend?.room.round}`, view, version);
   const displayed = snapshot?.view;
   const version = friend?.room.version;
   const game = displayed ?? local!;
@@ -359,26 +365,29 @@ export default function LeisureTable({
     const next = friend.view;
     const current = friend.room.version;
     if (current === snapshot.version) return;
-    // An undo followed by different moves can also advance the ply by
-    // one. Only consecutive versions guarantee the right source board.
-    const consecutive = current === snapshot.version + 1;
+    // The same board again (chat, presence, two of them in one frame) is no move. A
+    // takeback, or a takeback and another move at the same ply, changes the board; one
+    // more ply is a move from the board shown only by the record or the very next version.
+    const step = gameStep(
+      frameOf(previous, snapshot.version),
+      frameOf(next, current),
+    );
+    const same = step.kind === 'same' && !step.ended && !step.reopened;
     setSnapshot({ view: next, version: current });
-    if (offer || next.result || previous.ply !== next.ply || !consecutive) {
+    if (offer || next.result || !same) {
       setPanel(null);
       setMenu(false);
       setRecord(null);
       setTrial(null);
       if (offer || next.result) chat.setOpen(false);
     }
-    if (
-      consecutive &&
-      previous.ply === next.ply &&
-      !!previous.result === !!next.result
-    )
-      return;
+    // Nothing moved: the move still being played, its stamp and the piece it took stay.
+    if (same) return;
     settle();
     chat.dismiss();
-    if (consecutive && next.ply === previous.ply + 1 && !preparing)
+    // Under an offer the board snaps into place: a move cannot be made while one is open
+    // (worker/leisure-room.ts), so this move came before it, unseen.
+    if (step.kind === 'forward' && step.plies === 1 && !preparing && !offer)
       animate(previous.position, leisureSide(previous.first, seat), next);
     else {
       silence();
@@ -527,6 +536,8 @@ export default function LeisureTable({
       return;
     select(null);
     setMenu(false);
+    // The board is drawn anew on the way back: a piece held up now is not shown again then.
+    setTaken(null);
     const frames = displayed
       ? leisureRecord(displayed)
       : [...past, local!].map(({ position, last }) => ({ position, last }));

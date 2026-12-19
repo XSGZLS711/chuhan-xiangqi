@@ -162,11 +162,97 @@ export function boardTransition(
   };
 }
 
+/** One look at a game, as `gameStep` compares two of them. Rooms are sent whole for chat,
+ * presence and acknowledgements too, so a frame says what the board holds, never which
+ * object it came in. */
+export type GameFrame = {
+  /** Names the game: another room, round or view of the board is another game. */
+  game: string;
+  /** What the board holds, equal for every copy of it (`boardSignature`, `leisureKey`). */
+  key: string;
+  /** Moves played so far, where the frame knows it. */
+  ply?: number;
+  /** Counts every change to the room, one action at a time, where the frame knows it. */
+  version?: number;
+  over?: boolean;
+  /** The key the board had `back` moves before this one, or null where the record does not
+   * show it. */
+  earlier?: (back: number) => string | null;
+};
+
+/** What a new frame shows compared with the one already shown:
+ * - `new`: the first look at a game, or another game (a rematch, another view): nothing to replay.
+ * - `same`: every square as it was (chat, presence, an offer, a copy of the same room). What is
+ *   moving or flying goes on. The game may still have `ended` (a resignation) or `reopened`.
+ * - `forward`: `plies` moves on from the board shown, by the record.
+ * - `back`: fewer moves than the board shown: a takeback.
+ * - `jump`: any other change, such as moves missed while away after a takeback; nothing is
+ *   played as if it had just happened. */
+export type GameStep = {
+  kind: 'new' | 'same' | 'forward' | 'back' | 'jump';
+  /** Moves played since the frame shown (negative for a takeback), 0 where either frame does
+   * not count them. */
+  plies: number;
+  /** The game ended on this step. */
+  ended: boolean;
+  /** A result went away: a takeback after the end, or play resumed. */
+  reopened: boolean;
+};
+
+/** Says once, for the board, its sounds, stamps and flights alike, whether a frame of a game
+ * brings a new move. Every component that reacts to a move asks this instead of comparing
+ * room objects, move counts or versions of its own. */
+export function gameStep(
+  previous: GameFrame | null | undefined,
+  next: GameFrame,
+): GameStep {
+  if (!previous || previous.game !== next.game)
+    return { kind: 'new', plies: 0, ended: false, reopened: false };
+  const plies =
+    previous.ply === undefined || next.ply === undefined
+      ? 0
+      : next.ply - previous.ply;
+  const step = (kind: GameStep['kind']): GameStep => ({
+    kind,
+    plies,
+    ended: !previous.over && !!next.over,
+    reopened: !!previous.over && !next.over,
+  });
+  if (plies < 0) return step('back');
+  if (plies === 0) return step(previous.key === next.key ? 'same' : 'jump');
+  // The server stores one action per version, so the very next version one move on is that
+  // move, played on the board shown. Anything else asks the record.
+  const consecutive =
+    plies === 1 &&
+    previous.version !== undefined &&
+    next.version === previous.version + 1;
+  return step(
+    consecutive || next.earlier?.(plies) === previous.key ? 'forward' : 'jump',
+  );
+}
+
 /** The slice of a room the sound and effect feedback depends on. */
 export type FeedbackRoom = Pick<
   PublicRoom,
-  'id' | 'round' | 'version' | 'history' | 'result' | 'turn'
+  'id' | 'round' | 'version' | 'history' | 'result' | 'turn' | 'board'
 >;
+
+/** A standard room (a friend room or an AI game) as `gameStep` compares it. Every move keeps
+ * the board before it, so the record always shows where a move started from. */
+export function roomFrame(room: FeedbackRoom): GameFrame {
+  const { history } = room;
+  return {
+    game: `${room.id}:${room.round}`,
+    key: boardSignature(room.board),
+    ply: history.length,
+    version: room.version,
+    over: !!room.result,
+    earlier: (back) => {
+      const before = back > 0 ? history[history.length - back]?.before : null;
+      return before ? boardSignature(before) : null;
+    },
+  };
+}
 
 export const LOW_CLOCK_MS = 30_000;
 /** The ring round the avatar of the side to move turns red and beats from here. */
@@ -397,18 +483,17 @@ function mateName(
   return hit?.kind === 'mate' ? hit.id : undefined;
 }
 
+/** The sounds and stamp a new snapshot of a room brings. `step` is `gameStep` of the two,
+ * for a caller that has worked it out already. */
 export function updateFeedback<T extends FeedbackRoom>(
   previous: T | null,
   next: T,
+  step: GameStep = gameStep(previous && roomFrame(previous), roomFrame(next)),
 ): { sounds: SoundKind[]; effect: BoardEffect | null; reset: boolean } {
   const empty = { sounds: [] as SoundKind[], effect: null, reset: false };
-  if (!previous || previous.id !== next.id || previous.round !== next.round)
-    return { ...empty, reset: true };
+  if (!previous || step.kind === 'new') return { ...empty, reset: true };
   if (next.version <= previous.version) return empty;
-  if (
-    next.history.length < previous.history.length ||
-    (previous.result && !next.result)
-  )
+  if (step.kind === 'back' || step.reopened)
     return { sounds: ['undo'], effect: null, reset: true };
   const sounds: SoundKind[] = [];
   let effect: BoardEffect | null = null;
@@ -416,8 +501,7 @@ export function updateFeedback<T extends FeedbackRoom>(
   // The board does not invent a path for two moves at once (`boardTransition`), but the
   // newest move still knocks and still announces its check: it used to pass in silence.
   // More than that is a game caught up with after time away, which stays quiet.
-  const plies = next.history.length - previous.history.length,
-    moved = plies === 1 || plies === 2;
+  const moved = step.kind === 'forward' && step.plies <= 2;
   if (moved) {
     const move = next.history[next.history.length - 1];
     sounds.push(move.captured ? 'capture' : 'move');
@@ -434,7 +518,7 @@ export function updateFeedback<T extends FeedbackRoom>(
       );
     }
   }
-  if (!previous.result && next.result) {
+  if (step.ended && next.result) {
     effect = resultEffect(
       next.result,
       `${next.id}:${next.round}:${next.version}`,
@@ -444,7 +528,8 @@ export function updateFeedback<T extends FeedbackRoom>(
     );
     sounds.push(effect.kind === 'mate' ? 'mate' : 'result');
   }
-  return { sounds, effect, reset: false };
+  // Another line than the one shown: what the old one left on the board goes with it.
+  return { sounds, effect, reset: step.kind === 'jump' };
 }
 
 /** Sound and overlay for a move made on a free-play branch (no server involved). */

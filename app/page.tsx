@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { changeMap } from '@/web/puzzle-transition';
+import { moveTo, routeOf } from '@/web/router';
 import {
   afterTableTurn,
   changeTable,
@@ -62,7 +63,8 @@ import type { MoveStyle } from '@/lib/motion';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   updateFeedback,
-  boardSignature,
+  gameStep,
+  roomFrame,
   branchFeedback,
   effectDuration,
   endingKey,
@@ -268,6 +270,7 @@ function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
     };
   return { tab: 'home', detail: null };
 }
+let mapModule: typeof import('./map-ui') | undefined;
 const currentRoom = () =>
   new URLSearchParams(location.search).get('room') || '';
 
@@ -418,7 +421,15 @@ export default function Home({
     if (!roomId && !leisure) return;
     return afterTableTurn(unlockSound);
   }, [roomId, leisure, unlockSound]);
-  useEffect(() => stopTableTurn, []);
+  // Leaving the lobby ends its turn, unless the lobby leaves through it: the
+  // AI setup dialog turning into the game's table (web/club.tsx).
+  useEffect(
+    () => () => {
+      if (document.documentElement.dataset.tableView !== 'table')
+        stopTableTurn();
+    },
+    [],
+  );
   function playSound(
     kind: SoundKind,
     delay = 0,
@@ -444,7 +455,10 @@ export default function Home({
       setMessage(note('msg.restored'));
     } else setMessage((m) => (m?.connection ? null : m));
     if (prev?.id === r.id && prev.version !== r.version) {
-      const feedback = r.leisure ? null : updateFeedback(prev, r);
+      // What this snapshot brings, worked out once for the sounds, the stamp and the
+      // piece in hand. Chat, renaming and offers also advance the version.
+      const step = gameStep(roomFrame(prev), roomFrame(r));
+      const feedback = r.leisure ? null : updateFeedback(prev, r, step);
       if (feedback)
         feedbackSounds(
           endSounds(feedback.sounds, viewModeRef.current === 'live'),
@@ -465,19 +479,16 @@ export default function Home({
       if (feedback?.reset) setBoardEffect(null);
       if (feedback?.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
-      // Chat, renaming and offers also advance the version. Only a changed
-      // position or seat should put down the piece the player is holding.
+      // Only a changed position or seat puts down the piece the player is holding.
       if (
-        prev.round !== r.round ||
+        step.kind === 'new' ||
+        step.ended ||
         prev.you !== r.you ||
-        (!prev.result && r.result) ||
-        (viewModeRef.current === 'live' &&
-          (prev.turn !== r.turn ||
-            boardSignature(prev.board) !== boardSignature(r.board)))
+        (viewModeRef.current === 'live' && step.kind !== 'same')
       )
         setSelected(null);
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
-      if (prev.round !== r.round) {
+      if (step.kind === 'new') {
         setReview(null);
         setAnalysis(null);
         orientationRoom.current = '';
@@ -858,7 +869,10 @@ export default function Home({
   }
   const growth = useGrowthPanel(!roomId);
   const [{ tab, detail }, setTab] = useClubPages(clubPage);
-  const [mapUi, setMapUi] = useState<typeof import('./map-ui') | null>();
+  // Drawn at once when it is already here: a level shrinks back into its disc.
+  const [mapUi, setMapUi] = useState<
+    typeof import('./map-ui') | null | undefined
+  >(() => mapModule);
   const needMap = !roomId && (tab === 'home' || tab === 'map');
   useEffect(() => {
     // Keep both entries manual, including on a later forward/back. Otherwise
@@ -867,7 +881,10 @@ export default function Home({
   }, [needMap]);
   useEffect(() => {
     if (needMap && mapUi === undefined)
-      void import('./map-ui').then(setMapUi, () => setMapUi(null));
+      void import('./map-ui').then(
+        (loaded) => setMapUi((mapModule = loaded)),
+        () => setMapUi(null),
+      );
   }, [needMap, mapUi]);
   const [intro, setIntro] = useState(!returning && tab === 'home' && !roomId);
   if (intro && (tab !== 'home' || roomId || opening || leisure))
@@ -893,12 +910,8 @@ export default function Home({
     // The local table handles Back itself to confirm an unfinished game.
     if (roomId || leisure) return;
     cancelCreation();
-    // The parent owns the daily board's history and transition.
-    if (
-      location.pathname === '/ai/' &&
-      new URLSearchParams(location.search).has('daily')
-    )
-      return;
+    // The other screens (the daily board, a page of /ai/) are web/club.tsx's.
+    if (routeOf(location) !== 'home') return;
     const mode = history.state?.leisure;
     if (mode === 'flip' || mode === 'hidden') setLeisure(mode);
     const next = clubPage();
@@ -925,7 +938,7 @@ export default function Home({
   }, [follow]);
   function openMap() {
     if (location.pathname === '/ai/') return;
-    history.pushState(null, '', '/ai/?endgames');
+    moveTo(new URL('/ai/?endgames', location.href));
     follow();
   }
   function openTab(next: ClubTab, view: ClubDetail | null = null) {

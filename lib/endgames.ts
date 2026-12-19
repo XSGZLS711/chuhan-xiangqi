@@ -63,13 +63,6 @@ export function loadEndgames(): Promise<readonly Endgame[]> {
 }
 /** The library once it has arrived, so a screen opened later draws it at once. */
 export const loadedEndgames = () => loaded;
-/** The library another page of this visit already read, handed over so that a level opened
- * from the lobby draws in its very first frame. */
-export function seedEndgames(list: readonly Endgame[]) {
-  if (loaded) return;
-  loaded = list;
-  library = Promise.resolve(list);
-}
 /** The level an id stands for now: itself, or for a retired one the level in its place. */
 export const levelId = (id: string) => RETIRED[id] ?? id;
 export const findEndgame = (list: readonly Endgame[], id: string | null) =>
@@ -261,6 +254,17 @@ export function nextLevel(
   const at = list.findIndex((puzzle) => puzzle.id === id);
   const next = list[at + 1];
   return at >= 0 && next && next.set === list[at].set ? next : null;
+}
+
+// Passes this tab could not store (a blocked or full browser store). The tab
+// keeps them, for the level that played them and for the map it returns to.
+const unsavedPasses = new Map<string, Stars>();
+export function keepUnsaved(id: string, stars: Stars) {
+  if ((unsavedPasses.get(id) ?? 0) < stars) unsavedPasses.set(id, stars);
+  return new Map(unsavedPasses);
+}
+export function unsavedStars(): ReadonlyMap<string, Stars> {
+  return new Map(unsavedPasses);
 }
 
 // The best stars of each passed level, kept like the solved list. A level in
@@ -606,6 +610,61 @@ export function applyProgress(
   writeMeta(storage, meta);
 }
 
+// The try being played: the level, both sides' moves and the help it has had. A phone puts a
+// page away while its app is out of sight and loads it again on the way back; the level then
+// goes on from here instead of from its first position (`leftAttempt` in
+// components/ai-game.tsx). Only this browser keeps it, and only the newest one.
+export const ATTEMPT_KEY = 'chuhan-endgames-attempt';
+export type LevelAttempt = {
+  id: string;
+  /** Every move so far as its two squares, red's and the AI's alike. */
+  moves: [number, number][];
+  hint: boolean;
+  answer: boolean;
+  /** The game's id in 最近对局, so that a pass saved a second time replaces itself. */
+  game: string;
+  /** `trainingSession` as it was: a try is not handed past a sign-out. */
+  session: string | null;
+};
+export function saveAttempt(
+  storage: Pick<Storage, 'setItem'> | null,
+  attempt: LevelAttempt,
+) {
+  writeObject(storage, ATTEMPT_KEY, attempt);
+}
+const isSquare = (n: unknown) =>
+  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 90;
+/** The try left on level `id` in this `session`, if that is the one kept. */
+export function readAttempt(
+  storage: Pick<Storage, 'getItem'> | null,
+  id: string,
+  session: string | null,
+): LevelAttempt | null {
+  const raw = readObject(storage, ATTEMPT_KEY);
+  const moves: unknown = raw.moves;
+  if (
+    raw.id !== id ||
+    (raw.session ?? null) !== session ||
+    typeof raw.game !== 'string' ||
+    !/^[\w-]{1,64}$/.test(raw.game) ||
+    !Array.isArray(moves) ||
+    moves.length > 400 ||
+    !moves.every(
+      (move) =>
+        Array.isArray(move) && move.length === 2 && move.every(isSquare),
+    )
+  )
+    return null;
+  return {
+    id,
+    moves: moves as [number, number][],
+    hint: raw.hint === true,
+    answer: raw.answer === true,
+    game: raw.game,
+    session,
+  };
+}
+
 /** Signing out: the progress, which the account keeps, leaves this browser, so whoever signs in
  * here next neither sees it nor gets it merged into their own account. */
 export function forgetEndgameProgress(
@@ -619,6 +678,7 @@ export function forgetEndgameProgress(
     COOLING_KEY,
     LIKED_KEY,
     LAST_KEY,
+    ATTEMPT_KEY,
     SYNC_KEY,
   ])
     try {
