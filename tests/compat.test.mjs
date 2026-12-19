@@ -197,10 +197,10 @@ try {
   // A file that fails once: a tab opened before a deploy asks for the old build's dictionary,
   // a poor line drops an old browser's polyfills. Either way the page loads again once and
   // then works (lib/use-locale.ts, web/ready.ts).
-  // The polyfills are asked for twice per load (the head's preload, then the import).
-  for (const [name, file, old, drops] of [
-    ['发布后旧标签页切换到越南语', /\/assets\/vi-/, false, 1],
-    ['老浏览器补丁第一次没下载下来', /\/assets\/legacy-polyfills-/, true, 2],
+  // Every request for the file fails while the first document is open.
+  for (const [name, file, old] of [
+    ['发布后旧标签页切换到越南语', /\/assets\/vi-/, false],
+    ['老浏览器补丁第一次没下载下来', /\/assets\/legacy-polyfills-/, true],
   ]) {
     const context = await browser.newContext({
       viewport: VIEWPORT,
@@ -211,12 +211,14 @@ try {
     if (old) await page.addInitScript(oldBrowser);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    let loads = 0;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) loads++;
+    });
     let failed = 0;
     await context.route(file, (route) =>
-      failed++ < drops ? route.abort() : route.continue(),
+      loads < 2 ? (failed++, route.abort()) : route.continue(),
     );
-    let loads = 0;
-    page.on('load', () => loads++);
     await page.goto(base + '/', { waitUntil: 'networkidle' });
     if (!old) {
       await page.locator('.locale-menu summary').click();
@@ -237,7 +239,7 @@ try {
       .catch(() => false);
     check(
       `${name}：重新载入一次后正常`,
-      opened && failed > drops && loads === 2 && !errors.length,
+      opened && failed > 0 && loads === 2 && !errors.length,
       `失败请求 ${failed} 次，载入 ${loads} 次，${errors.join('；') || '无报错'}`,
     );
     await context.close();
