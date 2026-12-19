@@ -927,6 +927,41 @@ try {
     await context.close();
   }
 
+  // ── 返回 to the page the player came from goes back in history ──
+  // Loading the lobby afresh from a level's map took twice as long as going
+  // back from the lobby's own map; going back lets a phone restore it from
+  // its back-forward cache, and the history does not grow.
+  {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.goto(base + '/');
+    await page.locator('.club-nav').waitFor();
+    await page.evaluate(() => location.assign('/ai/?endgames'));
+    await page.locator('.endgame-node').first().waitFor();
+    const before = await page.evaluate(() => history.length);
+    await page.locator('.game-top-back').tap();
+    await page.locator('.club-nav').waitFor();
+    const after = await page.evaluate(() => ({
+      length: history.length,
+      type: performance.getEntriesByType('navigation')[0]?.type,
+      path: location.pathname + location.search,
+    }));
+    check(
+      '人机页的地图点返回回到来时的棋社：走后退，不新开一页',
+      after.length === before &&
+        after.path === '/' &&
+        after.type === 'back_forward',
+      JSON.stringify({ before, ...after }),
+    );
+    await context.close();
+  }
+
   // ── A page arriving through a view transition keeps the height of the page it left ──
   // Chrome on Android lays the arriving page out a bar taller while the
   // transition runs and fits it to the screen afterwards, so the lobby jumped

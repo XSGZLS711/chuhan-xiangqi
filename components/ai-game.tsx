@@ -117,7 +117,7 @@ import {
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
-import { aiTableReady, changeCard } from '@/web/puzzle-transition';
+import { aiTableReady, changeCard, leaveFor } from '@/web/puzzle-transition';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -290,7 +290,7 @@ export default function AiGame({
   hosted?: { leave: (to: string) => void; hold: (held: boolean) => void };
 }) {
   const goHome = (to: string) =>
-    hosted ? hosted.leave(to) : window.location.assign('..' + to);
+    hosted ? hosted.leave(to) : leaveFor('..' + to);
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -1114,7 +1114,7 @@ export default function AiGame({
   function closeSetup() {
     if (editor.choosing) window.history.back();
     else if (started) setSetup(false);
-    else window.location.assign('../');
+    else leaveFor('../');
   }
   function start() {
     if (editor.choosing || (editor.draft && imported)) {
@@ -1618,7 +1618,7 @@ export default function AiGame({
   /** The map, at this level. */
   function puzzleMap() {
     if (dailyEntry) return dailyEntry.back();
-    if (daily !== null) return window.location.assign('../');
+    if (daily !== null) return leaveFor('../');
     if (mateDrill && !mateDrill.fromMap && puzzle)
       return goHome('/?practice=mates&' + mateQuery(puzzle, mateDrill.band));
     const back = () => {

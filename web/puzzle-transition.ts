@@ -135,6 +135,61 @@ function changePuzzle(
   return transition.finished.then(finish, finish);
 }
 
+type HistoryEntry = {
+  url: string | null;
+  index: number;
+  sameDocument: boolean;
+};
+type Navigation = {
+  currentEntry: HistoryEntry | null;
+  entries(): HistoryEntry[];
+};
+/** A link back to the page the player has just come from goes back in
+ * history instead, so the browser can show that page again from its
+ * back-forward cache rather than load and draw it afresh: from a level's
+ * map, the lobby took twice as long to come back as from the lobby's own. */
+export function returnTo(href: string) {
+  const nav = (window as Window & { navigation?: Navigation }).navigation;
+  const current = nav?.currentEntry;
+  if (!nav || !current || current.index < 1) return false;
+  const previous = nav.entries()[current.index - 1];
+  if (
+    !previous ||
+    previous.sameDocument ||
+    previous.url !== new URL(href, location.href).href
+  )
+    return false;
+  history.back();
+  return true;
+}
+/** Leave for another page, going back to it if it is the previous one. */
+export function leaveFor(href: string) {
+  if (!returnTo(href)) location.assign(href);
+}
+/** The same for the links on this page that a click follows. */
+export function returnByLinks() {
+  document.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !(event.target instanceof Element)
+    )
+      return;
+    const link = event.target.closest('a[href]');
+    if (
+      link instanceof HTMLAnchorElement &&
+      (!link.target || link.target === '_self') &&
+      !link.hasAttribute('download') &&
+      returnTo(link.href)
+    )
+      event.preventDefault();
+  });
+}
+
 /** Drop a pending card change: its page is no longer the one to show. */
 export function skipPuzzle() {
   if (!moving) return;
