@@ -57,6 +57,7 @@ import {
 } from '@/lib/review';
 import { explainMove, type Commentary } from '@/lib/explain';
 import { historyMoveText } from '@/lib/notation';
+import { navigate } from '@/web/router';
 import {
   legalMove,
   legalTargets,
@@ -436,7 +437,7 @@ export default function ReviewScreen({
         onClick={() => {
           if (!next) return onExit();
           const url = `?game=${encodeURIComponent(next.game.id)}&back=book&drill=${next.ply}`;
-          if (next.game.id !== game.id) return window.location.replace(url);
+          if (next.game.id !== game.id) return navigate(url, { replace: true });
           window.history.replaceState(window.history.state, '', url);
           startDrill(next.ply);
         }}

@@ -189,7 +189,8 @@ export default defineConfig({
   css: { postcss: { plugins: [tailwindcss()] } },
   resolve: { alias: { '@': projectRoot } },
   environments: {
-    // Two HTML pages (friends, AI). The Worker environment has its own entry.
+    // Two HTML pages, / and /ai/, with one program (web/start.tsx): each only
+    // preloads the screen it opens on. The Worker environment has its own entry.
     client: {
       build: {
         target: BROWSER_TARGETS,

@@ -1,4 +1,4 @@
-/* oxlint-disable next/no-html-link-for-pages -- Open the isolated AI page for play. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import { useState } from 'react';
 import {
   ArrowRight,
