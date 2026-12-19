@@ -514,7 +514,7 @@
   min-height: 40px;
 }
 .chat-sheet .quick-chat [data-slot='tabs-content'] {
-  flex: 0 1 clamp(140px, 24dvh, 210px);
+  flex: 0 1 clamp(140px, var(--page-height) * 0.24, 210px);
   min-height: 84px;
   overflow-y: auto;
 }
@@ -580,7 +580,7 @@
 }
 .phrase-menu {
   min-width: 220px;
-  max-height: min(60dvh, 420px);
+  max-height: min(var(--page-height) * 0.6, 420px);
 }
 
 /* The room in one quiet line: how you play, start over, invite. A big invite button only
@@ -1048,8 +1048,7 @@ html:not(:lang(zh)) .in-room .ready-stamp {
   gap: 12px;
   width: min(89%, 355px);
   max-width: 100%;
-  max-height: 90vh;
-  max-height: 90dvh;
+  max-height: calc(var(--page-height) * 0.9);
   overflow-y: auto;
   background: #262b26;
   color: #efe5cd;

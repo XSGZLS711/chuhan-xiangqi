@@ -4,8 +4,11 @@
 // before the page runs (WeakRef, which Base UI's dialogs use, among them), and the lobby's 建房,
 // 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. A slow line: on a
 // first visit at 1.2 Mbps the AI room's engine must be ready before its 20 s run out, which it
-// was not while the xiangqi network downloaded alongside it.
-import { spawn } from 'node:child_process';
+// was not while the xiangqi network downloaded alongside it. One window height: Chrome 80 drops
+// a dvh declaration, and 100dvh disagreed with var(--page-height) whenever web/viewport.ts sets it
+// (the keyboard open, a page transition holding the height), so no sheet uses viewport units.
+import { spawn, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { chromium } from 'playwright';
 
@@ -86,6 +89,42 @@ function oldBrowser() {
 
 const VIEWPORT = { width: 390, height: 844 };
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
+
+// ── One window height: --page-height is the only source (.stylelintrc.json) ──
+{
+  const lint = spawnSync(
+    'npx',
+    ['stylelint', 'app/**/*.css', '--formatter', 'unix'],
+    { encoding: 'utf8' },
+  );
+  const sources =
+    lint.status === 0
+      ? []
+      : `${lint.stdout}${lint.stderr}`
+          .split('\n')
+          .filter((line) => /\.css:\d+:\d+: /.test(line))
+          .map((line) => line.split(': ')[0].replace(`${process.cwd()}/`, ''));
+  if (lint.status !== 0 && !sources.length)
+    sources.push(`stylelint ${lint.status}`);
+  // The built sheets also hold the utility classes the components use.
+  const units = /(?<![\w.#%-])[\d.]+(?:[dsl]?v[hb]|vmin|vmax)\b/g;
+  const built = readdirSync('dist/client/assets')
+    .filter((name) => name.endsWith('.css'))
+    .flatMap((name) =>
+      (
+        readFileSync(`dist/client/assets/${name}`, 'utf8')
+          .replace(/url\([^)]*\)/g, '')
+          .replace(/--page-height:100d?vh/g, '')
+          .replace(/@supports \(height:100dvh\)/g, '')
+          .match(units) ?? []
+      ).map((unit) => `${name} ${unit}`),
+    );
+  check(
+    '样式里的屏幕高度只来自 --page-height（不直接写 vh/dvh/svh）',
+    !sources.length && !built.length,
+    [...sources, ...built].join('，'),
+  );
+}
 
 let server, browser;
 try {
@@ -932,9 +971,14 @@ try {
   // transition runs and fits it to the screen afterwards, so the lobby jumped
   // on the way back from the map. Hand over a shorter resting height than this
   // window has, so the held value can be told apart from the browser's own.
-  {
+  // Beside the board on a landscape tablet, the AI table once took its height
+  // from 100dvh and so ignored the height held for it.
+  for (const { device, viewport, map } of [
+    { device: '手机', viewport: VIEWPORT, map: true },
+    { device: '横屏平板', viewport: { width: 1180, height: 820 }, map: false },
+  ]) {
     const context = await browser.newContext({
-      viewport: VIEWPORT,
+      viewport,
       locale: 'zh-CN',
       hasTouch: true,
       isMobile: true,
@@ -958,45 +1002,53 @@ try {
             document.querySelector('main.app-shell')?.getBoundingClientRect()
               .height ?? 0,
           );
-        window.heldHeight = event.viewTransition?.ready
-          .then(async () => {
-            // The AI table started from the lobby's dialog renders without
-            // waiting for the snapshot, so on a slow machine it can still be
-            // on its way: take the first frame it is drawn in.
-            let done = false;
-            void event.viewTransition.finished.finally(() => (done = true));
-            while (!shell() && !done)
-              await new Promise((resolve) => requestAnimationFrame(resolve));
-            const during = [height(), shell()];
-            await event.viewTransition.finished;
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            return { during, after: [height(), shell()] };
-          })
-          .catch(() => null);
+        window.heldHeight =
+          event.viewTransition?.ready
+            .then(async () => {
+              // The AI table started from the lobby's dialog renders without
+              // waiting for the snapshot, so on a slow machine it can still be
+              // on its way: take the first frame it is drawn in.
+              let done = false;
+              void event.viewTransition.finished.finally(() => (done = true));
+              while (!shell() && !done)
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+              const during = [height(), shell()];
+              await event.viewTransition.finished;
+              await new Promise((resolve) => setTimeout(resolve, 100));
+              return { during, after: [height(), shell()] };
+            })
+            .catch(() => null) ?? null;
       });
     });
-    await page.goto(base + '/ai/?endgames');
-    await page.locator('.endgame-node').first().waitFor();
-    await page.locator('.game-top-back').tap();
+    if (map) {
+      await page.goto(base + '/ai/?endgames');
+      await page.locator('.endgame-node').first().waitFor();
+      await page.locator('.game-top-back').tap();
+    } else await page.goto(base + '/');
     await page.locator('.club-nav').waitFor();
-    const rest = VIEWPORT.height - 40;
+    const rest = viewport.height - 40;
     const kept = (held) =>
       !!held &&
       held.during[0] === `${rest}px` &&
       held.during[1] === rest &&
       held.after[0] !== `${rest}px` &&
-      held.after[1] === VIEWPORT.height;
-    const home = await page.evaluate(() => window.heldHeight);
+      held.after[1] === viewport.height;
+    // The new page can draw its first board before its pagereveal event.
+    const heldHeight = async () => {
+      await page.waitForFunction(() => window.heldHeight !== undefined);
+      return page.evaluate(() => window.heldHeight);
+    };
+    const home = map ? await heldHeight() : undefined;
     await page.locator('.lobby-mode-ai').tap();
     await page
       .locator(DIALOG)
       .getByRole('button', { name: '开始对弈' })
       .tap({ timeout: 30000 });
     await page.locator('.ai-room .chess-board').waitFor();
-    const table = await page.evaluate(() => window.heldHeight);
+    const table = await heldHeight();
     check(
-      '跨页转场期间新页面沿用上一页的高度，转场结束后交还给浏览器（地图回棋社、棋社进人机对局）',
-      kept(home) && kept(table),
+      `${device}跨页转场期间新页面沿用上一页的高度，转场结束后交还给浏览器（${map ? '地图回棋社、' : ''}棋社进人机对局）`,
+      (!map || kept(home)) && kept(table),
       JSON.stringify({ home, table }),
     );
     await context.close();

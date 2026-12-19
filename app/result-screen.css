@@ -61,7 +61,7 @@
   }
   .result-sheet {
     width: min(440px, calc(100% - 32px));
-    height: min(860px, calc(100dvh - 32px));
+    height: min(860px, calc(var(--page-height) - 32px));
     padding: 12px 16px 16px;
     border-radius: 20px;
   }
@@ -437,7 +437,7 @@ html:not(:lang(zh)) .result-tally p {
        keeps its 360px. */
     --sheet-h: min(
       680px,
-      calc(100dvh - 48px),
+      calc(var(--page-height) - 48px),
       calc((100vw - 480px) / 0.9 + 48px)
     );
     --board-w: calc((var(--sheet-h) - 48px) * 0.9);

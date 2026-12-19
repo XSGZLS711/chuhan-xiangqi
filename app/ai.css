@@ -656,11 +656,11 @@
 }
 
 [data-slot='dialog-content'].seat-analysis {
-  top: max(92px, min(18svh, 166px));
+  top: max(92px, min(var(--page-height) * 0.18, 166px));
   left: auto;
   right: max(14px, calc((100vw - 650px) / 2));
   width: min(78vw, 338px);
-  max-height: 65svh;
+  max-height: calc(var(--page-height) * 0.65);
   overflow: auto;
   translate: 0 0;
   background: linear-gradient(140deg, #333930, #242923);

@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "unit-disallowed-list": [
+      ["vh", "dvh", "svh", "lvh", "vb", "dvb", "svb", "lvb", "vmin", "vmax"],
+      {
+        "message": "Use var(--page-height) for the window's height (set by web/viewport.ts), not \"%s\": the two disagree while the keyboard is open or a page transition holds the height."
+      }
+    ]
+  }
+}
