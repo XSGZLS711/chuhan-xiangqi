@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { showDeparture } from '@/web/club-motion';
+import { navigate } from '@/web/router';
 import { Bot } from 'lucide-react';
 import {
   aiLaunch,
@@ -31,7 +32,7 @@ export function LobbyAiSetup() {
         onClick={(event) => {
           showDeparture(event.currentTarget);
           saveAiSetup(trainingStorage(), settings);
-          window.location.assign('./ai/' + aiLaunch(settings));
+          navigate('/ai/' + aiLaunch(settings), { table: true });
         }}
       >
         <Bot size={18} />

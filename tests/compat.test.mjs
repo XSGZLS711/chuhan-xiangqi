@@ -647,8 +647,9 @@ try {
     await page.close();
   }
 
-  // Starting in the lobby crosses into the isolated document exactly once.
-  // Even without the stored preference, the AI must play first for black.
+  // Starting in the lobby stays in the same document (web/club.tsx). The
+  // game comes from the address alone: without the stored preference, the AI
+  // must still play first for black.
   {
     const context = await browser.newContext({
       viewport: VIEWPORT,
@@ -656,14 +657,19 @@ try {
     });
     const page = await context.newPage();
     await page.addInitScript(oldBrowser);
-    await page.addInitScript(() => {
-      if (location.pathname === '/ai/')
-        localStorage.removeItem('chuhan-ai-setup');
-    });
     await page.goto(base + '/');
     await page.locator('.lobby-mode-ai').click();
     await page.locator('.ai-dialog .ai-choice-row button').nth(1).click();
     await page.getByRole('slider').press('Home');
+    await page.evaluate(() => {
+      window.sameDocument = true;
+      localStorage.removeItem('chuhan-ai-setup');
+      const proto = Storage.prototype;
+      const set = Object.getOwnPropertyDescriptor(proto, 'setItem').value;
+      proto.setItem = function (key, value) {
+        if (key !== 'chuhan-ai-setup') Reflect.apply(set, this, [key, value]);
+      };
+    });
     await page.locator('.ai-dialog .primary-button').click();
     await page
       .locator('.ai-room.in-room .intersection.last-to')
@@ -675,7 +681,10 @@ try {
           '小白' &&
         !(await page.locator('.ai-setup').count()) &&
         (await page.evaluate(
-          () => crossOriginIsolated && !localStorage.getItem('chuhan-ai-setup'),
+          () =>
+            window.sameDocument &&
+            crossOriginIsolated &&
+            !localStorage.getItem('chuhan-ai-setup'),
         )),
     );
     await context.close();
@@ -1085,7 +1094,7 @@ try {
     const library = '**/assets/endgames-*.js';
     await page.route(library, (route) => route.fulfill({ status: 404 }));
     await page.goto(base + '/ai/?daily');
-    const retry = page.locator('.puzzle-loading button');
+    const retry = page.locator('.puzzle-loading .secondary-button');
     await retry.waitFor();
     await page.unroute(library);
     await retry.click();
@@ -1097,13 +1106,12 @@ try {
     await context.close();
   }
 
-  // ── A page arriving through a view transition keeps the height of the page it left ──
-  // Chrome on Android lays the arriving page out a bar taller while the
-  // transition runs and fits it to the screen afterwards, so the lobby jumped
-  // on the way back from the map. Hand over a shorter resting height than this
-  // window has, so the held value can be told apart from the browser's own.
+  // ── The map, the lobby and the AI table are one document ──
+  // A page arriving through a cross-document transition used to be laid out a
+  // bar taller on Chrome for Android, then jump. Between these screens there
+  // is no document change any more: each turn keeps the window's height.
   // Beside the board on a landscape tablet, the AI table once took its height
-  // from 100dvh and so ignored the height held for it.
+  // from 100dvh and so ignored the page's height.
   for (const { device, viewport, map } of [
     { device: '手机', viewport: VIEWPORT, map: true },
     { device: '横屏平板', viewport: { width: 1180, height: 820 }, map: false },
@@ -1117,70 +1125,62 @@ try {
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
-      const proto = Storage.prototype;
-      const set = Object.getOwnPropertyDescriptor(proto, 'setItem').value;
-      proto.setItem = function (key, value) {
-        if (key === 'chuhan-page-height')
-          value = value.replace(/ [\d.]+$/, (h) => ` ${Number(h) - 40}`);
-        return Reflect.apply(set, this, [key, value]);
-      };
+      window.turns = [];
+      window.revealed = 0;
       addEventListener('pagereveal', (event) => {
-        const height = () =>
-          document.documentElement.style.getPropertyValue('--page-height');
-        // The lobby, or the AI table, which measures the window itself.
-        const shell = () =>
-          Math.round(
-            document.querySelector('main.app-shell')?.getBoundingClientRect()
-              .height ?? 0,
-          );
-        window.heldHeight =
-          event.viewTransition?.ready
-            .then(async () => {
-              // The AI table started from the lobby's dialog renders without
-              // waiting for the snapshot, so on a slow machine it can still be
-              // on its way: take the first frame it is drawn in.
-              let done = false;
-              void event.viewTransition.finished.finally(() => (done = true));
-              while (!shell() && !done)
-                await new Promise((resolve) => requestAnimationFrame(resolve));
-              const during = [height(), shell()];
-              await event.viewTransition.finished;
-              await new Promise((resolve) => setTimeout(resolve, 100));
-              return { during, after: [height(), shell()] };
-            })
-            .catch(() => null) ?? null;
+        if (event.viewTransition) window.revealed++;
       });
+      const start = document.startViewTransition.bind(document);
+      // The lobby, or the AI table, which measures the window itself.
+      const shell = () =>
+        Math.round(
+          document.querySelector('main.app-shell')?.getBoundingClientRect()
+            .height ?? 0,
+        );
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        window.turns.push(
+          transition.ready
+            .then(async () => {
+              const during = shell();
+              await transition.finished;
+              await new Promise((resolve) => setTimeout(resolve, 100));
+              return [during, shell()];
+            })
+            .catch(() => null),
+        );
+        return transition;
+      };
     });
     if (map) {
       await page.goto(base + '/ai/?endgames');
       await page.locator('.endgame-node').first().waitFor();
+      await page.evaluate(() => (window.sameDocument = true));
       await page.locator('.game-top-back').tap();
-    } else await page.goto(base + '/');
+    } else {
+      await page.goto(base + '/');
+      await page.evaluate(() => (window.sameDocument = true));
+    }
     await page.locator('.club-nav').waitFor();
-    const rest = viewport.height - 40;
-    const kept = (held) =>
-      !!held &&
-      held.during[0] === `${rest}px` &&
-      held.during[1] === rest &&
-      held.after[0] !== `${rest}px` &&
-      held.after[1] === viewport.height;
-    // The new page can draw its first board before its pagereveal event.
-    const heldHeight = async () => {
-      await page.waitForFunction(() => window.heldHeight !== undefined);
-      return page.evaluate(() => window.heldHeight);
-    };
-    const home = map ? await heldHeight() : undefined;
     await page.locator('.lobby-mode-ai').tap();
     await page
       .locator(DIALOG)
       .getByRole('button', { name: '开始对弈' })
       .tap({ timeout: 30000 });
     await page.locator('.ai-room .chess-board').waitFor();
-    const table = await heldHeight();
+    const heights = await page.evaluate(async () => [
+      window.sameDocument && !window.revealed,
+      await Promise.all(window.turns),
+    ]);
     check(
-      `${device}跨页转场期间新页面沿用上一页的高度，转场结束后交还给浏览器（${map ? '地图回棋社、' : ''}棋社进人机对局）`,
-      (!map || kept(home)) && kept(table),
-      JSON.stringify({ home, table }),
+      `${device}${map ? '地图回棋社、' : ''}棋社进人机对局都不换网页，转场中和转场后都是窗口高度`,
+      heights[0] &&
+        heights[1].length >= (map ? 2 : 1) &&
+        heights[1].every(
+          (turn) =>
+            !!turn && turn.every((height) => height === viewport.height),
+        ),
+      JSON.stringify(heights),
     );
     await context.close();
   }

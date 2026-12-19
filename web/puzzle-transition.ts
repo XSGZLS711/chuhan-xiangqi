@@ -167,8 +167,11 @@ function lobby(href?: string | null) {
   );
 }
 
-// Only the lobby's AI setup enters a new document with an active table turn.
+// Only the lobby's AI setup enters the game with an active table turn.
 export let aiTableReady: Promise<void> | undefined;
+export function setAiTableReady(ready: Promise<void> | undefined) {
+  aiTableReady = ready;
+}
 
 export function puzzleTransitions(page: 'home' | 'ai') {
   if (!('onpageswap' in window && 'onpagereveal' in window)) return false;

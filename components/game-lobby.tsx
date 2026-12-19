@@ -1,5 +1,5 @@
 'use client';
-/* oxlint-disable next/no-html-link-for-pages -- Keep real links for new tabs and browsers without isolation. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import { Fragment, useState, useEffect, useRef, type MouseEvent } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useLocale } from '@/lib/use-locale';
@@ -13,6 +13,7 @@ import {
   loadEndgames,
   readLast,
   readStars,
+  unsavedStars,
   type Endgame,
 } from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
@@ -24,6 +25,7 @@ import type { Side } from '@/lib/xiangqi';
 import { useTrainingDay } from '@/lib/use-training-day';
 import { Fan, Chip, Mountains, Coins, Spark } from './lobby-art';
 import { showDeparture } from '@/web/club-motion';
+import { backTo, navigate } from '@/web/router';
 import { usePuzzleTitle } from './puzzle-title';
 
 /** How long the generals keep moving with nobody touching the page. */
@@ -343,7 +345,7 @@ export function LobbyMap({
         },
         { once: true },
       );
-      history.back();
+      backTo('/');
     });
   if (!ui)
     return (
@@ -366,11 +368,20 @@ export function LobbyMap({
     );
   return (
     <ui.EndgameList
+      unsaved={unsavedStars()}
       onBack={back}
       onPick={(puzzle) => {
-        // As on the AI page, the chosen level takes the map's history entry.
+        // The chosen level takes the map's history entry, its disc growing
+        // into the board.
         if (!leaving.current && location.pathname === '/ai/')
-          location.replace('/ai/?endgame=' + encodeURIComponent(puzzle.id));
+          navigate('/ai/?endgame=' + encodeURIComponent(puzzle.id), {
+            replace: true,
+            kind: 'level',
+            card: () =>
+              document.querySelector(
+                `[data-level="${CSS.escape(puzzle.id)}"] .endgame-disc`,
+              ),
+          });
       }}
     />
   );

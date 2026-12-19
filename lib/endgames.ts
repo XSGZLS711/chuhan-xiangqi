@@ -263,6 +263,17 @@ export function nextLevel(
   return at >= 0 && next && next.set === list[at].set ? next : null;
 }
 
+// Passes this tab could not store (a blocked or full browser store). The tab
+// keeps them, for the level that played them and for the map it returns to.
+const unsavedPasses = new Map<string, Stars>();
+export function keepUnsaved(id: string, stars: Stars) {
+  if ((unsavedPasses.get(id) ?? 0) < stars) unsavedPasses.set(id, stars);
+  return new Map(unsavedPasses);
+}
+export function unsavedStars(): ReadonlyMap<string, Stars> {
+  return new Map(unsavedPasses);
+}
+
 // The best stars of each passed level, kept like the solved list. A level in
 // the solved list without stars was solved before stars were given: it counts as three.
 export const STARS_KEY = 'chuhan-endgames-stars';

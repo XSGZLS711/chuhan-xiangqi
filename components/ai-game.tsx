@@ -1,5 +1,5 @@
 'use client';
-/* oxlint-disable next/no-html-link-for-pages -- AI isolation requires full document navigation; this component is also a standalone Pages entry. */
+/* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import {
   useEffect,
   useLayoutEffect,
@@ -118,6 +118,7 @@ import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
 import { aiTableReady, changeCard } from '@/web/puzzle-transition';
+import { navigate as goTo } from '@/web/router';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   branchFeedback,
@@ -200,6 +201,8 @@ import {
   saveLast,
   savePass,
   starsFor,
+  keepUnsaved,
+  unsavedStars,
   toggleLiked,
   type Cooling,
   type Endgame,
@@ -285,9 +288,15 @@ export default function AiGame({
   hosted,
 }: {
   dailyEntry?: { library: readonly Endgame[]; back: () => void };
-  /** Shown inside the lobby document, which takes the way back there and
-   * leaves history to the editor while it holds entries of its own. */
-  hosted?: { leave: (to: string) => void; hold: (held: boolean) => void };
+  /** Shown as a screen of the site (web/club.tsx), which takes the way back
+   * to the lobby and leaves history to the editor while it holds entries of
+   * its own. `restored`: loaded again in place or by a step through history,
+   * so a level goes on from where it was. */
+  hosted?: {
+    leave: (to: string) => void;
+    hold: (held: boolean) => void;
+    restored: boolean;
+  };
 }) {
   const goHome = (to: string) =>
     hosted ? hosted.leave(to) : window.location.assign('..' + to);
@@ -384,9 +393,8 @@ export default function AiGame({
   /** Help seen on this level before, until other levels are passed (`saveHelp`). */
   const [cooling, setCooling] = useState<Cooling | null>(null);
   const [priorBest, setPriorBest] = useState<Stars | null>(null);
-  const [unsaved, setUnsaved] = useState<ReadonlyMap<string, Stars>>(
-    () => new Map(),
-  );
+  const [unsaved, setUnsaved] =
+    useState<ReadonlyMap<string, Stars>>(unsavedStars);
   const inTraining = !!archiveId || !!puzzle || listing || levelPending;
   useEffect(() => {
     if (inTraining) return watchTrainingSession(drillSession);
@@ -714,9 +722,7 @@ export default function AiGame({
     if ((passed.get(puzzle.id) ?? 0) < puzzleStars) {
       passed.set(puzzle.id, puzzleStars);
       // Keep this tab playable even if the browser rejected the write.
-      queueMicrotask(() =>
-        setUnsaved((earlier) => new Map(earlier).set(puzzle.id, puzzleStars)),
-      );
+      queueMicrotask(() => setUnsaved(keepUnsaved(puzzle.id, puzzleStars)));
     }
     // The lobby's 继续 goes on to the next level once this one is passed; the level's end,
     // which opens a second later, shows the pass.
@@ -1115,7 +1121,7 @@ export default function AiGame({
   function closeSetup() {
     if (editor.choosing) window.history.back();
     else if (started) setSetup(false);
-    else window.location.assign('../');
+    else goHome('/');
   }
   function start() {
     if (editor.choosing || (editor.draft && imported)) {
@@ -1336,7 +1342,8 @@ export default function AiGame({
       if (!found) setListing(true);
       else if (day !== null) startPuzzle(found, day);
       else if (mateId === null) {
-        if (enterLevel(found, list, loadedAgain())) return;
+        if (enterLevel(found, list, hosted ? hosted.restored : loadedAgain()))
+          return;
         // On a fresh device the library can arrive before the first sync.
         // Retry the link once, unless the player already started using the map.
         const unsubscribe = onEndgamesSynced(() => {
@@ -1619,7 +1626,7 @@ export default function AiGame({
   /** The map, at this level. */
   function puzzleMap() {
     if (dailyEntry) return dailyEntry.back();
-    if (daily !== null) return window.location.assign('../');
+    if (daily !== null) return goHome('/');
     if (mateDrill && !mateDrill.fromMap && puzzle)
       return goHome('/?practice=mates&' + mateQuery(puzzle, mateDrill.band));
     const back = () => {
@@ -1627,6 +1634,14 @@ export default function AiGame({
       setListing(true);
     };
     if (!puzzle) return back();
+    // The lobby's map, in this level's place in history (it took the map's
+    // entry), the board shrinking back into its level there.
+    if (hosted)
+      return goTo('/ai/?endgames', {
+        replace: true,
+        kind: 'level',
+        card: () => levelDisc(puzzle.id),
+      });
     // The board shrinks back into its level on the map.
     void changeCard(
       false,
