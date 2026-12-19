@@ -81,14 +81,22 @@ export function LocaleProvider({
     setLocaleState(next);
     saveLocale(storage(), next);
   }, []);
-  // Another tab, or the other entry point, changed the language.
+  // Another tab, or the other entry point, changed the language, also
+  // while this page waited in the back-forward cache.
   useEffect(() => {
+    const reload = () => setLocaleState(loadLocale(storage(), languages()));
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === LOCALE_STORAGE_KEY)
-        setLocaleState(loadLocale(storage(), languages()));
+      if (event.key === null || event.key === LOCALE_STORAGE_KEY) reload();
+    };
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) reload();
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onShow);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onShow);
+    };
   }, []);
   // The static pages are Chinese; the rest follows the choice at run time.
   useEffect(() => {

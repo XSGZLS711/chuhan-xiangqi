@@ -24,6 +24,10 @@ startServiceWorker();
 holdPortrait();
 watchPageHeight();
 applyBoardTheme();
+// The board skin may have changed while the lobby waited in the cache.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) applyBoardTheme();
+});
 
 installInkTouch();
 const root = createRoot(document.getElementById('root')!);
