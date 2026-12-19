@@ -995,6 +995,13 @@ try {
           );
         window.heldHeight = event.viewTransition?.ready
           .then(async () => {
+            // The AI table started from the lobby's dialog renders without
+            // waiting for the snapshot, so on a slow machine it can still be
+            // on its way: take the first frame it is drawn in.
+            let done = false;
+            void event.viewTransition.finished.finally(() => (done = true));
+            while (!shell() && !done)
+              await new Promise((resolve) => requestAnimationFrame(resolve));
             const during = [height(), shell()];
             await event.viewTransition.finished;
             await new Promise((resolve) => setTimeout(resolve, 100));
