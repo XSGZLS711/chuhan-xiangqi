@@ -63,13 +63,6 @@ export function loadEndgames(): Promise<readonly Endgame[]> {
 }
 /** The library once it has arrived, so a screen opened later draws it at once. */
 export const loadedEndgames = () => loaded;
-/** The library another page of this visit already read, handed over so that a level opened
- * from the lobby draws in its very first frame. */
-export function seedEndgames(list: readonly Endgame[]) {
-  if (loaded) return;
-  loaded = list;
-  library = Promise.resolve(list);
-}
 /** The level an id stands for now: itself, or for a retired one the level in its place. */
 export const levelId = (id: string) => RETIRED[id] ?? id;
 export const findEndgame = (list: readonly Endgame[], id: string | null) =>

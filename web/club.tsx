@@ -7,7 +7,7 @@ import {
   type Endgame,
 } from '@/lib/endgames';
 import { LocaleProvider, useLocale } from '@/lib/use-locale';
-import { changeCard, changeDaily, setAiTableReady } from './puzzle-transition';
+import { changeCard, changeDaily } from './puzzle-transition';
 import { changeTable, tableTurn } from './table-transition';
 import {
   backTo,
@@ -69,17 +69,11 @@ function Waiting({
  * daily board and every page of /ai/ are its screens: following a link
  * between them, or going back, changes the screen without a page load, and
  * a card grows into its page and the page shrinks back into it. */
-export default function App({
-  first,
-  returning,
-}: {
-  first: Screens;
-  returning: boolean;
-}) {
+export default function App({ first }: { first: Screens }) {
   const [booted] = useState(() => routeOf(location));
   const [view, setView] = useState({
     screen: booted,
-    returning,
+    returning: false,
     // A page drawn again starts afresh.
     visit: 0,
   });
@@ -246,20 +240,9 @@ export default function App({
     };
     if (opening && how.table) {
       // The setup dialog becomes the table. The game opens its sound once the
-      // turn is over: opening the audio device can stall the animation.
-      const animated =
-        !!document.startViewTransition &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let done = () => {};
-      if (animated)
-        setAiTableReady(new Promise<void>((resolve) => (done = resolve)));
+      // turn is over (tableTurn): opening the audio device can stall it.
       void changeTable(true, show);
-      const finished = tableTurn() ?? Promise.resolve();
-      settle(finished);
-      void finished.finally(() => {
-        if (animated) setAiTableReady(undefined);
-        done();
-      });
+      settle(tableTurn());
       return;
     }
     const card = how.card ?? (opening ? () => link : pageCard);
@@ -378,7 +361,6 @@ export default function App({
         <Game
           key={visit}
           hosted={{
-            leave: (to) => navigate(to),
             hold: (on) => {
               held.current = on;
             },

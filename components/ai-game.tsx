@@ -117,7 +117,8 @@ import {
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { visibleEffect } from '@/lib/effect-settings';
 import { DEAL, dealDelay, type MoveStyle } from '@/lib/motion';
-import { aiTableReady, changeCard } from '@/web/puzzle-transition';
+import { changeCard } from '@/web/puzzle-transition';
+import { tableTurn } from '@/web/table-transition';
 import { navigate as goTo } from '@/web/router';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
@@ -288,18 +289,15 @@ export default function AiGame({
   hosted,
 }: {
   dailyEntry?: { library: readonly Endgame[]; back: () => void };
-  /** Shown as a screen of the site (web/club.tsx), which takes the way back
-   * to the lobby and leaves history to the editor while it holds entries of
-   * its own. `restored`: loaded again in place or by a step through history,
-   * so a level goes on from where it was. */
+  /** Shown as a page of the site (web/club.tsx), which leaves history to
+   * the editor while it holds entries of its own. `restored`: loaded again in
+   * place or by a step through history, so a level goes on from where it was. */
   hosted?: {
-    leave: (to: string) => void;
     hold: (held: boolean) => void;
     restored: boolean;
   };
 }) {
-  const goHome = (to: string) =>
-    hosted ? hosted.leave(to) : window.location.assign('..' + to);
+  const goHome = (to: string) => goTo(to);
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -362,10 +360,9 @@ export default function AiGame({
   const [custom, setCustom] = useState<Position | null>(null);
   const [fromCustom, setFromCustom] = useState(false);
   const [exporting, setExporting] = useState(false);
-  // 残局练习: the list (`?endgames`) and the puzzle being played (`?endgame=<id>`).
-  const [listing, setListing] = useState(() => search().has('endgames'));
-  // Opened as the map, from the lobby: until a level starts there is nothing to close it to.
-  const [mapFirst] = useState(listing);
+  // 残局练习: the puzzle being played (`?endgame=<id>`), and the list when a
+  // link can't open it. The lobby shows the map itself (`?endgames`).
+  const [listing, setListing] = useState(false);
   // Opened at a level (the lobby's 继续): nothing shows until the library has it, rather
   // than the AI page for a moment.
   const [levelPending, setLevelPending] = useState(
@@ -848,11 +845,13 @@ export default function AiGame({
   useLayoutEffect(() => {
     if (!launch) return;
     if (!opening) window.history.replaceState(null, '', location.pathname);
-    if (opening || !aiTableReady) {
+    // The lobby's AI setup turning into this table (web/club.tsx).
+    const tableReady = tableTurn();
+    if (opening || !tableReady) {
       unlockSound();
       return;
     }
-    // Opening the audio device can block the entire cross-page animation.
+    // Opening the audio device can block the entire animation.
     // The pieces are already moving, so subtract the elapsed deal time,
     // capped at the first landing (the central soldier on square 31).
     let active = true;
@@ -866,7 +865,7 @@ export default function AiGame({
         playSound('deal', -Math.min(elapsed, first) / 1000);
       }
     };
-    void aiTableReady.then(start, start);
+    void tableReady.then(start, start);
     return () => {
       active = false;
     };
@@ -930,11 +929,7 @@ export default function AiGame({
       setBoardEffect(feedback.effect);
   }, [match]);
 
-  // A direct map link (including a reload to retry a missing chunk) has
-  // no board to play on yet. Keep the engine once a level has started.
-  const waitingForLevel = mapFirst && !started;
   useEffect(() => {
-    if (waitingForLevel) return;
     let disposed = false;
     let engine: BrowserEngine | undefined;
     void (async () => {
@@ -962,7 +957,7 @@ export default function AiGame({
       engine?.dispose();
       if (engineRef.current === engine) engineRef.current = null;
     };
-  }, [engineAttempt, waitingForLevel]);
+  }, [engineAttempt]);
 
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -1324,7 +1319,7 @@ export default function AiGame({
     return true;
   }
   // A direct link grants exactly the same access as selecting the level on the map.
-  // A layout effect: with the library already here (handed over by the lobby),
+  // A layout effect: with the library already here (the lobby read it),
   // the level is drawn before the first frame, which a transition captures.
   useLayoutEffect(() => {
     if (initialDaily) return;
@@ -1636,19 +1631,11 @@ export default function AiGame({
     if (!puzzle) return back();
     // The lobby's map, in this level's place in history (it took the map's
     // entry), the board shrinking back into its level there.
-    if (hosted)
-      return goTo('/ai/?endgames', {
-        replace: true,
-        kind: 'level',
-        card: () => levelDisc(puzzle.id),
-      });
-    // The board shrinks back into its level on the map.
-    void changeCard(
-      false,
-      () => levelDisc(puzzle.id),
-      () => flushSync(back),
-      'level',
-    );
+    goTo('/ai/?endgames', {
+      replace: true,
+      kind: 'level',
+      card: () => levelDisc(puzzle.id),
+    });
   }
   /** The 局势 curve: the engine's view at each of the player's turns, the plies between
    * drawn straight across. */
@@ -2012,14 +1999,10 @@ export default function AiGame({
             'level',
           )
         }
-        onClose={
-          started || !mapFirst
-            ? () => {
-                setListing(false);
-                if (!started) setSetup(true);
-              }
-            : undefined
-        }
+        onClose={() => {
+          setListing(false);
+          if (!started) setSetup(true);
+        }}
       />
     );
   if (editing)
@@ -2457,7 +2440,7 @@ export default function AiGame({
             <ChessBoard
               board={board}
               onDeal={() => {
-                if (aiTableReady && !audioRef.current && soundRef.current)
+                if (tableTurn() && !audioRef.current && soundRef.current)
                   pendingDeal.current = performance.now();
                 else playSound('deal');
               }}

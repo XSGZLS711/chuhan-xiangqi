@@ -729,7 +729,6 @@ try {
           })
           .catch(() => null);
       };
-      addEventListener('pagereveal', (event) => capture(event.viewTransition));
       const start = document.startViewTransition.bind(document);
       window.mapSnapshots = [];
       document.startViewTransition = (update) => {
