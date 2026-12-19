@@ -1,5 +1,6 @@
 import '../app/puzzle-transition.css';
 import { loadedEndgames, seedEndgames, type Endgame } from '../lib/endgames';
+import { handPageHeight, holdPageHeight, releasePageHeight } from './viewport';
 
 // The map needs no engine. Within the lobby document we can take both
 // snapshots here, using the same card and viewport as a real page change.
@@ -171,6 +172,8 @@ export let aiTableReady: Promise<void> | undefined;
 
 export function puzzleTransitions(page: 'home' | 'ai') {
   if (!('onpageswap' in window && 'onpagereveal' in window)) return false;
+  // Lay the first render out at the height of the page this one replaced.
+  holdPageHeight();
   const nav = (
     window as Window & {
       navigation?: { activation?: NavigationActivation };
@@ -291,7 +294,10 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     back = false,
   ) {
     const turn = ++turns;
-    if (!transition) return;
+    if (!transition) {
+      if (arriving) releasePageHeight();
+      return;
+    }
     // A second navigation may interrupt the browser before the first frame.
     void transition.ready.catch(() => {});
     const name =
@@ -311,8 +317,10 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       transition.skipTransition();
+      if (arriving) releasePageHeight();
       return;
     }
+    if (arriving) releasePageHeight(transition.finished);
     const root = document.documentElement;
     const attr = page === 'home' ? 'data-puzzle-tile' : 'data-puzzle-page';
     if (byCard) {
@@ -349,6 +357,7 @@ export function puzzleTransitions(page: 'home' | 'ai') {
     void transition.finished.then(reset, reset);
   }
   window.addEventListener('pageswap', (event) => {
+    handPageHeight();
     const to = event.activation?.entry.url;
     if (
       page === 'home' &&
@@ -376,6 +385,8 @@ export function puzzleTransitions(page: 'home' | 'ai') {
       delete root.dataset[attr];
     unnameCards();
     setCorners(null);
+    // Back from the back-forward cache, this document ran no code before.
+    holdPageHeight();
     prepare(event.viewTransition, true, previous());
   });
   // A page arriving through a card draws before the browser captures it, so
