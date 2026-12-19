@@ -1,7 +1,6 @@
-import type { LocaleBundle } from '../i18n';
-import type { MessageKey } from './zh';
+import { addMessages, type Messages } from '../i18n';
 
-const messages: Record<MessageKey, string> = {
+export const vi: Messages = {
   // Brand and page metadata
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Chơi cờ tướng cùng bạn bè',
@@ -1019,13 +1018,5 @@ const messages: Record<MessageKey, string> = {
     'Các thế thắng trong kỳ phổ cổ thời Minh, Thanh như Thích Tình Nhã Thú, Mộng Nhập Thần Cơ, do dự án mã nguồn mở canju12 sưu tầm; đòn hết cờ và số nước do máy tính toán.',
 };
 
-export const vi: LocaleBundle = {
-  meta: {
-    name: 'Tiếng Việt',
-    htmlLang: 'vi',
-    intl: 'vi',
-    dateOptions: { dateStyle: 'medium', timeStyle: 'short' },
-    notation: 'vietnamese',
-  },
-  messages,
-};
+// Downloaded only when this language is chosen (lib/locale-loader.ts); loading it is enough.
+addMessages('vi', vi);

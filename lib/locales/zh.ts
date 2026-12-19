@@ -1,5 +1,3 @@
-import type { LocaleBundle } from '../i18n';
-
 /** The Chinese interface: the source of truth for the key set. Wording here is deliberate
  * (wordplay included); change it only with the owner. Every other locale is typed against
  * `MessageKey`, so a string missing there fails `typecheck`.
@@ -959,13 +957,3 @@ export const zhMessages = {
     '《适情雅趣》《梦入神机》等明清古谱里的胜局，局面由开源项目 canju12 整理，杀法和步数由引擎算出。',
 } satisfies Record<string, string>;
 export type MessageKey = keyof typeof zhMessages;
-
-export const zh: LocaleBundle = {
-  meta: {
-    name: '中文',
-    htmlLang: 'zh-CN',
-    intl: 'zh-CN',
-    notation: 'chinese',
-  },
-  messages: zhMessages,
-};

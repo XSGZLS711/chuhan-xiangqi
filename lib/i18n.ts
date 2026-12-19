@@ -1,14 +1,17 @@
-import { en } from './locales/en';
-import { vi } from './locales/vi';
-import { zh, type MessageKey } from './locales/zh';
+import { zhMessages, type MessageKey } from './locales/zh';
 import type { NotationStyle } from './notation';
 import { NAME, REASON } from './tokens';
 import type { Piece, Side } from './xiangqi';
 
 /** Pure locale core: no DOM, no React, no current-language global. Every function takes
  * the locale it should speak. To add a language, add `lib/locales/<code>.ts` (typed against
- * `MessageKey`, so a missing string fails `typecheck`), then list it in `LOCALES`
- * and `BUNDLES` below.
+ * `MessageKey`, so a missing string fails `typecheck`, and registering itself with
+ * `addMessages`), then list it in `LOCALES` and `LOCALE_META` below and give it a loader in
+ * `lib/locale-loader.ts`.
+ *
+ * Chinese is always here: it is the language stored values, API errors and quick-chat
+ * fallbacks are written in. The others arrive when someone picks them, so each visitor
+ * downloads only the dictionary they read.
  */
 export type Locale = 'zh' | 'en' | 'vi';
 export type { MessageKey };
@@ -23,21 +26,48 @@ export type LocaleMeta = {
   /** How moves are written when this language is chosen. */
   notation: NotationStyle;
 };
-export type LocaleBundle = {
-  meta: LocaleMeta;
-  messages: Record<MessageKey, string>;
-};
-const BUNDLES: Record<Locale, LocaleBundle> = { zh, en, vi };
+export type Messages = Record<MessageKey, string>;
 export const LOCALES: readonly Locale[] = ['zh', 'en', 'vi'];
 export const LOCALE_STORAGE_KEY = 'chuhan-locale';
+/** Here rather than in each dictionary: the language menu names every language before its
+ * dictionary has been downloaded. */
+const LOCALE_META: Record<Locale, LocaleMeta> = {
+  zh: {
+    name: '中文',
+    htmlLang: 'zh-CN',
+    intl: 'zh-CN',
+    notation: 'chinese',
+  },
+  en: {
+    name: 'English',
+    htmlLang: 'en',
+    intl: 'en',
+    dateOptions: { dateStyle: 'medium', timeStyle: 'short' },
+    notation: 'wxf',
+  },
+  vi: {
+    name: 'Tiếng Việt',
+    htmlLang: 'vi',
+    intl: 'vi',
+    dateOptions: { dateStyle: 'medium', timeStyle: 'short' },
+    notation: 'vietnamese',
+  },
+};
+const MESSAGES: Partial<Record<Locale, Messages>> = { zh: zhMessages };
+/** Called by each dictionary as it loads. */
+export function addMessages(locale: Locale, messages: Messages): void {
+  MESSAGES[locale] = messages;
+}
+/** Whether `t` can speak this language yet; until then it answers in Chinese. */
+export const messagesLoaded = (locale: Locale): boolean => !!MESSAGES[locale];
 
-export const localeMeta = (locale: Locale): LocaleMeta => BUNDLES[locale].meta;
+export const localeMeta = (locale: Locale): LocaleMeta => LOCALE_META[locale];
 export const notationFor = (locale: Locale): NotationStyle =>
-  BUNDLES[locale].meta.notation;
+  LOCALE_META[locale].notation;
 
 /** `{name}` placeholders are replaced; one that has no parameter stays visible. */
 export function t(locale: Locale, key: MessageKey, params?: Params): string {
-  const template = BUNDLES[locale].messages[key];
+  const template = (MESSAGES[locale] ?? zhMessages)[key];
   return params
     ? template.replace(/\{(\w+)\}/g, (whole, name: string) =>
         name in params ? String(params[name]) : whole,
@@ -63,7 +93,7 @@ export function tn(
   return t(locale, `${key}.${category}` as MessageKey, { n: count, ...params });
 }
 export const hasMessage = (key: string): key is MessageKey =>
-  Object.hasOwn(zh.messages, key);
+  Object.hasOwn(zhMessages, key);
 
 /** What `navigator.languages` says: the first choice's language when we speak it (any
  * Chinese reads Chinese, `vi-VN` reads Vietnamese), everyone else English. */

@@ -30,6 +30,7 @@ import {
   formatDateTime,
   hasMessage,
   loadLocale,
+  localeMeta,
   LOCALES,
   LOCALE_STORAGE_KEY,
   playerName,
@@ -42,7 +43,7 @@ import {
 } from '../lib/i18n';
 import { en } from '../lib/locales/en';
 import { vi } from '../lib/locales/vi';
-import { zh } from '../lib/locales/zh';
+import { zhMessages } from '../lib/locales/zh';
 import {
   historyMoveText,
   moveText,
@@ -77,17 +78,17 @@ function test(name: string, run: () => void) {
 const CJK = /[㐀-鿿＀-￯　-〿]/;
 const placeholders = (text: string) =>
   [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-const keys = Object.keys(zh.messages) as MessageKey[];
+const keys = Object.keys(zhMessages) as MessageKey[];
 
 const BUNDLES = { en, vi };
 test('每种语言的词典与中文有同一组键，占位符一一对应', () => {
   assert.deepEqual([...LOCALES].sort(), ['zh', ...Object.keys(BUNDLES)].sort());
   for (const [code, bundle] of Object.entries(BUNDLES)) {
-    assert.deepEqual(Object.keys(bundle.messages).sort(), [...keys].sort());
+    assert.deepEqual(Object.keys(bundle).sort(), [...keys].sort());
     for (const key of keys)
       assert.deepEqual(
-        placeholders(bundle.messages[key]),
-        placeholders(zh.messages[key]),
+        placeholders(bundle[key]),
+        placeholders(zhMessages[key]),
         `${code} 的 ${key}：{参数} 和中文不一致`,
       );
   }
@@ -106,18 +107,18 @@ test('单复数键成对出现，并且各语言齐全', () => {
   assert.equal(tn('vi', 'recent.moves', 26), '26 nước');
   for (const key of others) {
     const one = key.replace(/\.other$/, '.one') as MessageKey;
-    assert.equal(vi.messages[one], vi.messages[key as MessageKey], key);
+    assert.equal(vi[one], vi[key as MessageKey], key);
   }
 });
 test('英文和越南语词典里没有中文字符（语言名在 meta 里，不算）', () => {
   for (const bundle of Object.values(BUNDLES))
-    for (const [key, text] of Object.entries(bundle.messages))
+    for (const [key, text] of Object.entries(bundle))
       assert(!CJK.test(text), `${key}: ${text}`);
-  assert.equal(en.meta.name, 'English');
-  assert.equal(zh.meta.name, '中文');
-  assert.equal(vi.meta.name, 'Tiếng Việt');
-  assert.equal(vi.meta.htmlLang, 'vi');
-  assert.equal(vi.meta.notation, 'vietnamese');
+  assert.equal(localeMeta('en').name, 'English');
+  assert.equal(localeMeta('zh').name, '中文');
+  assert.equal(localeMeta('vi').name, 'Tiếng Việt');
+  assert.equal(localeMeta('vi').htmlLang, 'vi');
+  assert.equal(localeMeta('vi').notation, 'vietnamese');
 });
 /** Vietnamese values that may read exactly as the English ones: proper nouns. Values with no
  * letters outside their placeholders (`{side}`, `?!`, `, `) are the same in every language. */
@@ -127,18 +128,14 @@ const SAME_AS_ENGLISH: Partial<Record<MessageKey, string>> = {
 test('越南语没有漏翻：和英文相同的值只能是白名单里的专有名词，空值只在英文也为空时', () => {
   const same = keys.filter(
     (key) =>
-      vi.messages[key] === en.messages[key] &&
-      /\p{L}/u.test(vi.messages[key].replace(/\{\w+\}/g, '')),
+      vi[key] === en[key] && /\p{L}/u.test(vi[key].replace(/\{\w+\}/g, '')),
   );
   assert.deepEqual(same, Object.keys(SAME_AS_ENGLISH));
-  for (const key of keys)
-    assert.equal(vi.messages[key] === '', en.messages[key] === '', key);
+  for (const key of keys) assert.equal(vi[key] === '', en[key] === '', key);
   // Vietnamese letters are there, not ASCII left over from a draft.
   assert(
     keys.filter((key) =>
-      /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(
-        vi.messages[key],
-      ),
+      /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(vi[key]),
     ).length > 400,
   );
 });
@@ -814,8 +811,8 @@ test('错误码：每个码都有每种语言，AppError 的 message 仍是中�
     const error = new AppError(code, { n: 4 });
     assert.equal(error.message, t('zh', key, { n: 4 }));
     assert.equal(error.code, code);
-    assert(en.messages[key].length > 8);
-    assert(vi.messages[key].length > 8);
+    assert(en[key].length > 8);
+    assert(vi[key].length > 8);
   }
   const full = new GameError('room-full', 409);
   assert.equal(full.status, 409);
@@ -1406,6 +1403,8 @@ const ALLOWED: Record<string, string[]> = {
   // The characters a Chinese game record is written in, which the importer reads.
   'lib/record.ts': ['*'],
   'lib/locales/zh.ts': ['*'],
+  // Each language is named in its own script in the language menu.
+  'lib/i18n.ts': ['中文'],
   'app/page.tsx': ['楚', '帅', '将'],
   'components/ai-game.tsx': ['楚', '帅', '将'],
   'components/position-editor.tsx': ['楚'],

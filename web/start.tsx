@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
+import { whenReady } from './ready';
 import { puzzleTransitions, takeEndgames } from './puzzle-transition';
 import { installInkTouch } from '../lib/ink-touch';
 import Club, { type Screens } from './club';
@@ -34,6 +35,5 @@ export function start(first: Screens) {
   const render = () => root.render(<Club first={first} returning={arriving} />);
   // A page arriving through a view transition must already be drawn when the
   // browser captures it.
-  if (arriving) flushSync(render);
-  else render();
+  whenReady(() => (arriving ? flushSync(render) : render()));
 }

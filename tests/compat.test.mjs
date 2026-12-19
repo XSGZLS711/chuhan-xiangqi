@@ -2,7 +2,8 @@
 // The production build (`vite preview`) in Chromium as the harder browsers and lines meet it.
 // Old browsers: the functions newer than BROWSER_TARGETS in vite.config.ts are taken away
 // before the page runs (WeakRef, which Base UI's dialogs use, among them), and the lobby's 建房,
-// 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. A slow line: on a
+// 我的's 对局规则 and the AI room's 开始对弈 must open without a page error. Only such a browser
+// downloads the polyfills (web/legacy-polyfills.ts), alongside its dictionary. A slow line: on a
 // first visit at 1.2 Mbps the AI room's engine must be ready before its 20 s run out, which it
 // was not while the xiangqi network downloaded alongside it. One window height: Chrome 80 drops
 // a dvh declaration, and 100dvh disagreed with var(--page-height) whenever web/viewport.ts sets it
@@ -180,6 +181,10 @@ try {
     await page.addInitScript(oldBrowser);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    let polyfills = false;
+    page.on('request', (request) => {
+      if (/\/assets\/legacy-polyfills-/.test(request.url())) polyfills = true;
+    });
     await page.goto(base + path, { waitUntil: 'networkidle' });
     await open(page);
     await sleep(800);
@@ -188,6 +193,132 @@ try {
       `老浏览器：${String(name)}，页面没出错也没变白`,
       !errors.length && text > 50,
       errors.join('；') || `页面只剩 ${text} 个字`,
+    );
+    check(`老浏览器：${String(name)}，下载了补丁`, polyfills);
+    await context.close();
+  }
+
+  // An old browser in English waits for its polyfills and its dictionary together
+  // (web/ready.ts); a current one downloads no polyfills.
+  for (const old of [true, false]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'en-US',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    if (old) await page.addInitScript(oldBrowser);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const files = [];
+    page.on('request', (request) => {
+      const file = request.url().match(/\/assets\/(en|vi|legacy-polyfills)-/);
+      if (file) files.push(file[1]);
+    });
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    const welcome = await page
+      .locator('.lobby-mode-friend')
+      .innerText()
+      .catch(() => '');
+    const expected = old ? 'legacy-polyfills en' : 'en';
+    check(
+      `${old ? '老' : '新'}浏览器英文大厅：显示英文，下载 ${expected}`,
+      !errors.length &&
+        /[a-z]/i.test(welcome) &&
+        !/[\u4e00-\u9fff]/.test(welcome) &&
+        files.length === expected.split(' ').length &&
+        expected.split(' ').every((file) => files.includes(file)),
+      errors.join('；') || `「${welcome}」，下载了 ${files.join(' ')}`,
+    );
+    await context.close();
+  }
+
+  // A file that fails once: a tab opened before a deploy asks for the old build's dictionary,
+  // a poor line drops an old browser's polyfills. Either way the page loads again once and
+  // then works (lib/use-locale.ts, web/ready.ts).
+  // Every request for the file fails while the first document is open.
+  for (const [name, file, old] of [
+    ['发布后旧标签页切换到越南语', /\/assets\/vi-/, false],
+    ['老浏览器补丁第一次没下载下来', /\/assets\/legacy-polyfills-/, true],
+  ]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    if (old) await page.addInitScript(oldBrowser);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    let loads = 0;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) loads++;
+    });
+    let failed = 0;
+    await context.route(file, (route) =>
+      loads < 2 ? (failed++, route.abort()) : route.continue(),
+    );
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    if (!old) {
+      await page.locator('.locale-menu summary').click();
+      await page
+        .locator('.locale-panel')
+        .getByRole('button', { name: 'Tiếng Việt' })
+        .click();
+    }
+    const opened = await page
+      .waitForFunction(
+        (lang) =>
+          document.documentElement.lang === lang &&
+          !!document.querySelector('.lobby-mode-friend'),
+        old ? 'zh-CN' : 'vi',
+        { timeout: 15000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `${name}：重新载入一次后正常`,
+      opened && failed > 0 && loads === 2 && !errors.length,
+      `失败请求 ${failed} 次，载入 ${loads} 次，${errors.join('；') || '无报错'}`,
+    );
+    await context.close();
+  }
+
+  // An English page waits for its dictionary; arriving through a card it must still be drawn
+  // before the browser captures it, as the Chinese one is.
+  for (const locale of ['zh-CN', 'en-US']) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      addEventListener('pagereveal', (event) => {
+        if (location.pathname === '/ai/')
+          sessionStorage.setItem(
+            'reveal',
+            JSON.stringify({
+              transition: !!event.viewTransition,
+              text: document.getElementById('root')?.innerText.length ?? 0,
+            }),
+          );
+      });
+    });
+    await page.goto(base + '/');
+    await page.locator('.lobby-endgames-map').click();
+    await page.locator('.map-continue button').click();
+    await page.waitForURL('**/ai/?endgame=**');
+    await page.locator('.chess-board').waitFor();
+    const reveal = JSON.parse(
+      (await page.evaluate(() => sessionStorage.getItem('reveal'))) ?? '{}',
+    );
+    check(
+      `${locale} 从地图进关卡：转场截图前新页已画好`,
+      reveal.transition && reveal.text > 50,
+      JSON.stringify(reveal),
     );
     await context.close();
   }

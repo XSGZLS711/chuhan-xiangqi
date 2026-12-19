@@ -12,6 +12,7 @@ import {
   LOCALE_STORAGE_KEY,
   loadLocale,
   localeMeta,
+  messagesLoaded,
   notationFor,
   saveLocale,
   t as translate,
@@ -21,6 +22,7 @@ import {
   type Params,
   type PluralKey,
 } from './i18n';
+import { loadMessages } from './locale-loader';
 import type { NotationStyle } from './notation';
 
 export type Translate = (key: MessageKey, params?: Params) => string;
@@ -74,22 +76,57 @@ export function LocaleProvider({
   initialLocale?: Locale;
   children?: ReactNode;
 }) {
-  const [locale, setLocaleState] = useState<Locale>(
-    () => initialLocale ?? loadLocale(storage(), languages()),
+  // The pages wait for the saved language's dictionary before their first render
+  // (web/ready.ts). Should that download have failed, they open in Chinese, the one always
+  // here, and switch once it arrives.
+  const [wanted, setWanted] = useState(() => ({
+    locale: initialLocale ?? loadLocale(storage(), languages()),
+    chosen: false,
+  }));
+  const [locale, setLocaleState] = useState<Locale>(() =>
+    messagesLoaded(wanted.locale) ? wanted.locale : 'zh',
   );
-  const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
-    saveLocale(storage(), next);
+  // A new object each time, so that asking again after a failed download tries again.
+  const show = useCallback((next: Locale, chosen = false) => {
+    setWanted({ locale: next, chosen });
+    if (messagesLoaded(next)) setLocaleState(next);
   }, []);
+  useEffect(() => {
+    if (messagesLoaded(wanted.locale)) return;
+    let current = true;
+    loadMessages(wanted.locale).then(
+      () => {
+        // A later choice wins over a slow download.
+        if (current) setLocaleState(wanted.locale);
+      },
+      () => {
+        // A tab opened before a deploy asks for a file the new build has replaced. The
+        // choice is saved, so the page loaded again opens in it. Offline before the service
+        // worker kept that dictionary, or for another tab's choice, the page stays in the
+        // language it shows until the next choice or page load.
+        if (current && wanted.chosen && navigator.onLine) location.reload();
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [wanted]);
+  const setLocale = useCallback(
+    (next: Locale) => {
+      saveLocale(storage(), next);
+      show(next, true);
+    },
+    [show],
+  );
   // Another tab, or the other entry point, changed the language.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === LOCALE_STORAGE_KEY)
-        setLocaleState(loadLocale(storage(), languages()));
+        show(loadLocale(storage(), languages()));
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [show]);
   // The static pages are Chinese; the rest follows the choice at run time.
   useEffect(() => {
     document.documentElement.lang = localeMeta(locale).htmlLang;

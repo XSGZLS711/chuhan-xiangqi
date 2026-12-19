@@ -1,7 +1,6 @@
-import type { LocaleBundle } from '../i18n';
-import type { MessageKey } from './zh';
+import { addMessages, type Messages } from '../i18n';
 
-const messages: Record<MessageKey, string> = {
+export const en: Messages = {
   // Brand and page metadata
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Play Xiangqi with Friends',
@@ -1026,13 +1025,5 @@ const messages: Record<MessageKey, string> = {
     'Won positions from Ming and Qing manuals such as Shiqing Yaqu and Mengru Shenji, collected by the open-source canju12 project; the engine worked out each mate and its length.',
 };
 
-export const en: LocaleBundle = {
-  meta: {
-    name: 'English',
-    htmlLang: 'en',
-    intl: 'en',
-    dateOptions: { dateStyle: 'medium', timeStyle: 'short' },
-    notation: 'wxf',
-  },
-  messages,
-};
+// Downloaded only when this language is chosen (lib/locale-loader.ts); loading it is enough.
+addMessages('en', en);

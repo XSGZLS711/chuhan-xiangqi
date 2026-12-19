@@ -76,6 +76,10 @@ import {
 import { parseFen } from '../lib/position';
 import { hasLegalMove, inCheck, legalMove, moveBoard } from '../lib/xiangqi';
 import { MATE_PATTERNS, matePattern } from '../lib/patterns';
+// The pages download English and Vietnamese when chosen (lib/locale-loader.ts); here every
+// language is loaded up front.
+import '../lib/locales/en';
+import '../lib/locales/vi';
 
 const memory = new Map<string, string>();
 const storage = {

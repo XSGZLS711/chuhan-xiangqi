@@ -17,6 +17,10 @@ import {
   opposite,
   type Board,
 } from '../lib/xiangqi';
+// The pages download English and Vietnamese when chosen (lib/locale-loader.ts); here every
+// language is loaded up front.
+import '../lib/locales/en';
+import '../lib/locales/vi';
 
 // Every classic in the gallery is a legal little game, and the board names it when its
 // last move is played, and not before.
