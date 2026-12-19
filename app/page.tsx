@@ -62,7 +62,8 @@ import type { MoveStyle } from '@/lib/motion';
 import { feedbackSounds, GameAudio, soundPan } from '@/lib/game-audio';
 import {
   updateFeedback,
-  boardSignature,
+  gameStep,
+  roomFrame,
   branchFeedback,
   effectDuration,
   endingKey,
@@ -444,7 +445,10 @@ export default function Home({
       setMessage(note('msg.restored'));
     } else setMessage((m) => (m?.connection ? null : m));
     if (prev?.id === r.id && prev.version !== r.version) {
-      const feedback = r.leisure ? null : updateFeedback(prev, r);
+      // What this snapshot brings, worked out once for the sounds, the stamp and the
+      // piece in hand. Chat, renaming and offers also advance the version.
+      const step = gameStep(roomFrame(prev), roomFrame(r));
+      const feedback = r.leisure ? null : updateFeedback(prev, r, step);
       if (feedback)
         feedbackSounds(
           endSounds(feedback.sounds, viewModeRef.current === 'live'),
@@ -465,19 +469,16 @@ export default function Home({
       if (feedback?.reset) setBoardEffect(null);
       if (feedback?.effect && viewModeRef.current === 'live')
         setBoardEffect(feedback.effect);
-      // Chat, renaming and offers also advance the version. Only a changed
-      // position or seat should put down the piece the player is holding.
+      // Only a changed position or seat puts down the piece the player is holding.
       if (
-        prev.round !== r.round ||
+        step.kind === 'new' ||
+        step.ended ||
         prev.you !== r.you ||
-        (!prev.result && r.result) ||
-        (viewModeRef.current === 'live' &&
-          (prev.turn !== r.turn ||
-            boardSignature(prev.board) !== boardSignature(r.board)))
+        (viewModeRef.current === 'live' && step.kind !== 'same')
       )
         setSelected(null);
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
-      if (prev.round !== r.round) {
+      if (step.kind === 'new') {
         setReview(null);
         setAnalysis(null);
         orientationRoom.current = '';

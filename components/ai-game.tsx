@@ -905,6 +905,7 @@ export default function AiGame({
       history: next.history,
       result: next.result,
       turn: next.turn,
+      board: next.board,
     };
     const previous = feedbackRef.current;
     feedbackRef.current = current;

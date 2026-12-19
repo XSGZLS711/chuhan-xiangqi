@@ -7,6 +7,7 @@ import {
   type LeisureView,
 } from './leisure';
 import type { Piece, Side } from './xiangqi';
+import type { GameFrame } from './presentation';
 
 // Only public positions cross into the board used for review.
 export type LeisureFrame = Pick<LeisureView, 'position' | 'last'>;
@@ -67,6 +68,31 @@ export function leisureRecord(view: LeisureView): LeisureFrame[] {
   )
     return current;
   return frames;
+}
+
+/** A friend room's game of 翻翻棋 or 揭棋 as `gameStep` (lib/presentation.ts) compares it.
+ * The record is replayed only when a step is not the very next version, and once. */
+export function leisureFrame(
+  game: string,
+  view: LeisureView,
+  version?: number,
+): GameFrame {
+  let frames: LeisureFrame[] | undefined;
+  return {
+    game,
+    key: leisureKey(view.position),
+    ply: view.ply,
+    version,
+    over: !!view.result,
+    earlier(back) {
+      frames ??= leisureRecord(view);
+      const frame =
+        back > 0 && frames.length === view.ply + 1
+          ? frames[view.ply - back]
+          : undefined;
+      return frame ? leisureKey(frame.position) : null;
+    },
+  };
 }
 
 /** Recover only the public repetition history. Never seed the simulation

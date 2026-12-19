@@ -27,6 +27,7 @@ import type { Piece, Side } from '@/lib/xiangqi';
 import { BoardLines, bolt, jolt } from './chess-board';
 import BoardEffect from './board-effect';
 import {
+  gameStep,
   STAMP_TIMING,
   stampDelay,
   type BoardEffect as Effect,
@@ -237,15 +238,20 @@ export default function LeisureBoard({
       if (idle) cancelIdleCallback(idle);
     };
   }, [laid]);
+  // The board shown, as `gameStep` compares it: chat and presence hand over a copy of the
+  // same board, whose `last` is another object, and that is no new step.
+  const frame = { game: position.mode, key: leisureKey(position) };
+  const [shown, setShown] = useState(frame);
   // A taken piece flies to its captor's tray from the blow (components/capture-flight.ts).
-  // `flown` names the board whose taken piece went flying, so the board does not show it
-  // too. By its key, not by `last` itself: chat and presence hand over a copy of the same
-  // board, whose `last` is another object, and the piece is still in the air.
-  const boardKey = leisureKey(position);
+  // `flown` names the board whose taken piece went flying, so the board does not show it too.
   const [flown, setFlown] = useState<string | null>(null);
   // Another board: the same capture played again after a takeback flies, or is held up,
   // on its own.
-  if (flown !== null && flown !== boardKey) setFlown(null);
+  if (gameStep(shown, frame).kind !== 'same') {
+    setShown(frame);
+    setFlown(null);
+  }
+  const boardKey = shown.key;
   const flights = useRef(new Set<() => void>());
   useLayoutEffect(() => {
     const captured = last?.captured;
@@ -282,7 +288,7 @@ export default function LeisureBoard({
     for (const cancel of flights.current) cancel();
     flights.current.clear();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new board
-  }, [boardKey]);
+  }, [shown]);
   useEffect(() => {
     const current = flights.current;
     return () => current.forEach((cancel) => cancel());
