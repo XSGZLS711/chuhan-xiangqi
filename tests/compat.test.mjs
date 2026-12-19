@@ -194,6 +194,94 @@ try {
     await context.close();
   }
 
+  // A file that fails once: a tab opened before a deploy asks for the old build's dictionary,
+  // a poor line drops an old browser's polyfills. Either way the page loads again once and
+  // then works (lib/use-locale.ts, web/ready.ts).
+  // The polyfills are asked for twice per load (the head's preload, then the import).
+  for (const [name, file, old, drops] of [
+    ['发布后旧标签页切换到越南语', /\/assets\/vi-/, false, 1],
+    ['老浏览器补丁第一次没下载下来', /\/assets\/legacy-polyfills-/, true, 2],
+  ]) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    if (old) await page.addInitScript(oldBrowser);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    let failed = 0;
+    await context.route(file, (route) =>
+      failed++ < drops ? route.abort() : route.continue(),
+    );
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    if (!old) {
+      await page.locator('.locale-menu summary').click();
+      await page
+        .locator('.locale-panel')
+        .getByRole('button', { name: 'Tiếng Việt' })
+        .click();
+    }
+    const opened = await page
+      .waitForFunction(
+        (lang) =>
+          document.documentElement.lang === lang &&
+          !!document.querySelector('.lobby-mode-friend'),
+        old ? 'zh-CN' : 'vi',
+        { timeout: 15000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `${name}：重新载入一次后正常`,
+      opened && failed > drops && loads === 2 && !errors.length,
+      `失败请求 ${failed} 次，载入 ${loads} 次，${errors.join('；') || '无报错'}`,
+    );
+    await context.close();
+  }
+
+  // An English page waits for its dictionary; arriving through a card it must still be drawn
+  // before the browser captures it, as the Chinese one is.
+  for (const locale of ['zh-CN', 'en-US']) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      isMobile: true,
+      hasTouch: true,
+      locale,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      addEventListener('pagereveal', (event) => {
+        if (location.pathname === '/ai/')
+          sessionStorage.setItem(
+            'reveal',
+            JSON.stringify({
+              transition: !!event.viewTransition,
+              text: document.getElementById('root')?.innerText.length ?? 0,
+            }),
+          );
+      });
+    });
+    await page.goto(base + '/');
+    await page.locator('.lobby-endgames-map').click();
+    await page.locator('.map-continue button').click();
+    await page.waitForURL('**/ai/?endgame=**');
+    await page.locator('.chess-board').waitFor();
+    const reveal = JSON.parse(
+      (await page.evaluate(() => sessionStorage.getItem('reveal'))) ?? '{}',
+    );
+    check(
+      `${locale} 从地图进关卡：转场截图前新页已画好`,
+      reveal.transition && reveal.text > 50,
+      JSON.stringify(reveal),
+    );
+    await context.close();
+  }
+
   // Both pages should travel in the same direction. The bar must stay
   // live even while the browser is showing snapshots of the pages.
   {

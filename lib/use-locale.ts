@@ -81,13 +81,14 @@ export function LocaleProvider({
   // here, and switch once it arrives.
   const [wanted, setWanted] = useState(() => ({
     locale: initialLocale ?? loadLocale(storage(), languages()),
+    chosen: false,
   }));
   const [locale, setLocaleState] = useState<Locale>(() =>
     messagesLoaded(wanted.locale) ? wanted.locale : 'zh',
   );
   // A new object each time, so that asking again after a failed download tries again.
-  const show = useCallback((next: Locale) => {
-    setWanted({ locale: next });
+  const show = useCallback((next: Locale, chosen = false) => {
+    setWanted({ locale: next, chosen });
     if (messagesLoaded(next)) setLocaleState(next);
   }, []);
   useEffect(() => {
@@ -98,9 +99,13 @@ export function LocaleProvider({
         // A later choice wins over a slow download.
         if (current) setLocaleState(wanted.locale);
       },
-      // Offline before the service worker kept that dictionary: the page stays in the
-      // language it shows until the next choice or page load.
-      () => {},
+      () => {
+        // A tab opened before a deploy asks for a file the new build has replaced. The
+        // choice is saved, so the page loaded again opens in it. Offline before the service
+        // worker kept that dictionary, or for another tab's choice, the page stays in the
+        // language it shows until the next choice or page load.
+        if (current && wanted.chosen && navigator.onLine) location.reload();
+      },
     );
     return () => {
       current = false;
@@ -108,8 +113,8 @@ export function LocaleProvider({
   }, [wanted]);
   const setLocale = useCallback(
     (next: Locale) => {
-      show(next);
       saveLocale(storage(), next);
+      show(next, true);
     },
     [show],
   );
