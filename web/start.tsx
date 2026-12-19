@@ -1,7 +1,5 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { flushSync } from 'react-dom';
-import { puzzleTransitions, takeEndgames } from './puzzle-transition';
 import { installInkTouch } from '../lib/ink-touch';
 import Club, { type Screens } from './club';
 import { applyBoardTheme } from '../lib/board-theme';
@@ -20,20 +18,12 @@ import '../app/result-screen.css';
  * needs no further download; the other screen loads when it is first shown. */
 export function start(first: Screens) {
   // The document the visit loaded, even at /ai or /ai/index.html.
-  const page = first.game ? 'ai' : 'home';
-  const arriving = puzzleTransitions(page);
-  if (page === 'ai') takeEndgames();
-  startTelemetry(page);
+  startTelemetry(first.game ? 'ai' : 'home');
   startServiceWorker();
   holdPortrait();
   watchPageHeight();
   applyBoardTheme();
 
   installInkTouch();
-  const root = createRoot(document.getElementById('root')!);
-  const render = () => root.render(<Club first={first} returning={arriving} />);
-  // A page arriving through a view transition must already be drawn when the
-  // browser captures it.
-  if (arriving) flushSync(render);
-  else render();
+  createRoot(document.getElementById('root')!).render(<Club first={first} />);
 }

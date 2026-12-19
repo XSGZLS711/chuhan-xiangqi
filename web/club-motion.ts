@@ -122,8 +122,9 @@ export function useClubPages<T extends Page>(initial: () => T) {
   return [page, visit] as const;
 }
 
-/** A real page navigation may wait for the other document. Give the
- * original control feedback and keep it usable if navigation is cancelled. */
+/** The screen a control opens may wait for its code, or load as another
+ * document when the router can't take it (web/router.ts). Give the original
+ * control feedback and keep it usable if navigation is cancelled. */
 export function showDeparture(button: HTMLElement) {
   if (button.hasAttribute('aria-busy')) return;
   button.setAttribute('aria-busy', 'true');

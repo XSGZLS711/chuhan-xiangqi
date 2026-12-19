@@ -1,8 +1,5 @@
 /* The lobby stays behind the puzzle as its card grows to the viewport.
-   The root of the AI document captures only the visible part of a long map. */
-@view-transition {
-  navigation: auto;
-}
+   The root captures only the visible part of a long map. */
 :root {
   --daily-surface:
     repeating-radial-gradient(
