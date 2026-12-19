@@ -9,10 +9,13 @@ const BUILD = {
 // The service worker, served as /sw.js. vite.config.ts fills in BUILD above when it builds
 // (SERVICE_WORKER there is the off switch) and lib/service-worker.ts registers it, in
 // production builds only. What it touches:
-// - Page loads go to the network first. Only when that fails do the two pages saved at
-//   install answer: / for the lobby and /ai/ for the AI room, whatever the query
-//   (?room=…, ?game=…). A friend room then fails to connect as it does today: /api/* is
-//   never saved, so no old game is shown.
+// - The two pages saved at install, / for the lobby and /ai/ for the AI room, open from that
+//   copy whatever the query (?room=…, ?game=…), without waiting for the network. The page
+//   request still goes out alongside (navigation preload), and its answer only checks that
+//   the server sends the same build: see "Updates". Other page loads (/privacy.html, the
+//   /api/ ones of signing in, /ai without its slash) go to the network, and fall back to a
+//   saved page only for the paths it stands in for. A friend room still fails to connect
+//   offline: /api/* is never saved, so no old game is shown.
 // - The build's hashed files (/assets/*) and the public files the pages load come from the
 //   copy saved at install: a hashed name never changes content.
 // - The engine is saved the first time /ai/ opens, and then served from that copy.
@@ -26,15 +29,36 @@ const BUILD = {
 // Updates: every build that changes a page or the engine writes a new version in BUILD,
 // and browsers check /sw.js on each page load (or within a day). The new worker saves its
 // files, takes over as soon as the old one has finished what it is answering (skipWaiting,
-// clients.claim) and deletes the old copies. It reloads no tab: pages come from the network
-// anyway, so the next load is the new site; offline, the old copy until the new one has
-// taken over.
+// clients.claim) and deletes the older copies. It reloads no tab. A page opened from the
+// saved copy just after a deploy is the old build that once, and the next load is the new
+// one, whichever of two ways gets there first:
+// - the new worker has taken over, and answers with its own copy;
+// - the page request that went out alongside came back from another build (it loads other
+//   hashed files). This version then marks its copy of that page stale and answers loads
+//   of it from the network first, as if it saved none, until a new version takes over (or
+//   the server sends this build again); and it asks the browser to look for that version
+//   now. A new version that cannot install (a file that will not download, a deploy half
+//   done) so leaves no one on the old site: they get the new pages from the network, and
+//   the old copy only offline.
+// A page the old version opened keeps loading the hashed files it asks for later (the lazy
+// parts of the app) after the takeover: the new version keeps the old version's files until
+// the next update takes over, and answers any /assets/ file from them.
 
 const PREFIX = 'chuhan-';
 const SHELL_CACHE = `${PREFIX}shell-${BUILD.version}`;
 const ENGINE_CACHE = `${PREFIX}engine-${BUILD.engineVersion}`;
 /** The pages in BUILD.shell; the rest of it is files. */
 const PAGES = ['/', '/ai/'];
+/** Notes kept in a shell cache beside its files, never asked for by a page. In this
+ * version's cache, STALE + a page: the server sends that page from another build (see
+ * "Updates"). In an older version's, KEPT: it stays until the next update. */
+const STALE = '/sw-note/stale';
+const KEPT = '/sw-note/kept';
+
+/** The hashed files a page loads, which tell which build it is from. */
+const assetsOf = (html) => [
+  ...new Set(html.match(/\/assets\/[^"'\s)?#]+/g) || []),
+];
 
 /** The saved page that stands in for `path` when the network fails. */
 const savedPage = (path) =>
@@ -61,8 +85,7 @@ async function saveShell() {
     // A page from another deploy would ask for files this version does not have: fail the
     // install, and the browser tries again on a later load.
     if (PAGES.includes(path)) {
-      const html = await response.clone().text();
-      for (const [file] of html.matchAll(/\/assets\/[^"'\s)?#]+/g))
+      for (const file of assetsOf(await response.clone().text()))
         if (!BUILD.shell.includes(file))
           throw new Error(`${path} is from another build`);
     }
@@ -115,40 +138,111 @@ self.addEventListener('activate', (event) => {
     (async () => {
       // This version handles no requests then: open tabs work over the network.
       if (!BUILD.on) return removeAll();
-      for (const key of await caches.keys())
+      // Marked by a version that took over while this one installed (two deploys close
+      // together): these files are the current ones now.
+      await (await caches.open(SHELL_CACHE)).delete(KEPT);
+      for (const key of await caches.keys()) {
         if (
-          key.startsWith(PREFIX) &&
-          key !== SHELL_CACHE &&
-          key !== ENGINE_CACHE
+          !key.startsWith(PREFIX) ||
+          key === SHELL_CACHE ||
+          key === ENGINE_CACHE
         )
-          await caches.delete(key);
-      // The page request starts while the worker wakes up, so network-first costs no wait.
+          continue;
+        // The files of the version taking leave stay one more update, for the pages it
+        // opened; the ones kept last time go now.
+        if (key.startsWith(`${PREFIX}shell-`)) {
+          const cache = await caches.open(key);
+          if (!(await cache.match(KEPT))) {
+            await cache.put(KEPT, new Response(''));
+            continue;
+          }
+        }
+        await caches.delete(key);
+      }
+      // Each page request starts while the worker wakes up: it checks the build of a page
+      // answered from the copy (see "Updates"), and costs no wait when the network answers.
       await self.registration.navigationPreload?.enable();
       await self.clients.claim();
     })(),
   );
 });
 
-/** The saved copy of `path`, if any, read in full: one deleted while it streamed (the off
- * switch at work) would cut the request short. A copy that cannot be read counts as none,
- * so it never keeps a request from the network. Status and headers come with it. */
+/** The saved copy of `path` in `cacheName` (or in any cache), if any, read in full: one
+ * deleted while it streamed (the off switch at work) would cut the request short. A copy
+ * that cannot be read counts as none, so it never keeps a request from the network.
+ * Status and headers come with it. */
 async function copyOf(path, cacheName) {
   try {
-    const saved = await caches.match(path, { cacheName });
+    const saved = await caches.match(path, cacheName ? { cacheName } : {});
     return saved && new Response(await saved.blob(), saved);
   } catch {
     return undefined;
   }
 }
 
-async function page(event, path) {
+/** Whether this version's copy of the page at `path` is from another build than the
+ * server's. Each page is judged by its own copy: a deploy may change only one of them. */
+async function stale(path) {
   try {
-    const preloaded = await event.preloadResponse;
-    return preloaded || (await fetch(event.request));
+    return !!(await caches.match(STALE + path, { cacheName: SHELL_CACHE }));
+  } catch {
+    return false;
+  }
+}
+
+/** Compares the page the server sent for `path` with the saved one, and notes the outcome:
+ * another build marks the copy stale and asks the browser to look for the new version
+ * (see "Updates"); the same build takes the mark off. An answer that is not one of these
+ * pages (an error, a redirect, the sign-in page of a café's Wi-Fi) changes nothing. */
+async function compare(path, fresh) {
+  try {
+    const response = await fresh;
+    if (!response || !response.ok || response.redirected) return;
+    const theirs = assetsOf(await response.text());
+    const saved = await caches.match(path, { cacheName: SHELL_CACHE });
+    if (!theirs.length || !saved) return;
+    const ours = assetsOf(await saved.text());
+    const same =
+      ours.length === theirs.length && ours.every((f) => theirs.includes(f));
+    const cache = await caches.open(SHELL_CACHE);
+    if (same) await cache.delete(STALE + path);
+    else {
+      await cache.put(STALE + path, new Response(''));
+      // The browser's own check on this load may have found nothing yet, or failed.
+      self.registration.update().catch(() => {});
+    }
+  } catch {
+    // Offline, or the cache could not be read: nothing learnt.
+  }
+}
+
+/** The answer to a page load, and the work that goes on after it (`after`, which never
+ * fails): see the notes at the top. */
+async function page(event, path) {
+  // Asked for at once, so the browser keeps the preloaded answer for this worker.
+  const preload = Promise.resolve(event.preloadResponse);
+  if (PAGES.includes(path) && !(await stale(path))) {
+    const saved = await copyOf(path, SHELL_CACHE);
+    if (saved) {
+      // Browsers without navigation preload (Safari before 15.4) fetch the page here.
+      const fresh = preload.then(
+        (preloaded) => preloaded || fetch(path, { cache: 'no-cache' }),
+      );
+      return { response: saved, after: compare(path, fresh) };
+    }
+  }
+  try {
+    const response = (await preload) || (await fetch(event.request));
+    return {
+      response,
+      after: PAGES.includes(path)
+        ? compare(path, response.clone())
+        : Promise.resolve(),
+    };
   } catch (error) {
     const saved = savedPage(path);
     const response = saved && (await copyOf(saved, SHELL_CACHE));
-    if (response) return response;
+    if (response) return { response, after: Promise.resolve() };
     throw error;
   }
 }
@@ -180,11 +274,19 @@ if (BUILD.on)
     const path = url.pathname;
     if (request.method !== 'GET' || url.origin !== self.location.origin) return;
     // Navigation preload has already sent every page request, the /api/ ones of signing in
-    // included: answering with that response keeps it from going out twice.
-    if (request.mode === 'navigate') event.respondWith(page(event, path));
-    else if (path.startsWith('/api/')) return;
+    // included: the answer is that response, or the saved page checked against it, so no
+    // request goes out twice where the browser preloads.
+    if (request.mode === 'navigate') {
+      const answer = page(event, path);
+      event.respondWith(answer.then((a) => a.response));
+      // Called during dispatch, where every browser accepts it.
+      event.waitUntil(answer.then((a) => a.after).catch(() => {}));
+    } else if (path.startsWith('/api/')) return;
     else if (BUILD.engine.includes(path))
       event.respondWith(engineFile(event, path));
     else if (BUILD.shell.includes(path) && !PAGES.includes(path))
       event.respondWith(shellFile(event, path));
+    // A hashed file of the version before, asked for by a page it opened.
+    else if (path.startsWith('/assets/'))
+      event.respondWith(copyOf(path).then((saved) => saved || fetch(request)));
   });

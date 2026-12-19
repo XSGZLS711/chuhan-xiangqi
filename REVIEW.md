@@ -10,7 +10,7 @@ Read with AGENTS.md. Bugs that got past review are listed one per line in `docs/
 - The AI that never starts (`engine-timeout`), on a slow line too, or a search that hangs.
 - An account seeing or changing another account's games or 残局 progress, on a shared computer too; a login that can be forced or redirected off-site.
 - Anything logged beyond what `public/privacy.html` lists (no IP, no request headers besides the User-Agent in error reports).
-- Offline: `/ai/` not loading cross-origin isolated, or an `/api/` answer served from a cache.
+- Offline: `/ai/` not loading cross-origin isolated, or an `/api/` answer served from a cache. A player still on the old site on the second load after a deploy, also when the new service worker cannot install (`web/sw.js` opens pages from its saved copy first).
 
 ## Always check
 
