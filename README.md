@@ -195,7 +195,7 @@ It is a Vite + React app with one Cloudflare Worker (Hono). Durable Objects run 
 
 - 娱乐入口插画和无字胡桃木棋背（`assets/leisure-back.svg`）为项目原创素材，随项目采用 AGPL-3.0-or-later。
 
-- 棋社和练习的分层插画（`assets/club/`，由项目原创动效稿导出）、首页棋子、闯关地图、连续挑战图标及「楚河夜渡」插画（`public/art/`）为项目原创素材。其中 `trail.svg` 由项目内生成的构图转绘为矢量图，随项目采用 AGPL-3.0-or-later。
+- 棋社和练习的分层插画（`assets/club/`，由项目原创动效稿导出）、首页棋子、连续挑战图标及「楚河夜渡」插画（`public/art/`）为项目原创素材。
 
 本项目的代码和我们自己画的美术（SVG、CSS）以 GNU Affero General Public License 第 3 版或（由你选择）任何更新的版本授权，全文见 `LICENSE`。简单说：可以用、改、自己架站；但把改过的版本提供给别人用，包括只是架成网站让人访问，就要按同一许可向这些用户提供完整源码。
 

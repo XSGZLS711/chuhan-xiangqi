@@ -3,7 +3,6 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import EffectSettings from '../components/effect-settings';
 import GameRecord from '../components/game-record';
 import { engineMove } from '../lib/ai-game';
 import {
@@ -607,41 +606,6 @@ test('棋谱列表：英文显示 WXF，越南语显示越南记谱，没有语�
   assert(vietnamese.includes('P2-5') && vietnamese.includes('M8.7'));
   assert(vietnamese.includes('Nước trước'));
   assert(!CJK.test(vietnamese));
-});
-
-test('棋盘设置菜单跟着界面语言走，菜单里没有语言选项', () => {
-  const settings = {
-    sound: true,
-    hints: true,
-    moveEffects: true,
-    resultEffects: true,
-  };
-  const menu = (locale: Locale) =>
-    renderToStaticMarkup(
-      createElement(
-        LocaleProvider,
-        { page: 'home', initialLocale: locale },
-        createElement(EffectSettings, { settings, onChange: () => {} }),
-      ),
-    );
-  const english = menu('en');
-  assert(english.includes('Sound'));
-  const chinese = menu('zh');
-  assert(chinese.includes('音效'));
-  const vietnamese = menu('vi');
-  assert(vietnamese.includes('Âm thanh'));
-  for (const markup of [english, chinese, vietnamese]) {
-    assert(!markup.includes('aria-pressed'));
-    assert(!markup.includes('Tiếng Việt'));
-  }
-  assert(!CJK.test(vietnamese));
-  // Without a provider the menu is Chinese, as before.
-  assert.equal(
-    renderToStaticMarkup(
-      createElement(EffectSettings, { settings, onChange: () => {} }),
-    ),
-    chinese,
-  );
 });
 
 // ---- Stored tokens are shown in the viewer's language, and only then ----

@@ -644,9 +644,6 @@
   padding: 0 14px;
   font-size: 14px;
 }
-.lobby-setup {
-  text-decoration: none;
-}
 /* 残局练习 (components/endgame-list.tsx) and the puzzle's banner on the AI page. */
 /* The way back stays in reach while the path scrolls: the site header on wide screens, the
    phone's top bar (components/game-bars.tsx) where a game would have it. */

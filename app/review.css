@@ -89,45 +89,6 @@
 .review-board {
   min-width: 0;
 }
-.eval-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.eval-bar-track {
-  position: relative;
-  flex: 1;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--review-ink);
-}
-.eval-bar-track > span {
-  position: absolute;
-  inset: auto 0 0;
-  height: var(--share);
-  background: linear-gradient(180deg, #e26a4f, var(--review-red));
-  transition: height 420ms var(--ease-out);
-}
-.eval-bar.flipped .eval-bar-track > span {
-  inset: 0 0 auto;
-}
-.eval-bar output {
-  font-size: 11px;
-  line-height: 1.25;
-  text-align: center;
-  color: var(--muted-foreground);
-}
-.eval-bar output b {
-  display: block;
-  font-weight: 600;
-  color: var(--foreground);
-}
-.eval-bar output small {
-  display: block;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
 .review-body {
   display: flex;
   flex: 1;
@@ -437,24 +398,6 @@
 }
 .best-star {
   color: #d9a93b;
-}
-.line-controls {
-  display: flex;
-  gap: 5px;
-}
-.line-controls button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  color: var(--foreground);
-  background: transparent;
-}
-.line-controls svg {
-  width: 16px;
-  height: 16px;
 }
 .line-moves ol {
   display: flex;
