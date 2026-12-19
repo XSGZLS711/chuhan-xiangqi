@@ -37,6 +37,10 @@
 }
 :root {
   /* Insets are inside the window with viewport-fit=cover. */
+  /* The one place the window's height comes from: web/viewport.ts measures
+     the visible area into it, and every height in the sheets derives from it
+     (.stylelintrc.json rejects viewport units anywhere else). */
+  /* stylelint-disable-next-line unit-disallowed-list */
   --page-height: 100vh;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -79,6 +83,7 @@
 }
 @supports (height: 100dvh) {
   :root {
+    /* stylelint-disable-next-line unit-disallowed-list */
     --page-height: 100dvh;
   }
 }
@@ -1349,7 +1354,7 @@ p {
 }
 .chess-dialog {
   padding: 28px !important;
-  max-height: 85dvh;
+  max-height: calc(var(--page-height) * 0.85);
   overflow-y: auto;
   gap: 17px !important;
   font-size: 15px !important;
@@ -1582,7 +1587,7 @@ html[data-compact-menu] {
   margin-top: 18px;
 }
 .rules-content {
-  max-height: 55vh;
+  max-height: calc(var(--page-height) * 0.55);
   overflow-y: auto;
   padding-right: 8px;
   font-size: 14px;
@@ -3478,7 +3483,7 @@ html {
   border-radius: 24px 24px 0 0;
   width: min(100%, 620px);
   margin: 0 auto;
-  max-height: min(78dvh, 680px);
+  max-height: min(var(--page-height) * 0.78, 680px);
   padding: 0 16px max(16px, env(safe-area-inset-bottom));
   gap: 12px;
   overflow: hidden;
@@ -3561,7 +3566,7 @@ html {
   min-height: 0;
 }
 .game-sheet .move-list {
-  height: clamp(120px, 33dvh, 310px);
+  height: clamp(120px, var(--page-height) * 0.33, 310px);
   overflow-y: auto;
 }
 .game-sheet .move-row button {
@@ -3572,7 +3577,7 @@ html {
   min-height: 150px;
 }
 .game-sheet .chat-list {
-  height: clamp(140px, 35dvh, 320px);
+  height: clamp(140px, var(--page-height) * 0.35, 320px);
 }
 .game-sheet .chat-form input {
   font-size: 16px;
@@ -3582,7 +3587,7 @@ html {
     min-height: 76px;
   }
   .record-sheet .move-list {
-    height: 20vh;
+    height: calc(var(--page-height) * 0.2);
   }
 }
 .game-sheet .record-sheet-actions button {
@@ -3646,7 +3651,7 @@ html {
 }
 .game-sheet.chat-sheet {
   bottom: var(--game-keyboard-inset, 0px);
-  max-height: calc(var(--game-visible-height, 100dvh) - 12px);
+  max-height: calc(var(--game-visible-height, var(--page-height)) - 12px);
   padding-bottom: max(12px, env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--card) 82%, transparent);
   backdrop-filter: blur(18px);
@@ -3705,7 +3710,7 @@ html {
     position: fixed;
     inset: 0 0 auto;
     top: var(--game-top, 0px);
-    height: var(--game-height, 100dvh);
+    height: var(--game-height, var(--page-height));
     width: 100%;
     max-width: none;
     display: flex;
@@ -4097,9 +4102,9 @@ html {
     --col-gap: 28px;
     --pad-x: 24px;
     --pad-y: 14px;
-    --frame-pad: clamp(9px, 1.5vmin, 16px);
+    --frame-pad: clamp(9px, min(1.5vw, var(--page-height) * 0.015), 16px);
     --board-w: min(
-      calc(0.9 * (100dvh - 2 * var(--pad-y)) + 3px),
+      calc(0.9 * (var(--page-height) - 2 * var(--pad-y)) + 3px),
       calc(100vw - var(--side-min) - var(--col-gap) - 2 * var(--pad-x))
     );
     display: grid;
@@ -4123,7 +4128,7 @@ html {
       'board credit';
     justify-content: center;
     column-gap: var(--col-gap);
-    height: 100dvh;
+    height: var(--page-height);
     max-width: none;
     margin: 0;
     padding: var(--pad-y) var(--pad-x);
@@ -4531,7 +4536,7 @@ html {
     padding: 6px 12px;
   }
   .game-sheet {
-    max-height: min(70dvh, 760px);
+    max-height: min(var(--page-height) * 0.7, 760px);
   }
 }
 
@@ -4545,7 +4550,7 @@ html {
   .app-shell.table-view:not(.in-room) {
     display: flex;
     flex-direction: column;
-    height: 100dvh;
+    height: var(--page-height);
     max-width: none;
     margin: 0;
     padding: max(8px, env(safe-area-inset-top)) 16px

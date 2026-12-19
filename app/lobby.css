@@ -670,7 +670,7 @@ html:lang(vi) .club-dialog {
 }
 .map-loading .game-top-back {
   justify-self: start;
-  margin-bottom: 8vh;
+  margin-bottom: calc(var(--page-height) * 0.08);
 }
 
 /* The art is painted at 257 × 199 (tower 125 × 409). Scale the
@@ -2630,7 +2630,7 @@ html:not(:lang(zh)) .leisure-origin strong {
     margin-bottom: 7px;
   }
   .leisure-options .leisure-art {
-    height: min(20vh, 100px);
+    height: min(var(--page-height) * 0.2, 100px);
   }
   .leisure-options button {
     padding-block: 8px 12px;

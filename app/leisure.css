@@ -11,8 +11,8 @@
     env(safe-area-inset-right, 0px)
   );
   --room: calc(
-    var(--game-height, 100vh) - var(--bar) - var(--dock) - var(--top) -
-      var(--bottom)
+    var(--game-height, var(--page-height)) - var(--bar) - var(--dock) -
+      var(--top) - var(--bottom)
   );
   --span: calc(100vw - 2 * var(--pad));
   --height: calc(var(--room) - 130px);
@@ -25,7 +25,7 @@
   top: var(--game-top, 0px);
   left: 0;
   right: 0;
-  height: var(--game-height, 100vh);
+  height: var(--game-height, var(--page-height));
   padding: var(--top) var(--pad) var(--bottom);
   background:
     radial-gradient(ellipse 100% 42% at 50% -12%, #2a352e, transparent), #191c1b;
@@ -979,7 +979,10 @@ output.leisure-notice.leisure-wait {
 }
 @media (orientation: portrait) and (min-height: 640px) {
   .leisure-end .result-sheet {
-    --end-gap: min(5dvh, calc((100dvh - 640px) / 4));
+    --end-gap: min(
+      var(--page-height) * 0.05,
+      calc((var(--page-height) - 640px) / 4)
+    );
     padding-block-start: calc(
       10px + env(safe-area-inset-top, 0px) + var(--end-gap)
     );
@@ -1010,7 +1013,7 @@ output.leisure-notice.leisure-wait {
   .leisure-end[data-wide] .result-sheet {
     --board-w: min(calc(100vw - 480px), 760px);
     height: min(
-      calc(100dvh - 48px),
+      calc(var(--page-height) - 48px),
       max(420px, calc(var(--board-w) * 0.53 + 48px))
     );
   }
@@ -1019,7 +1022,11 @@ output.leisure-notice.leisure-wait {
    ratio for the absolutely positioned board. Give both axes a size. */
 @supports not (width: 1cqw) {
   .leisure-end .result-board .result-board-frame {
-    --end-width: min(86vw, 370px, calc((100vh - 250px) * var(--ratio)));
+    --end-width: min(
+      86vw,
+      370px,
+      calc((var(--page-height) - 250px) * var(--ratio))
+    );
     width: var(--end-width);
     height: calc(var(--end-width) / var(--ratio));
   }
@@ -1031,7 +1038,11 @@ output.leisure-notice.leisure-wait {
       height: 100%;
     }
     .leisure-end .result-board .result-board-frame {
-      --end-width: min(38vw, 350px, calc((100vh - 64px) * var(--ratio)));
+      --end-width: min(
+        38vw,
+        350px,
+        calc((var(--page-height) - 64px) * var(--ratio))
+      );
     }
   }
 }
@@ -1183,7 +1194,10 @@ output.leisure-notice.leisure-wait {
   color: #ffe2b3;
 }
 .leisure-chat[data-slot='sheet-content'] {
-  max-height: min(calc(var(--game-visible-height, 100vh) - 6px), 500px);
+  max-height: min(
+    calc(var(--game-visible-height, var(--page-height)) - 6px),
+    500px
+  );
   bottom: var(--game-keyboard-inset, 0px);
   overflow-y: auto;
 }

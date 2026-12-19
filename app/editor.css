@@ -13,8 +13,8 @@
    a toolbar; the record's input always comes before its preview on a phone. */
 .position-editor {
   --pad: clamp(10px, 3vw, 26px);
-  --gap: clamp(7px, 1.4vh, 16px);
-  --tray: clamp(40px, 5.9vh, 56px);
+  --gap: clamp(7px, var(--page-height) * 0.014, 16px);
+  --tray: clamp(40px, var(--page-height) * 0.059, 56px);
   max-width: 1030px;
   padding-inline: max(var(--pad), env(safe-area-inset-left))
     max(var(--pad), env(safe-area-inset-right));
@@ -42,7 +42,7 @@
   grid-template-columns: 40px minmax(0, 1fr) 40px;
   gap: 5px;
   align-items: center;
-  min-height: clamp(53px, 7.8vh, 74px);
+  min-height: clamp(53px, var(--page-height) * 0.078, 74px);
   border-bottom: 1px solid var(--border);
 }
 .editor-bar .brand {
@@ -107,7 +107,7 @@
 }
 .editor-board .board-frame {
   width: 100%;
-  max-width: max(264px, calc((100dvh - 334px) * 0.9));
+  max-width: max(264px, calc((var(--page-height) - 334px) * 0.9));
 }
 .editor-status {
   display: flex;
@@ -260,7 +260,7 @@
 .editor-source textarea {
   resize: vertical;
   min-height: 96px;
-  height: clamp(115px, 20dvh, 180px);
+  height: clamp(115px, var(--page-height) * 0.2, 180px);
   overflow-wrap: anywhere;
 }
 .editor-source textarea::placeholder {
@@ -330,7 +330,7 @@
 }
 .editor-preview .position-diagram {
   display: block;
-  width: min(100%, max(230px, calc((100dvh - 376px) * 0.9)));
+  width: min(100%, max(230px, calc((var(--page-height) - 376px) * 0.9)));
   border-radius: 9px;
   box-shadow: var(--shadow-md);
 }
@@ -393,7 +393,7 @@
     min-height: 40px;
   }
   .editor-board .board-frame {
-    max-width: max(248px, calc((100dvh - 299px) * 0.9));
+    max-width: max(248px, calc((var(--page-height) - 299px) * 0.9));
   }
 }
 /* Reserve the actual height of the controls, including wrapped labels. The
@@ -482,11 +482,11 @@
     align-items: center;
     max-width: none;
     gap: clamp(16px, 3vw, 38px);
-    margin-top: clamp(20px, 4vh, 50px);
+    margin-top: clamp(20px, var(--page-height) * 0.04, 50px);
   }
   .editor-board .board-frame,
   .editor-preview .position-diagram {
-    max-width: calc((100dvh - 173px) * 0.9);
+    max-width: calc((var(--page-height) - 173px) * 0.9);
     width: 100%;
   }
   .editor-panel,
@@ -505,12 +505,12 @@
     grid-area: 1 / 1;
   }
   .editor-preview output {
-    max-width: calc((100dvh - 173px) * 0.9);
+    max-width: calc((var(--page-height) - 173px) * 0.9);
     padding: 0;
     border: 0;
   }
   .editor-source textarea {
-    height: clamp(180px, 32dvh, 345px);
+    height: clamp(180px, var(--page-height) * 0.32, 345px);
   }
 }
 @media (min-width: 930px) and (min-height: 530px) {
@@ -573,7 +573,7 @@
   .editor-board .board-frame,
   .editor-preview .position-diagram,
   .editor-preview output {
-    max-width: max(200px, calc((100dvh - 95px) * 0.9));
+    max-width: max(200px, calc((var(--page-height) - 95px) * 0.9));
   }
   .editor-source textarea {
     height: 95px;
@@ -808,7 +808,10 @@
   display: block;
   position: sticky;
   top: var(--trail-top);
-  height: min(100%, min(665px, calc(100svh - var(--trail-top) - 72px)));
+  height: min(
+    100%,
+    min(665px, calc(var(--page-height) - var(--trail-top) - 72px))
+  );
   margin: 0 -16px;
   background: url('/art/crossing.svg') center / 100% 100% no-repeat;
   mask-image: linear-gradient(transparent, #000 10% 91%, transparent);
@@ -1511,7 +1514,7 @@
   display: grid;
   justify-items: center;
   gap: 16px;
-  margin: 10vh auto;
+  margin: calc(var(--page-height) * 0.1) auto;
   text-align: center;
   color: var(--muted-foreground);
 }

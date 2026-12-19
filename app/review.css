@@ -81,7 +81,10 @@
   grid-template-columns: minmax(0, 1fr) var(--review-bar);
   gap: 8px;
   align-items: stretch;
-  width: min(100%, calc((100dvh - 430px) * 0.9 + var(--review-bar) + 32px));
+  width: min(
+    100%,
+    calc((var(--page-height) - 430px) * 0.9 + var(--review-bar) + 32px)
+  );
   min-width: min(100%, 280px);
   margin: 0 auto;
   padding: 0 12px;
@@ -230,7 +233,7 @@
 /* Advantage graph. Lines live in a stretched SVG; dots and labels are HTML so they stay round. */
 .eval-chart-area {
   position: relative;
-  height: clamp(150px, 24dvh, 240px);
+  height: clamp(150px, var(--page-height) * 0.24, 240px);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -724,7 +727,7 @@
        both sides and the 20px gap take the 412px), so a short, narrow window shrinks the
        board instead of letting it cover the tabs. */
     --review-stage-w: min(
-      calc((100dvh - 96px) * 0.9 + var(--review-bar) + 8px),
+      calc((var(--page-height) - 96px) * 0.9 + var(--review-bar) + 8px),
       62vw,
       calc(100vw - 412px)
     );
@@ -732,7 +735,7 @@
     grid-template-rows: auto minmax(0, 1fr) auto;
     column-gap: 20px;
     justify-content: center;
-    height: 100dvh;
+    height: var(--page-height);
     padding: 0 16px;
   }
   .review-header {
@@ -822,7 +825,7 @@
   justify-content: center;
   flex-direction: column;
   gap: 5px;
-  min-height: clamp(54px, 8.8dvh, 80px);
+  min-height: clamp(54px, var(--page-height) * 0.088, 80px);
   height: auto;
   position: relative;
   padding: 6px 2px;
@@ -1067,7 +1070,10 @@
   }
   .review-screen .review-stage {
     grid-row: 2;
-    width: min(var(--review-stage-w), calc((100dvh - 151px) * 0.89));
+    width: min(
+      var(--review-stage-w),
+      calc((var(--page-height) - 151px) * 0.89)
+    );
     align-self: center;
     justify-self: center;
   }
@@ -1180,6 +1186,6 @@
     align-self: center;
     min-width: 0;
     width: 95%;
-    width: min(95%, calc((100dvh - 62px) * 0.9));
+    width: min(95%, calc((var(--page-height) - 62px) * 0.9));
   }
 }
