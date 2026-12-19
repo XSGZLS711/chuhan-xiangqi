@@ -7,7 +7,12 @@ import {
   type LeisureMatch,
 } from '../worker/leisure-room';
 import { chooseLeisureMove, leisureAcceptsDraw } from '../lib/leisure-ai';
-import { leisureRecord, leisureTrial } from '../lib/leisure-record';
+import {
+  leisureFrame,
+  leisureRecord,
+  leisureTrial,
+} from '../lib/leisure-record';
+import { gameStep } from '../lib/presentation';
 import {
   leisureCheck,
   leisureKey,
@@ -921,4 +926,40 @@ test('好友房局后在准备桌换玩法：揭棋换成象棋或翻翻棋，�
       assert.equal(room.clockByoyomi, undefined);
     }
   }
+});
+
+test('揭棋好友局按棋盘认「新的一步」：重发同一盘棋不算，记录认出接着走的一步', () => {
+  const { send, play, view } = table('hidden');
+  send('guest', 'join');
+  send('guest', 'ready');
+  send('host', 'ready');
+  const frame = (v: LeisureView, version: number) =>
+    leisureFrame('room:1', JSON.parse(JSON.stringify(v)), version);
+  const opening = structuredClone(view());
+  const played = play('host', 85, 84);
+  assert.equal(gameStep(frame(opening, 1), frame(played, 2)).kind, 'forward');
+  // 对方吃子后马上说话：房间整份重发，同一盘棋，不是新的一步。
+  const chatted = send('guest', 'chat', { text: 'Hi' });
+  assert.deepEqual(gameStep(frame(played, 2), frame(chatted, 3)), {
+    kind: 'same',
+    plies: 0,
+    ended: false,
+    reopened: false,
+  });
+  // 中间夹着聊天的一步：版本隔开了，按公开记录认出是接着走的。
+  const second = play('guest', 4, 5);
+  assert.deepEqual(gameStep(frame(played, 2), frame(second, 4)), {
+    kind: 'forward',
+    plies: 1,
+    ended: false,
+    reopened: false,
+  });
+  assert.equal(gameStep(frame(opening, 1), frame(second, 4)).plies, 2);
+  assert.equal(gameStep(frame(opening, 1), frame(second, 4)).kind, 'forward');
+  // 旧房间没有记录：只有紧接着的版本才算接着走。
+  const { record: _record, ...old } = second;
+  assert.equal(gameStep(frame(played, 2), frame(old, 4)).kind, 'jump');
+  assert.equal(gameStep(frame(played, 3), frame(old, 4)).kind, 'forward');
+  // 悔棋：步数变少。
+  assert.equal(gameStep(frame(second, 4), frame(played, 5)).kind, 'back');
 });

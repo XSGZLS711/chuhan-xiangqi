@@ -26,6 +26,7 @@ import {
   boardSignature,
   boardTransition,
   checkLines,
+  gameStep,
   STAMP_TIMING,
   stampDelay,
   tapSquare,
@@ -232,14 +233,14 @@ export default function ChessBoard({
   });
   // Adjust only when the position really changes, before React paints it.
   // Polling hands us a fresh array every time, so identity is not enough: an
-  // identical board must not cut a running capture animation short.
-  if (
-    frame.sig !== signature ||
-    frame.context !== animationContext ||
-    frame.flipped !== flipped
-  ) {
-    const fresh =
-      frame.context !== animationContext || frame.flipped !== flipped;
+  // identical board must not cut a running capture animation short (`gameStep`).
+  // Another context or orientation is another view, laid out afresh.
+  const step = gameStep(
+    { game: `${frame.context}:${frame.flipped}`, key: frame.sig },
+    { game: `${animationContext}:${flipped}`, key: signature },
+  );
+  if (step.kind !== 'same') {
+    const fresh = step.kind === 'new';
     const transition =
       animate && !fresh ? boardTransition(frame.board, board) : null;
     const style = transition

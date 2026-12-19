@@ -811,7 +811,15 @@ test('印章：中文字样不变，英文、越南语显示各自的词，换�
   assert.equal(stampWords('en', draw).title, 'Draw');
   assert.equal(stampWords('en', draw).detail, 'Draw by agreement');
   const feedback = updateFeedback(
-    { id: 'r', round: 1, version: 1, history: [], result: null, turn: 'red' },
+    {
+      id: 'r',
+      round: 1,
+      version: 1,
+      history: [],
+      result: null,
+      turn: 'red',
+      board: initialBoard(),
+    },
     {
       id: 'r',
       round: 1,
@@ -825,6 +833,7 @@ test('印章：中文字样不变，英文、越南语显示各自的词，换�
       ],
       result: null,
       turn: 'black',
+      board: initialBoard(),
     },
   );
   assert.equal(feedback.effect?.title, '吃');
