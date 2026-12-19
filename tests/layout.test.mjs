@@ -1245,8 +1245,43 @@ async function session(task, base, rooms, states) {
           const before = await records();
           if (index === 0) await page.locator('[data-square="14"]').click();
           else {
-            await page.locator('[data-square="85"]').click();
-            await page.locator('[data-square="84"]').click();
+            // The cannon takes a covered piece, and the friend speaks while it is in the
+            // air. The room hands the same board over again for the chat, which used to
+            // bring back the piece held up beside its square (2026-12).
+            await page.evaluate(() => {
+              window.__heldUp = 0;
+              const watch = () => {
+                if (document.querySelector('.leisure-trophy'))
+                  window.__heldUp++;
+                if (window.__heldUp >= 0) requestAnimationFrame(watch);
+              };
+              requestAnimationFrame(watch);
+            });
+            await page.locator('[data-square="64"]').click();
+            await page.locator('[data-square="1"]').click();
+            await page
+              .locator('.capture-flight')
+              .waitFor({ state: 'attached' });
+            const flying = await guest.request('GET', '/api/game?room=' + room);
+            await guest.request('POST', '/api/game', {
+              room,
+              action: 'chat',
+              emote: 'smile',
+              version: flying.version,
+            });
+            await page.locator('.avatar-emote').waitFor();
+            await page
+              .locator('.capture-flight')
+              .waitFor({ state: 'detached' });
+            const heldUp = await page.evaluate(() => {
+              const frames = window.__heldUp;
+              window.__heldUp = -1;
+              return frames;
+            });
+            if (heldUp)
+              throw new Error(
+                `揭棋好友局：吃子飞行时对方说话，棋子又被举起（${heldUp} 帧）`,
+              );
           }
           await page.locator('.leisure-table .game-more').click();
           await page.locator('.leisure-resign').click();

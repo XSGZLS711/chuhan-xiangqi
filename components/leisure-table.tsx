@@ -22,6 +22,7 @@ import {
 import { opposite, type Board, type Side } from '@/lib/xiangqi';
 import {
   leisureCheck,
+  leisureKey,
   leisureSide,
   undoPlies,
   leisureRemaining,
@@ -362,20 +363,24 @@ export default function LeisureTable({
     // An undo followed by different moves can also advance the ply by
     // one. Only consecutive versions guarantee the right source board.
     const consecutive = current === snapshot.version + 1;
+    // The same board again: one step that was no move, or several at once (two chat
+    // messages in a frame) that leave every square as it was. A takeback and a different
+    // move at the same ply change the board.
+    const same =
+      previous.ply === next.ply &&
+      !!previous.result === !!next.result &&
+      (consecutive ||
+        leisureKey(previous.position) === leisureKey(next.position));
     setSnapshot({ view: next, version: current });
-    if (offer || next.result || previous.ply !== next.ply || !consecutive) {
+    if (offer || next.result || !same) {
       setPanel(null);
       setMenu(false);
       setRecord(null);
       setTrial(null);
       if (offer || next.result) chat.setOpen(false);
     }
-    if (
-      consecutive &&
-      previous.ply === next.ply &&
-      !!previous.result === !!next.result
-    )
-      return;
+    // Nothing moved: the move still being played, its stamp and the piece it took stay.
+    if (same) return;
     settle();
     chat.dismiss();
     if (consecutive && next.ply === previous.ply + 1 && !preparing)
@@ -527,6 +532,8 @@ export default function LeisureTable({
       return;
     select(null);
     setMenu(false);
+    // The board is drawn anew on the way back: a piece held up now is not shown again then.
+    setTaken(null);
     const frames = displayed
       ? leisureRecord(displayed)
       : [...past, local!].map(({ position, last }) => ({ position, last }));
