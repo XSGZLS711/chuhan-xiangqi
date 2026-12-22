@@ -186,12 +186,13 @@ html:not(:lang(zh)) .opening-demo p {
 .opening-line b[data-side='black']::before {
   background: #8d9a8f;
 }
-@media (max-height: 600px) {
+/* What a short phone screen leaves under its bars and safe areas (web/viewport.ts). */
+html[data-short] {
   .opening-chips button {
     min-height: 36px;
   }
   .opening-demo {
-    grid-template-columns: 41% minmax(0, 1fr);
+    grid-template-columns: 38% minmax(0, 1fr);
   }
   .opening-group {
     margin-bottom: 4px;
@@ -295,8 +296,12 @@ html:not(:lang(zh)) .opening-demo p {
  * sideways it stays large enough to tap, and the dialog scrolls. */
 .step-board {
   width: 100%;
-  max-width: max(260px, calc((var(--safe-height) - 230px) * 0.9));
+  max-width: max(240px, calc((var(--safe-height) - 230px) * 0.9));
   margin-inline: auto;
+}
+/* Their headings and buttons may take a second line. */
+html:not(:lang(zh)) .step-board {
+  max-width: max(240px, calc((var(--safe-height) - 248px) * 0.9));
 }
 .piece-position.given-away {
   opacity: 0.2;
@@ -414,27 +419,34 @@ html:not(:lang(zh)) .handicap-foot output {
     font-size: 12px;
   }
 }
-@media (max-width: 340px) and (max-height: 600px) {
-  html:not(:lang(zh)) .opening-row {
+@media (max-width: 340px) {
+  html[data-compact-menu]:not(:lang(zh)) .opening-row {
     min-height: 40px;
     padding-block: 2px;
     line-height: 1.2;
   }
-  html:not(:lang(zh)) .opening-row-value {
+  html[data-compact-menu]:not(:lang(zh)) .opening-row-value {
     line-height: 1.2;
   }
-  html:not(:lang(zh)) .ai-setup [data-slot='dialog-title'] {
+  html[data-compact-menu]:not(:lang(zh)) .ai-setup [data-slot='dialog-title'] {
+    margin-block: 2px;
     font-size: 20px;
   }
-  html:not(:lang(zh)) .opening-chips button {
+  html[data-compact-menu]:not(:lang(zh)) .ai-level-control {
+    padding-block: 9px;
+  }
+  html[data-compact-menu]:not(:lang(zh)) .ai-level-record {
+    margin-top: 4px;
+  }
+  html[data-compact-menu]:not(:lang(zh)) .opening-chips button {
     min-height: 32px;
     padding: 2px;
     line-height: 1.1;
   }
-  html:not(:lang(zh)) .opening-demo {
-    grid-template-columns: 36% minmax(0, 1fr);
+  html[data-compact-menu]:not(:lang(zh)) .opening-demo {
+    grid-template-columns: 30% minmax(0, 1fr);
   }
-  html:not(:lang(zh)) .opening-demo p {
+  html[data-compact-menu]:not(:lang(zh)) .opening-demo p {
     display: none;
   }
 }
