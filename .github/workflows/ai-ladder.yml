@@ -1,0 +1,43 @@
+# Temporary: engine matches for calibrating AI_LEVELS. Removed before the pull request.
+name: AI ladder
+on:
+  push:
+    branches: [claude/project-thread-0qjmhf]
+    paths: [.github/ai-ladder.json]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: plan
+        run: |
+          node -e '
+            const plan = JSON.parse(require("fs").readFileSync(".github/ai-ladder.json", "utf8"));
+            const out = [];
+            for (const [a, b, games, shards = 1, parallel = 3, threads = 1] of plan)
+              for (let i = 0; i < shards; i++) {
+                const cut = (k) => 2 * Math.round((games / 2) * k / shards);
+                out.push({ a, b, from: cut(i), to: cut(i + 1), parallel, threads });
+              }
+            console.log("shards=" + JSON.stringify(out));
+          ' >> "$GITHUB_OUTPUT"
+  match:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run match:ai -- "--a=${{ matrix.a }}" "--b=${{ matrix.b }}" --from=${{ matrix.from }} --games=${{ matrix.to }} --parallel=${{ matrix.parallel }} --threads=${{ matrix.threads }}

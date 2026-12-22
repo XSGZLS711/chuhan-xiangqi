@@ -174,8 +174,10 @@ async function play(
         ? Math.sign(info.mate) * 100000
         : (info?.cp ?? 0);
     // Both engines calling it decided for 8 plies in a row, or level for 40 after move 150.
-    decided = Math.abs(score) >= 1500 ? decided + 1 : 0;
-    drawish = Math.abs(score) <= 20 ? drawish + 1 : 0;
+    // A level that slips can still throw a won game away, so its games are played out.
+    const slips = !!(sRed.slip || sBlack.slip);
+    decided = !slips && Math.abs(score) >= 1500 ? decided + 1 : 0;
+    drawish = !slips && Math.abs(score) <= 20 ? drawish + 1 : 0;
     if (decided >= 8)
       return {
         winner: score > 0 ? 'red' : 'black',
