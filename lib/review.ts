@@ -160,6 +160,56 @@ export function moveAccuracy(loss: number): number {
   const value = 103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669;
   return Math.max(0, Math.min(100, value));
 }
+/** Each side's score for a run of consecutive moves, a whole game or one phase of it: the
+ * whole-game accuracy of Lichess (lila, AccuracyPercent.gameAccuracy). It is halfway between
+ * two means of the move accuracies. The first weighs a move by how much the winning chances
+ * swing around it, so quiet moves count for little. The second is harmonic, so one very bad
+ * move pulls the score down. Moves not analysed yet (null) are left out.
+ */
+export function gameAccuracy(
+  moves: readonly (MoveAnalysis | null)[],
+): Record<Side, number | null> {
+  // Red's winning chances, 0 to 100, before the first move and after each one.
+  const chances = Array.from({ length: moves.length + 1 }, (_, i) => {
+    const last = moves[i - 1],
+      next = moves[i];
+    const move = last ?? next;
+    if (!move) return null;
+    const own = last ? last.afterWinProbability : move.beforeWinProbability;
+    return 100 * (move.side === 'red' ? own : 1 - own);
+  });
+  // The window ends with the position after the move; the first moves share the first one.
+  const size = Math.max(2, Math.min(8, Math.floor(moves.length / 10)));
+  const swing = (index: number) => {
+    const start = Math.max(0, index + 2 - size);
+    const window = chances
+      .slice(start, start + size)
+      .filter((v): v is number => v !== null);
+    const mean = window.reduce((a, b) => a + b, 0) / window.length;
+    const variance =
+      window.reduce((sum, v) => sum + (v - mean) ** 2, 0) / window.length;
+    return Math.max(0.5, Math.min(12, Math.sqrt(variance)));
+  };
+  const score = (side: Side) => {
+    let count = 0,
+      weights = 0,
+      weighted = 0,
+      inverse = 0;
+    moves.forEach((move, index) => {
+      if (move?.side !== side) return;
+      const accuracy = moveAccuracy(move.winProbabilityLoss),
+        weight = swing(index);
+      count++;
+      weights += weight;
+      weighted += accuracy * weight;
+      inverse += 1 / Math.max(1, accuracy);
+    });
+    return count
+      ? Math.round((weighted / weights + count / inverse) / 2)
+      : null;
+  };
+  return { red: score('red'), black: score('black') };
+}
 export type Mistake = {
   ply: number;
   side: Side;
@@ -172,20 +222,26 @@ export type SideReport = {
   counts: Record<Exclude<MoveRating, null>, number>;
   mistakes: Mistake[];
 };
-const mean = (values: number[]) =>
-  values.length
-    ? Math.round(values.reduce((a, b) => a + b, 0) / values.length)
-    : null;
 export function reviewReport(
   history: readonly Move[],
   analysis: GameAnalysis | null,
   phases: GamePhases,
   style: NotationStyle = 'chinese',
 ): Record<Side, SideReport> {
+  const results = history.map((_, index) => completed(analysis, index));
+  const overall = gameAccuracy(results);
+  // The moves of one phase follow each other, so each phase is scored like a short game.
+  const phase = (name: Phase) =>
+    gameAccuracy(
+      results.filter((_, index) => phaseOf(index + 1, phases) === name),
+    );
+  const byPhase = {
+    opening: phase('opening'),
+    middle: phase('middle'),
+    end: phase('end'),
+  };
   const build = (side: Side): SideReport => {
-    const all: number[] = [],
-      byPhase: Record<Phase, number[]> = { opening: [], middle: [], end: [] },
-      counts = {
+    const counts = {
         inaccuracy: 0,
         mistake: 0,
         blunder: 0,
@@ -194,11 +250,8 @@ export function reviewReport(
       },
       mistakes: Mistake[] = [];
     history.forEach((move, index) => {
-      const result = completed(analysis, index);
+      const result = results[index];
       if (!result || move.side !== side) return;
-      const accuracy = moveAccuracy(result.winProbabilityLoss);
-      all.push(accuracy);
-      byPhase[phaseOf(index + 1, phases)].push(accuracy);
       if (result.rating) {
         counts[result.rating]++;
         mistakes.push({
@@ -210,11 +263,11 @@ export function reviewReport(
       }
     });
     return {
-      overall: mean(all),
+      overall: overall[side],
       phases: {
-        opening: mean(byPhase.opening),
-        middle: mean(byPhase.middle),
-        end: mean(byPhase.end),
+        opening: byPhase.opening[side],
+        middle: byPhase.middle[side],
+        end: byPhase.end[side],
       },
       counts,
       mistakes,

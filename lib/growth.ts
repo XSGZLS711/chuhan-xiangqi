@@ -10,7 +10,7 @@ import {
 } from './xiangqi';
 import { REASON } from './tokens';
 import { openingPattern, matePattern, type PatternId } from './patterns';
-import { moveAccuracy } from './review';
+import { gameAccuracy } from './review';
 import type { GameAnalysis, MoveAnalysis, MoveRating } from './game-analysis';
 import type { AnalysisMode } from './analyse-game';
 
@@ -142,8 +142,7 @@ export function performanceFor(
 ): Performance | null {
   if (!game.viewerSide || game.startFen || !game.moves.length) return null;
   const drills: Drill[] = [];
-  let sum = 0,
-    count = 0;
+  const results: MoveAnalysis[] = [];
   let board = initialBoard();
   for (let i = 0; i < game.moves.length; i++) {
     const d = deep?.moves[i];
@@ -157,10 +156,9 @@ export function performanceFor(
       return null;
     const move = engineMove(entry.move);
     if (!move || !legalMove(board, move.from, move.to, entry.side)) return null;
+    const result = entry.analysis;
+    results.push(result);
     if (entry.side === game.viewerSide) {
-      const result: MoveAnalysis = entry.analysis;
-      sum += moveAccuracy(result.winProbabilityLoss);
-      count++;
       const token = result.before.pv[0];
       const best = token && engineMove(token);
       if (
@@ -180,7 +178,8 @@ export function performanceFor(
     }
     board = moveBoard(board, move.from, move.to);
   }
-  return count ? { game, score: Math.round(sum / count), drills } : null;
+  const score = gameAccuracy(results)[game.viewerSide];
+  return score === null ? null : { game, score, drills };
 }
 
 /** Read a bounded slice one game at a time. Never run the engine from the profile. */
