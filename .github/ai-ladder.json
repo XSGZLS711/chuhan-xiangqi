@@ -1,74 +1,68 @@
 [
  [
-  "easy",
-  "novice:slip=0.2",
-  224,
-  3
+  "hard:skill=14,depth=7,time=1500",
+  "medium:skill=4,depth=5,time=1500",
+  112,
+  2
  ],
  [
-  "easy",
-  "novice:slip=0.24",
-  224,
-  3
- ],
- [
-  "novice:slip=0.2",
-  "starter:slip=0.8",
-  224,
-  3
- ],
- [
-  "novice:slip=0.2",
-  "starter:slip=0.9",
-  224,
-  3
- ],
- [
-  "novice:slip=0.24",
-  "starter:slip=0.8",
-  224,
-  3
- ],
- [
-  "novice:slip=0.24",
-  "starter:slip=0.9",
-  224,
-  3
- ],
- [
-  "medium:skill=7,depth=8,time=1500",
+  "hard:skill=10,depth=7,time=1500",
   "medium:skill=4,depth=5,time=1500",
   112,
   2
  ],
  [
   "expert:skill=7,depth=8,time=1500",
-  "medium:skill=7,depth=8,time=1500",
+  "hard:skill=14,depth=7,time=1500",
   112,
   3
  ],
  [
   "expert:skill=7,depth=8,time=1500",
-  "medium:skill=6,depth=7,time=1500",
+  "hard:skill=10,depth=7,time=1500",
   112,
   3
  ],
  [
-  "master:depth=8,time=1500",
-  "expert:skill=7,depth=8,time=1500",
+  "novice:slip=0.24",
+  "starter:slip=0.85",
+  224,
+  2
+ ],
+ [
+  "medium:skill=-2,depth=1,time=1500,fresh=1",
+  "easy:fresh=1",
+  112
+ ],
+ [
+  "medium:skill=4,depth=5,time=1500,fresh=1",
+  "medium:skill=-2,depth=1,time=1500,fresh=1",
+  112
+ ],
+ [
+  "hard:skill=14,depth=7,time=1500,fresh=1",
+  "medium:skill=4,depth=5,time=1500,fresh=1",
+  112,
+  2
+ ],
+ [
+  "expert:skill=7,depth=8,time=1500,fresh=1",
+  "hard:skill=14,depth=7,time=1500,fresh=1",
   112,
   3
  ],
  [
-  "master:depth=9,time=1500",
-  "expert:skill=7,depth=8,time=1500",
+  "master:depth=9,time=1500,fresh=1",
+  "expert:skill=7,depth=8,time=1500,fresh=1",
   112,
   3
  ],
  [
-  "master:depth=10,time=1500",
-  "expert:skill=7,depth=8,time=1500",
-  112,
+  "grandmaster",
+  "master:depth=9,time=1500,fresh=1",
+  56,
+  6,
+  1,
   3
  ]
 ]
