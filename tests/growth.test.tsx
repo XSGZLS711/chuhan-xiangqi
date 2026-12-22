@@ -50,6 +50,7 @@ import {
   recentPerformance,
   playedGames,
   drillKey,
+  inBook,
   nextDrill,
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
@@ -271,17 +272,19 @@ const game: ArchivedGame = {
 const red = { ...game, viewerSide: 'red' as const };
 const spectator = { ...game, viewerSide: null };
 const setup = { ...game, startFen: 'custom' };
+const practised = { ...game, preset: 2 };
 assert.deepEqual(
   playedGames([
     spectator,
     game,
     setup,
+    practised,
     { ...red, moves: [] },
     { ...game, moves: moves.slice(0, 1) },
   ]),
   [game],
 );
-assert.deepEqual(openings([spectator, red, game, setup]), [
+assert.deepEqual(openings([spectator, red, game, setup, practised]), [
   ['central-cannon', 1],
   ['screen-horses', 1],
 ]);
@@ -363,6 +366,25 @@ const illegal = completeMoveAnalysis(
   score(500, moves[1]),
 );
 assert.equal(performanceFor(game, quick, illegal)?.drills.length, 0);
+// Black's only slip by its size: a 中 stays in the review, from 差 up it goes in the book.
+for (const [red, rating, drills] of [
+  [60, 'inaccuracy', 0],
+  [120, 'mistake', 1],
+  [450, 'blunder', 1],
+] as const) {
+  const slip = completeMoveAnalysis(
+    first,
+    2,
+    score(0, best),
+    score(red, moves[2]),
+    score(red, moves[1]),
+  );
+  const performance = performanceFor(game, quick, slip);
+  assert.equal(performance?.drills.length, drills, rating);
+  const entry = slip.moves[1];
+  assert.equal(entry.status === 'complete' && entry.analysis.rating, rating);
+}
+assert(inBook('missed-mate') && inBook('allowed-mate') && !inBook(null));
 assert.deepEqual(
   priorities([
     { rating: 'mistake' },
@@ -648,7 +670,8 @@ for (const locale of LOCALES) {
   assert(markup.includes('class="lobby-daily"'));
   assert(markup.includes('class="club-fire"'));
   assert(!markup.includes(t(locale, 'lobby.explore')));
-  assert(markup.includes('href="./ai/?edit"'));
+  assert(markup.includes('data-detail="workshop"'));
+  assert(markup.includes(t(locale, 'workshop.title')));
   assert(
     markup.includes(t(locale, 'lobby.flip')) &&
       markup.includes(t(locale, 'lobby.hidden')),

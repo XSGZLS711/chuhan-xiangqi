@@ -627,6 +627,117 @@ async function press(page, icon, menus) {
 
 // A local calendar day with a one-move challenge. Let the game write
 // today's record, then roll the still-open lobby into the following day.
+const stepClose = (page) =>
+  page
+    .locator('[data-slot="dialog-content"]')
+    .locator('.dialog-x, .ai-setup-close');
+/** On a page inside a dialog no ✕ shows, and Esc, a tap outside and Android's Back each go
+ * back to the page before, `before`, and no further. `open` gets to the inner page again. */
+async function oneStepBack(page, open, before) {
+  const ways = {
+    Esc: () => page.keyboard.press('Escape'),
+    点窗口外面: () => page.mouse.click(4, 4),
+    // What Android's Back does; desktop Chrome has no such button.
+    系统返回: () =>
+      page.evaluate(() => {
+        const last = window.closeWatchers?.at(-1);
+        if (!last) throw new Error('没有接住系统返回');
+        last.requestClose();
+      }),
+  };
+  for (const [way, leave] of Object.entries(ways)) {
+    if (await stepClose(page).isVisible())
+      throw new Error('子页面不应有 ✕，只留左上角的返回');
+    // A tap while the page is still opening is ignored.
+    await finish(page);
+    await leave();
+    await page
+      .locator(before)
+      .waitFor({ timeout: 5000 })
+      .catch(() => {
+        throw new Error(way + '应只退回上一层');
+      });
+    await open();
+    await page.locator('.step-back').waitFor();
+  }
+}
+/** A second tap while a page of a dialog is still growing out of the first lands on the root,
+ * not outside the dialog: the page stays open. */
+async function tapTwice(page) {
+  await page.goto('/');
+  await tap(page.locator('.lobby-mode-ai'));
+  const row = page.locator('.opening-row');
+  await row.waitFor();
+  await finish(page);
+  const box = await row.boundingBox();
+  const at = [box.x + 24, box.y + box.height - 4];
+  await page.mouse.click(...at);
+  await page.waitForFunction(
+    () => document.documentElement.dataset.puzzlePage === 'step',
+    null,
+    { polling: 'raf', timeout: 5000 },
+  );
+  await page.mouse.click(...at);
+  await finish(page);
+  if (!(await page.locator('.opening-kinds').isVisible()))
+    throw new Error('连点两下，选开局不应又关掉');
+}
+/** 让子: a tap on a square of the board in the dialog. */
+const giveAway = (page, n) =>
+  page.locator('.step-board .intersection').nth(n).dispatchEvent('click');
+/** A visible height a fraction of a pixel over the compact mark: a later resize event, as a
+ * phone sends when a menu opens, must leave the create dialog as it was. */
+async function steadyDialog(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 366, height: 741 });
+  await page.goto('/');
+  await page.locator('.lobby-mode-friend').waitFor();
+  const set = (top) =>
+    page.evaluate((top) => {
+      document.documentElement.style.setProperty('--safe-top', top);
+      return new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    }, top);
+  await set('0px');
+  await set('0.6px');
+  await page.locator('.lobby-mode-friend').click();
+  await page.locator('.handicap-open').waitFor();
+  await finish(page);
+  const height = () =>
+    page.locator('.club-panel').evaluate((el) => el.offsetHeight);
+  const before = await height();
+  await page.evaluate(() => {
+    dispatchEvent(new Event('resize'));
+    return new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+  });
+  const after = await height();
+  await page.setViewportSize(size);
+  if (before !== after)
+    throw new Error(`建房弹窗的高度从 ${before} 跳到 ${after}`);
+}
+/** The first answer to 创建对局 is lost after the server made the room. */
+async function lostAnswer(page) {
+  const made = [];
+  await page.route('**/api/game', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch();
+    made.push((await response.json()).id);
+    if (made.length === 1) return route.abort('timedout');
+    await route.fulfill({ response });
+  });
+  await page.goto('/');
+  await page.locator('.lobby-mode-friend').click();
+  await page.locator('.create-dialog form .primary-button').click();
+  await page.locator('.in-room .ready-card').waitFor();
+  await page.unroute('**/api/game');
+  if (made.length !== 2 || made[0] !== made[1])
+    throw new Error('重试应得到同一间房 ' + made);
+  if (!page.url().endsWith('?room=' + made[0]))
+    throw new Error('没有进入建好的房间 ' + page.url());
+}
 async function dailyReturn(page) {
   const noon = (n) => new Date(2026, 11, n, 12);
   await page.clock.setFixedTime(noon(16));
@@ -696,6 +807,22 @@ async function session(task, base, rooms, states) {
     storageState: signedIn ? states.me : states.friend,
   });
   context.setDefaultTimeout(15000);
+  // `oneStepBack` closes the last one, as Android's Back would.
+  await context.addInitScript(() => {
+    const Watcher = window.CloseWatcher;
+    if (!Watcher) return;
+    window.closeWatchers = [];
+    window.CloseWatcher = class extends Watcher {
+      constructor() {
+        super();
+        window.closeWatchers.push(this);
+      }
+      destroy() {
+        window.closeWatchers.splice(window.closeWatchers.indexOf(this), 1);
+        super.destroy();
+      }
+    };
+  });
   await context.addInitScript((code) => {
     try {
       localStorage.setItem('chuhan-locale', code);
@@ -1220,7 +1347,9 @@ async function session(task, base, rooms, states) {
       for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
         await tap(popup.locator('.leisure-pick button').first());
         await tap(options.nth(index));
-        await page.locator('.leisure-card').waitFor();
+        // Not the card that holds its place while the room is made: a check that fell
+        // between the two found neither.
+        await page.locator('section.leisure-card').waitFor();
         if (await page.locator('.leisure-point').count())
           throw new Error(name + ' 准备前不应发子');
         await check(name + '好友待局', '.leisure-card', true, true);
@@ -1422,8 +1551,7 @@ async function session(task, base, rooms, states) {
       );
       if (
         (await page.locator('.practice-lessons > *').count()) !== 4 ||
-        (await page.locator('.practice-editor').getAttribute('href')) !==
-          './ai/?edit'
+        (await page.locator('.practice-workshop').count()) !== 1
       )
         throw new Error('练习入口不正确');
       await tap(page.locator('.practice-mates'));
@@ -1460,9 +1588,9 @@ async function session(task, base, rooms, states) {
       await check('棋形图鉴', null, true, true);
       const galleryStart = page.locator('.gallery-practice');
       const setup = page.locator('.gallery-setup');
-      const launch = setup.locator('.primary-button');
       const galleryStep = page.locator('.gallery-steps output');
       const patterns = page.locator('.gallery-list:not([hidden]) button');
+      const chosen = setup.locator('.opening-row[data-set]');
       if (await page.locator('.ai-level').count())
         throw new Error('图鉴应在点击开始练习后再显示难度');
       await tap(galleryStart);
@@ -1470,10 +1598,7 @@ async function session(task, base, rooms, states) {
       if (
         (await galleryStep.textContent()) !== '0/1' ||
         (await patterns.count()) !== 9 ||
-        (await setup.locator('.ai-level-record, .ai-choice-row').count()) ||
-        !(await launch.getAttribute('href'))?.startsWith(
-          './ai/?opening=central-cannon&level=',
-        )
+        (await chosen.count()) !== 1
       )
         throw new Error('当头炮回退演示后仍应能开始开局对练');
       await page.keyboard.press('Escape');
@@ -1481,14 +1606,14 @@ async function session(task, base, rooms, states) {
       await tap(patterns.last());
       await check('图鉴屏风马', null, true, true);
       await checkPhone('图鉴屏风马', '.profile-bar, .gallery-practice');
+      const name = (await patterns.last().textContent()).trim();
       await tap(galleryStart);
       await setup.getByRole('slider').press('Home');
       if (
         (await galleryStep.textContent()) !== '4/4' ||
-        (await launch.getAttribute('href')) !==
-          './ai/?opening=screen-horses&level=starter'
+        !(await chosen.textContent()).includes(name)
       )
-        throw new Error('屏风马未带上指定开局和难度');
+        throw new Error('屏风马未带上指定开局');
       await check('图鉴开局设置', '.gallery-setup');
       await tap(setup.locator('.ai-setup-close'));
       await setup.waitFor({ state: 'detached' });
@@ -1534,6 +1659,25 @@ async function session(task, base, rooms, states) {
         () => tap(page.locator('.lobby-mode-friend')),
         '.friend-dialog',
       );
+      // 让子 is a page over the same dialog's fields, and its row then says who gives what.
+      await dialog(
+        '建房（让子）',
+        async () => {
+          await tap(page.locator('.lobby-mode-friend'));
+          await tap(page.locator('.handicap-open'));
+          for (const n of [1, 7]) await giveAway(page, n);
+          await tap(page.locator('.side-switch button').nth(1));
+          await check('好友让子', DIALOG);
+          await oneStepBack(
+            page,
+            () => tap(page.locator('.handicap-open[data-set]')),
+            '.create-dialog form .side-choice button:nth-child(2).selected',
+          );
+          await checkPhone('好友让子', '.setup-step .primary-button');
+          await tap(page.locator('.setup-step .primary-button'));
+        },
+        '.friend-dialog',
+      );
       // A timed game, the 每步加时 tab: every timing row enabled.
       await dialog('建房（计时规则）', async () => {
         await tap(page.locator('.lobby-mode-friend'));
@@ -1555,6 +1699,56 @@ async function session(task, base, rooms, states) {
       await page.goto(`/?room=${rooms.waiting}`);
       await page.locator('.in-room .ready-card').waitFor();
       await check('好友房准备');
+    });
+    await dialog('下一局规则', async () => {
+      await tap(page.locator('.next-terms'));
+      await tap(page.locator('.handicap-open'));
+      await giveAway(page, 0);
+      await tap(page.locator('.setup-step .primary-button'));
+    });
+    // Both players say a long phrase, before the game and during it, and it must show whole.
+    // The room is read over HTTP with the two messages added and its clock held, so neither
+    // speech goes after five seconds nor do parallel sessions meet the chat's rate limit.
+    await step('好友房气泡', async () => {
+      let speaking = true;
+      await page.routeWebSocket(
+        (url) => url.pathname.startsWith('/api/'),
+        (socket) => (speaking ? socket.close() : socket.connectToServer()),
+      );
+      const isRoom = (url) =>
+        url.pathname === '/api/game' && url.searchParams.has('room');
+      try {
+        for (const [name, id] of [
+          ['准备', rooms.waiting],
+          ['对局', rooms.playing],
+        ]) {
+          let now;
+          await page.route(isRoom, async (route) => {
+            try {
+              const response = await route.fetch({
+                url: `${base}/api/game?room=${id}`,
+              });
+              const room = await response.json();
+              now ??= room.serverNow;
+              room.serverNow = now;
+              room.chat = [
+                { side: 'red', text: '', phrase: 'greet', at: now },
+                { side: 'black', text: '', phrase: 'hurry', at: now },
+              ];
+              await route.fulfill({ response, json: room });
+            } catch {
+              // The page went on to the next room while this was being read.
+            }
+          });
+          await page.goto(`/?room=${id}`);
+          await page.locator('.avatar-bubble').nth(1).waitFor();
+          await check(`好友房气泡（${name}）`);
+          await page.unroute(isRoom);
+        }
+      } finally {
+        speaking = false;
+        await page.unroute(isRoom);
+      }
     });
     await step('好友房', async () => {
       await page.goto(`/?room=${rooms.playing}`);
@@ -1622,6 +1816,11 @@ async function session(task, base, rooms, states) {
     }
     if (locale === 'zh' && widths.includes(440) && !signedIn)
       await step('每日挑战返回与跨日', () => dailyReturn(page));
+    if (locale === 'zh' && widths.includes(390) && !signedIn) {
+      await step('建房弹窗不跳动', () => steadyDialog(page));
+      await step('子页面连点不误关', () => tapTwice(page));
+      await step('建房回应丢失', () => lostAnswer(page));
+    }
   } else {
     // Signed out, the engine is held back, so the setup dialog and the review show it
     // loading, as everyone first sees them; signed in, both are checked once it is ready
@@ -1641,6 +1840,73 @@ async function session(task, base, rooms, states) {
       );
       await checkPhone('AI 开局设置', '.ai-setup');
     });
+    // The pages that take the place of the setup's fields need no engine.
+    if (!signedIn)
+      await step('选开局和让子', async () => {
+        const chips = (row) => page.locator('.opening-chips').nth(row);
+        const square = (n) => giveAway(page, n);
+        await tap(page.locator('.opening-row'));
+        await tap(chips(1).locator('button').nth(3));
+        await check('选开局', DIALOG);
+        await checkPhone('选开局', '.ai-setup');
+        await tap(chips(0).locator('button').last());
+        await check('走出开局', DIALOG);
+        await tap(page.locator('.opening-paste'));
+        await page.locator('.opening-text').fill('h2e2 zzzz');
+        await check('贴棋谱', DIALOG);
+        await tap(page.locator('.step-back'));
+        // 让子 is done on this same board: the page stays, a tap takes a piece off.
+        const give = page.locator('.opening-tool').first();
+        await tap(give);
+        for (const n of [1, 7]) await square(n);
+        // 执黑 turns the board, and the AI still gives, now red's pieces.
+        const given = page.locator('.step-board .given-away');
+        for (const side of [1, 0]) {
+          await tap(page.locator('.side-switch button').nth(side));
+          await page
+            .locator('.side-switch button')
+            .nth(side)
+            .and(page.locator('[aria-pressed="true"]'))
+            .waitFor();
+          const pieces = await given
+            .locator('.piece')
+            .evaluateAll((all) =>
+              all.map((el) => el.classList.contains('red')),
+            );
+          if (pieces.length !== 2 || pieces.some((red) => red !== (side === 1)))
+            throw new Error('换边后让子应跟着人走');
+        }
+        await check('让子', DIALOG);
+        await oneStepBack(
+          page,
+          async () => {
+            await tap(chips(0).locator('button').last());
+            await tap(give);
+          },
+          '.opening-kinds',
+        );
+        await checkPhone('让子', '.ai-setup');
+        for (const n of [31, 58]) await square(n);
+        if (await page.locator('.setup-step .primary-button').isEnabled())
+          throw new Error('双方中兵都拿掉，将帅照面，不应能继续');
+        await check('让子（将帅照面）', DIALOG);
+        for (const n of [31, 58]) await square(n);
+        await tap(give);
+        if (await given.count()) throw new Error('让完的子应从棋盘上消失');
+        for (const n of [70, 67]) await square(n);
+        await tap(page.locator('.opening-tool').last());
+        await page.locator('.opening-name').fill('让双马 · 中炮');
+        await check('保存开局', DIALOG);
+        await tap(page.locator('.step-actions .primary-button'));
+        await tap(page.locator('.step-back'));
+        await check('存过的开局', DIALOG);
+        await tap(page.locator('.opening-saved-pick'));
+        await tap(page.locator('.setup-step > .primary-button'));
+        await check('AI 开局设置（自定义开局）', DIALOG);
+        await tap(page.locator('.opening-row'));
+        await tap(chips(0).locator('button').first());
+        await tap(page.locator('.step-back'));
+      });
     if (signedIn) {
       await step('AI 对局页', async () => {
         await page.locator('.ai-setup .primary-button').click();
@@ -1902,6 +2168,103 @@ async function session(task, base, rooms, states) {
         await inSheet.waitFor();
         await tap(inSheet);
       });
+      await step('棋局工坊', async () => {
+        const dialog = page.locator('.work-dialog');
+        const save = dialog.locator('.step-actions .primary-button');
+        await page.goto('/?practice=workshop');
+        await page.locator('.workshop-empty').waitFor();
+        await check('棋局工坊（空）');
+        await tap(page.locator('.workshop-make button'));
+        await page.locator('.step-board .chess-board').waitFor();
+        await check('走出开局', '.work-dialog');
+        const points = page.locator('.step-board .intersection');
+        await tap(points.nth(70));
+        await tap(points.nth(67));
+        await tap(save);
+        await dialog.locator('.opening-name').fill('中炮');
+        await tap(save);
+        await dialog.locator('.work-card').waitFor();
+        await check('存好开局', '.work-dialog');
+        await tap(dialog.locator('.work-pair button').last());
+        await dialog.locator('.ai-level').waitFor();
+        await check('练开局', '.work-dialog');
+        await page.keyboard.press('Escape');
+        await page.locator('button.workshop-open').waitFor();
+
+        await page.goto('/ai/?edit');
+        await page.locator('.editor-tools button').last().click();
+        // A chariot each side of black's general: 双车错 in one.
+        const chip = page.locator('.editor-chip').nth(4);
+        const board = page.locator('.editor-board .intersection');
+        await tap(chip);
+        for (const at of [9, 80, 40]) await tap(board.nth(at));
+        await tap(board.nth(85));
+        await tap(board.nth(84));
+        // A second tap takes a piece off.
+        await tap(board.nth(80));
+        await tap(board.nth(80));
+        const placed = page.locator(
+          '.editor-board .pieces-layer .piece-position',
+        );
+        if ((await placed.count()) !== 3)
+          throw new Error('再点一下没有拿掉棋子');
+        await tap(chip);
+        await tap(board.nth(80));
+        await tap(page.locator('.editor-actions .primary-button'));
+        await dialog.locator('.field-input').fill('双车错');
+        await check('保存残局', '.work-dialog');
+        await tap(dialog.locator('.work-form .primary-button'));
+        await dialog.locator('.work-card').waitFor();
+        await check('存好残局', '.work-dialog');
+        await tap(dialog.locator('.work-pair button').last());
+        await page.locator('.ai-room.in-room').waitFor();
+        await check('练残局');
+        const link = new URL(page.url());
+        const table = page.locator('.board-stage .intersection');
+        await page.locator('.ai-room .chess-board').waitFor();
+        await tap(table.nth(80));
+        await tap(table.nth(8));
+        const result = page.locator('.result-screen');
+        await result.waitFor({ timeout: 25_000 });
+        await finish(page);
+        await tap(result.locator('.primary-button'));
+        await result.waitFor({ state: 'detached' });
+        // The same endgame again, its chariot back where it stood.
+        await page
+          .locator('.board-stage .last-to')
+          .waitFor({ state: 'detached' });
+        await tap(table.nth(80));
+        await page.locator('.board-stage .intersection.selected').waitFor();
+        // Back returns to the editor with the position still on it.
+        await page.goBack();
+        await page.locator('.editor-board').waitFor();
+        if ((await placed.count()) !== 4)
+          throw new Error('返回摆残局后棋子没了');
+
+        await page.goto('/?practice=workshop');
+        await page.locator('.workshop-list li').nth(1).waitFor();
+        await check('我的棋局');
+        const done = await page.evaluate(
+          () => JSON.parse(localStorage.getItem('chuhan-openings-v1'))[0].done,
+        );
+        if (done !== 1) throw new Error('赢了没有记一次练成 ' + done);
+
+        // The same position from a friend: what it is first, then the table.
+        link.searchParams.delete('play');
+        link.searchParams.delete('back');
+        link.searchParams.set('share', 'draw');
+        await page.goto(link.href);
+        await dialog.locator('.work-from').waitFor();
+        await check('朋友发来残局', '.work-dialog');
+        await tap(dialog.locator('.secondary-button'));
+        await tap(dialog.locator('.primary-button'));
+        await page.locator('.ai-room.in-room').waitFor();
+        await page.goto('/ai/?share=opening&side=red&moves=h3e3+h10g8&name=x');
+        await dialog.locator('.ai-level').waitFor();
+        await check('朋友发来开局', '.work-dialog');
+        await page.goto('/?practice=workshop');
+        await page.locator('.workshop-list li').nth(2).waitFor();
+      });
       await step('摆棋页', async () => {
         await page.goto('/ai/?edit');
         await page.locator('.editor-shell .chess-board').waitFor();
@@ -1910,7 +2273,7 @@ async function session(task, base, rooms, states) {
           '摆棋页',
           '.editor-bar, .editor-actions, .editor-board .chess-board',
         );
-        await tap(page.locator('.editor-modes button').last());
+        await page.goto('/ai/?edit&import');
         const source = page.locator('#editor-source');
         await source.waitFor();
         await check('导入棋谱');
@@ -2422,6 +2785,8 @@ const VIEWS = [
   '杀法专练',
   '错题本',
   '棋形图鉴',
+  '好友房气泡（准备）',
+  '好友房气泡（对局）',
   '好友房',
   '改名',
   '邀请',

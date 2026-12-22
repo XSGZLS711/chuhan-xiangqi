@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { identity, validateRequestOrigin } from '../worker/identity';
-import { invitationUrl } from '../lib/client-api';
+import { ApiError, invitationUrl } from '../lib/client-api';
+import { createRoom, type Transport } from '../lib/room-sync';
 
 let checks = 0;
 async function test(name: string, run: () => void | Promise<void>) {
@@ -100,5 +101,43 @@ await test('只有 /api/* 唤醒 Worker，页面访问走静态资源', () => {
   assert.equal(parsed.assets.html_handling, 'auto-trailing-slash');
   assert.equal(parsed.d1_databases[0].binding, 'DB');
   assert.equal(parsed.env.staging.d1_databases[0].binding, 'DB');
+});
+await test('建房没收到回应会自动再问一次，用同一个编号；还不行就报网络不稳定，不露出浏览器的原话', async () => {
+  const asked: string[] = [];
+  let answers: (() => Response)[] = [];
+  const lost = (): Response => {
+    throw new DOMException('signal timed out', 'TimeoutError');
+  };
+  const transport = {
+    async fetch(_: string, init: RequestInit) {
+      asked.push(JSON.parse(init.body as string).request);
+      return answers.shift()!();
+    },
+  } as unknown as Transport;
+  const make = (off: number[]) =>
+    createRoom('棋友', 0, 'black', transport, 'ask', off);
+  answers = [lost, () => Response.json({ id: 'a' })];
+  assert.equal((await make([82, 88])).id, 'a');
+  assert.match(asked[0], /^[a-f0-9]{16}$/);
+  assert.equal(asked[1], asked[0]);
+  // Failing twice, then the button again: still the same room. Once answered, a new one.
+  answers = [
+    lost,
+    () => new Response('{}', { status: 503 }),
+    ...[0, 0].map(() => () => Response.json({ id: 'b' })),
+  ];
+  await assert.rejects(
+    make([82, 88]),
+    (error) => error instanceof ApiError && !/signal/.test(error.message),
+  );
+  await make([82, 88]);
+  await make([82, 88]);
+  assert.notEqual(asked[2], asked[0]);
+  assert.deepEqual([asked[3], asked[4]], [asked[2], asked[2]]);
+  assert.notEqual(asked[5], asked[2]);
+  // A refusal is an answer: it is not asked again.
+  answers = [() => Response.json({ code: 'bad-request' }, { status: 400 })];
+  await assert.rejects(make([31, 58]));
+  assert.equal(asked.length, 7);
 });
 console.log(`\n${checks} identity & deployment checks passed`);

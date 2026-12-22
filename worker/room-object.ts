@@ -14,6 +14,7 @@ import {
   type TimeControl,
   type UndoRule,
 } from '../lib/game';
+import type { Handicap } from '../lib/handicap';
 import { pack, unpack, type Wire } from '../lib/room-wire';
 import { opposite, type Side } from '../lib/xiangqi';
 import type { LeisureMode } from '../lib/leisure';
@@ -138,25 +139,38 @@ export class GameRoom extends DurableObject {
     side: Side = 'red',
     undo: UndoRule = 'free',
     leisure?: LeisureMode,
+    off?: Handicap,
   ): Promise<Outcome> {
     usage.durable++;
-    if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
-    this.room = newFriendRoom(id, seat, clock, now, side, undo);
+    // Its maker asking again: the first answer never reached the page.
+    if (this.room)
+      return Object.values(this.room.players).some((p) => p?.id === seat.id)
+        ? { status: 200, body: this.full(seat.id, now) }
+        : failed('room-changed-retry', 409);
+    this.room = newFriendRoom(id, seat, clock, now, side, undo, off);
     if (leisure) this.leisure = dealLeisure(leisure);
     this.packed = pack(this.room);
-    const sql = this.ctx.storage.sql;
-    for (const cursor of [
-      sql.exec(
-        'CREATE TABLE room (id INTEGER PRIMARY KEY, state TEXT NOT NULL, version INTEGER NOT NULL, done TEXT NOT NULL)',
-      ),
-      sql.exec(
-        "INSERT INTO room (id, state, version, done) VALUES (1, ?, 0, '[]')",
-        this.stored(),
-      ),
-    ]) {
-      cursor.toArray();
-      usage.durableRowsWritten += cursor.rowsWritten;
+    const { sql } = this.ctx.storage;
+    try {
+      this.ctx.storage.transactionSync(() => {
+        for (const cursor of [
+          sql.exec(
+            'CREATE TABLE room (id INTEGER PRIMARY KEY, state TEXT NOT NULL, version INTEGER NOT NULL, done TEXT NOT NULL)',
+          ),
+          sql.exec(
+            "INSERT INTO room (id, state, version, done) VALUES (1, ?, 0, '[]')",
+            this.stored(),
+          ),
+        ]) {
+          cursor.toArray();
+          usage.durableRowsWritten += cursor.rowsWritten;
+        }
+      });
+    } catch (error) {
+      // Nothing was kept, so asking again must make the room, not find this one.
+      this.room = this.leisure = this.packed = null;
+      throw error;
     }
     this.index(seat.id, now);
     return { status: 200, body: this.full(seat.id, now) };

@@ -32,8 +32,8 @@ import ChessBoard, {
 } from '@/components/chess-board';
 import { SideStone } from './club-marks';
 import { EvalChart } from '@/components/eval-chart';
-import { archiveLabel, type ArchivedGame } from '@/lib/archive';
-import { drillKey, nextDrill, priorities } from '@/lib/growth';
+import { archiveLabel, fromStandard, type ArchivedGame } from '@/lib/archive';
+import { drillKey, inBook, nextDrill, priorities } from '@/lib/growth';
 import { readDrills, rememberDrill, trainingStorage } from '@/lib/training';
 import { useBookQueue } from '@/lib/use-book-queue';
 import { ratingLabel } from '@/lib/game-analysis';
@@ -129,7 +129,7 @@ export default function ReviewScreen({
   const [initial] = useState<Practice | null>(() => {
     if (
       resume ||
-      game.startFen ||
+      !fromStandard(game) ||
       !game.viewerSide ||
       initialDrill !== ply + 1 ||
       initialDrill > history.length
@@ -199,8 +199,8 @@ export default function ReviewScreen({
     [history, finalBoard],
   );
   const report = useMemo(
-    () => reviewReport(history, data, phases, notation),
-    [history, data, phases, notation],
+    () => reviewReport(history, data, phases, notation, game.preset),
+    [history, data, phases, notation, game.preset],
   );
   const compared = useMemo(
     () => moveComparison(history, data, ply, notation),
@@ -383,10 +383,10 @@ export default function ReviewScreen({
       if (
         correct &&
         answer &&
-        !game.startFen &&
+        fromStandard(game) &&
         game.viewerSide === side &&
-        drill.result?.rating &&
-        answer !== drill.result.move
+        inBook(drill.result?.rating) &&
+        answer !== drill.result?.move
       ) {
         if (practice.hint || assisted.current.has(practice.ply)) {
           setRecorded('growth.assisted');

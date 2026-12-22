@@ -1,0 +1,368 @@
+/* 棋局工坊 (components/workshop.tsx) and the dialogs a saved opening or endgame goes
+ * through (components/work-dialog.tsx), which the AI page and the editor show too. */
+.workshop {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--gap, 12px) 0;
+  min-height: 0;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.workshop-make {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: none;
+}
+.workshop-make > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 86px;
+  padding: 8px 4px;
+  border: 1px solid #6a5a3f;
+  border-radius: 13px;
+  background: linear-gradient(160deg, #3b3527, #2a2c23);
+  text-align: center;
+}
+.workshop-make > :hover {
+  border-color: #c49a63;
+}
+.workshop-make svg {
+  flex: none;
+  margin-bottom: 3px;
+  color: #e9b873;
+}
+.workshop-make strong,
+.work-copy strong {
+  font:
+    600 16px/1.3 'Songti SC',
+    STSong,
+    serif;
+  color: #f4cd91;
+}
+.workshop-make small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #c4b99f;
+}
+.workshop-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  min-height: 36px;
+  flex: none;
+}
+.workshop-head h2 {
+  margin: 0 2px;
+  font:
+    600 16px/1.3 'Songti SC',
+    STSong,
+    serif;
+  color: #efe5cd;
+}
+.workshop-head fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.workshop-head button,
+.work-goals button {
+  border: 1px solid #505848;
+  background: #222923;
+  color: #d8ccb2;
+}
+.workshop-head button {
+  min-height: 34px;
+  padding: 3px 11px;
+  border-radius: 17px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.workshop-head button[aria-pressed='true'],
+.work-goals button[aria-pressed='true'] {
+  border-color: #d2a35e;
+  background: #4a3826;
+  color: #ffe6b5;
+}
+.workshop .workshop-empty {
+  margin: 0;
+  padding: 26px 14px;
+  border: 1px dashed #4b5345;
+  border-radius: 13px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #c4b99f;
+}
+.workshop-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.workshop-list li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 4px;
+  border: 1px solid #4b5345;
+  border-radius: 13px;
+  background: linear-gradient(115deg, #2e3830, #242b25);
+}
+.workshop-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 0 8px 8px;
+  text-align: start;
+}
+.workshop-open .position-diagram {
+  flex: none;
+  width: 72px;
+  height: auto;
+}
+.workshop-tool {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border-radius: 10px;
+  color: #d8ccb2;
+}
+.workshop-tool:hover {
+  background: #434a3f;
+}
+.work-copy {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  justify-items: start;
+}
+.work-copy strong {
+  overflow-wrap: anywhere;
+}
+.work-copy small {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #c4b99f;
+}
+.work-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.work-tag,
+.work-goal b {
+  flex: none;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #6d3328;
+  color: #ffdcc4;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.work-tag[data-type='opening'] {
+  background: #2c4763;
+  color: #d5e6f8;
+}
+.work-tag[data-type='handicap'] {
+  background: #2f5148;
+  color: #cdeadb;
+}
+.work-menu {
+  width: auto;
+  min-width: 132px;
+}
+.work-menu [data-slot='dropdown-menu-item'] {
+  min-height: 42px;
+}
+
+.work-dialog [data-slot='dialog-title'] {
+  margin-block: 0;
+  font:
+    600 21px/1.35 'Songti SC',
+    STSong,
+    serif;
+  overflow-wrap: anywhere;
+}
+.work-dialog > button:not(.ai-setup-close),
+.work-pair button,
+.work-form > .primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 7px;
+}
+.work-pair button {
+  font-size: 15px;
+  line-height: 1.25;
+}
+.work-dialog button > .lucide {
+  flex: none;
+}
+.work-dialog p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.work-form {
+  display: grid;
+  gap: 14px;
+}
+.work-save,
+.work-card,
+.work-lead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.work-save > label,
+.work-lead > div {
+  flex: 1;
+  min-width: 0;
+}
+.work-save .position-diagram,
+.work-card .position-diagram,
+.work-lead .position-diagram {
+  flex: none;
+  width: clamp(76px, calc(var(--safe-height) * 0.16), 116px);
+  height: auto;
+}
+.work-card {
+  padding: 12px;
+  border: 1px solid #4b5345;
+  border-radius: 13px;
+  background: #222823;
+}
+.work-lead > div {
+  display: grid;
+  gap: 5px;
+}
+/* ✕ stands in the corner beside the first line. */
+.work-lead .work-from {
+  padding-right: 30px;
+}
+.work-lead small {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #c4b99f;
+}
+.work-lead [data-slot='dialog-title'] {
+  font-size: 20px;
+}
+.work-goals {
+  min-width: 0;
+}
+.work-goals > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.work-goals button {
+  min-height: 44px;
+  padding: 4px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.work-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.work-link {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.work-from {
+  font-size: 13.5px;
+  color: #c4b99f;
+}
+.work-goal {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.work-goal .work-from {
+  padding-inline: 34px;
+}
+.work-goal [data-slot='dialog-title'] {
+  padding: 0;
+  font-size: 24px;
+}
+.work-goal .position-diagram {
+  width: clamp(120px, calc(var(--safe-height) * 0.32), 216px);
+  height: auto;
+}
+.work-goal b {
+  display: inline-block;
+  margin-right: 9px;
+}
+
+@media (min-width: 900px) {
+  .profile-page:has(.workshop) {
+    max-width: 1120px;
+  }
+  .workshop {
+    gap: 16px;
+  }
+  .workshop-make {
+    grid-template-columns: repeat(3, 210px);
+  }
+  .workshop-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .workshop-list li {
+    position: relative;
+    align-items: stretch;
+    padding: 0;
+  }
+  .workshop-open {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 12px 14px;
+  }
+  .workshop-open .position-diagram {
+    width: 78%;
+    margin: 0 auto;
+  }
+  /* The two buttons stand in the card's corner; the name leaves them room. */
+  .workshop-open .work-copy {
+    flex: none;
+    padding-bottom: 34px;
+  }
+  .workshop-tool {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+  }
+  .workshop-tool:nth-child(2) {
+    right: 46px;
+  }
+}

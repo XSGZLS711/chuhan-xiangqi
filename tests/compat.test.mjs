@@ -155,7 +155,9 @@ try {
         await page.getByRole('button', { name: '开始练习' }).click();
         await page.getByRole('slider').press('Home');
         await page.locator('.gallery-setup .primary-button').click();
-        await page.waitForURL('**/ai/?opening=central-cannon&level=starter');
+        await page.waitForURL(
+          '**/ai/?opening=central-cannon&level=starter&side=red&back=gallery',
+        );
         await page
           .locator('.ai-room .chess-board .intersection.last-to')
           .waitFor();

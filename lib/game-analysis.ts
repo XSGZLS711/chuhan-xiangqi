@@ -28,11 +28,13 @@ export type LossThresholds = {
 };
 export type AnalysisConfig = { cpScale: number; thresholds: LossThresholds };
 
-/** Provisional logistic model, not calibrated win frequencies for Fairy-Stockfish.
+/** Provisional logistic model, not calibrated win frequencies for Fairy-Stockfish. 250 fits
+ * the results of 67 real games best (200 to 400 are all plausible); it was 400 until
+ * 2026-12-22 (`SCALES` in analysis-cache.ts).
  * Loss and thresholds are absolute probability differences: 0.10 = 10 points.
  */
 export const DEFAULT_ANALYSIS_CONFIG: Readonly<AnalysisConfig> = Object.freeze({
-  cpScale: 400,
+  cpScale: 250,
   thresholds: Object.freeze({ unmarked: 0.05, inaccuracy: 0.1, mistake: 0.2 }),
 });
 export type MoveRating =

@@ -11,6 +11,7 @@ export function useAutoArchive(
   mode: ArchiveMode,
   viewerSide: Side | null,
   signedIn: boolean,
+  preset?: number,
 ): boolean {
   const queued = useRef(new Set<string>());
   const [error, setError] = useState(false);
@@ -28,6 +29,7 @@ export function useAutoArchive(
       mode,
       viewerSide,
       date: new Date().toISOString(),
+      preset,
     });
     void gameArchive()
       .save(game)
@@ -38,7 +40,7 @@ export function useAutoArchive(
       });
     // Signed in, the account keeps a copy too, sent once. The lobby resends any that failed.
     if (signedIn) void uploadToAccount(game).catch(() => {});
-  }, [room, id, mode, viewerSide, signedIn]);
+  }, [room, id, mode, viewerSide, signedIn, preset]);
   // True when this game could not be saved here; the page shows `archive.saveFailed`.
   return !!room?.result && !!id && error;
 }

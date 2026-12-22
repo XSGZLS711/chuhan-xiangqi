@@ -1400,6 +1400,11 @@ p {
   color: var(--foreground);
   transform: rotate(90deg);
 }
+/* A page inside a dialog has its own way back (`useDialogStep`). */
+[data-step] .dialog-x,
+[data-step] .ai-setup-close {
+  display: none;
+}
 .field-label {
   display: block;
   margin: 4px 0 9px;
@@ -1567,6 +1572,30 @@ html[data-compact-menu] {
   .create-dialog .timing-rows {
     gap: 5px;
     margin-block: 6px;
+  }
+}
+/* The longer languages on the smallest phones, whose safe areas take part of the height too. */
+@media (max-width: 340px) {
+  html[data-short]:not(:lang(zh)) {
+    .chess-dialog.create-dialog [data-slot='dialog-title'] {
+      font-size: 15px;
+    }
+    .create-dialog .side-choice button {
+      min-height: 36px;
+      padding-block: 3px;
+    }
+    .create-dialog .timing-label span {
+      font-size: 11px;
+    }
+    .create-dialog .timing-rows {
+      gap: 4px;
+    }
+    .create-dialog .clock-select,
+    .create-dialog .handicap-open {
+      min-height: 36px;
+      padding-block: 2px !important;
+      line-height: 1.2;
+    }
   }
 }
 .clock-select {

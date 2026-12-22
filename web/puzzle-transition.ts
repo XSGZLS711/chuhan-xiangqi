@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import '../app/puzzle-transition.css';
 
 // Every screen of the site is in one document (web/club.tsx), so both
@@ -19,6 +20,25 @@ export function changeCard(
   kind: 'card' | 'level' = 'card',
 ) {
   return changePuzzle(kind, !opening, opening, draw, card);
+}
+
+/** What was pressed inside a dialog grows into the page that takes the dialog's place, and
+ * the page shrinks back into `card`, found once the page before is drawn again. */
+export function changeStep(
+  opening: boolean,
+  card: () => Element | null | undefined,
+  draw: () => void,
+) {
+  const dialog = document.querySelector(
+    '[data-slot="dialog-content"]:not([data-closed])',
+  );
+  if (dialog) {
+    const { borderTopLeftRadius, backgroundColor } = getComputedStyle(dialog);
+    const { style } = document.documentElement;
+    style.setProperty('--step-radius', borderTopLeftRadius);
+    style.setProperty('--step-surface', backgroundColor);
+  }
+  void changePuzzle('step', !opening, opening, () => flushSync(draw), card);
 }
 
 // Corners, in pixels, for the page as it leaves or reaches the card. A circle
@@ -49,7 +69,7 @@ function unnameCards() {
 }
 
 function changePuzzle(
-  kind: 'daily' | 'endgames' | 'card' | 'level',
+  kind: 'daily' | 'endgames' | 'card' | 'level' | 'step',
   from: boolean,
   to: boolean,
   draw: () => void,

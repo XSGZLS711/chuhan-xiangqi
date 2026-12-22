@@ -149,6 +149,9 @@ assert.deepEqual(
       { ...vsStarter, viewerSide: 'black' },
       { ...vsStarter, result: { winner: 'draw', reason: '三次重复局面' } },
       { ...vsStarter, viewerSide: null },
+      // A handicap or a chosen opening is no measure of the level.
+      { ...vsStarter, startFen: 'r1bakabnr/9/9/9/9/9/9/9/9/RNBAKABNR w' },
+      { ...vsStarter, preset: 1 },
       { ...game, mode: { kind: 'ai', level: 'easy' } },
       game,
     ],
@@ -156,6 +159,14 @@ assert.deepEqual(
   ),
   { won: 1, drawn: 1, lost: 1 },
 );
+// How many moves were set out before play is kept, and must fit the game.
+const practised = { ...vsStarter, moves: ['h3e3', 'h10g8'], preset: 2 };
+assert.deepEqual(deserializeArchive(serializeArchive(practised)), practised);
+for (const preset of [0, -1, 1.5, '1', 3])
+  assert.equal(
+    deserializeArchive(JSON.stringify({ ...practised, preset })),
+    null,
+  );
 assert.equal(deserializeArchive('{bad json'), null);
 assert.equal(deserializeArchive(JSON.stringify({ ...game, version: 2 })), null);
 assert.equal(
@@ -585,6 +596,7 @@ assert.deepEqual(await fallback.list(), []);
     game('d', 'black', null),
     game('e', 'red', 'red', { kind: 'friend' }),
     game('now', 'black', 'black'),
+    { ...game('preset', 'red', 'red'), preset: 1 },
   ];
   const tally = tallyGames(saved, (g) => g.mode.kind === 'ai', {
     id: 'now',

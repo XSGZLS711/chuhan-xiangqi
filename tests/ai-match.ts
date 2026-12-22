@@ -4,7 +4,8 @@
 // A setting is a level of AI_LEVELS played the way the AI room plays it (`hard`, with
 // --threads search threads and a 64 MiB hash), or that level with the engine settings before
 // the network (`hard-classical`: no NNUE, one thread, 16 MiB hash, the level's parameters of
-// then). `medium:skill=-2,nnue=1` overrides a level's parameters. Not part of CI: a full
+// then). `medium:skill=-2,nnue=1` overrides a level's parameters; `fresh=1` plays it as with the
+// analysis on (see Setting). Not part of CI: a full
 // match takes hours.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -34,6 +35,9 @@ type Setting = {
   depth: number;
   time: number;
   slip?: number;
+  /** Empty the hash before every search. In the AI room the analysis of the player's turn runs
+   * on the device's threads, and going back to a level's one thread empties it. */
+  fresh?: number;
 };
 /** The levels as they were before NNUE (classical evaluation, one thread, 16 MiB). */
 const CLASSICAL: Partial<
@@ -153,6 +157,7 @@ async function play(
     const turn = match.room.turn;
     const [e, s] = turn === 'red' ? [red, sRed] : [black, sBlack];
     e.lines.length = 0;
+    if (s.fresh) e.send('setoption name Clear Hash');
     e.send(`setoption name Skill Level value ${s.skill}`);
     e.send(historyPosition(match.room));
     // As in the AI room: no move that would get the side ruled lost round a cycle.
@@ -174,8 +179,10 @@ async function play(
         ? Math.sign(info.mate) * 100000
         : (info?.cp ?? 0);
     // Both engines calling it decided for 8 plies in a row, or level for 40 after move 150.
-    decided = Math.abs(score) >= 1500 ? decided + 1 : 0;
-    drawish = Math.abs(score) <= 20 ? drawish + 1 : 0;
+    // A level that slips can still throw a won game away, so its games are played out.
+    const slips = !!(sRed.slip || sBlack.slip);
+    decided = !slips && Math.abs(score) >= 1500 ? decided + 1 : 0;
+    drawish = !slips && Math.abs(score) <= 20 ? drawish + 1 : 0;
     if (decided >= 8)
       return {
         winner: score > 0 ? 'red' : 'black',
@@ -203,6 +210,7 @@ async function play(
 let next = Number(args.from ?? 0);
 const score = { a: 0, b: 0, draw: 0 };
 const results: unknown[] = [];
+// The engines are never told to quit: that ends the process under the other runners.
 async function runner() {
   const ea = await start(A);
   const eb = await start(B);
@@ -224,7 +232,6 @@ async function runner() {
         `A ${score.a} / B ${score.b} / draw ${score.draw}  A scores ${pct.toFixed(1)}%`,
     );
   }
-  for (const e of [ea, eb]) e.send('quit');
 }
 console.log(
   `A = ${JSON.stringify(A)}\nB = ${JSON.stringify(B)}\n${games} games, ${parallel} at a time`,

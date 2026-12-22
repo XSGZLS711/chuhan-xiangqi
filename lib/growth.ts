@@ -1,4 +1,4 @@
-import type { ArchivedGame } from './archive';
+import { fromStandard, type ArchivedGame } from './archive';
 import { engineMove } from './ai-game';
 import {
   initialBoard,
@@ -10,17 +10,17 @@ import {
 } from './xiangqi';
 import { REASON } from './tokens';
 import { openingPattern, matePattern, type PatternId } from './patterns';
-import { moveAccuracy } from './review';
+import { gameAccuracy } from './review';
 import type { GameAnalysis, MoveAnalysis, MoveRating } from './game-analysis';
 import type { AnalysisMode } from './analyse-game';
 
 /** Use only games the player actually played from the opening. Set-ups (including
- * older puzzle archives) and games watched as a spectator cannot raise a result. */
+ * chosen openings, handicaps and older puzzle archives) and games watched as a spectator cannot raise a result. */
 export function playedGames(games: readonly ArchivedGame[]) {
   return games.filter(
     (g) =>
       g.viewerSide &&
-      !g.startFen &&
+      fromStandard(g) &&
       g.moves.length > (g.viewerSide === 'red' ? 0 : 1),
   );
 }
@@ -73,6 +73,13 @@ export function matingPatterns(games: readonly ArchivedGame[]) {
   }
   return [...counts];
 }
+
+/** The mistake book takes 差, 错 and the missed or allowed mates. A 中 is marked in the review
+ * only: practising it there leaves no mark either. */
+export const inBook = (
+  rating: MoveRating | undefined,
+): rating is Exclude<MoveRating, null | 'inaccuracy'> =>
+  !!rating && rating !== 'inaccuracy';
 
 export type Drill = {
   key: string;
@@ -140,10 +147,10 @@ export function performanceFor(
   quick: GameAnalysis | null,
   deep: GameAnalysis | null,
 ): Performance | null {
-  if (!game.viewerSide || game.startFen || !game.moves.length) return null;
+  if (!game.viewerSide || !fromStandard(game) || !game.moves.length)
+    return null;
   const drills: Drill[] = [];
-  let sum = 0,
-    count = 0;
+  const results: MoveAnalysis[] = [];
   let board = initialBoard();
   for (let i = 0; i < game.moves.length; i++) {
     const d = deep?.moves[i];
@@ -157,14 +164,13 @@ export function performanceFor(
       return null;
     const move = engineMove(entry.move);
     if (!move || !legalMove(board, move.from, move.to, entry.side)) return null;
+    const result = entry.analysis;
+    results.push(result);
     if (entry.side === game.viewerSide) {
-      const result: MoveAnalysis = entry.analysis;
-      sum += moveAccuracy(result.winProbabilityLoss);
-      count++;
       const token = result.before.pv[0];
       const best = token && engineMove(token);
       if (
-        result.rating &&
+        inBook(result.rating) &&
         best &&
         token !== entry.move &&
         legalMove(board, best.from, best.to, entry.side)
@@ -180,7 +186,8 @@ export function performanceFor(
     }
     board = moveBoard(board, move.from, move.to);
   }
-  return count ? { game, score: Math.round(sum / count), drills } : null;
+  const score = gameAccuracy(results)[game.viewerSide];
+  return score === null ? null : { game, score, drills };
 }
 
 /** Read a bounded slice one game at a time. Never run the engine from the profile. */

@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  BookmarkPlus,
   Bot,
   Check,
   CheckCircle2,
   ChevronLeft,
   CircleAlert,
   Copy,
-  Eraser,
+  Ellipsis,
   FileInput,
   FlipVertical2,
   FolderOpen,
@@ -22,6 +23,13 @@ import {
 } from 'lucide-react';
 import ChessBoard from './chess-board';
 import PositionDiagram from './position-diagram';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
+import { WorkDialog, type WorkView } from './work-dialog';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import {
   pieceName,
@@ -34,6 +42,7 @@ import { historyMoveText } from '@/lib/notation';
 import {
   boardFen,
   canStand,
+  isOpening,
   PIECE_LIMIT,
   positionProblem,
   withIds,
@@ -58,7 +67,7 @@ import {
 
 const KINDS: Kind[] = ['k', 'a', 'e', 'h', 'r', 'c', 'p'];
 const SIDES: Side[] = ['red', 'black'];
-type Brush = { side: Side; kind: Kind } | 'erase' | null;
+type Brush = { side: Side; kind: Kind } | null;
 type Note = { key: MessageKey; params?: Params };
 type Source = {
   text: string;
@@ -126,12 +135,14 @@ export default function PositionEditor({
   flipped: initialFlip,
   error = null,
   text = '',
+  importFirst = false,
   draft,
   onEdit,
   onLeave,
   onPlay,
   onAnalyse,
   onImport,
+  onPractise,
   onClose,
 }: {
   initial: Position;
@@ -139,12 +150,16 @@ export default function PositionEditor({
   /** Why the link the page opened with could not be read. */
   error?: ErrorInfo | null;
   text?: string;
+  /** 导入棋谱 rather than 摆残局. */
+  importFirst?: boolean;
   draft?: Draft;
   onEdit: (draft: Draft) => void;
   onLeave: (draft: Draft, setup: boolean) => void;
   onPlay: (position: Position) => void;
   onAnalyse: (position: Position) => void;
   onImport: (record: ImportedRecord) => void;
+  /** A saved position is about to be played. */
+  onPractise: (position: Position) => void;
   onClose: () => void;
 }) {
   const { locale, t, tn, notation } = useLocale();
@@ -154,10 +169,14 @@ export default function PositionEditor({
   const [picked, setPicked] = useState<number | null>(null);
   const [flipped, setFlipped] = useState(draft?.flipped ?? initialFlip);
   const [note, setNote] = useState<Note | null>(null);
-  const [importing, setImporting] = useState(draft?.importing ?? !!error);
+  const [importing, setImporting] = useState(
+    draft?.importing ?? (importFirst || !!error),
+  );
   const [source, setSource] = useState<Source>(
     draft?.source ?? { text, checked: false, error },
   );
+  const [work, setWork] = useState<WorkView | null>(null);
+  const [saving, setSaving] = useState(false);
   const [copy, setCopy] = useState<'copied' | 'manual'>();
   const input = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -204,10 +223,6 @@ export default function PositionEditor({
   function square(n: number) {
     const here = board[n];
     setNote(null);
-    if (brush === 'erase') {
-      if (here) change(board.map((p, i) => (i === n ? null : p)));
-      return;
-    }
     if (brush) {
       const { side, kind } = brush;
       if (here?.side === side && here.kind === kind) {
@@ -240,8 +255,12 @@ export default function PositionEditor({
       if (left(side, kind) <= 1) setBrush(null);
       return;
     }
-    if (picked === null || picked === n) {
-      setPicked(picked === null && here ? n : null);
+    if (picked === n) {
+      change(board.map((p, i) => (i === n ? null : p)));
+      return;
+    }
+    if (picked === null) {
+      setPicked(here ? n : null);
       return;
     }
     const piece = board[picked]!;
@@ -305,8 +324,7 @@ export default function PositionEditor({
       setCopy('manual');
     }
   }
-  const held =
-    brush === 'erase' ? null : (brush ?? (picked !== null && board[picked]));
+  const held = brush ?? (picked !== null && board[picked]);
   const targets =
     held && 'kaep'.includes(held.kind)
       ? board.flatMap((p, i) =>
@@ -320,11 +338,15 @@ export default function PositionEditor({
     pseudoLegal(board, king('red'), king('black'));
   const status = note
     ? t(note.key, note.params)
-    : facing
-      ? t('editor.facing')
-      : problem
-        ? errorText(locale, { code: problem, message: '' })
-        : t('editor.ready');
+    : picked !== null
+      ? t('editor.picked')
+      : facing
+        ? t('editor.facing')
+        : problem
+          ? errorText(locale, { code: problem, message: '' })
+          : t('editor.ready');
+
+  const bad = !!note || (!!problem && picked === null);
 
   const sample = !source.text && !read.error;
   const shown = sample ? example.room : read.room;
@@ -484,36 +506,48 @@ export default function PositionEditor({
         </a>
         <button
           className="editor-back"
-          aria-label={t('editor.close')}
-          onClick={onClose}
+          aria-label={t('workshop.back')}
+          onClick={() => {
+            // A record put on the board goes back to its text first.
+            if (importing || !source.checked) return onClose();
+            cancelSelection();
+            setImporting(true);
+          }}
         >
           <ChevronLeft size={22} />
         </button>
-        <h1 className="sr-only">{t('lobby.setup')}</h1>
-        <fieldset className="editor-modes" aria-label={t('ai.edit.label')}>
-          {[false, true].map((mode) => (
-            <button
-              key={String(mode)}
-              aria-pressed={importing === mode}
-              onClick={() => {
-                cancelSelection();
-                setImporting(mode);
-              }}
-            >
-              {mode ? <FileInput size={17} /> : <LayoutGrid size={17} />}
-              {t(mode ? 'editor.import' : 'editor.title')}
-            </button>
-          ))}
-        </fieldset>
+        <h1>{t(importing ? 'editor.import' : 'workshop.endgame')}</h1>
         {!importing && (
-          <button
-            aria-label={t('editor.flip')}
-            title={t('editor.flip')}
-            aria-pressed={flipped}
-            onClick={() => setFlipped(!flipped)}
-          >
-            <FlipVertical2 size={19} />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger aria-label={t('club.more')}>
+              <Ellipsis size={21} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="work-menu">
+              <DropdownMenuItem
+                disabled={!!problem}
+                onClick={() => {
+                  leave(false);
+                  onAnalyse({ board, turn });
+                }}
+              >
+                <Sparkles />
+                {t('editor.analyse')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setFlipped(!flipped)}>
+                <FlipVertical2 />
+                {t('editor.flip')}
+              </DropdownMenuItem>
+              {/* Open until it says so: nothing else on the page would. */}
+              <DropdownMenuItem closeOnClick={false} onClick={copyFen}>
+                {copy === 'copied' ? <Check /> : <Copy />}
+                <span aria-live="polite">
+                  {copy === 'copied'
+                    ? t('export.copied')
+                    : `${t('export.copy')} FEN`}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </header>
       {importPanel || (
@@ -528,29 +562,13 @@ export default function PositionEditor({
               animate={false}
               animationContext="editor"
             />
-            <output
-              className={`editor-status ${problem || note ? 'bad' : 'good'}`}
-            >
-              {problem || note ? (
-                <CircleAlert size={16} />
-              ) : (
-                <CheckCircle2 size={16} />
-              )}
+            <output className={`editor-status ${bad ? 'bad' : 'good'}`}>
+              {bad ? <CircleAlert size={16} /> : <CheckCircle2 size={16} />}
               {status}
             </output>
           </section>
           <aside className="editor-panel">
             <div className="editor-tools">
-              <button
-                aria-pressed={brush === 'erase'}
-                onClick={() => {
-                  cancelSelection();
-                  if (brush !== 'erase') setBrush('erase');
-                }}
-              >
-                <Eraser size={17} />
-                {t('editor.erase')}
-              </button>
               <button
                 disabled={positions.length < 2}
                 onClick={() => {
@@ -593,10 +611,7 @@ export default function PositionEditor({
                     const piece = { side, kind, id: '' };
                     const n = left(side, kind),
                       on =
-                        !!brush &&
-                        brush !== 'erase' &&
-                        brush.side === side &&
-                        brush.kind === kind;
+                        !!brush && brush.side === side && brush.kind === kind;
                     return (
                       <button
                         key={kind}
@@ -622,31 +637,18 @@ export default function PositionEditor({
                 </div>
               ))}
             </fieldset>
-            <div className="editor-settings">
-              <fieldset className="editor-turn" aria-label={t('editor.turn')}>
-                {SIDES.map((side) => (
-                  <button
-                    key={side}
-                    aria-pressed={turn === side}
-                    onClick={() => change(board, side)}
-                  >
-                    <span className={side} />
-                    {t('ai.setup.toMove', { side: sideName(locale, side) })}
-                  </button>
-                ))}
-              </fieldset>
-              <button
-                className="editor-copy"
-                title={t('editor.fen')}
-                aria-label={t('export.copy') + ' · ' + t('editor.fen')}
-                onClick={copyFen}
-              >
-                {copy === 'copied' ? <Check size={16} /> : <Copy size={16} />}
-                <span aria-live="polite">
-                  {copy === 'copied' ? t('export.copied') : 'FEN'}
-                </span>
-              </button>
-            </div>
+            <fieldset className="editor-turn" aria-label={t('editor.turn')}>
+              {SIDES.map((side) => (
+                <button
+                  key={side}
+                  aria-pressed={turn === side}
+                  onClick={() => change(board, side)}
+                >
+                  <span className={side} />
+                  {t('ai.setup.toMove', { side: sideName(locale, side) })}
+                </button>
+              ))}
+            </fieldset>
             {copy === 'manual' && (
               <input
                 aria-label={t('editor.fen')}
@@ -660,17 +662,6 @@ export default function PositionEditor({
                 className="secondary-button"
                 disabled={!!problem}
                 onClick={() => {
-                  leave(false);
-                  onAnalyse({ board, turn });
-                }}
-              >
-                <Sparkles size={18} />
-                {t('editor.analyse')}
-              </button>
-              <button
-                className="primary-button"
-                disabled={!!problem}
-                onClick={() => {
                   leave(true);
                   onPlay({ board, turn });
                 }}
@@ -678,10 +669,33 @@ export default function PositionEditor({
                 <Bot size={18} />
                 {t('editor.play')}
               </button>
+              <button
+                className="primary-button"
+                disabled={!!problem}
+                onClick={() => {
+                  cancelSelection();
+                  if (isOpening({ board, turn })) {
+                    setNote({ key: 'workshop.standard' });
+                    return;
+                  }
+                  setWork({ kind: 'save', position: { board, turn } });
+                  setSaving(true);
+                }}
+              >
+                <BookmarkPlus size={18} />
+                {t('opening.save')}
+              </button>
             </div>
           </aside>
         </div>
       )}
+      <WorkDialog
+        view={work}
+        open={saving}
+        onView={setWork}
+        onClose={() => setSaving(false)}
+        onLeave={() => onPractise({ board, turn })}
+      />
     </main>
   );
 }

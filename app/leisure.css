@@ -1325,6 +1325,11 @@ output.leisure-notice.leisure-wait {
     max-width: calc(var(--rail) - 4px);
     padding-inline: 5px;
   }
+  /* The rail is narrow: the longest English and Vietnamese phrases take four lines. */
+  .leisure-seat .avatar-bubble,
+  .leisure-seat .avatar-bubble .bubble-text {
+    -webkit-line-clamp: 4;
+  }
 }
 
 @media (max-width: 649px) and (orientation: portrait) {
