@@ -9,8 +9,8 @@
   font-size: 18px;
   font-weight: 600;
 }
-/* The editor keeps actions within reach on short phones. The two modes share
-   a toolbar; the record's input always comes before its preview on a phone. */
+/* The editor keeps actions within reach on short phones. The two pages share
+   a header; the record's input always comes before its preview on a phone. */
 .position-editor {
   --pad: clamp(10px, 3vw, 26px);
   --gap: clamp(7px, var(--page-height) * 0.014, 16px);
@@ -54,37 +54,17 @@
   color: var(--muted-foreground);
 }
 .editor-bar > button:hover,
-.editor-bar > button[aria-pressed='true'] {
+.editor-bar > button[data-popup-open] {
   background: var(--card);
   color: var(--emphasis);
 }
-.editor-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  justify-self: center;
-  width: min(100%, 340px);
-  align-self: stretch;
-}
-.editor-modes button {
-  position: relative;
-  padding: 3px;
-  color: var(--muted-foreground);
+.editor-bar h1 {
+  margin: 0;
+  text-align: center;
   font:
-    600 clamp(15px, 4.5vw, 18px)/1.25 'Songti SC',
+    600 clamp(17px, 4.8vw, 20px)/1.25 'Songti SC',
     'STSong',
     serif;
-}
-.editor-modes button[aria-pressed='true'] {
-  color: var(--emphasis);
-}
-.editor-modes button[aria-pressed='true']::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  width: 62%;
-  height: 3px;
-  border-radius: 2px;
-  background: currentColor;
 }
 .editor-layout,
 .editor-board,
@@ -126,17 +106,15 @@
 .editor-tools,
 .editor-tray,
 .editor-actions,
-.editor-turn,
-.editor-settings {
+.editor-turn {
   display: grid;
   gap: 6px;
 }
 .editor-tools {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .editor-tools button,
-.editor-turn button,
-.editor-copy {
+.editor-turn button {
   min-height: 39px;
   padding: 3px 1px;
   background: var(--card);
@@ -145,9 +123,7 @@
   border-radius: 9px;
   border: 1px solid var(--border);
 }
-.editor-tools button:hover:enabled,
-.editor-tools button[aria-pressed='true'],
-.editor-copy:hover {
+.editor-tools button:hover:enabled {
   background: var(--accent);
   color: var(--emphasis);
   border-color: var(--ring);
@@ -206,9 +182,6 @@
   background: #77593788;
   border-color: var(--star);
 }
-.editor-settings {
-  grid-template-columns: minmax(0, 1fr) max-content;
-}
 .editor-turn,
 .editor-actions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -232,11 +205,6 @@
 }
 .editor-turn .red {
   background: #b94635;
-}
-.editor-copy {
-  color: var(--muted-foreground);
-  padding-inline: 12px;
-  min-width: 76px;
 }
 .editor-actions button,
 .editor-source > .primary-button {
@@ -347,7 +315,6 @@
   color: var(--success);
 }
 @media (max-width: 390px) {
-  .editor-bar .editor-modes svg,
   .editor-tools svg {
     display: none;
   }
@@ -355,16 +322,12 @@
     font-size: 16px;
   }
   .editor-tools,
-  .editor-actions,
-  .editor-settings {
+  .editor-actions {
     gap: 4px;
   }
   .editor-turn button,
   .editor-tools button {
     font-size: 12px;
-  }
-  .editor-copy {
-    padding-inline: 6px;
   }
   html:not(:lang(zh)) .editor-turn span {
     display: none;
@@ -385,8 +348,7 @@
     padding-block: 1px;
   }
   .editor-tools button,
-  .editor-turn button,
-  .editor-copy {
+  .editor-turn button {
     min-height: 34px;
   }
   .editor-actions button {
@@ -526,13 +488,13 @@
     width: 33px;
     font-size: 23px;
   }
-  .editor-modes {
+  .editor-bar h1 {
     grid-area: 1 / 3;
   }
   .editor-bar .editor-back {
     grid-area: 1 / 1;
   }
-  .editor-bar > button:last-child {
+  .editor-bar .editor-back ~ button {
     grid-area: 1 / 5;
   }
 }
@@ -558,8 +520,7 @@
     border: 0;
   }
   .editor-tools button,
-  .editor-turn button,
-  .editor-copy {
+  .editor-turn button {
     min-height: 33px;
     font-size: 12px;
   }

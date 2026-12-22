@@ -67,6 +67,7 @@ const detailTitles = {
   mates: 'practice.mates',
   book: 'growth.book',
   gallery: 'growth.gallery',
+  workshop: 'workshop.title',
 } as const;
 export type ClubDetail = keyof typeof detailTitles;
 type SettingsProps = {

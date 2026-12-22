@@ -21,16 +21,15 @@ import {
   type OpeningPlan,
 } from '@/lib/opening-practice';
 import {
-  NAME_LIMIT,
   readOpenings,
-  removeOpening,
-  savedPlan,
+  removeWork,
   saveOpening,
   type SavedOpening,
 } from '@/lib/opening-store';
 import { OPENING_PATTERNS } from '@/lib/patterns';
 import { parseRecord } from '@/lib/record';
 import { trainingStorage } from '@/lib/training';
+import { cleanName, NAME_LIMIT, planFor, type Work } from '@/lib/workshop';
 import { useLocale } from '@/lib/use-locale';
 import { legalTargets, type Side } from '@/lib/xiangqi';
 import ChessBoard from './chess-board';
@@ -160,7 +159,7 @@ export default function OpeningPicker({
                     setView('pick');
                   }}
                   onRemove={() => {
-                    removeOpening(trainingStorage(), entry.id);
+                    removeWork(trainingStorage(), entry.id);
                     setSaved(readOpenings(trainingStorage()));
                   }}
                 />
@@ -259,7 +258,7 @@ function SavedRow({
 }) {
   const { locale, t, tn } = useLocale();
   const nameOf = usePlanName();
-  const plan = useMemo(() => savedPlan(entry, human), [entry, human]);
+  const plan = useMemo(() => planFor(entry, human), [entry, human]);
   const { board, texts, last } = useLine(plan);
   // The second tap deletes; moving on puts the bin back.
   const [asking, setAsking] = useState(false);
@@ -301,7 +300,7 @@ function SavedRow({
 
 /** The player moves both sides, or pastes a record; before the first move pieces can be
  * given away. */
-function PlayOpening({
+export function PlayOpening({
   human,
   onBack,
   onSaved,
@@ -309,8 +308,9 @@ function PlayOpening({
 }: {
   human: Side;
   onBack: () => void;
-  onSaved: () => void;
-  onUse: (plan: OpeningPlan) => void;
+  onSaved: (work: Work) => void;
+  /** Left out in 棋局工坊, where an opening is made to be saved. */
+  onUse?: (plan: OpeningPlan) => void;
 }) {
   const { locale, t, tn } = useLocale();
   const [plan, setPlan] = useState(EMPTY);
@@ -454,15 +454,17 @@ function PlayOpening({
           className="step-actions"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!name.trim()) return;
+            const kept = cleanName(name);
+            if (!kept) return;
             if (!saveOpening(trainingStorage(), plan, name, human)) {
               setUnsaved(true);
               return;
             }
-            setPlan({ ...plan, name: name.trim() });
+            const named = { ...plan, name: kept };
+            setPlan(named);
             setUnsaved(false);
-            onSaved();
             setMode('play');
+            onSaved({ kind: 'opening', side: human, plan: named });
           }}
         >
           <input
@@ -508,7 +510,7 @@ function PlayOpening({
           )}
           <button
             type="button"
-            className="opening-tool"
+            className={onUse ? 'opening-tool' : 'primary-button'}
             disabled={!ready || !!plan.name}
             onClick={() => {
               setName('');
@@ -520,14 +522,16 @@ function PlayOpening({
             <BookmarkPlus size={17} />
             {t('opening.save')}
           </button>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={!ready}
-            onClick={() => onUse(plan)}
-          >
-            {t('opening.own.use')}
-          </button>
+          {onUse && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!ready}
+              onClick={() => onUse(plan)}
+            >
+              {t('opening.own.use')}
+            </button>
+          )}
         </div>
       )}
     </div>

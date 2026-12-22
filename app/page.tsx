@@ -264,7 +264,10 @@ function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
     return {
       tab: 'practice',
       detail:
-        practice === 'mates' || practice === 'book' || practice === 'gallery'
+        practice === 'mates' ||
+        practice === 'book' ||
+        practice === 'gallery' ||
+        practice === 'workshop'
           ? practice
           : null,
     };
