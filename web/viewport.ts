@@ -32,7 +32,8 @@ export function watchPageHeight() {
     if (dynamic && layout - height < 1)
       root.style.removeProperty('--page-height');
     else root.style.setProperty('--page-height', `${height}px`);
-    if (!observer) compact(probe.offsetHeight);
+    // With the height, not a frame's layout later: a menu open meanwhile would stick out.
+    compact(probe.offsetHeight);
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(measure);
