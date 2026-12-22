@@ -45,6 +45,8 @@
   font-weight: 600;
 }
 .setup-step {
+  /* The lobby sets the fields in two columns on a phone held sideways. */
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(8px, calc(var(--safe-height) * 0.05 - 18px), 14px);
@@ -289,10 +291,11 @@ html:not(:lang(zh)) .opening-demo p {
 .opening-line b:last-child {
   color: var(--emphasis);
 }
-/* As large as the dialog allows: the board is ten ranks to nine files. */
+/* As large as the dialog allows: the board is ten ranks to nine files. On a phone held
+ * sideways it stays large enough to tap, and the dialog scrolls. */
 .step-board {
   width: 100%;
-  max-width: calc((var(--safe-height) - 230px) * 0.9);
+  max-width: max(260px, calc((var(--safe-height) - 230px) * 0.9));
   margin-inline: auto;
 }
 .piece-position.given-away {

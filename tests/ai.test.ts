@@ -63,7 +63,7 @@ import {
   handicapText,
   turned,
 } from '../lib/handicap';
-import { archiveGame, replayArchive } from '../lib/archive';
+import { archiveGame, parseArchive, replayArchive } from '../lib/archive';
 import { parseRecord } from '../lib/record';
 import '../lib/locales/en';
 import { initialBoard, type Board } from '../lib/xiangqi';
@@ -294,6 +294,19 @@ void test('An own opening starts the game it describes, whichever side it is pla
     assert(game.startFen);
     assert.deepEqual(replayArchive(game).board, match.room.board);
   }
+  // Over before the computer made the last move: only what was played counts as set out.
+  const early = resignAiMatch(
+    createOpeningMatch(openingFor('central-cannon')!, 'easy'),
+  );
+  const options = {
+    id: 'early',
+    date: new Date(0).toISOString(),
+    mode: { kind: 'ai', level: 'easy' },
+    viewerSide: 'black',
+  } as const;
+  const cut = archiveGame(early.room, { ...options, preset: early.preset });
+  assert.equal(cut.preset, undefined);
+  assert(parseArchive(cut));
   // A handicap alone sets nothing out, and the giver stays the giver on the other side.
   const alone = createOpeningMatch({ ...own(off), human: 'red' }, 'easy');
   assert.equal(alone.preset, undefined);

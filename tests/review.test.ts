@@ -271,6 +271,17 @@ test('报告：按走棋方统计评级、失误摘要与阶段得分', () => {
   assert.equal(report.black.mistakes.length, 0);
   assert(report.red.overall! < report.black.overall!);
   assert.equal(report.red.phases.middle, null);
+  // Moves set out before play are nobody's mistakes, and score nothing.
+  const set = reviewReport(
+    history,
+    analysis,
+    gamePhases(history, board),
+    'chinese',
+    3,
+  );
+  assert.deepEqual(set.red.mistakes, []);
+  assert.equal(set.red.counts.mistake, 0);
+  assert(set.red.overall === null || set.red.overall > report.red.overall!);
   assert.equal(moveNumber(3, 'red'), '2.');
   assert.equal(moveNumber(4, 'black'), '2…');
 });

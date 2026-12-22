@@ -2237,6 +2237,13 @@ html[data-short] {
   .ai-dialog .ai-engine-credit {
     grid-column: 1/-1;
   }
+  /* Beside the side choice and the start under it. */
+  .ai-dialog .ai-level {
+    grid-area: 2/2/4/3;
+  }
+  .ai-dialog .opening-row {
+    align-self: start;
+  }
   .friend-dialog .timing-rows {
     grid-area: 1/2/3/3;
     margin: 0;

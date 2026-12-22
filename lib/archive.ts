@@ -55,6 +55,8 @@ export function archiveGame(
   if (!room.result || !room.players.red || !room.players.black)
     throw new Error('只能保存已结束的完整对局');
   const start = startPosition(room);
+  // A game may end before the last of them was played.
+  const set = Math.min(preset ?? 0, room.history.length);
   return {
     version: 1,
     ...options,
@@ -68,7 +70,7 @@ export function archiveGame(
     ...(isOpening(start)
       ? {}
       : { startFen: boardFen(start.board, start.turn) }),
-    ...(preset ? { preset } : {}),
+    ...(set ? { preset: set } : {}),
   };
 }
 /** Played from the standard set, every move the players' own. Only such a game counts towards a

@@ -1433,6 +1433,7 @@ export default function AiGame({
     const standard = isOpening(position);
     setCustom(standard ? null : position);
     setFromCustom(!standard);
+    setNextOpening(null);
     setHuman(position.turn);
     setEditing(false);
     setSetup(true);

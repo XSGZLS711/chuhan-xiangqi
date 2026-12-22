@@ -199,8 +199,8 @@ export default function ReviewScreen({
     [history, finalBoard],
   );
   const report = useMemo(
-    () => reviewReport(history, data, phases, notation),
-    [history, data, phases, notation],
+    () => reviewReport(history, data, phases, notation, game.preset),
+    [history, data, phases, notation, game.preset],
   );
   const compared = useMemo(
     () => moveComparison(history, data, ply, notation),

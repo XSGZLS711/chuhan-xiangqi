@@ -235,11 +235,16 @@ export function reviewReport(
   analysis: GameAnalysis | null,
   phases: GamePhases,
   style: NotationStyle = 'chinese',
+  /** Moves set out before play (`ArchivedGame.preset`): nobody's to be marked for. */
+  preset = 0,
 ): Record<Side, SideReport> {
   const results = history.map((_, index) => completed(analysis, index));
-  const overall = gameAccuracy(results);
+  const overall = gameAccuracy(results, (index) => index >= preset);
   const phase = (name: Phase) =>
-    gameAccuracy(results, (index) => phaseOf(index + 1, phases) === name);
+    gameAccuracy(
+      results,
+      (index) => index >= preset && phaseOf(index + 1, phases) === name,
+    );
   const byPhase = {
     opening: phase('opening'),
     middle: phase('middle'),
@@ -256,7 +261,7 @@ export function reviewReport(
       mistakes: Mistake[] = [];
     history.forEach((move, index) => {
       const result = results[index];
-      if (!result || move.side !== side) return;
+      if (!result || move.side !== side || index < preset) return;
       if (result.rating) {
         counts[result.rating]++;
         mistakes.push({

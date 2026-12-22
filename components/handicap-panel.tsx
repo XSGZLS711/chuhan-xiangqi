@@ -63,10 +63,13 @@ export default function HandicapPanel({
   onDone: () => void;
 }) {
   const { locale, t } = useLocale();
-  const own = (n: number) => n > 44 === (human === 'red');
-  const [giver, setGiver] = useState<Side>(
-    off.some(own) ? human : opposite(human),
-  );
+  const side = (n: number): Side => (n > 44 ? 'red' : 'black');
+  const [chosen, setChosen] = useState<Side>(() => opposite(human));
+  // Pieces off one side only say who gives; the tab is a choice while none are, or both give.
+  const giver =
+    off.length && off.every((n) => side(n) === side(off[0]))
+      ? side(off[0])
+      : chosen;
   const [board] = useState(initialBoard);
   const problem = handicapProblem(off);
   // Back keeps what was chosen, as 好了 does; a start that cannot be played goes back to the
@@ -80,19 +83,19 @@ export default function HandicapPanel({
     <div className="setup-step">
       <StepHead title={t('handicap.title')} onBack={back}>
         <div className="handicap-giver">
-          {[human, opposite(human)].map((side) => (
+          {[human, opposite(human)].map((who) => (
             <button
               type="button"
-              key={side}
-              aria-pressed={giver === side}
+              key={who}
+              aria-pressed={giver === who}
               onClick={() => {
-                if (side === giver) return;
-                setGiver(side);
+                if (who === giver) return;
+                setChosen(who);
                 onChange(turned(off));
               }}
             >
               {t(
-                side === human ? 'handicap.tab.me' : `handicap.tab.${opponent}`,
+                who === human ? 'handicap.tab.me' : `handicap.tab.${opponent}`,
               )}
             </button>
           ))}

@@ -388,7 +388,10 @@ function PlayOpening({
   const ready = (plan.moves.length > 0 || plan.off.length > 0) && !problem;
   return (
     <div className="setup-step">
-      <StepHead title={t('opening.play')} onBack={onBack}>
+      <StepHead
+        title={t('opening.play')}
+        onBack={mode === 'name' ? () => setMode('play') : onBack}
+      >
         <button
           type="button"
           className="opening-paste"
@@ -438,6 +441,8 @@ function PlayOpening({
           animate={false}
           animationContext="opening"
           onSquare={(n) => {
+            // What is being named stays as it is.
+            if (mode === 'name') return;
             if (picked !== null && targets.includes(n))
               change({ ...plan, moves: [...plan.moves, [picked, n]] });
             else setPicked(!problem && board[n]?.side === turn ? n : null);
@@ -507,6 +512,8 @@ function PlayOpening({
             disabled={!ready || !!plan.name}
             onClick={() => {
               setName('');
+              setUnsaved(false);
+              setPicked(null);
               setMode('name');
             }}
           >
