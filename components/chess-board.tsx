@@ -176,6 +176,7 @@ export default function ChessBoard({
   checkSide = null,
   effect = null,
   animationContext = 'live',
+  faded,
   animate = true,
   waiting = false,
   captureEffects = true,
@@ -197,6 +198,8 @@ export default function ChessBoard({
   checkSide?: Side | null;
   effect?: Effect | null;
   animationContext?: string;
+  /** Squares whose piece is taken off before play, left as a shadow (让子). */
+  faded?: number[];
   animate?: boolean;
   /** The set is laid out but not shown yet (a friend room between the second 准备 and the
    * deal): the pieces are drawn unseen, so that dealing them is only a change of style. */
@@ -556,7 +559,10 @@ export default function ChessBoard({
               aria-label={t('board.square', {
                 row: Math.floor(n / 9) + 1,
                 col: (n % 9) + 1,
-                what: p ? sidePieceName(locale, p) : t('board.empty'),
+                what:
+                  p && !faded?.includes(n)
+                    ? sidePieceName(locale, p)
+                    : t('board.empty'),
                 move: possible ? t('board.reachable') : '',
               })}
               aria-pressed={selected === n}
@@ -754,7 +760,7 @@ export default function ChessBoard({
                     ? css({ '--vault': `${travel.timing.slideMs * 0.42}ms` })
                     : {}),
                 }}
-                className={`piece-position ${selected === n ? 'selected' : ''} ${last?.to === n ? 'latest-piece' : ''} ${moved ? `moving travel-${travel?.style}` : ''} ${revived ? 'revived' : ''} ${vaulted ? 'vaulted' : ''} ${fallen ? 'fallen' : ''}`}
+                className={`piece-position ${selected === n ? 'selected' : ''} ${last?.to === n ? 'latest-piece' : ''} ${faded?.includes(n) ? 'given-away' : ''} ${moved ? `moving travel-${travel?.style}` : ''} ${revived ? 'revived' : ''} ${vaulted ? 'vaulted' : ''} ${fallen ? 'fallen' : ''}`}
               >
                 <span
                   key={moved ? travel?.key : 'idle'}

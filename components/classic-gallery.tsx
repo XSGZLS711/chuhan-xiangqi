@@ -1,37 +1,18 @@
 /* oxlint-disable next/no-html-link-for-pages -- Not a Next.js app: plain links between the site's screens stay in this document (web/router.ts) and still open in a new tab. */
 import { useState } from 'react';
-import {
-  ArrowRight,
-  Bot,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  X,
-} from 'lucide-react';
-import { loadAiSetup } from '@/lib/ai-game';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CLASSICS } from '@/lib/classics';
 import { moveText } from '@/lib/notation';
-import {
-  openingFor,
-  openingQuery,
-  parseOpeningLaunch,
-} from '@/lib/opening-practice';
+import { openingFor, parseOpeningLaunch } from '@/lib/opening-practice';
 import {
   OPENING_PATTERNS,
   MATE_PATTERNS,
   type PatternId,
 } from '@/lib/patterns';
-import { trainingStorage } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import { moveBoard } from '@/lib/xiangqi';
-import AiLevelPicker from './ai-level-picker';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from './ui/dialog';
+import { LobbyAiSetup } from './ai-setup';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from './ui/dialog';
 import PositionDiagram from './position-diagram';
 import '@/app/ai-setup.css';
 
@@ -47,9 +28,6 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
     query.delete('practice');
     return parseOpeningLaunch(query);
   });
-  const [level, setLevel] = useState(
-    () => saved?.level ?? loadAiSetup(trainingStorage()).level,
-  );
   const [picked, setPicked] = useState<PatternId>(
     saved?.id ?? OPENING_PATTERNS[0],
   );
@@ -62,7 +40,6 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
     return moveText(boards[i], from, to, notation);
   });
   const name = t(`pattern.${picked}`);
-  const launch = opening && openingQuery(opening, level);
   function select(id: PatternId) {
     setPicked(id);
     setStep(classic(id).moves.length);
@@ -149,7 +126,7 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
           ))}
         </fieldset>
       </div>
-      {launch && (
+      {opening && (
         <Dialog>
           <DialogTrigger className="gallery-practice primary-button">
             {t('practice.start')}
@@ -165,26 +142,16 @@ export default function Gallery({ stats }: { stats: Map<PatternId, number> }) {
             >
               <X size={20} />
             </DialogClose>
-            <DialogTitle>
-              {t('openingPractice.title')} · {name}
-            </DialogTitle>
-            <AiLevelPicker level={level} onChange={setLevel} practice />
-            <DialogClose
-              className="primary-button"
-              nativeButton={false}
-              render={
-                <a href={'./ai/?' + launch}>
-                  <Bot size={18} />
-                  {t('openingPractice.play')}
-                </a>
-              }
-              onClick={() => {
+            <LobbyAiSetup
+              initial={opening}
+              // Back from the table, the gallery opens on this entry again.
+              onStart={() =>
                 history.replaceState(
                   history.state,
                   '',
-                  '?practice=gallery&' + launch,
-                );
-              }}
+                  `?practice=gallery&opening=${opening.id}`,
+                )
+              }
             />
           </DialogContent>
         </Dialog>

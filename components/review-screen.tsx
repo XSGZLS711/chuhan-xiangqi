@@ -32,7 +32,7 @@ import ChessBoard, {
 } from '@/components/chess-board';
 import { SideStone } from './club-marks';
 import { EvalChart } from '@/components/eval-chart';
-import { archiveLabel, type ArchivedGame } from '@/lib/archive';
+import { archiveLabel, fromStandard, type ArchivedGame } from '@/lib/archive';
 import { drillKey, inBook, nextDrill, priorities } from '@/lib/growth';
 import { readDrills, rememberDrill, trainingStorage } from '@/lib/training';
 import { useBookQueue } from '@/lib/use-book-queue';
@@ -129,7 +129,7 @@ export default function ReviewScreen({
   const [initial] = useState<Practice | null>(() => {
     if (
       resume ||
-      game.startFen ||
+      !fromStandard(game) ||
       !game.viewerSide ||
       initialDrill !== ply + 1 ||
       initialDrill > history.length
@@ -383,7 +383,7 @@ export default function ReviewScreen({
       if (
         correct &&
         answer &&
-        !game.startFen &&
+        fromStandard(game) &&
         game.viewerSide === side &&
         inBook(drill.result?.rating) &&
         answer !== drill.result?.move

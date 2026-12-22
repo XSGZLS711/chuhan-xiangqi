@@ -1,4 +1,4 @@
-import type { ArchivedGame } from './archive';
+import { fromStandard, type ArchivedGame } from './archive';
 import { engineMove } from './ai-game';
 import {
   initialBoard,
@@ -15,12 +15,12 @@ import type { GameAnalysis, MoveAnalysis, MoveRating } from './game-analysis';
 import type { AnalysisMode } from './analyse-game';
 
 /** Use only games the player actually played from the opening. Set-ups (including
- * older puzzle archives) and games watched as a spectator cannot raise a result. */
+ * chosen openings, handicaps and older puzzle archives) and games watched as a spectator cannot raise a result. */
 export function playedGames(games: readonly ArchivedGame[]) {
   return games.filter(
     (g) =>
       g.viewerSide &&
-      !g.startFen &&
+      fromStandard(g) &&
       g.moves.length > (g.viewerSide === 'red' ? 0 : 1),
   );
 }
@@ -147,7 +147,8 @@ export function performanceFor(
   quick: GameAnalysis | null,
   deep: GameAnalysis | null,
 ): Performance | null {
-  if (!game.viewerSide || game.startFen || !game.moves.length) return null;
+  if (!game.viewerSide || !fromStandard(game) || !game.moves.length)
+    return null;
   const drills: Drill[] = [];
   const results: MoveAnalysis[] = [];
   let board = initialBoard();

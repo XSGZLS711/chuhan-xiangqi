@@ -1460,9 +1460,9 @@ async function session(task, base, rooms, states) {
       await check('棋形图鉴', null, true, true);
       const galleryStart = page.locator('.gallery-practice');
       const setup = page.locator('.gallery-setup');
-      const launch = setup.locator('.primary-button');
       const galleryStep = page.locator('.gallery-steps output');
       const patterns = page.locator('.gallery-list:not([hidden]) button');
+      const chosen = setup.locator('.opening-row[data-set]');
       if (await page.locator('.ai-level').count())
         throw new Error('图鉴应在点击开始练习后再显示难度');
       await tap(galleryStart);
@@ -1470,10 +1470,7 @@ async function session(task, base, rooms, states) {
       if (
         (await galleryStep.textContent()) !== '0/1' ||
         (await patterns.count()) !== 9 ||
-        (await setup.locator('.ai-level-record, .ai-choice-row').count()) ||
-        !(await launch.getAttribute('href'))?.startsWith(
-          './ai/?opening=central-cannon&level=',
-        )
+        (await chosen.count()) !== 1
       )
         throw new Error('当头炮回退演示后仍应能开始开局对练');
       await page.keyboard.press('Escape');
@@ -1481,14 +1478,14 @@ async function session(task, base, rooms, states) {
       await tap(patterns.last());
       await check('图鉴屏风马', null, true, true);
       await checkPhone('图鉴屏风马', '.profile-bar, .gallery-practice');
+      const name = (await patterns.last().textContent()).trim();
       await tap(galleryStart);
       await setup.getByRole('slider').press('Home');
       if (
         (await galleryStep.textContent()) !== '4/4' ||
-        (await launch.getAttribute('href')) !==
-          './ai/?opening=screen-horses&level=starter'
+        !(await chosen.textContent()).includes(name)
       )
-        throw new Error('屏风马未带上指定开局和难度');
+        throw new Error('屏风马未带上指定开局');
       await check('图鉴开局设置', '.gallery-setup');
       await tap(setup.locator('.ai-setup-close'));
       await setup.waitFor({ state: 'detached' });
@@ -1641,6 +1638,49 @@ async function session(task, base, rooms, states) {
       );
       await checkPhone('AI 开局设置', '.ai-setup');
     });
+    // The pages that take the place of the setup's fields need no engine.
+    if (!signedIn)
+      await step('选开局和让子', async () => {
+        const chips = (row) => page.locator('.opening-chips').nth(row);
+        const square = (n) =>
+          page
+            .locator('.step-board .intersection')
+            .nth(n)
+            .dispatchEvent('click');
+        await tap(page.locator('.opening-row'));
+        await tap(chips(1).locator('button').nth(3));
+        await check('选开局', DIALOG);
+        await checkPhone('选开局', '.ai-setup');
+        await tap(chips(0).locator('button').last());
+        await check('走出开局', DIALOG);
+        await tap(page.locator('.opening-paste'));
+        await page.locator('.opening-text').fill('h2e2 zzzz');
+        await check('贴棋谱', DIALOG);
+        await tap(page.locator('.step-back'));
+        await tap(page.locator('.opening-tool').first());
+        await tap(page.locator('.handicap-chips button').nth(2));
+        await check('让子', DIALOG);
+        await checkPhone('让子', '.ai-setup');
+        for (const n of [31, 58]) await square(n);
+        if (await page.locator('.handicap-foot .primary-button').isEnabled())
+          throw new Error('双方中兵都拿掉，将帅照面，不应能继续');
+        await check('让子（将帅照面）', DIALOG);
+        for (const n of [31, 58]) await square(n);
+        await tap(page.locator('.handicap-foot .primary-button'));
+        for (const n of [70, 67]) await square(n);
+        await tap(page.locator('.opening-tool').last());
+        await page.locator('.opening-name').fill('让双马 · 中炮');
+        await check('保存开局', DIALOG);
+        await tap(page.locator('.step-actions .primary-button'));
+        await tap(page.locator('.step-back'));
+        await check('存过的开局', DIALOG);
+        await tap(page.locator('.opening-saved-pick'));
+        await tap(page.locator('.setup-step > .primary-button'));
+        await check('AI 开局设置（自定义开局）', DIALOG);
+        await tap(page.locator('.opening-row'));
+        await tap(chips(0).locator('button').first());
+        await tap(page.locator('.step-back'));
+      });
     if (signedIn) {
       await step('AI 对局页', async () => {
         await page.locator('.ai-setup .primary-button').click();

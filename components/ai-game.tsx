@@ -39,7 +39,7 @@ import { useGameAnalysis } from '@/lib/use-game-analysis';
 import { ratingReviewSelection } from '@/lib/analysis-review';
 import GameSheet from './game-sheet';
 import { AiSetupFields, EngineCredit } from './ai-setup';
-import AiLevelPicker from './ai-level-picker';
+import OpeningPicker, { OpeningRow } from './opening-picker';
 import {
   Dialog,
   DialogContent,
@@ -82,10 +82,14 @@ import {
 } from '@/lib/ai-game';
 import {
   createOpeningMatch,
+  changeSides,
   openingQuery,
   openingReply,
   parseOpeningLaunch,
+  type Opening,
+  type OpeningPlan,
 } from '@/lib/opening-practice';
+import { handicapText } from '@/lib/handicap';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import { playerName, reasonText, sideName } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
@@ -313,9 +317,19 @@ export default function AiGame({
     null,
   );
   // A direct visit, a puzzle or a shared game still uses its own entry flow.
-  const [opening] = useState(() => parseOpeningLaunch(search()));
+  const [launchedOpening] = useState(() => parseOpeningLaunch(search()));
+  /** The start of the game on the table when it is not the standard set, and the one the
+   * setup dialog has for the next. */
+  const [opening, setOpening] = useState<Opening | null>(launchedOpening);
+  const [nextOpening, setNextOpening] = useState<OpeningPlan | null>(
+    launchedOpening,
+  );
+  const [picking, setPicking] = useState(false);
+  const fromGallery = !!launchedOpening?.gallery;
   const [launch] = useState(
-    () => opening ?? (location.search ? null : parseAiLaunch(location.hash)),
+    () =>
+      launchedOpening ??
+      (location.search ? null : parseAiLaunch(location.hash)),
   );
   // A lobby entry already has the library. Include the position in the
   // first render so the expanding card never swaps a loader for a board.
@@ -328,8 +342,8 @@ export default function AiGame({
   const [match, setMatch] = useState(() =>
     initialDaily
       ? puzzleMatch(initialDaily.puzzle)
-      : opening
-        ? createOpeningMatch(opening, opening.level)
+      : launchedOpening
+        ? createOpeningMatch(launchedOpening, launchedOpening.level)
         : createAiMatch(launch?.human ?? 'red', launch?.level ?? 'medium'),
   );
   const [running, setStarted] = useState(!!launch || !!initialDaily);
@@ -467,8 +481,8 @@ export default function AiGame({
                   id: `ai:${sessionId}:${room.round}`,
                   date: new Date(room.createdAt).toISOString(),
                   mode: { kind: 'ai', level: match.level },
-                  // Prescribed moves are never the player's own drill material.
-                  viewerSide: opening ? null : match.human,
+                  viewerSide: match.human,
+                  preset: match.preset,
                 },
           )
         : null),
@@ -479,9 +493,9 @@ export default function AiGame({
       reviewing,
       room,
       sessionId,
-      opening,
       match.level,
       match.human,
+      match.preset,
     ],
   );
   const whole = useGameAnalysis(
@@ -501,7 +515,6 @@ export default function AiGame({
       !archived &&
       !archiveId &&
       !imported &&
-      !opening &&
       !mateDrill &&
       daily === null
       ? `ai:${sessionId}:${room.round}`
@@ -509,6 +522,7 @@ export default function AiGame({
     { kind: 'ai', level: match.level },
     match.human,
     !!account.user,
+    match.preset,
   );
   useEffect(() => {
     if (!archiveId) return;
@@ -844,10 +858,11 @@ export default function AiGame({
   }
   useLayoutEffect(() => {
     if (!launch) return;
-    if (!opening) window.history.replaceState(null, '', location.pathname);
+    if (!launchedOpening)
+      window.history.replaceState(null, '', location.pathname);
     // The lobby's AI setup turning into this table (web/club.tsx).
     const tableReady = tableTurn();
-    if (opening || !tableReady) {
+    if (!tableReady) {
       unlockSound();
       return;
     }
@@ -869,7 +884,7 @@ export default function AiGame({
     return () => {
       active = false;
     };
-  }, [launch, opening]);
+  }, [launch, launchedOpening]);
   function playSound(
     kind: SoundKind,
     delay = 0,
@@ -998,7 +1013,7 @@ export default function AiGame({
             current === match ? playAiMove(current, ...prescribed) : current,
           );
         },
-        aiMovePause(opening ? 0 : match.room.history.length),
+        aiMovePause(mateDrill ? match.room.history.length : 0),
       );
       return () => clearTimeout(timer);
     }
@@ -1114,6 +1129,7 @@ export default function AiGame({
     setEngineAttempt((n) => n + 1);
   }
   function closeSetup() {
+    setPicking(false);
     if (editor.choosing) window.history.back();
     else if (started) setSetup(false);
     else goHome('/');
@@ -1135,12 +1151,19 @@ export default function AiGame({
     setMateDrill(null);
     setPuzzle(null);
     const round = started && !imported ? room.round + 1 : 1;
-    if (opening) {
-      window.history.replaceState(null, '', '?' + openingQuery(opening, level));
-      setMatch(createOpeningMatch(opening, level, round));
+    const from = fromCustom && custom ? custom : undefined;
+    const next = !from && nextOpening ? { ...nextOpening, human } : null;
+    setOpening(next);
+    if (next) {
+      window.history.replaceState(
+        null,
+        '',
+        '?' + openingQuery(next, level, fromGallery),
+      );
+      saveAiSetup(trainingStorage(), { level, human });
+      setMatch(createOpeningMatch(next, level, round));
     } else {
       window.history.replaceState(null, '', location.pathname);
-      const from = fromCustom && custom ? custom : undefined;
       saveAiSetup(trainingStorage(), from ? { level } : { level, human });
       setMatch(createAiMatch(human, level, round, from));
     }
@@ -1166,6 +1189,7 @@ export default function AiGame({
     setDaily(null);
     setMateDrill(null);
     setPuzzle(null);
+    setOpening(null);
     setImportCut(played < record.moves.length ? played : null);
     setArchived(null);
     setArchiveId(null);
@@ -1192,6 +1216,7 @@ export default function AiGame({
   // A shared link opens its game; one that cannot be read opens 摆棋 and says why. It is
   // read once, when the page opens.
   useEffect(() => {
+    if (launchedOpening) return;
     if (!search().has('fen') && !search().has('moves')) return;
     let active = true;
     void Promise.resolve(location.search)
@@ -1258,6 +1283,7 @@ export default function AiGame({
       feedbackRef.current = null;
     }
     setPuzzle(next);
+    setOpening(null);
     setMatch(left?.match ?? puzzleMatch(next));
     setHuman('red');
     setLevel('grandmaster');
@@ -1404,9 +1430,9 @@ export default function AiGame({
   }
   /** The setup dialog, to play the AI from `position`. */
   function playFrom(position: Position) {
-    const opening = isOpening(position);
-    setCustom(opening ? null : position);
-    setFromCustom(!opening);
+    const standard = isOpening(position);
+    setCustom(standard ? null : position);
+    setFromCustom(!standard);
     setHuman(position.turn);
     setEditing(false);
     setSetup(true);
@@ -2066,11 +2092,22 @@ export default function AiGame({
       : puzzleLevel
         ? `${t('endgames.levelShort', puzzleLevel)} ${target ?? puzzleTitle(puzzle)}`
         : t('endgames.title'));
-  const openingName = opening && t(`pattern.${opening.id}`);
+  const openingName =
+    opening &&
+    (opening.id
+      ? t(`pattern.${opening.id}`)
+      : t(opening.moves.length ? 'opening.own.title' : 'handicap.game'));
   const openingSide = t(
     match.human === 'red' ? 'ai.setup.redPlain' : 'ai.setup.blackPlain',
   );
-  const replayOpening = opening && (
+  const openingNote =
+    opening &&
+    [
+      handicapText(locale, opening.off, match.human, 'ai') ||
+        t(fromGallery ? 'openingPractice.title' : 'lobby.ai'),
+      openingSide,
+    ].join(' · ');
+  const replayOpening = fromGallery && opening && (
     <button
       className="icon-button"
       aria-label={t('openingPractice.retry')}
@@ -2093,10 +2130,10 @@ export default function AiGame({
       }
     : editor.draft
       ? { label: t('lobby.setup'), onClick: () => window.history.back() }
-      : opening
+      : fromGallery
         ? {
             label: t('openingPractice.back'),
-            href: '../?practice=gallery&' + openingQuery(opening, match.level),
+            href: `../?practice=gallery&opening=${launchedOpening!.id}`,
           }
         : { label: t('ai.back'), href: '../' };
   const backToRoom =
@@ -2161,7 +2198,7 @@ export default function AiGame({
       className={`app-shell table-view ai-room ${started ? 'in-room' : ''} ${ended ? 'game-ended' : ''}`}
       style={viewport}
       onPointerDown={onInteraction}
-      onPointerUpCapture={launch && !opening ? onInteraction : undefined}
+      onPointerUpCapture={launch ? onInteraction : undefined}
       onKeyDownCapture={onInteraction}
     >
       <header className="site-header">
@@ -2250,7 +2287,7 @@ export default function AiGame({
                 )}
               </>
             ) : opening ? (
-              t('openingPractice.title') + ' · ' + openingSide
+              openingNote
             ) : imported ? (
               room.history.length ? (
                 tn('ai.imported.banner', room.history.length)
@@ -2296,7 +2333,7 @@ export default function AiGame({
       <output className="ai-status-line">
         {openingName && (
           <strong>
-            {openingName} · {openingSide}
+            {openingName} · {openingNote}
           </strong>
         )}
         <span>{statusLine}</span>
@@ -2692,7 +2729,7 @@ export default function AiGame({
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setSetup(true)}>
                   <RotateCcw />
-                  {t(opening ? 'openingPractice.retry' : 'ai.restart')}
+                  {t(fromGallery ? 'openingPractice.retry' : 'ai.restart')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setSheet('record')}>
                   <ScrollText />
@@ -2787,7 +2824,8 @@ export default function AiGame({
         }
         round={room.round}
         record={
-          opening
+          // Only games from the standard set are a record against the level.
+          match.preset || !isOpening(startPosition(room))
             ? null
             : {
                 id: `ai:${sessionId}:${room.round}`,
@@ -2899,71 +2937,88 @@ export default function AiGame({
           >
             <X size={20} />
           </button>
-          <DialogTitle>
-            {openingName
-              ? `${t('openingPractice.retry')} · ${openingName}`
-              : t('ai.setup.title')}
-          </DialogTitle>
-          {started && (
-            <DialogDescription>{t('ai.setup.replaces')}</DialogDescription>
-          )}
-          {custom && (
-            <fieldset>
-              <legend>{t('ai.setup.position')}</legend>
-              <div className="ai-choice-row">
-                {[false, true].map((on) => (
-                  <button
-                    key={String(on)}
-                    aria-pressed={fromCustom === on}
-                    className={fromCustom === on ? 'selected' : ''}
-                    onClick={() => setFromCustom(on)}
-                  >
-                    {on
-                      ? `${t('ai.setup.position.custom')} · ${t('ai.setup.toMove', { side: sideName(locale, custom.turn) })}`
-                      : t('ai.setup.position.opening')}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {opening ? (
-            <AiLevelPicker level={level} onChange={setLevel} practice />
-          ) : (
-            <AiSetupFields
+          {picking ? (
+            <OpeningPicker
+              opening={nextOpening}
               human={human}
-              level={level}
-              setHuman={setHuman}
-              setLevel={setLevel}
-              custom={!!custom && fromCustom}
+              onChange={setNextOpening}
+              onDone={() => setPicking(false)}
             />
-          )}
-          {error && (
-            <p className="ai-setup-error" role="alert">
-              {errorText(locale, error)}
-            </p>
-          )}
-          {engineState === 'error' ? (
-            <button className="primary-button" onClick={retryEngine}>
-              {t('ai.setup.reload')}
-            </button>
           ) : (
-            <button
-              className="primary-button"
-              disabled={engineState !== 'ready'}
-              onClick={start}
-            >
-              <Bot size={18} />
-              {t(
-                engineState === 'ready' ? 'ai.setup.start' : 'ai.engineLoading',
+            <>
+              <DialogTitle>{t('ai.setup.title')}</DialogTitle>
+              {started && (
+                <DialogDescription>{t('ai.setup.replaces')}</DialogDescription>
               )}
-            </button>
+              {custom && (
+                <fieldset>
+                  <legend>{t('ai.setup.position')}</legend>
+                  <div className="ai-choice-row">
+                    {[false, true].map((on) => (
+                      <button
+                        key={String(on)}
+                        aria-pressed={fromCustom === on}
+                        className={fromCustom === on ? 'selected' : ''}
+                        onClick={() => setFromCustom(on)}
+                      >
+                        {on
+                          ? `${t('ai.setup.position.custom')} · ${t('ai.setup.toMove', { side: sideName(locale, custom.turn) })}`
+                          : t('ai.setup.position.opening')}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <AiSetupFields
+                human={human}
+                level={level}
+                setHuman={(side) => {
+                  if (side !== human && nextOpening)
+                    setNextOpening(changeSides(nextOpening));
+                  setHuman(side);
+                }}
+                setLevel={setLevel}
+                custom={(!!custom && fromCustom) || !!nextOpening?.moves.length}
+              >
+                {!(custom && fromCustom) && (
+                  <OpeningRow
+                    opening={nextOpening}
+                    human={human}
+                    onOpen={() => setPicking(true)}
+                  />
+                )}
+              </AiSetupFields>
+              {error && (
+                <p className="ai-setup-error" role="alert">
+                  {errorText(locale, error)}
+                </p>
+              )}
+              {engineState === 'error' ? (
+                <button className="primary-button" onClick={retryEngine}>
+                  {t('ai.setup.reload')}
+                </button>
+              ) : (
+                <button
+                  className="primary-button"
+                  disabled={engineState !== 'ready'}
+                  onClick={start}
+                >
+                  <Bot size={18} />
+                  {t(
+                    engineState === 'ready'
+                      ? 'ai.setup.start'
+                      : 'ai.engineLoading',
+                  )}
+                </button>
+              )}
+              {started && (
+                <button className="ai-cancel" onClick={() => setSetup(false)}>
+                  {t('ai.setup.continue')}
+                </button>
+              )}
+              {engineCredit}
+            </>
           )}
-          {started && (
-            <button className="ai-cancel" onClick={() => setSetup(false)}>
-              {t('ai.setup.continue')}
-            </button>
-          )}
-          {engineCredit}
         </DialogContent>
       </Dialog>
       <RecordExport
