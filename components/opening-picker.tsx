@@ -175,10 +175,8 @@ export default function OpeningPicker({
                   entry={entry}
                   human={human}
                   onPick={(plan) => {
-                    closeStep(OWN, () => {
-                      onChange(plan);
-                      setView('pick');
-                    });
+                    onChange(plan);
+                    closeStep(OWN, () => setView('pick'));
                   }}
                   onRemove={() => {
                     removeWork(trainingStorage(), entry.id);
@@ -480,8 +478,10 @@ export function PlayOpening({
           onSquare={(n) => {
             // What is being named stays as it is.
             if (mode === 'name') return;
-            if (giving) change({ ...plan, off: givePiece(plan.off, n) });
-            else if (picked !== null && targets.includes(n))
+            if (giving) {
+              const off = givePiece(plan.off, n);
+              if (off !== plan.off) change({ ...plan, off });
+            } else if (picked !== null && targets.includes(n))
               change({ ...plan, moves: [...plan.moves, [picked, n]] });
             else setPicked(!problem && board[n]?.side === turn ? n : null);
           }}

@@ -648,6 +648,8 @@ async function oneStepBack(page, open, before) {
   for (const [way, leave] of Object.entries(ways)) {
     if (await stepClose(page).isVisible())
       throw new Error('子页面不应有 ✕，只留左上角的返回');
+    // A tap while the page is still opening is ignored.
+    await finish(page);
     await leave();
     await page
       .locator(before)
@@ -658,6 +660,27 @@ async function oneStepBack(page, open, before) {
     await open();
     await page.locator('.step-back').waitFor();
   }
+}
+/** A second tap while a page of a dialog is still growing out of the first lands on the root,
+ * not outside the dialog: the page stays open. */
+async function tapTwice(page) {
+  await page.goto('/');
+  await tap(page.locator('.lobby-mode-ai'));
+  const row = page.locator('.opening-row');
+  await row.waitFor();
+  await finish(page);
+  const box = await row.boundingBox();
+  const at = [box.x + 24, box.y + box.height - 4];
+  await page.mouse.click(...at);
+  await page.waitForFunction(
+    () => document.documentElement.dataset.puzzlePage === 'step',
+    null,
+    { polling: 'raf', timeout: 5000 },
+  );
+  await page.mouse.click(...at);
+  await finish(page);
+  if (!(await page.locator('.opening-kinds').isVisible()))
+    throw new Error('连点两下，选开局不应又关掉');
 }
 /** 让子: a tap on a square of the board in the dialog. */
 const giveAway = (page, n) =>
@@ -1795,6 +1818,7 @@ async function session(task, base, rooms, states) {
       await step('每日挑战返回与跨日', () => dailyReturn(page));
     if (locale === 'zh' && widths.includes(390) && !signedIn) {
       await step('建房弹窗不跳动', () => steadyDialog(page));
+      await step('子页面连点不误关', () => tapTwice(page));
       await step('建房回应丢失', () => lostAnswer(page));
     }
   } else {
