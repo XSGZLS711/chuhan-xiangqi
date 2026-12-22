@@ -14,6 +14,7 @@ import {
   type TimeControl,
   type UndoRule,
 } from '../lib/game';
+import type { Handicap } from '../lib/handicap';
 import { pack, unpack, type Wire } from '../lib/room-wire';
 import { opposite, type Side } from '../lib/xiangqi';
 import type { LeisureMode } from '../lib/leisure';
@@ -138,11 +139,12 @@ export class GameRoom extends DurableObject {
     side: Side = 'red',
     undo: UndoRule = 'free',
     leisure?: LeisureMode,
+    off?: Handicap,
   ): Promise<Outcome> {
     usage.durable++;
     if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
-    this.room = newFriendRoom(id, seat, clock, now, side, undo);
+    this.room = newFriendRoom(id, seat, clock, now, side, undo, off);
     if (leisure) this.leisure = dealLeisure(leisure);
     this.packed = pack(this.room);
     const sql = this.ctx.storage.sql;

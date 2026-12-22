@@ -450,3 +450,30 @@ html:not(:lang(zh)) .handicap-foot output {
     display: none;
   }
 }
+/* 让子 among a friend room's rules, laid out like the choices above it. */
+.handicap-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 9px 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.handicap-open .lucide {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.handicap-open[data-set] {
+  border-color: var(--primary);
+  color: var(--emphasis);
+}

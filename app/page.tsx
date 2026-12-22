@@ -117,6 +117,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { handicapText, seenBy, type Handicap } from '@/lib/handicap';
 import { startPosition } from '@/lib/position';
 import { recordLink, recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
@@ -170,6 +171,7 @@ const LeisureOptions = fromRoomUi('LeisureOptions');
 const LeisureTable = fromRoomUi('LeisureTable');
 const OpeningTable = fromRoomUi('OpeningTable');
 const LobbyAiSetup = fromRoomUi('LobbyAiSetup');
+const HandicapPanel = fromRoomUi('HandicapPanel');
 const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
 const DialogTitle = fromRoomUi('DialogTitle');
@@ -311,11 +313,15 @@ export default function Home({
     [createSide, setCreateSide] = useState<Side>('red'),
     // How the new room takes back moves, chosen in the create dialog.
     [createUndo, setCreateUndo] = useState<UndoRule>('ask'),
+    // 让子 in it, as its maker sees it, so it stays theirs or the friend's on either side.
+    [createOff, setCreateOff] = useState<Handicap>([]),
+    // Its page is over the fields of the create dialog or of the next game's terms.
+    [giving, setGiving] = useState(false),
     [modal, setModal] = useState<
       LobbyCard | 'rules' | 'invite' | 'name' | null
     >(null),
     [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null),
-    // The next game's time and take-back choices, from the 准备 card.
+    // The next game's time, take-back and handicap choices, from the 准备 card.
     [termsOpen, setTermsOpen] = useState(false),
     [atTable, setAtTable] = useState<string | null>(null);
   const cardSource = useRef<HTMLElement>(null);
@@ -323,6 +329,7 @@ export default function Home({
     timingMode: typeof timingMode;
     timing: typeof timing;
     createUndo: UndoRule;
+    createOff: Handicap;
   } | null>(null);
   const leisureSource = useRef<HTMLButtonElement>(null);
   const [returnToAI, setReturnToAI] = useState(false);
@@ -658,6 +665,7 @@ export default function Home({
                 extra.side === 'black' ? 'black' : 'red',
                 undefined,
                 extra.undo as UndoRule,
+                extra.off as Handicap,
               )
             : await sync!.send(kind, extra);
       // The map and daily challenge keep the document. A late response
@@ -820,12 +828,12 @@ export default function Home({
       if (await action('offer-rematch')) resultScreen.close();
     } else setConfirm('rematch');
   }
-  /** Opens the next game's time and take-back choices with what it is now. They share the
+  /** Opens the next game's time, take-back and handicap choices with what it is now. They share the
    * create dialog's fields, whose own choices come back when this closes, so a new room
    * still starts from them (`ask` by default). */
   function openTerms() {
-    if (!room) return;
-    creating.current = { timingMode, timing, createUndo };
+    if (!room?.you) return;
+    creating.current = { timingMode, timing, createUndo, createOff };
     const next = nextTerms(room, room.leisure?.position.mode ?? 'xiangqi');
     setTimingMode(next.clockIncrement ? 'increment' : 'classic');
     setTiming({
@@ -835,6 +843,8 @@ export default function Home({
       increment: String(next.clockIncrement ?? 0),
     });
     setCreateUndo(next.undoRule);
+    setCreateOff(seenBy(next.off ?? [], room.you));
+    setGiving(false);
     setTermsOpen(true);
   }
   function closeTerms() {
@@ -843,8 +853,10 @@ export default function Home({
       setTimingMode(kept.timingMode);
       setTiming(kept.timing);
       setCreateUndo(kept.createUndo);
+      setCreateOff(kept.createOff);
     }
     creating.current = null;
+    setGiving(false);
     setTermsOpen(false);
   }
   async function sendChat() {
@@ -901,6 +913,7 @@ export default function Home({
   function dismissDialog() {
     if (modal === 'create' && !roomId) cancelCreation();
     else stopTableTurn();
+    setGiving(false);
     setModal(null);
   }
   const follow = useCallback(() => {
@@ -1406,7 +1419,7 @@ export default function Home({
           : { increment: Number(timing.increment) }),
     };
   }
-  /** 对局用时 and 悔棋: the create dialog's, and the next game's from the 准备 card. */
+  /** 对局用时, 悔棋 and 让子: the create dialog's, and the next game's from the 准备 card. */
   function timingFields() {
     return (
       <>
@@ -1431,8 +1444,45 @@ export default function Home({
           {timingRow('moveLimit')}
           {timingRow(timingMode === 'classic' ? 'byoyomi' : 'increment')}
           {undoRow()}
+          {handicapRow()}
         </div>
       </>
+    );
+  }
+  /** 让子, the last of the rules: a row that opens its page over the fields. */
+  function handicapRow() {
+    return (
+      <div className="timing-row">
+        <span className="timing-label" id="timing-handicap">
+          <strong>{t('handicap.title')}</strong>
+          <span>{t('handicap.row.hint')}</span>
+        </span>
+        <button
+          type="button"
+          className="handicap-open"
+          id="handicap-open"
+          aria-labelledby="timing-handicap handicap-open"
+          data-set={createOff.length ? '' : undefined}
+          onClick={() => setGiving(true)}
+        >
+          {createOff.length
+            ? handicapText(locale, createOff, 'red', 'friend')
+            : t('handicap.none')}
+          <ChevronRight size={16} aria-hidden />
+        </button>
+      </div>
+    );
+  }
+  /** The page it opens, seen from the side this player will sit on. */
+  function handicapPage(side: Side) {
+    return (
+      <HandicapPanel
+        off={seenBy(createOff, side)}
+        human={side}
+        opponent="friend"
+        onChange={(off) => setCreateOff(seenBy(off, side))}
+        onDone={() => setGiving(false)}
+      />
     );
   }
   /** 悔棋, under the time control and laid out like its rows: how the room takes back moves. */
@@ -1508,8 +1558,8 @@ export default function Home({
       >
         <X size={19} />
       </button>
-      {/* The AI setup carries its own, which changes with its pages. */}
-      {shown !== 'ai' && (
+      {/* The AI setup and the 让子 page carry their own. */}
+      {shown !== 'ai' && !giving && (
         <DialogTitle>
           {t(
             shown === 'leisure'
@@ -1550,7 +1600,7 @@ export default function Home({
               },
             )
           : noteText(locale, message.text.room, notation);
-  /** The next game's time and take-back choices, opened from the 准备 card's terms. */
+  /** The next game's time, take-back and handicap choices, opened from the 准备 card's terms. */
   const termsDialog = room?.you && (
     <Dialog
       open={termsOpen}
@@ -1569,29 +1619,39 @@ export default function Home({
         >
           <X size={18} />
         </button>
-        <DialogTitle>{t('room.terms.title')}</DialogTitle>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const clock = chosenClock();
-            if (
-              await action('settings', {
-                mode: 'xiangqi',
-                clockMinutes: clock.minutes,
-                clockMoveLimit: clock.moveLimit,
-                clockByoyomi: clock.byoyomi,
-                clockIncrement: clock.increment,
-                undoRule: createUndo,
-              })
-            )
-              closeTerms();
-          }}
-        >
-          {timingFields()}
-          <button className="primary-button" disabled={busy}>
-            {t('room.terms.save')}
-          </button>
-        </form>
+        {giving ? (
+          handicapPage(
+            // The seats swap for the next game, not for the first.
+            room.result || room.leisure?.result ? opposite(room.you) : room.you,
+          )
+        ) : (
+          <>
+            <DialogTitle>{t('room.terms.title')}</DialogTitle>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const clock = chosenClock();
+                if (
+                  await action('settings', {
+                    mode: 'xiangqi',
+                    clockMinutes: clock.minutes,
+                    clockMoveLimit: clock.moveLimit,
+                    clockByoyomi: clock.byoyomi,
+                    clockIncrement: clock.increment,
+                    undoRule: createUndo,
+                    off: seenBy(createOff, room.you!),
+                  })
+                )
+                  closeTerms();
+              }}
+            >
+              {timingFields()}
+              <button className="primary-button" disabled={busy}>
+                {t('room.terms.save')}
+              </button>
+            </form>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -2302,7 +2362,8 @@ export default function Home({
               )}
             </DialogDescription>
           )}
-          {shown === 'create' && (
+          {shown === 'create' && giving && handicapPage(createSide)}
+          {shown === 'create' && !giving && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -2311,6 +2372,7 @@ export default function Home({
                   clock: chosenClock(),
                   side: createSide,
                   undo: createUndo,
+                  off: seenBy(createOff, createSide),
                 });
               }}
             >

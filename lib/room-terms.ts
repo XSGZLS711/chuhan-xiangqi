@@ -7,7 +7,7 @@ export type Terms = Omit<NextGame, 'by'>;
 type TermsRoom = Pick<
   NextGame,
   'clockMinutes' | 'clockIncrement' | 'clockMoveLimit' | 'clockByoyomi'
-> & { undoRule?: NextGame['undoRule']; next?: NextGame };
+> & { undoRule?: NextGame['undoRule']; off?: number[]; next?: NextGame };
 
 /** The next game at the 准备 table: as changed there, or else the last one's (`mode`, the
  * board the room plays now). */
@@ -24,6 +24,7 @@ export function nextTerms(room: TermsRoom, mode: GameMode): Terms {
     ...(clockMoveLimit ? { clockMoveLimit } : {}),
     ...(clockByoyomi ? { clockByoyomi } : {}),
     undoRule: undoRule(room),
+    ...(room.off?.length ? { off: room.off } : {}),
   };
 }
 

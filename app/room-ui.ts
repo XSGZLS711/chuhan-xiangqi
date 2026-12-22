@@ -37,5 +37,6 @@ export { default as ClubDialogContent } from '@/components/club-dialog';
 export { default as NextGameChoice } from '@/components/next-game';
 export { default as LeisureTable } from '@/components/leisure-table';
 export { default as LeisureOptions } from '@/components/leisure-options';
+export { default as HandicapPanel } from '@/components/handicap-panel';
 export { LobbyAiSetup } from '@/components/ai-setup';
 export { OpeningTable } from '@/components/leisure-table';

@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { GAME_MODES, type GameMode, type PublicRoom } from '@/lib/game';
+import { handicapText } from '@/lib/handicap';
 import { playerName } from '@/lib/i18n';
 import { MODE_NAMES, nextTerms, termsParts } from '@/lib/room-terms';
 import { useLocale } from '@/lib/use-locale';
@@ -20,12 +21,13 @@ type Props = {
     | 'clockMoveLimit'
     | 'clockByoyomi'
     | 'undoRule'
+    | 'off'
   >;
   /** The board the room plays now. */
   current: GameMode;
   busy: boolean;
   action: (kind: string, extra?: Record<string, unknown>) => Promise<boolean>;
-  /** Opens the time and take-back choices of a 象棋 game. */
+  /** Opens the time, take-back and handicap choices of a 象棋 game. */
   openTerms?: () => void;
 };
 
@@ -45,7 +47,17 @@ export default function NextGameChoice({
     room.next && room.you && room.next.by !== room.you ? room.next.by : null;
   const parts =
     terms.mode === 'xiangqi'
-      ? termsParts(terms, locale)
+      ? [
+          ...termsParts(terms, locale),
+          // The seats swap for the next game, so a spectator is only told there is one.
+          ...(terms.off?.length
+            ? [
+                room.you
+                  ? handicapText(locale, terms.off, room.you, 'friend')
+                  : t('handicap.game'),
+              ]
+            : []),
+        ]
       : [
           ...(room.you ? [] : [t(MODE_NAMES[terms.mode])]),
           t(LEISURE_TERMS[terms.mode]),
