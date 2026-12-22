@@ -117,7 +117,12 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { handicapText, seenBy, type Handicap } from '@/lib/handicap';
+import {
+  handicapProblem,
+  handicapText,
+  seenBy,
+  type Handicap,
+} from '@/lib/handicap';
 import { startPosition } from '@/lib/position';
 import { recordLink, recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
@@ -315,8 +320,9 @@ export default function Home({
     [createUndo, setCreateUndo] = useState<UndoRule>('ask'),
     // 让子 in it, as its maker sees it, so it stays theirs or the friend's on either side.
     [createOff, setCreateOff] = useState<Handicap>([]),
-    // Its page is over the fields of the create dialog or of the next game's terms.
-    [giving, setGiving] = useState(false),
+    // What its page shows while open, over the fields of the create dialog or of the next
+    // game's terms; `createOff` keeps the last that can be played.
+    [giving, setGiving] = useState<Handicap | null>(null),
     [modal, setModal] = useState<
       LobbyCard | 'rules' | 'invite' | 'name' | null
     >(null),
@@ -332,6 +338,8 @@ export default function Home({
     createOff: Handicap;
   } | null>(null);
   const leisureSource = useRef<HTMLButtonElement>(null);
+  // However its dialog closed, Back included, the next one opens on its own fields.
+  if (giving && modal !== 'create' && !termsOpen) setGiving(null);
   const [returnToAI, setReturnToAI] = useState(false);
   const [opening, setOpening] = useState<LeisureMode | null>(null);
   const [leisure, setLeisure] = useState<LeisureMode | null>(null);
@@ -844,7 +852,6 @@ export default function Home({
     });
     setCreateUndo(next.undoRule);
     setCreateOff(seenBy(next.off ?? [], room.you));
-    setGiving(false);
     setTermsOpen(true);
   }
   function closeTerms() {
@@ -856,7 +863,6 @@ export default function Home({
       setCreateOff(kept.createOff);
     }
     creating.current = null;
-    setGiving(false);
     setTermsOpen(false);
   }
   async function sendChat() {
@@ -913,7 +919,6 @@ export default function Home({
   function dismissDialog() {
     if (modal === 'create' && !roomId) cancelCreation();
     else stopTableTurn();
-    setGiving(false);
     setModal(null);
   }
   const follow = useCallback(() => {
@@ -1463,7 +1468,7 @@ export default function Home({
           id="handicap-open"
           aria-labelledby="timing-handicap handicap-open"
           data-set={createOff.length ? '' : undefined}
-          onClick={() => setGiving(true)}
+          onClick={() => setGiving(createOff)}
         >
           {createOff.length
             ? handicapText(locale, createOff, 'red', 'friend')
@@ -1474,14 +1479,17 @@ export default function Home({
     );
   }
   /** The page it opens, seen from the side this player will sit on. */
-  function handicapPage(side: Side) {
+  function handicapPage(off: Handicap, side: Side) {
     return (
       <HandicapPanel
-        off={seenBy(createOff, side)}
+        off={seenBy(off, side)}
         human={side}
         opponent="friend"
-        onChange={(off) => setCreateOff(seenBy(off, side))}
-        onDone={() => setGiving(false)}
+        onChange={(next) => {
+          setGiving(seenBy(next, side));
+          if (!handicapProblem(next)) setCreateOff(seenBy(next, side));
+        }}
+        onDone={() => setGiving(null)}
       />
     );
   }
@@ -1621,6 +1629,7 @@ export default function Home({
         </button>
         {giving ? (
           handicapPage(
+            giving,
             // The seats swap for the next game, not for the first.
             room.result || room.leisure?.result ? opposite(room.you) : room.you,
           )
@@ -2362,7 +2371,7 @@ export default function Home({
               )}
             </DialogDescription>
           )}
-          {shown === 'create' && giving && handicapPage(createSide)}
+          {shown === 'create' && giving && handicapPage(giving, createSide)}
           {shown === 'create' && !giving && (
             <form
               onSubmit={(e) => {

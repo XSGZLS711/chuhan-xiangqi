@@ -1569,6 +1569,30 @@ html[data-compact-menu] {
     margin-block: 6px;
   }
 }
+/* The longer languages on the smallest phones, whose safe areas take part of the height too. */
+@media (max-width: 340px) {
+  html[data-short]:not(:lang(zh)) {
+    .chess-dialog.create-dialog [data-slot='dialog-title'] {
+      font-size: 15px;
+    }
+    .create-dialog .side-choice button {
+      min-height: 36px;
+      padding-block: 3px;
+    }
+    .create-dialog .timing-label span {
+      font-size: 11px;
+    }
+    .create-dialog .timing-rows {
+      gap: 4px;
+    }
+    .create-dialog .clock-select,
+    .create-dialog .handicap-open {
+      min-height: 36px;
+      padding-block: 2px !important;
+      line-height: 1.2;
+    }
+  }
+}
 .clock-select {
   height: auto !important;
   min-height: 46px;
