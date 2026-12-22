@@ -1680,6 +1680,50 @@ async function session(task, base, rooms, states) {
       await tap(page.locator('.handicap-chips button').nth(3));
       await tap(page.locator('.handicap-foot .primary-button'));
     });
+    // Both players say a long phrase, before the game and during it, and it must show whole.
+    // The room is read over HTTP with the two messages added and its clock held, so neither
+    // speech goes after five seconds nor do parallel sessions meet the chat's rate limit.
+    await step('好友房气泡', async () => {
+      let speaking = true;
+      await page.routeWebSocket(
+        (url) => url.pathname.startsWith('/api/'),
+        (socket) => (speaking ? socket.close() : socket.connectToServer()),
+      );
+      const isRoom = (url) =>
+        url.pathname === '/api/game' && url.searchParams.has('room');
+      try {
+        for (const [name, id] of [
+          ['准备', rooms.waiting],
+          ['对局', rooms.playing],
+        ]) {
+          let now;
+          await page.route(isRoom, async (route) => {
+            try {
+              const response = await route.fetch({
+                url: `${base}/api/game?room=${id}`,
+              });
+              const room = await response.json();
+              now ??= room.serverNow;
+              room.serverNow = now;
+              room.chat = [
+                { side: 'red', text: '', phrase: 'greet', at: now },
+                { side: 'black', text: '', phrase: 'hurry', at: now },
+              ];
+              await route.fulfill({ response, json: room });
+            } catch {
+              // The page went on to the next room while this was being read.
+            }
+          });
+          await page.goto(`/?room=${id}`);
+          await page.locator('.avatar-bubble').nth(1).waitFor();
+          await check(`好友房气泡（${name}）`);
+          await page.unroute(isRoom);
+        }
+      } finally {
+        speaking = false;
+        await page.unroute(isRoom);
+      }
+    });
     await step('好友房', async () => {
       await page.goto(`/?room=${rooms.playing}`);
       await page
@@ -2713,6 +2757,8 @@ const VIEWS = [
   '杀法专练',
   '错题本',
   '棋形图鉴',
+  '好友房气泡（准备）',
+  '好友房气泡（对局）',
   '好友房',
   '改名',
   '邀请',
