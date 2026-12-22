@@ -159,7 +159,7 @@ export default function PositionEditor({
   onAnalyse: (position: Position) => void;
   onImport: (record: ImportedRecord) => void;
   /** A saved position is about to be played. */
-  onPractise: () => void;
+  onPractise: (position: Position) => void;
   onClose: () => void;
 }) {
   const { locale, t, tn, notation } = useLocale();
@@ -694,7 +694,7 @@ export default function PositionEditor({
         open={saving}
         onView={setWork}
         onClose={() => setSaving(false)}
-        onLeave={onPractise}
+        onLeave={() => onPractise({ board, turn })}
       />
     </main>
   );

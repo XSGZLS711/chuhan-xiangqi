@@ -1995,7 +1995,10 @@ async function session(task, base, rooms, states) {
         // A second tap takes a piece off.
         await tap(board.nth(80));
         await tap(board.nth(80));
-        if (await board.nth(80).locator('.piece').count())
+        const placed = page.locator(
+          '.editor-board .pieces-layer .piece-position',
+        );
+        if ((await placed.count()) !== 3)
           throw new Error('再点一下没有拿掉棋子');
         await tap(chip);
         await tap(board.nth(80));
@@ -2018,8 +2021,17 @@ async function session(task, base, rooms, states) {
         await finish(page);
         await tap(result.locator('.primary-button'));
         await result.waitFor({ state: 'detached' });
-        if (!(await table.nth(80).locator('.piece').count()))
-          throw new Error('再来一局没有回到这个残局');
+        // The same endgame again, its chariot back where it stood.
+        await page
+          .locator('.board-stage .last-to')
+          .waitFor({ state: 'detached' });
+        await tap(table.nth(80));
+        await page.locator('.board-stage .intersection.selected').waitFor();
+        // Back returns to the editor with the position still on it.
+        await page.goBack();
+        await page.locator('.editor-board').waitFor();
+        if ((await placed.count()) !== 4)
+          throw new Error('返回摆残局后棋子没了');
 
         await page.goto('/?practice=workshop');
         await page.locator('.workshop-list li').nth(1).waitFor();

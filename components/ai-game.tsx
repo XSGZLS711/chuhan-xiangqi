@@ -706,7 +706,7 @@ export default function AiGame({
     !setup &&
     (!!branch ||
       (live &&
-        (!launch || engineState === 'ready') &&
+        (!launch || !!launchedWork || engineState === 'ready') &&
         !room.result &&
         room.turn === match.human &&
         (!puzzleState || puzzleState === 'playing')));
@@ -2172,8 +2172,16 @@ export default function AiGame({
         }
         onImport={loadRecord}
         importFirst={search().has('import')}
-        // Its entries in history are over: the next page is this address's own.
-        onPractise={() => hosted?.hold(false)}
+        // The editor's entries in history are over. Back comes to this one, which opens
+        // the position again.
+        onPractise={(position) => {
+          hosted?.hold(false);
+          window.history.replaceState(
+            null,
+            '',
+            `${location.pathname}?${new URLSearchParams({ edit: boardFen(position.board, position.turn).split(' - ')[0] }).toString()}`,
+          );
+        }}
         onClose={() => goHome('/?practice=workshop')}
       />
     );
