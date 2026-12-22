@@ -350,6 +350,17 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Before the game starts the card has no time to keep clear of. */
+.player-bar:has(> .before-start) > .avatar-bubble {
+  max-width: calc(100% - 58px - 12px);
+}
+/* In a narrow desktop window the card leaves speech so little width beside the time that the
+   longest English and Vietnamese phrases take three lines. */
+@media (min-width: 661px) and (min-aspect-ratio: 23/20) and (min-height: 501px) {
+  .player-bar > .avatar-bubble .bubble-text {
+    -webkit-line-clamp: 3;
+  }
+}
 /* An emote arrives over the sender's avatar and covers it, a little larger than the disc,
    without a speech balloon. */
 .player-avatar > .avatar-emote {
