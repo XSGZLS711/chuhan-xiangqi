@@ -10,6 +10,8 @@ import type { Room } from './game';
 import {
   completeMoveAnalysis,
   createGameAnalysis,
+  scoreToWinProbability,
+  type AnalysisScore,
   type EngineLine,
   type GameAnalysis,
   type MoveAnalysis,
@@ -62,9 +64,8 @@ export const GAME_ANALYSIS_SEARCH = {
 } as const;
 const LINES = 3;
 /** A move first rated 差 or 错 is searched again this deep before the rating stands: two and
- * a half times the time and four plies more. A move that throws away nearly half the game
- * (`CLEAR_LOSS`: about seven pawns from level) is plain at any depth and keeps its rating; a
- * missed or allowed mate is always checked. */
+ * a half times the time and four plies more. A move that loses by far (`plain`)
+ * keeps its rating; a missed or allowed mate is always checked. */
 export const GAME_ANALYSIS_DEEP = {
   depth: 30,
   time: 2500,
@@ -87,14 +88,17 @@ const SEARCHES: Record<AnalysisMode, { first: Search; check?: Search }> = {
   quick: { first: GAME_ANALYSIS_QUICK },
   deep: { first: GAME_ANALYSIS_SEARCH, check: GAME_ANALYSIS_DEEP },
 };
-const CLEAR_LOSS = 0.44;
+/** A drop that is a mistake at any depth: more than a third of the game on a scale of 400.
+ * It judges the engine's scores, so it keeps its own scale when the ratings' one changes. */
+function plain({ side, before, played, after }: MoveAnalysis): boolean {
+  const chance = (score: AnalysisScore) =>
+    scoreToWinProbability(score, side, 400);
+  return chance(before.score) - chance((played ?? after).score) >= 0.35;
+}
 function critical(analysis: MoveAnalysis): boolean {
-  const { rating, winProbabilityLoss } = analysis;
+  const { rating } = analysis;
   if (rating === 'missed-mate' || rating === 'allowed-mate') return true;
-  return (
-    (rating === 'mistake' || rating === 'blunder') &&
-    winProbabilityLoss < CLEAR_LOSS
-  );
+  return (rating === 'mistake' || rating === 'blunder') && !plain(analysis);
 }
 /** How long a review waits for the engine's network before analysing classically. */
 const NET_WAIT = 20000;
