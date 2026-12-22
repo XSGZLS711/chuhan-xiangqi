@@ -160,6 +160,16 @@ const plain = await analyseGame(room, {
   onProgress() {},
 });
 assert.equal(calls.length, 5, '明显的错着不重算');
+// The line is drawn by the engine's scores (400 to -180 here), not by the ratings' scale,
+// on which this drop already costs half the game.
+calls.length = 0;
+await analyseGame(room, {
+  gameId: 'test',
+  engine: fakeEngine(-180),
+  signal: new AbortController().signal,
+  onProgress() {},
+});
+assert.equal(calls.length, 8, '差得不够远的错着仍加深重算');
 assert.equal(
   plain.moves[0].status === 'complete' && plain.moves[0].analysis.rating,
   'blunder',

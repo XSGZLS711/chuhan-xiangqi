@@ -10,6 +10,7 @@ import { createAiMatch, playAiMove, resignAiMatch } from '../lib/ai-game';
 import {
   createGameAnalysis,
   completeMoveAnalysis,
+  DEFAULT_ANALYSIS_CONFIG,
   type PositionEvaluation,
 } from '../lib/game-analysis';
 
@@ -114,6 +115,25 @@ assert.equal(
   ),
   null,
 );
+// Saved with the scale of before (400): kept, and rated again with today's.
+const older = completeMoveAnalysis(
+  createGameAnalysis(game.id, game.moves, {
+    ...DEFAULT_ANALYSIS_CONFIG,
+    cpScale: 400,
+  }),
+  1,
+  evaluation(0, ['h3e3']),
+  evaluation(-60, ['a7a6']),
+  evaluation(-60, ['a4a5']),
+);
+const ratingOf = (analysis: typeof older | null) => {
+  const move = analysis?.moves[0];
+  return move?.status === 'complete' ? move.analysis.rating : undefined;
+};
+assert.equal(ratingOf(older), null);
+const rescaled = restoreAnalysisCache({ ...stored, analysis: older }, game);
+assert.equal(rescaled?.model.config.cpScale, DEFAULT_ANALYSIS_CONFIG.cpScale);
+assert.equal(ratingOf(rescaled), 'inaccuracy', '旧尺度的缓存按新尺度重算');
 assert(stored);
 const corrupt = structuredClone(stored);
 if (corrupt.analysis.moves[0].status === 'complete')

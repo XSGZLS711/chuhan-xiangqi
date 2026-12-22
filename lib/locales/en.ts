@@ -317,7 +317,7 @@ export const en: Messages = {
   'growth.trend': 'Accuracy trend',
   'growth.noTrend': 'Review a standard game to see your move accuracy here.',
   'growth.chartNote':
-    'Oldest to newest, out of 100. Each point averages your move accuracy in one game. Up to 10 completed reviews from your last 20 standard games.',
+    'Oldest to newest, out of 100. Each point is scored from your move accuracy in one game, and big mistakes cost more. Up to 10 completed reviews from your last 20 standard games.',
   'growth.openings': 'Favourite openings',
   'growth.openNote':
     'Counts your first recognised opening within the first four moves of each standard game.',

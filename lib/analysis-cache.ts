@@ -6,6 +6,7 @@ import {
 import type { ArchivedGame } from './archive';
 import {
   completeMoveAnalysis,
+  DEFAULT_ANALYSIS_CONFIG,
   createGameAnalysis,
   type GameAnalysis,
   type PositionEvaluation,
@@ -37,6 +38,10 @@ const PROFILES: readonly string[] = Object.values(GAME_ANALYSIS_PROFILES);
 const completed = (analysis: GameAnalysis) =>
   analysis.moves.filter((entry) => entry?.status === 'complete').length;
 
+/** The win-probability scales an analysis may have been saved with: today's and the 400 it
+ * was before. The engine's scores are the same, so an older analysis is rated again with
+ * today's scale instead of being searched again. */
+const SCALES: readonly number[] = [DEFAULT_ANALYSIS_CONFIG.cpScale, 400];
 /** Recompute labels from validated evaluations; never trust a cached badge string. */
 export function restoreAnalysisCache(
   raw: unknown,
@@ -66,7 +71,7 @@ export function restoreAnalysisCache(
       stored.gameId !== game.id ||
       stored.model.kind !== 'logistic' ||
       stored.model.calibrated !== false ||
-      stored.model.config.cpScale !== fresh.model.config.cpScale ||
+      !SCALES.includes(stored.model.config.cpScale) ||
       JSON.stringify(stored.model.config.thresholds) !==
         JSON.stringify(fresh.model.config.thresholds) ||
       !Array.isArray(stored.moves) ||
