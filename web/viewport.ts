@@ -11,15 +11,16 @@ export function watchPageHeight() {
   probe.style.cssText =
     'position:fixed;top:0;left:0;width:0;height:var(--safe-height);visibility:hidden;pointer-events:none';
   document.body.appendChild(probe);
-  const compact = (height: number) => {
+  // Always this one measure: `offsetHeight` rounds, so a phone at 740.4 px went from one
+  // side of the mark to the other with whichever of the callers below came last.
+  const compact = () => {
+    const { height } = probe.getBoundingClientRect();
     root.toggleAttribute('data-short', height <= 650);
     // A narrow create dialog needs extra room for wrapped timing hints.
     root.toggleAttribute('data-compact-menu', height <= 740);
   };
   const observer =
-    typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(([entry]) => compact(entry.contentRect.height));
+    typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(compact);
 
   let frame = 0;
   const measure = () => {
@@ -33,7 +34,7 @@ export function watchPageHeight() {
       root.style.removeProperty('--page-height');
     else root.style.setProperty('--page-height', `${height}px`);
     // With the height, not a frame's layout later: a menu open meanwhile would stick out.
-    compact(probe.offsetHeight);
+    compact();
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(measure);

@@ -1492,6 +1492,8 @@ export default function Home({
           setGiving(seenBy(next, side));
           if (!handicapProblem(next)) setCreateOff(seenBy(next, side));
         }}
+        // Once seated the sides are settled, and swap by themselves for the next game.
+        onHuman={room ? undefined : setCreateSide}
         onDone={() => setGiving(null)}
       />
     );

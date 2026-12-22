@@ -51,14 +51,12 @@
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(8px, calc(var(--safe-height) * 0.05 - 18px), 14px);
 }
-/* The dialog's ✕ stands at the right end of this line. */
 .step-head {
   display: flex;
   align-items: center;
   gap: 4px;
   min-height: 36px;
   margin-left: -8px;
-  padding-right: 42px;
 }
 .step-back {
   flex: none;
@@ -296,12 +294,12 @@ html[data-short] {
  * sideways it stays large enough to tap, and the dialog scrolls. */
 .step-board {
   width: 100%;
-  max-width: max(240px, calc((var(--safe-height) - 230px) * 0.9));
+  max-width: max(240px, calc((var(--safe-height) - 276px) * 0.9));
   margin-inline: auto;
 }
 /* Their headings and buttons may take a second line. */
 html:not(:lang(zh)) .step-board {
-  max-width: max(240px, calc((var(--safe-height) - 248px) * 0.9));
+  max-width: max(240px, calc((var(--safe-height) - 290px) * 0.9));
 }
 .piece-position.given-away {
   opacity: 0.2;
@@ -373,23 +371,48 @@ html:not(:lang(zh)) .step-board {
   line-height: 1.7;
   resize: none;
 }
-.handicap-giver {
-  flex: none;
+.step-switches {
   display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.step-switches small {
+  flex: none;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+/* The dialogs around this give a fieldset looks of their own. */
+.step-switches .step-switch {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
 }
-.handicap-giver button {
+.step-switch > div {
+  display: flex;
+}
+.step-switch button {
+  flex: 1 1 0;
   height: 34px;
-  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
   font-size: 13px;
   color: var(--muted-foreground);
   white-space: nowrap;
 }
-.handicap-giver button[aria-pressed='true'] {
+.step-switch button[aria-pressed='true'] {
   background: var(--accent);
   color: var(--emphasis);
+}
+.step-switch:disabled {
+  opacity: 0.6;
 }
 .handicap-foot {
   flex-wrap: nowrap;
@@ -409,13 +432,23 @@ html:not(:lang(zh)) .handicap-foot output {
   font-size: 13px;
   color: var(--emphasis);
 }
-/* The narrowest phones, in the longer languages. */
+/* The narrowest phones, in the longer languages above all. */
 @media (max-width: 340px) {
+  .opening-tool {
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .step-actions .primary-button {
+    padding-inline: 6px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
   html:not(:lang(zh)) .setup-step .step-head [data-slot='dialog-title'] {
     font-size: 16px;
   }
-  html:not(:lang(zh)) .handicap-giver button {
-    padding: 0 6px;
+  html:not(:lang(zh)) .step-switch button {
+    padding: 0 3px;
     font-size: 12px;
   }
 }

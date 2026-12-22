@@ -992,6 +992,8 @@ export const en: Messages = {
   'opening.next.ai': 'AI moves next',
   'opening.first.me': 'you go first',
   'opening.first.ai': 'AI goes first',
+  'opening.side.red': 'Red',
+  'opening.side.black': 'Black',
   'opening.play': 'Play the opening',
   'opening.play.hint': 'You move both sides',
   'opening.play.ply': 'Move {n}',

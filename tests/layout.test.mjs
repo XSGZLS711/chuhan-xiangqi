@@ -627,6 +627,91 @@ async function press(page, icon, menus) {
 
 // A local calendar day with a one-move challenge. Let the game write
 // today's record, then roll the still-open lobby into the following day.
+const stepClose = (page) =>
+  page
+    .locator('[data-slot="dialog-content"]')
+    .locator('.dialog-x, .ai-setup-close');
+/** On a page inside a dialog no ✕ shows, and Esc, a tap outside and Android's Back each go
+ * back to the page before, `before`, and no further. `open` gets to the inner page again. */
+async function oneStepBack(page, open, before) {
+  const ways = {
+    Esc: () => page.keyboard.press('Escape'),
+    点窗口外面: () => page.mouse.click(4, 4),
+    // What Android's Back does; desktop Chrome has no such button.
+    系统返回: () =>
+      page.evaluate(() => {
+        const last = window.closeWatchers?.at(-1);
+        if (!last) throw new Error('没有接住系统返回');
+        last.requestClose();
+      }),
+  };
+  for (const [way, leave] of Object.entries(ways)) {
+    if (await stepClose(page).isVisible())
+      throw new Error('子页面不应有 ✕，只留左上角的返回');
+    await leave();
+    await page
+      .locator(before)
+      .waitFor({ timeout: 5000 })
+      .catch(() => {
+        throw new Error(way + '应只退回上一层');
+      });
+    await open();
+    await page.locator('.step-back').waitFor();
+  }
+}
+/** A visible height a fraction of a pixel over the compact mark: a later resize event, as a
+ * phone sends when a menu opens, must leave the create dialog as it was. */
+async function steadyDialog(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 366, height: 741 });
+  await page.goto('/');
+  await page.locator('.lobby-mode-friend').waitFor();
+  const set = (top) =>
+    page.evaluate((top) => {
+      document.documentElement.style.setProperty('--safe-top', top);
+      return new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    }, top);
+  await set('0px');
+  await set('0.6px');
+  await page.locator('.lobby-mode-friend').click();
+  await page.locator('.handicap-open').waitFor();
+  await finish(page);
+  const height = () =>
+    page.locator('.club-panel').evaluate((el) => el.offsetHeight);
+  const before = await height();
+  await page.evaluate(() => {
+    dispatchEvent(new Event('resize'));
+    return new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+  });
+  const after = await height();
+  await page.setViewportSize(size);
+  if (before !== after)
+    throw new Error(`建房弹窗的高度从 ${before} 跳到 ${after}`);
+}
+/** The first answer to 创建对局 is lost after the server made the room. */
+async function lostAnswer(page) {
+  const made = [];
+  await page.route('**/api/game', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch();
+    made.push((await response.json()).id);
+    if (made.length === 1) return route.abort('timedout');
+    await route.fulfill({ response });
+  });
+  await page.goto('/');
+  await page.locator('.lobby-mode-friend').click();
+  await page.locator('.create-dialog form .primary-button').click();
+  await page.locator('.in-room .ready-card').waitFor();
+  await page.unroute('**/api/game');
+  if (made.length !== 2 || made[0] !== made[1])
+    throw new Error('重试应得到同一间房 ' + made);
+  if (!page.url().endsWith('?room=' + made[0]))
+    throw new Error('没有进入建好的房间 ' + page.url());
+}
 async function dailyReturn(page) {
   const noon = (n) => new Date(2026, 11, n, 12);
   await page.clock.setFixedTime(noon(16));
@@ -696,6 +781,22 @@ async function session(task, base, rooms, states) {
     storageState: signedIn ? states.me : states.friend,
   });
   context.setDefaultTimeout(15000);
+  // `oneStepBack` closes the last one, as Android's Back would.
+  await context.addInitScript(() => {
+    const Watcher = window.CloseWatcher;
+    if (!Watcher) return;
+    window.closeWatchers = [];
+    window.CloseWatcher = class extends Watcher {
+      constructor() {
+        super();
+        window.closeWatchers.push(this);
+      }
+      destroy() {
+        window.closeWatchers.splice(window.closeWatchers.indexOf(this), 1);
+        super.destroy();
+      }
+    };
+  });
   await context.addInitScript((code) => {
     try {
       localStorage.setItem('chuhan-locale', code);
@@ -1537,7 +1638,13 @@ async function session(task, base, rooms, states) {
           await tap(page.locator('.lobby-mode-friend'));
           await tap(page.locator('.handicap-open'));
           await tap(page.locator('.handicap-chips button').nth(2));
+          await tap(page.locator('.side-switch button').nth(1));
           await check('好友让子', DIALOG);
+          await oneStepBack(
+            page,
+            () => tap(page.locator('.handicap-open[data-set]')),
+            '.create-dialog form .side-choice button:nth-child(2).selected',
+          );
           await checkPhone('好友让子', '.handicap-foot .primary-button');
           await tap(page.locator('.handicap-foot .primary-button'));
         },
@@ -1637,6 +1744,10 @@ async function session(task, base, rooms, states) {
     }
     if (locale === 'zh' && widths.includes(440) && !signedIn)
       await step('每日挑战返回与跨日', () => dailyReturn(page));
+    if (locale === 'zh' && widths.includes(390) && !signedIn) {
+      await step('建房弹窗不跳动', () => steadyDialog(page));
+      await step('建房回应丢失', () => lostAnswer(page));
+    }
   } else {
     // Signed out, the engine is held back, so the setup dialog and the review show it
     // loading, as everyone first sees them; signed in, both are checked once it is ready
@@ -1677,7 +1788,30 @@ async function session(task, base, rooms, states) {
         await tap(page.locator('.step-back'));
         await tap(page.locator('.opening-tool').first());
         await tap(page.locator('.handicap-chips button').nth(2));
+        // 执黑 turns the board, and the AI still gives, now red's pieces.
+        const given = page.locator('.step-board .given-away');
+        for (const side of [1, 0]) {
+          await tap(page.locator('.side-switch button').nth(side));
+          await page
+            .locator('.side-switch button')
+            .nth(side)
+            .and(page.locator('[aria-pressed="true"]'))
+            .waitFor();
+          if (
+            (await given.count()) !== 2 ||
+            (await page
+              .locator('.handicap-giver button')
+              .nth(1)
+              .getAttribute('aria-pressed')) !== 'true'
+          )
+            throw new Error('换边后让子应跟着人走');
+        }
         await check('让子', DIALOG);
+        await oneStepBack(
+          page,
+          () => tap(page.locator('.opening-tool').first()),
+          '.opening-paste',
+        );
         await checkPhone('让子', '.ai-setup');
         for (const n of [31, 58]) await square(n);
         if (await page.locator('.handicap-foot .primary-button').isEnabled())

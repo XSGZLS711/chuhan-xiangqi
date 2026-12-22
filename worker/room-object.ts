@@ -142,8 +142,12 @@ export class GameRoom extends DurableObject {
     off?: Handicap,
   ): Promise<Outcome> {
     usage.durable++;
-    if (this.room) return failed('room-changed-retry', 409);
     const now = Date.now();
+    // Its maker asking again: the first answer never reached the page.
+    if (this.room)
+      return Object.values(this.room.players).some((p) => p?.id === seat.id)
+        ? { status: 200, body: this.full(seat.id, now) }
+        : failed('room-changed-retry', 409);
     this.room = newFriendRoom(id, seat, clock, now, side, undo, off);
     if (leisure) this.leisure = dealLeisure(leisure);
     this.packed = pack(this.room);

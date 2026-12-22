@@ -925,6 +925,8 @@ export const zhMessages = {
   'opening.next.ai': 'AI 接着走',
   'opening.first.me': '你先走',
   'opening.first.ai': 'AI 先走',
+  'opening.side.red': '执红',
+  'opening.side.black': '执黑',
   'opening.play': '走出开局',
   'opening.play.hint': '红黑两边都由你来走',
   'opening.play.ply': '第 {n} 步',

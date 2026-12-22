@@ -28,7 +28,8 @@ import {
   workType,
   type WorkType,
 } from '@/lib/workshop';
-import { PlayOpening } from './opening-picker';
+import type { Side } from '@/lib/xiangqi';
+import { EMPTY, PlayOpening } from './opening-picker';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog';
 import {
   DropdownMenu,
@@ -63,6 +64,9 @@ export default function Workshop() {
     setView(next);
     setOpen('work');
   }
+  // The side a new opening is made for: it is saved, and shared, with it.
+  const [human, setHuman] = useState<Side>('red');
+  const [draft, setDraft] = useState(EMPTY);
   const refresh = () => setWorks(readWorks(trainingStorage()));
   useEffect(() => {
     window.addEventListener('pageshow', refresh);
@@ -196,10 +200,14 @@ export default function Workshop() {
       </ul>
       <Panel open={open === 'play'} onClose={() => setOpen(null)}>
         <PlayOpening
-          human="red"
+          human={human}
+          plan={draft}
+          onPlan={setDraft}
+          onHuman={setHuman}
           onBack={() => setOpen(null)}
           onSaved={(work) => {
             refresh();
+            setDraft(EMPTY);
             show({ kind: 'share', work, saved: true });
           }}
         />

@@ -1400,6 +1400,11 @@ p {
   color: var(--foreground);
   transform: rotate(90deg);
 }
+/* A page inside a dialog has its own way back (`useDialogStep`). */
+[data-step] .dialog-x,
+[data-step] .ai-setup-close {
+  display: none;
+}
 .field-label {
   display: block;
   margin: 4px 0 9px;
