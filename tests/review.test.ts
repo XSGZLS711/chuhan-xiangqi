@@ -222,11 +222,40 @@ test('总分：没走过的一方与没算完的步不计分', () => {
     red: 100,
     black: 100,
   });
-  // A run may start with black, as a phase does.
-  assert.deepEqual(gameAccuracy(swings([0.5, 0.5, 0.9]).slice(1)), {
-    red: null,
-    black: Math.round(moveAccuracy(0.4)),
+});
+
+test('总分：阶段分沿用整局的轻重，总分落在各阶段之间', () => {
+  // Red slips by 20 points once in each phase of 20, 35 and 25 moves.
+  const chances = Array.from({ length: 81 }, () => 0.5);
+  for (const ply of [11, 37, 67])
+    for (let i = ply; i < ply + 5; i++) chances[i] = 0.3;
+  const moves = swings(chances);
+  const phases = [
+    [0, 20],
+    [20, 55],
+    [55, 80],
+  ].map(([from, to]) => gameAccuracy(moves, (i) => i >= from && i < to).red!);
+  const total = gameAccuracy(moves).red!;
+  assert(
+    total >= Math.min(...phases) && total <= Math.max(...phases),
+    `${total} ${phases.join()}`,
+  );
+});
+
+test('总分：深搜改判的失误，前一步的旧评分不会把它当成平淡的步', () => {
+  const chances = Array.from({ length: 61 }, () => 0.5);
+  const shown = swings(chances),
+    score = (red: number) => cp(400 * Math.log(red / (1 - red)));
+  // The deeper search finds 70% before move 31; the move before it still says 50%.
+  shown[30] = analyseMove({
+    ply: 31,
+    side: 'red',
+    move: 'h3e3',
+    before: evaluation(score(0.7), ['h3e3']),
+    after: evaluation(score(0.5), ['h3e3']),
   });
+  assert.equal(shown[30].rating, 'mistake');
+  assert(gameAccuracy(shown).red! < 95, String(gameAccuracy(shown).red));
 });
 
 test('报告：按走棋方统计评级、失误摘要与阶段得分', () => {

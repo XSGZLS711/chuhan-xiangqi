@@ -160,34 +160,42 @@ export function moveAccuracy(loss: number): number {
   const value = 103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669;
   return Math.max(0, Math.min(100, value));
 }
-/** Each side's score for a run of consecutive moves, a whole game or one phase of it: the
- * whole-game accuracy of Lichess (lila, AccuracyPercent.gameAccuracy). It is halfway between
- * two means of the move accuracies. The first weighs a move by how much the winning chances
- * swing around it, so quiet moves count for little. The second is harmonic, so one very bad
- * move pulls the score down. Moves not analysed yet (null) are left out.
+/** Each side's score for a game, or for the moves of it that `counted` picks: the whole-game
+ * accuracy of Lichess (lila, AccuracyPercent.gameAccuracy). It is halfway between two means
+ * of the move accuracies. The first weighs a move by how much the winning chances swing
+ * around it, so quiet moves count for little. The second is harmonic, so one very bad move
+ * pulls the score down. Moves not analysed yet (null) are left out.
+ * Unlike Lichess, a phase keeps the weights of the whole game: weighed on its own, a short
+ * phase came out harsher, and the total could stand above all three phases.
  */
 export function gameAccuracy(
   moves: readonly (MoveAnalysis | null)[],
+  counted: (index: number) => boolean = () => true,
 ): Record<Side, number | null> {
+  const red = (move: MoveAnalysis, chance: number) =>
+    100 * (move.side === 'red' ? chance : 1 - chance);
   // Red's winning chances, 0 to 100, before the first move and after each one.
-  const chances = Array.from({ length: moves.length + 1 }, (_, i) => {
-    const last = moves[i - 1],
-      next = moves[i];
-    const move = last ?? next;
-    if (!move) return null;
-    const own = last ? last.afterWinProbability : move.beforeWinProbability;
-    return 100 * (move.side === 'red' ? own : 1 - own);
+  const chances = [null, ...moves].map((move, i) => {
+    if (move) return red(move, move.afterWinProbability);
+    const next = moves[i];
+    return next ? red(next, next.beforeWinProbability) : null;
   });
   // The window ends with the position after the move; the first moves share the first one.
   const size = Math.max(2, Math.min(8, Math.floor(moves.length / 10)));
-  const swing = (index: number) => {
+  const swing = (move: MoveAnalysis, index: number) => {
     const start = Math.max(0, index + 2 - size);
-    const window = chances
-      .slice(start, start + size)
-      .filter((v): v is number => v !== null);
-    const mean = window.reduce((a, b) => a + b, 0) / window.length;
+    const window = chances.slice(start, start + size);
+    // The two scores the move was judged by. A deeper second search can differ from the
+    // score the move before it left behind, and the swing must show the loss.
+    window[index - start] = red(move, move.beforeWinProbability);
+    window[index + 1 - start] = red(
+      move,
+      move.playedWinProbability ?? move.afterWinProbability,
+    );
+    const known = window.filter((v): v is number => v !== null);
+    const mean = known.reduce((a, b) => a + b, 0) / known.length;
     const variance =
-      window.reduce((sum, v) => sum + (v - mean) ** 2, 0) / window.length;
+      known.reduce((sum, v) => sum + (v - mean) ** 2, 0) / known.length;
     return Math.max(0.5, Math.min(12, Math.sqrt(variance)));
   };
   const score = (side: Side) => {
@@ -196,9 +204,9 @@ export function gameAccuracy(
       weighted = 0,
       inverse = 0;
     moves.forEach((move, index) => {
-      if (move?.side !== side) return;
+      if (move?.side !== side || !counted(index)) return;
       const accuracy = moveAccuracy(move.winProbabilityLoss),
-        weight = swing(index);
+        weight = swing(move, index);
       count++;
       weights += weight;
       weighted += accuracy * weight;
@@ -230,11 +238,8 @@ export function reviewReport(
 ): Record<Side, SideReport> {
   const results = history.map((_, index) => completed(analysis, index));
   const overall = gameAccuracy(results);
-  // The moves of one phase follow each other, so each phase is scored like a short game.
   const phase = (name: Phase) =>
-    gameAccuracy(
-      results.filter((_, index) => phaseOf(index + 1, phases) === name),
-    );
+    gameAccuracy(results, (index) => phaseOf(index + 1, phases) === name);
   const byPhase = {
     opening: phase('opening'),
     middle: phase('middle'),
