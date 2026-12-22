@@ -32,8 +32,7 @@
   border-color: transparent;
   box-shadow: none;
 }
-:root[data-puzzle-page]:not(
-    [data-puzzle-page='level'],
+:root[data-puzzle-page]:not([data-puzzle-page='level']):not(
     [data-puzzle-page='step']
   ) {
   view-transition-name: puzzle;

@@ -1490,7 +1490,6 @@ export default function Home({
       <HandicapPanel
         off={seenBy(off, side)}
         human={side}
-        opponent="friend"
         onChange={(next) => {
           setGiving(seenBy(next, side));
           if (!handicapProblem(next)) setCreateOff(seenBy(next, side));

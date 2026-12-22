@@ -90,14 +90,12 @@ export function givePiece(off: Handicap, n: number): Handicap {
 export default function HandicapPanel({
   off,
   human,
-  opponent,
   onChange,
   onHuman,
   onDone,
 }: {
   off: Handicap;
   human: Side;
-  opponent: 'ai' | 'friend';
   onChange: (off: Handicap) => void;
   /** Changes the player's colour; whoever holds `off` turns it, so the same person gives.
    * Left out where the seats are already taken. */
@@ -131,7 +129,7 @@ export default function HandicapPanel({
         <output className={problem ? 'step-error' : undefined}>
           {problem
             ? t(`err.${problem}` as `err.${ErrorCode}`)
-            : handicapText(locale, off, human, opponent) || t('handicap.hint')}
+            : handicapText(locale, off, human, 'friend') || t('handicap.hint')}
         </output>
       </p>
       <div className="step-board">

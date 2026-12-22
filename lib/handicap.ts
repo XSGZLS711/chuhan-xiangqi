@@ -6,9 +6,6 @@ import { initialBoard, type Board, type Kind, type Side } from './xiangqi';
 /** 让子: the squares of the opening that stand empty when a game starts. Pure, like the rules. */
 export type Handicap = number[];
 
-/** The handicaps offered at a tap, on red's side: the left horse, both, the left chariot. */
-export const HANDICAPS: readonly Handicap[] = [[82], [82, 88], [81]];
-
 /** The same handicap given by the other side. */
 export const turned = (off: Handicap): Handicap =>
   off.map((n) => 89 - n).sort((a, b) => a - b);
