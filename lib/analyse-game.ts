@@ -62,9 +62,9 @@ export const GAME_ANALYSIS_SEARCH = {
 } as const;
 const LINES = 3;
 /** A move first rated 差 or 错 is searched again this deep before the rating stands: two and
- * a half times the time and four plies more. A move that throws away more than a third of
- * the game (`CLEAR_LOSS`) is plain at any depth and keeps its rating; a missed or allowed
- * mate is always checked. */
+ * a half times the time and four plies more. A move that throws away nearly half the game
+ * (`CLEAR_LOSS`: about seven pawns from level) is plain at any depth and keeps its rating; a
+ * missed or allowed mate is always checked. */
 export const GAME_ANALYSIS_DEEP = {
   depth: 30,
   time: 2500,
@@ -87,7 +87,7 @@ const SEARCHES: Record<AnalysisMode, { first: Search; check?: Search }> = {
   quick: { first: GAME_ANALYSIS_QUICK },
   deep: { first: GAME_ANALYSIS_SEARCH, check: GAME_ANALYSIS_DEEP },
 };
-const CLEAR_LOSS = 0.35;
+const CLEAR_LOSS = 0.44;
 function critical(analysis: MoveAnalysis): boolean {
   const { rating, winProbabilityLoss } = analysis;
   if (rating === 'missed-mate' || rating === 'allowed-mate') return true;

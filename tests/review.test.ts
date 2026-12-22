@@ -4,6 +4,7 @@ import {
   analyseMove,
   completeMoveAnalysis,
   createGameAnalysis,
+  DEFAULT_ANALYSIS_CONFIG,
   type AnalysisScore,
   type PositionEvaluation,
 } from '../lib/game-analysis';
@@ -40,6 +41,7 @@ function test(name: string, run: () => void) {
   checks++;
   console.log('✓ ' + name);
 }
+const SCALE = DEFAULT_ANALYSIS_CONFIG.cpScale;
 const cp = (value: number): AnalysisScore => ({ kind: 'cp', value });
 const evaluation = (
   score: AnalysisScore,
@@ -170,7 +172,7 @@ test('准确度：零损失接近满分，损失越大越低', () => {
 
 /** Moves by turns, red first, that take red's winning chances through these values (0..1). */
 function swings(chances: number[]) {
-  const score = (red: number) => cp(400 * Math.log(red / (1 - red)));
+  const score = (red: number) => cp(SCALE * Math.log(red / (1 - red)));
   return chances.slice(1).map((after, i) => {
     const side: Side = i % 2 ? 'black' : 'red';
     return analyseMove({
@@ -245,7 +247,7 @@ test('总分：阶段分沿用整局的轻重，总分落在各阶段之间', ()
 test('总分：深搜改判的失误，前一步的旧评分不会把它当成平淡的步', () => {
   const chances = Array.from({ length: 61 }, () => 0.5);
   const shown = swings(chances),
-    score = (red: number) => cp(400 * Math.log(red / (1 - red)));
+    score = (red: number) => cp(SCALE * Math.log(red / (1 - red)));
   // The deeper search finds 70% before move 31; the move before it still says 50%.
   shown[30] = analyseMove({
     ply: 31,
