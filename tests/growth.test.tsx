@@ -272,17 +272,19 @@ const game: ArchivedGame = {
 const red = { ...game, viewerSide: 'red' as const };
 const spectator = { ...game, viewerSide: null };
 const setup = { ...game, startFen: 'custom' };
+const practised = { ...game, preset: 2 };
 assert.deepEqual(
   playedGames([
     spectator,
     game,
     setup,
+    practised,
     { ...red, moves: [] },
     { ...game, moves: moves.slice(0, 1) },
   ]),
   [game],
 );
-assert.deepEqual(openings([spectator, red, game, setup]), [
+assert.deepEqual(openings([spectator, red, game, setup, practised]), [
   ['central-cannon', 1],
   ['screen-horses', 1],
 ]);

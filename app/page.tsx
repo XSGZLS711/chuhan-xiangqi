@@ -1508,11 +1508,11 @@ export default function Home({
       >
         <X size={19} />
       </button>
-      <DialogTitle>
-        {t(
-          shown === 'ai'
-            ? 'ai.setup.title'
-            : shown === 'leisure'
+      {/* The AI setup carries its own, which changes with its pages. */}
+      {shown !== 'ai' && (
+        <DialogTitle>
+          {t(
+            shown === 'leisure'
               ? 'lobby.leisure'
               : shown === 'create'
                 ? 'dialog.create.title'
@@ -1521,8 +1521,9 @@ export default function Home({
                   : shown === 'name'
                     ? 'dialog.name.title'
                     : 'dialog.rules.title',
-        )}
-      </DialogTitle>
+          )}
+        </DialogTitle>
+      )}
     </>
   );
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).

@@ -37,12 +37,35 @@ import {
 import { CLASSICS } from '../lib/classics';
 import { OPENING_PATTERNS, MATE_PATTERNS } from '../lib/patterns';
 import {
+  changeSides,
   createOpeningMatch,
   openingFor,
   openingQuery,
   openingReply,
   parseOpeningLaunch,
+  planProblem,
+  recordPlan,
+  type OpeningPlan,
 } from '../lib/opening-practice';
+import {
+  OPENINGS_KEY,
+  OPENINGS_LIMIT,
+  readOpenings,
+  removeOpening,
+  savedPlan,
+  saveOpening,
+} from '../lib/opening-store';
+import {
+  HANDICAPS,
+  handicapBoard,
+  handicapOf,
+  handicapProblem,
+  handicapText,
+  turned,
+} from '../lib/handicap';
+import { archiveGame, parseArchive, replayArchive } from '../lib/archive';
+import { parseRecord } from '../lib/record';
+import '../lib/locales/en';
 import { initialBoard, type Board } from '../lib/xiangqi';
 import { BrowserEngine } from '../lib/ai-engine';
 
@@ -103,6 +126,7 @@ void test('Opening practice lets the computer complete each line once and never 
     assert.deepEqual(parseOpeningLaunch(query), {
       ...opening,
       level: 'starter',
+      gallery: false,
     });
     for (const level of ['starter', 'grandmaster'] as const) {
       const setup = createOpeningMatch(opening, level, 2);
@@ -160,6 +184,213 @@ void test('Central Cannon starts from the standard board and accepts either blac
     assert.equal(openingReply(opening, played), null);
   }
   assert.equal(createAiMatch('black', 'novice').preset, undefined);
+});
+void test('A chosen opening can be played from either side', () => {
+  for (const id of OPENING_PATTERNS)
+    for (const human of ['red', 'black'] as const) {
+      const opening = { ...openingFor(id)!, human };
+      const query = openingQuery(opening, 'hard', true);
+      assert.deepEqual(parseOpeningLaunch(new URLSearchParams(query)), {
+        ...opening,
+        level: 'hard',
+        gallery: true,
+      });
+      let match = createOpeningMatch(opening, 'hard');
+      const reply = openingReply(opening, match);
+      // The computer makes the last move itself only when it is its own.
+      const last = opening.moves.length % 2 ? 'red' : 'black';
+      assert.equal(!!reply, last !== human);
+      if (reply) match = playAiMove(match, ...reply);
+      assert.equal(match.room.history.length, opening.moves.length);
+      assert.equal(openingReply(opening, match), null);
+      assert(!canUndoAiTurn(match));
+      if (match.room.turn === human) continue;
+      // The computer moves first after the opening: nothing of the player's to take back.
+      match =
+        human === 'red' ? playAiMove(match, 27, 36) : playAiMove(match, 54, 45);
+      assert(!canUndoAiTurn(match));
+      assert.equal(undoAiTurn(match), match);
+    }
+});
+const own = (off: number[], moves: OpeningPlan['moves'] = []): OpeningPlan => ({
+  id: null,
+  moves,
+  off,
+});
+void test('A handicap takes pieces off, never a general, and never bares the generals', () => {
+  const [horse, horses, chariot] = HANDICAPS;
+  for (const quick of HANDICAPS)
+    for (const off of [quick, turned(quick)]) {
+      assert.equal(handicapProblem(off), null);
+      assert.deepEqual(
+        handicapOf(handicapBoard(off)),
+        [...off].sort((a, b) => a - b),
+      );
+    }
+  assert.equal(handicapProblem([]), null);
+  assert.equal(handicapProblem([31, 58]), 'handicap-facing');
+  for (const bad of [
+    null,
+    'b1',
+    [4],
+    [85],
+    [40],
+    [82, 82],
+    [82.5],
+    ['82'],
+    [-1],
+    [90],
+  ])
+    assert.equal(handicapProblem(bad), 'bad-request', JSON.stringify(bad));
+  assert.equal(
+    handicapOf(playAiMove(createAiMatch('red', 'easy'), 64, 67).room.board),
+    null,
+  );
+  const text = (off: number[], viewer: 'red' | 'black' | null = 'red') =>
+    handicapText('zh', off, viewer, 'ai');
+  assert.equal(text(horse), '我让单马');
+  assert.equal(text(turned(horses)), 'AI 让双马');
+  assert.equal(text(turned(horses), 'black'), '我让双马');
+  assert.equal(
+    handicapText('zh', turned(chariot), 'red', 'friend'),
+    '对方让单车',
+  );
+  assert.equal(text(horses, null), '红方让双马');
+  assert.equal(text([0, 1, 19]), 'AI 让车马炮');
+  assert.equal(text([0, 82]), '我让单马 · AI 让单车');
+  assert.equal(text([0, 1, 19, 27, 29]), 'AI 让 5 子');
+  assert.equal(
+    handicapText('en', turned(horses), 'red', 'ai'),
+    'AI gives 2 horses',
+  );
+});
+void test('An own opening starts the game it describes, whichever side it is played from', () => {
+  const off = turned(HANDICAPS[1]);
+  const plan = own(off, [[70, 67]]);
+  for (const human of ['red', 'black'] as const) {
+    const opening = { ...plan, human };
+    assert.deepEqual(
+      parseOpeningLaunch(new URLSearchParams(openingQuery(opening, 'easy'))),
+      { ...opening, level: 'easy', gallery: false },
+    );
+    let match = createOpeningMatch(opening, 'easy');
+    const reply = openingReply(opening, match);
+    if (reply) match = playAiMove(match, ...reply);
+    assert.equal(match.preset, 1);
+    assert.equal(match.room.history[0].text, '炮二平五');
+    assert.equal(
+      historyPosition(match.room),
+      'position fen r1bakab1r/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1 moves h3e3',
+    );
+    // It is saved, and replays, with what was set out before play.
+    const game = archiveGame(resignAiMatch(match).room, {
+      id: 'own',
+      date: new Date(0).toISOString(),
+      mode: { kind: 'ai', level: 'easy' },
+      viewerSide: human,
+      preset: match.preset,
+    });
+    assert.equal(game.preset, 1);
+    assert(game.startFen);
+    assert.deepEqual(replayArchive(game).board, match.room.board);
+  }
+  // Over before the computer made the last move: only what was played counts as set out.
+  const early = resignAiMatch(
+    createOpeningMatch(openingFor('central-cannon')!, 'easy'),
+  );
+  const options = {
+    id: 'early',
+    date: new Date(0).toISOString(),
+    mode: { kind: 'ai', level: 'easy' },
+    viewerSide: 'black',
+  } as const;
+  const cut = archiveGame(early.room, { ...options, preset: early.preset });
+  assert.equal(cut.preset, undefined);
+  assert(parseArchive(cut));
+  // A handicap alone sets nothing out, and the giver stays the giver on the other side.
+  const alone = createOpeningMatch({ ...own(off), human: 'red' }, 'easy');
+  assert.equal(alone.preset, undefined);
+  assert.equal(alone.room.board.filter(Boolean).length, 30);
+  assert.deepEqual(changeSides(own(off)).off, turned(off));
+  assert.equal(changeSides(plan), plan);
+});
+void test('A pasted record becomes an opening only from the standard set, with play left', () => {
+  assert.deepEqual(
+    recordPlan(parseRecord('炮二平五 马8进7')),
+    own(
+      [],
+      [
+        [70, 67],
+        [7, 24],
+      ],
+    ),
+  );
+  const code = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      return (error as { code?: string }).code;
+    }
+  };
+  assert.equal(
+    code(() => recordPlan(parseRecord('4k4/9/9/9/9/9/9/9/4A4/R3K4 w'))),
+    'opening-start',
+  );
+  const mate = 'h3e3 a7a6 e3e7 i7i6 b3b5 a6a5 b5e5';
+  assert.equal(
+    code(() => recordPlan(parseRecord('?moves=' + mate.split(' ').join('+')))),
+    'opening-finished',
+  );
+  assert.equal(planProblem(own([], [[70, 7]])), null);
+  assert.equal(
+    planProblem(
+      own(
+        [],
+        [
+          [70, 71],
+          [70, 71],
+        ],
+      ),
+    ),
+    'illegal-move',
+  );
+  for (const query of [
+    'opening=own',
+    'opening=own&moves=h3h9',
+    'opening=own&fen=4k4/9/9/9/9/9/9/9/4A4/R3K4+w',
+    'opening=own&moves=' + mate.split(' ').join('+'),
+    'opening=own&moves=h3e3&game=one',
+  ])
+    assert.equal(parseOpeningLaunch(new URLSearchParams(query)), null, query);
+});
+void test('Saved openings keep their giver, and rows of another kind', () => {
+  let stored: string | null = JSON.stringify([
+    { kind: 'puzzle', id: 'later' },
+    7,
+  ]);
+  const store = {
+    getItem: () => stored,
+    setItem: (_: string, value: string) => void (stored = value),
+  };
+  assert.deepEqual(readOpenings(store), []);
+  const plan = own(turned(HANDICAPS[1]));
+  assert(saveOpening(store, plan, '  让双马  ', 'red', 1));
+  assert(saveOpening(store, own([], [[70, 67]]), '中炮', 'black', 2));
+  const [cannon, horses] = readOpenings(store);
+  assert.deepEqual(cannon.plan, { ...own([], [[70, 67]]), name: '中炮' });
+  assert.deepEqual(horses.plan, { ...plan, name: '让双马' });
+  assert.equal(savedPlan(horses, 'red'), horses.plan);
+  assert.deepEqual(savedPlan(horses, 'black').off, HANDICAPS[1]);
+  assert(removeOpening(store, cannon.id));
+  assert.equal(readOpenings(store).length, 1);
+  assert(stored!.includes('"puzzle"') && stored!.includes('7'));
+  for (let i = 1; i < OPENINGS_LIMIT; i++)
+    assert(saveOpening(store, plan, 'x', 'red'));
+  assert(!saveOpening(store, plan, 'x', 'red'));
+  stored = '{"not":"a list"}';
+  assert.deepEqual(readOpenings(store), []);
+  assert(!saveOpening(null, plan, 'x', 'red'));
+  assert.equal(OPENINGS_KEY, 'chuhan-openings-v1');
 });
 void test('Mates, unknown patterns and links for other game modes do not launch opening practice', () => {
   const parse = (query: string) =>

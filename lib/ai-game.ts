@@ -196,7 +196,8 @@ export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
 }
 
 export function canUndoAiTurn({ room, human, preset }: AiMatch) {
-  if (preset) return room.history.length > preset;
+  if (preset)
+    return room.history.some((m, i) => i >= preset && m.side === human);
   return !!room.result || room.history.some((m) => m.side === human);
 }
 

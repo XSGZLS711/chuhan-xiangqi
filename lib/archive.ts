@@ -30,6 +30,8 @@ export type ArchivedGame = {
   finalFen: string;
   /** The FEN the game started from, when it was not the opening. */
   startFen?: string;
+  /** How many of the first moves were set out before play, in a game from a chosen opening. */
+  preset?: number;
 };
 export type ArchiveSource = Pick<
   Room,
@@ -42,16 +44,19 @@ export type ArchiveOptions = {
   date: string;
   mode: ArchiveMode;
   viewerSide: Side | null;
+  preset?: number;
 };
 
 /** Compact record, with no cookies, seat credentials or redundant board snapshots. */
 export function archiveGame(
   room: ArchiveSource,
-  options: ArchiveOptions,
+  { preset, ...options }: ArchiveOptions,
 ): ArchivedGame {
   if (!room.result || !room.players.red || !room.players.black)
     throw new Error('只能保存已结束的完整对局');
   const start = startPosition(room);
+  // A game may end before the last of them was played.
+  const set = Math.min(preset ?? 0, room.history.length);
   return {
     version: 1,
     ...options,
@@ -65,8 +70,13 @@ export function archiveGame(
     ...(isOpening(start)
       ? {}
       : { startFen: boardFen(start.board, start.turn) }),
+    ...(set ? { preset: set } : {}),
   };
 }
+/** Played from the standard set, every move the players' own. Only such a game counts towards a
+ * record against the AI or the player's progress. */
+export const fromStandard = (game: Pick<ArchivedGame, 'startFen' | 'preset'>) =>
+  !game.startFen && !game.preset;
 const playableFen = (fen: string) => {
   try {
     parseFen(fen);
@@ -107,6 +117,10 @@ export function parseArchive(value: unknown): ArchivedGame | null {
       (typeof game.startFen !== 'string' ||
         game.startFen.length > 150 ||
         !playableFen(game.startFen))) ||
+    (game.preset !== undefined &&
+      (!Number.isInteger(game.preset) ||
+        game.preset < 1 ||
+        game.preset > game.moves.length)) ||
     (game.mode?.kind !== 'friend' &&
       (game.mode?.kind !== 'ai' || !Object.hasOwn(AI_LEVELS, game.mode.level)))
   )
@@ -126,6 +140,7 @@ export function parseArchive(value: unknown): ArchivedGame | null {
     result: { ...game.result } as Result,
     finalFen: game.finalFen,
     ...(game.startFen === undefined ? {} : { startFen: game.startFen }),
+    ...(game.preset === undefined ? {} : { preset: game.preset }),
   };
 }
 export function deserializeArchive(raw: string): ArchivedGame | null {
@@ -222,6 +237,9 @@ export function opponentScope(game: Pick<ArchivedGame, 'id' | 'mode'>): string {
     ? `ai:${game.mode.level}`
     : `room:${game.id.split(':')[1] ?? game.id}`;
 }
+/** A friend agreed to the handicap; the AI's levels are only comparable from the standard set. */
+const counts = (game: ArchivedGame) =>
+  game.mode.kind === 'friend' || fromStandard(game);
 /** A viewer's record over a set of games: how many they won, drew and lost. */
 export type Tally = { won: number; drawn: number; lost: number };
 /** The record shown when a game ends: the saved games `same` picks, seen from the side
@@ -238,7 +256,7 @@ export function tallyGames(
     else tally.lost++;
   };
   for (const game of games)
-    if (game.id !== current.id && game.viewerSide && same(game))
+    if (game.id !== current.id && game.viewerSide && counts(game) && same(game))
       count(game.result, game.viewerSide);
   count(current.result, current.viewerSide);
   return tally;
@@ -301,7 +319,7 @@ export function aiRecord(games: ArchivedGame[], level: AiLevel): AiRecord {
 export function gameRecord(games: ArchivedGame[]): AiRecord {
   const record: AiRecord = { won: 0, drawn: 0, lost: 0 };
   for (const game of games) {
-    if (!game.viewerSide) continue;
+    if (!game.viewerSide || !counts(game)) continue;
     if (game.result.winner === 'draw') record.drawn++;
     else if (game.result.winner === game.viewerSide) record.won++;
     else record.lost++;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { showDeparture } from '@/web/club-motion';
 import { navigate } from '@/web/router';
 import { Bot } from 'lucide-react';
@@ -8,31 +8,81 @@ import {
   saveAiSetup,
   type AiLevel,
 } from '@/lib/ai-game';
+import {
+  changeSides,
+  openingQuery,
+  type OpeningPlan,
+} from '@/lib/opening-practice';
 import type { Side } from '@/lib/xiangqi';
 import { trainingStorage } from '@/lib/training';
 import { useLocale } from '@/lib/use-locale';
 import { SideStone } from './club-marks';
 import AiLevelPicker from './ai-level-picker';
+import OpeningPicker, { OpeningRow } from './opening-picker';
+import { DialogTitle } from './ui/dialog';
 import '@/app/ai-setup.css';
 
-export function LobbyAiSetup() {
+/** The setup before the table: the lobby's card, and an opening's 开始练习 in the gallery. */
+export function LobbyAiSetup({
+  initial = null,
+  onStart,
+}: {
+  /** The gallery's opening, already chosen; the table then leads back there. */
+  initial?: OpeningPlan | null;
+  onStart?: () => void;
+}) {
   const { t } = useLocale();
+  const [opening, setOpening] = useState(initial);
+  const [picking, setPicking] = useState(false);
   const [settings, setSettings] = useState(() =>
     loadAiSetup(trainingStorage()),
   );
+  if (picking)
+    return (
+      <OpeningPicker
+        opening={opening}
+        human={settings.human}
+        onChange={setOpening}
+        onDone={() => setPicking(false)}
+      />
+    );
   return (
     <>
+      <DialogTitle>{t('ai.setup.title')}</DialogTitle>
       <AiSetupFields
         {...settings}
-        setHuman={(human) => setSettings({ ...settings, human })}
+        setHuman={(human) => {
+          if (human !== settings.human && opening)
+            setOpening(changeSides(opening));
+          setSettings({ ...settings, human });
+        }}
         setLevel={(level) => setSettings({ ...settings, level })}
-      />
+        custom={!!opening?.moves.length}
+      >
+        <OpeningRow
+          opening={opening}
+          human={settings.human}
+          onOpen={() => setPicking(true)}
+        />
+      </AiSetupFields>
       <button
         className="primary-button"
         onClick={(event) => {
           showDeparture(event.currentTarget);
           saveAiSetup(trainingStorage(), settings);
-          navigate('/ai/' + aiLaunch(settings), { table: true });
+          onStart?.();
+          navigate(
+            '/ai/' +
+              (opening
+                ? '?' +
+                  openingQuery(
+                    { ...opening, human: settings.human },
+                    settings.level,
+                    !!initial,
+                  )
+                : aiLaunch(settings)),
+            { table: true },
+          );
         }}
       >
         <Bot size={18} />
@@ -49,12 +99,15 @@ export function AiSetupFields({
   setHuman,
   setLevel,
   custom = false,
+  children,
 }: {
   human: Side;
   level: AiLevel;
   setHuman: (side: Side) => void;
   setLevel: (level: AiLevel) => void;
+  /** The start decides who moves first, not the colour. */
   custom?: boolean;
+  children?: ReactNode;
 }) {
   const { t } = useLocale();
   return (
@@ -85,6 +138,7 @@ export function AiSetupFields({
           ))}
         </div>
       </fieldset>
+      {children}
       <AiLevelPicker level={level} onChange={setLevel} />
     </>
   );

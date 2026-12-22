@@ -7,7 +7,7 @@ import { useLocale } from '@/lib/use-locale';
 
 const LEVELS = Object.keys(AI_LEVELS) as AiLevel[];
 
-/** Only regular matches count towards the record against a level. */
+/** Only games from the standard set count towards the record against a level. */
 function LevelRecord({ level }: { level: AiLevel }) {
   const { t } = useLocale();
   const [games, setGames] = useState<ArchivedGame[] | null>(null);
@@ -37,15 +37,13 @@ function LevelRecord({ level }: { level: AiLevel }) {
   );
 }
 
-/** The same slider for a match and a fixed opening, weakest first. */
+/** The slider over the levels, weakest first. */
 export default function AiLevelPicker({
   level,
   onChange,
-  practice = false,
 }: {
   level: AiLevel;
   onChange: (level: AiLevel) => void;
-  practice?: boolean;
 }) {
   const { locale, t } = useLocale();
   const index = LEVELS.indexOf(level);
@@ -82,7 +80,7 @@ export default function AiLevelPicker({
         <span>{levelName(locale, LEVELS[0])}</span>
         <span>{levelName(locale, LEVELS[LEVELS.length - 1])}</span>
       </div>
-      {!practice && <LevelRecord level={level} />}
+      <LevelRecord level={level} />
     </fieldset>
   );
 }
