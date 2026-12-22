@@ -1321,7 +1321,9 @@ async function session(task, base, rooms, states) {
       for (const [index, name] of ['翻翻棋', '揭棋'].entries()) {
         await tap(popup.locator('.leisure-pick button').first());
         await tap(options.nth(index));
-        await page.locator('.leisure-card').waitFor();
+        // Not the card that holds its place while the room is made: a check that fell
+        // between the two found neither.
+        await page.locator('section.leisure-card').waitFor();
         if (await page.locator('.leisure-point').count())
           throw new Error(name + ' 准备前不应发子');
         await check(name + '好友待局', '.leisure-card', true, true);

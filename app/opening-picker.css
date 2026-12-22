@@ -382,9 +382,10 @@ html:not(:lang(zh)) .step-board {
   font-size: 13px;
   color: var(--muted-foreground);
 }
-/* The dialogs around this give a fieldset looks of their own. */
+/* The dialogs around this give a fieldset looks of their own. Each takes the room its words
+   need: 「Bạn cờ chấp」 is twice as long as 「Đen」. */
 .step-switches .step-switch {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -396,7 +397,7 @@ html:not(:lang(zh)) .step-board {
   display: flex;
 }
 .step-switch button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   height: 34px;
   display: flex;
   align-items: center;
@@ -406,6 +407,9 @@ html:not(:lang(zh)) .step-board {
   font-size: 13px;
   color: var(--muted-foreground);
   white-space: nowrap;
+}
+html:not(:lang(zh)) .step-switch button {
+  padding: 0 3px;
 }
 .step-switch button[aria-pressed='true'] {
   background: var(--accent);
@@ -448,7 +452,6 @@ html:not(:lang(zh)) .handicap-foot output {
     font-size: 16px;
   }
   html:not(:lang(zh)) .step-switch button {
-    padding: 0 3px;
     font-size: 12px;
   }
 }
