@@ -56,6 +56,16 @@ result=await send(black,'settings',{mode:'xiangqi',clockMinutes:20,undoRule:'ask
 result=await send(red,'ready');ok('再来一局交换先后手',result.status===200&&state.you==='black'&&state.round===2&&state.history.length===0&&state.clockMinutes===20&&!('next'in state));
 viewed=await red.request('GET',id);ok('原红方收到换边状态',viewed.data.you==='black');
 result=await send(red,'name',{name:'更名后的棋友'});ok('称呼修改同步',result.status===200&&state.players.black.name==='更名后的棋友');
+// 让子: made with the room, checked by the server, and it follows the player to the other side.
+{
+ const host=client(),guest=client();await host.request('GET');await guest.request('GET');const make=(off)=>host.request('POST',{action:'create',name:'红',clockMinutes:0,undoRule:'ask',off});
+ ok('让子要经服务器检查：将帅、重复、空格都不行，将帅照面有单独的提示',(await make([85])).status===400&&(await make([82,82])).status===400&&(await make([40])).status===400&&(await make([31,58])).data.code==='handicap-facing');
+ let room=(await make([82,88])).data;const step=async(who,action,extra={})=>(room=(await who.request('POST',{action,room:room.id,version:room.version,...extra})).data);
+ const empty=(...at)=>at.every((n)=>room.board[n]===null)&&room.board.filter(Boolean).length===32-at.length;
+ const made=empty(82,88);await step(guest,'join',{name:'黑'});await step(host,'ready');await step(guest,'ready');ok('建房时让双马，双方看到的开局都少这两个子',made&&empty(82,88)&&(room=(await host.request('GET',room.id)).data)&&empty(82,88));
+ await step(host,'resign');await step(guest,'offer-rematch');await step(host,'ready');ok('再来一局换边，让子跟着人走',room.you==='black'&&empty(1,7));
+ await step(host,'resign');await step(guest,'offer-rematch');await step(host,'settings',{mode:'xiangqi',off:[]});await step(guest,'ready');ok('准备桌上改成不让子',empty()&&!('off'in room));
+}
 // The other two rules a room can be made with, and one it cannot.
 for(const [rule,check] of [['never',(r)=>r.status===400&&r.data.code==='undo-not-allowed'],['free',(r)=>r.status===200&&r.data.history.length===0]]){
  const host=client(),guest=client();const made=(await host.request('POST',{action:'create',name:'红',clockMinutes:0,undoRule:rule})).data;

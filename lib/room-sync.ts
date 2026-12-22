@@ -95,13 +95,14 @@ export function createLeisureRoom(
 
 /** A new room with its maker on `side`; the friend who opens the link takes the other. A
  * number is game time alone, as pages before the other rules sent it. `undo` is how its moves
- * are taken back. */
+ * are taken back, `off` the squares its first game starts without (让子). */
 export function createRoom(
   name: string,
   clock: number | TimeControl,
   side: Side = 'red',
   transport = browser,
   undo: UndoRule = 'ask',
+  off: number[] = [],
 ): Promise<PublicRoom> {
   const { minutes, moveLimit, byoyomi, increment } =
     typeof clock === 'number' ? { minutes: clock } : clock;
@@ -114,6 +115,7 @@ export function createRoom(
     ...(increment ? { clockIncrement: increment } : {}),
     side,
     undoRule: undo,
+    ...(off.length ? { off } : {}),
   });
 }
 

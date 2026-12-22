@@ -12,6 +12,10 @@ export const HANDICAPS: readonly Handicap[] = [[82], [82, 88], [81]];
 /** The same handicap given by the other side. */
 export const turned = (off: Handicap): Handicap =>
   off.map((n) => 89 - n).sort((a, b) => a - b);
+/** The handicap as a player on `side` sees it, both sides alike: `off` on the board with red
+ * near for red, turned for black. The same call puts it back on the board. */
+export const seenBy = (off: Handicap, side: Side): Handicap =>
+  side === 'red' ? off : turned(off);
 export const sameHandicap = (a: Handicap, b: Handicap) =>
   a.length === b.length && a.every((n) => b.includes(n));
 

@@ -7,7 +7,7 @@ export type WireMove = [number, number, string, 0 | 1, number, number, number];
 
 /** A room without its boards. A position is about 1.6 KB of JSON and every move keeps the one
  * before it, so a long game is a few KB this way instead of a few hundred. `start` and `board`
- * are only there when replaying would not give them, which no room so far needs. */
+ * are only there when replaying would not give them: `start` for a game with pieces given away. */
 export type Wire<R extends { board: Board; history: Move[] }> = Omit<
   R,
   'board' | 'history'

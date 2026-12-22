@@ -4,6 +4,7 @@ import { database } from './db';
 import { LIVE_ROOM, PLAYER_HEADER, liveRoom } from './room-object';
 import { isLocal, usage } from './usage';
 import { errorBody } from '../lib/errors';
+import { handicapProblem, type Handicap } from '../lib/handicap';
 import {
   GameError,
   cleanName,
@@ -112,6 +113,10 @@ async function handlePost(req: Request) {
       const undo = a.undoRule ?? 'free';
       if (!UNDO_RULES.includes(undo as UndoRule))
         throw new GameError('bad-request');
+      // 让子. The room is made with it, so a start that cannot be played makes none.
+      const off = a.off ?? [];
+      const problem = handicapProblem(off);
+      if (problem) throw new GameError(problem);
       const seat = { id: me.id, name: cleanName(a.name) };
       const id = randomHex(12);
       const out = await liveRoom(id).create(
@@ -120,6 +125,8 @@ async function handlePost(req: Request) {
         clock,
         side,
         undo as UndoRule,
+        undefined,
+        off as Handicap,
       );
       return reply(out.body, cookie, out.status);
     }

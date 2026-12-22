@@ -1531,6 +1531,19 @@ async function session(task, base, rooms, states) {
         () => tap(page.locator('.lobby-mode-friend')),
         '.friend-dialog',
       );
+      // 让子 is a page over the same dialog's fields, and its row then says who gives what.
+      await dialog(
+        '建房（让子）',
+        async () => {
+          await tap(page.locator('.lobby-mode-friend'));
+          await tap(page.locator('.handicap-open'));
+          await tap(page.locator('.handicap-chips button').nth(2));
+          await check('好友让子', DIALOG);
+          await checkPhone('好友让子', '.handicap-foot .primary-button');
+          await tap(page.locator('.handicap-foot .primary-button'));
+        },
+        '.friend-dialog',
+      );
       // A timed game, the 每步加时 tab: every timing row enabled.
       await dialog('建房（计时规则）', async () => {
         await tap(page.locator('.lobby-mode-friend'));
@@ -1552,6 +1565,12 @@ async function session(task, base, rooms, states) {
       await page.goto(`/?room=${rooms.waiting}`);
       await page.locator('.in-room .ready-card').waitFor();
       await check('好友房准备');
+    });
+    await dialog('下一局规则', async () => {
+      await tap(page.locator('.next-terms'));
+      await tap(page.locator('.handicap-open'));
+      await tap(page.locator('.handicap-chips button').nth(3));
+      await tap(page.locator('.handicap-foot .primary-button'));
     });
     await step('好友房', async () => {
       await page.goto(`/?room=${rooms.playing}`);
