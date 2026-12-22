@@ -15,12 +15,15 @@ import {
   type Side,
 } from './xiangqi';
 
-// The ladder, weakest first; each level should take about three games in four from the one
-// below (`npm run match:ai`). The keys are stored with archived games: never rename one.
-// easy, medium and hard play as they did before the network (the classical evaluation on
-// one thread): the network made medium win nearly every game against its old self, and more
-// threads still about two in three. expert, master and grandmaster play with the network.
-// The engine at its weakest is still about easy, so starter and novice also slip (`slipMove`).
+// The ladder, weakest first; each level should nearly always beat the one below, every step
+// about as steep (`npm run match:ai`; the scores are in the README). The keys are stored with
+// archived games: never rename one.
+// Below skill 20 the engine settles its move at depth max(skill, 0) + 1 and searches on for
+// nothing, so those levels stop there or sooner: a level is how far it looks ahead, whatever the
+// device's speed. `time` only caps a slow one. easy and grandmaster are the fixed ends the others
+// were fitted between; easy keeps its old depth, of which only the first ply counts.
+// starter to hard play with the classical evaluation, expert and up with the network. The
+// engine at its weakest is still about easy, so starter and novice also slip (`slipMove`).
 export type LevelSettings = {
   skill: number;
   depth: number;
@@ -38,7 +41,7 @@ export const AI_LEVELS = {
     time: 100,
     nnue: false,
     threads: 1,
-    slip: 0.3,
+    slip: 0.85,
   },
   novice: {
     skill: -20,
@@ -46,14 +49,14 @@ export const AI_LEVELS = {
     time: 100,
     nnue: false,
     threads: 1,
-    slip: 0.12,
+    slip: 0.24,
   },
   easy: { skill: -10, depth: 4, time: 250, nnue: false, threads: 1 },
-  junior: { skill: -4, depth: 6, time: 450, nnue: false, threads: 1 },
-  medium: { skill: 0, depth: 9, time: 650, nnue: false, threads: 1 },
-  hard: { skill: 20, depth: 16, time: 1500, nnue: false, threads: 1 },
-  expert: { skill: 10, depth: 30, time: 100, nnue: true, threads: 1 },
-  master: { skill: 20, depth: 30, time: 400, nnue: true, threads: 1 },
+  junior: { skill: -2, depth: 1, time: 1500, nnue: false, threads: 1 },
+  medium: { skill: 4, depth: 5, time: 1500, nnue: false, threads: 1 },
+  hard: { skill: 14, depth: 7, time: 1500, nnue: false, threads: 1 },
+  expert: { skill: 7, depth: 8, time: 1500, nnue: true, threads: 1 },
+  master: { skill: 20, depth: 9, time: 1500, nnue: true, threads: 1 },
   grandmaster: { skill: 20, depth: 30, time: 1500, nnue: true },
 } as const satisfies Record<string, LevelSettings>;
 export const ENGINE_NET = '/ai/engine/xiangqi-c07e94a5c7cb.nnue.gz';
