@@ -58,7 +58,7 @@ test('红方视角分数只转换一次，黑方改善与恶化方向相反', ()
   assert.equal(compare(cp(0), cp(400), 'black').rating, 'blunder');
   near(
     compare(cp(0), cp(400), 'black').winProbabilityLoss,
-    1 / (1 + Math.exp(-1)) - 0.5,
+    1 / (1 + Math.exp(-400 / DEFAULT_ANALYSIS_CONFIG.cpScale)) - 0.5,
   );
   assert.equal(compare(cp(0), cp(-400), 'black').rating, null);
   assert.equal(compare(cp(0), cp(-400), 'red').rating, 'blunder');
@@ -170,14 +170,14 @@ test('每步保留最佳着、前后评分与双方变化，快照不被调用�
   );
 });
 test('MultiPV 的候选着：与最佳着差距不超过不标线的才算同样好，按名次列出', () => {
-  // Red's side: 200 is best; 190 loses about 0.6 points, 130 about 4.2, -100 far more.
+  // Red's side: 200 is best; 190 loses about 0.9 points, 160 about 3.5, -100 far more.
   const before = {
     score: cp(200),
     depth: 18,
     pv: ['h3e3'],
     alternatives: [
       { score: cp(190), depth: 18, pv: ['b3e3', 'h10g8'] },
-      { score: cp(130), depth: 18, pv: ['c4c5'] },
+      { score: cp(160), depth: 18, pv: ['c4c5'] },
       { score: cp(-100), depth: 18, pv: ['a4a5'] },
     ],
   };

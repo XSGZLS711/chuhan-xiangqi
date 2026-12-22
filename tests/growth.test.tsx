@@ -50,6 +50,7 @@ import {
   recentPerformance,
   playedGames,
   drillKey,
+  inBook,
   nextDrill,
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
@@ -363,6 +364,25 @@ const illegal = completeMoveAnalysis(
   score(500, moves[1]),
 );
 assert.equal(performanceFor(game, quick, illegal)?.drills.length, 0);
+// Black's only slip by its size: a 中 stays in the review, from 差 up it goes in the book.
+for (const [red, rating, drills] of [
+  [60, 'inaccuracy', 0],
+  [120, 'mistake', 1],
+  [450, 'blunder', 1],
+] as const) {
+  const slip = completeMoveAnalysis(
+    first,
+    2,
+    score(0, best),
+    score(red, moves[2]),
+    score(red, moves[1]),
+  );
+  const performance = performanceFor(game, quick, slip);
+  assert.equal(performance?.drills.length, drills, rating);
+  const entry = slip.moves[1];
+  assert.equal(entry.status === 'complete' && entry.analysis.rating, rating);
+}
+assert(inBook('missed-mate') && inBook('allowed-mate') && !inBook(null));
 assert.deepEqual(
   priorities([
     { rating: 'mistake' },

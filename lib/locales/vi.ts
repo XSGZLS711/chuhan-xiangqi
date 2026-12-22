@@ -312,7 +312,7 @@ export const vi: Messages = {
   'growth.trend': 'Xu hướng độ chính xác',
   'growth.noTrend': 'Phân tích một ván tiêu chuẩn để xem độ chính xác của bạn.',
   'growth.chartNote':
-    'Từ cũ đến mới, thang 100. Mỗi điểm là độ chính xác trung bình của các nước bạn đi trong một ván. Tối đa 10 ván đã phân tích trong 20 ván tiêu chuẩn gần nhất.',
+    'Từ cũ đến mới, thang 100. Mỗi điểm tính từ độ chính xác từng nước bạn đi trong một ván, lỗi nặng bị trừ nhiều hơn. Tối đa 10 ván đã phân tích trong 20 ván tiêu chuẩn gần nhất.',
   'growth.openings': 'Khai cuộc ưa thích',
   'growth.openNote':
     'Chỉ tính khai cuộc đầu tiên của bạn được nhận ra trong bốn nước đầu mỗi ván tiêu chuẩn.',

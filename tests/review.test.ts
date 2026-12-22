@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { engineMove } from '../lib/ai-game';
 import {
+  analyseMove,
   completeMoveAnalysis,
   createGameAnalysis,
+  DEFAULT_ANALYSIS_CONFIG,
   type AnalysisScore,
   type PositionEvaluation,
 } from '../lib/game-analysis';
 import {
   betterMoveArrow,
+  gameAccuracy,
   gamePhases,
   lineSteps,
   moveAccuracy,
@@ -38,6 +41,7 @@ function test(name: string, run: () => void) {
   checks++;
   console.log('✓ ' + name);
 }
+const SCALE = DEFAULT_ANALYSIS_CONFIG.cpScale;
 const cp = (value: number): AnalysisScore => ({ kind: 'cp', value });
 const evaluation = (
   score: AnalysisScore,
@@ -164,6 +168,96 @@ test('准确度：零损失接近满分，损失越大越低', () => {
   assert(moveAccuracy(0) > 99.9);
   assert(moveAccuracy(0.05) > moveAccuracy(0.2));
   assert.equal(moveAccuracy(1), 0);
+});
+
+/** Moves by turns, red first, that take red's winning chances through these values (0..1). */
+function swings(chances: number[]) {
+  const score = (red: number) => cp(SCALE * Math.log(red / (1 - red)));
+  return chances.slice(1).map((after, i) => {
+    const side: Side = i % 2 ? 'black' : 'red';
+    return analyseMove({
+      ply: i + 1,
+      side,
+      move: 'h3e3',
+      before: evaluation(score(chances[i]), ['h3e3']),
+      after: evaluation(score(after), ['h3e3']),
+    });
+  });
+}
+/** Sixty moves from an even game; red gives away `loss` at each of `plies` and wins it back
+ * by black's next move, or never when `keep` is false. */
+function sixty(loss: number, plies: number[], keep = true) {
+  const chances = Array.from({ length: 61 }, () => 0.5);
+  for (const ply of plies)
+    for (let i = ply; i < (keep ? ply + 1 : 61); i++) chances[i] -= loss;
+  return gameAccuracy(swings(chances));
+}
+test('总分：没有失误满分，失误越大越低，一步大错明显拉低', () => {
+  assert.deepEqual(sixty(0, []), { red: 100, black: 100 });
+  // The plain mean of the same moves gives 97 for one move that loses 40 points.
+  const small = sixty(0.1, [31], false),
+    big = sixty(0.4, [31], false);
+  assert(small.red! > big.red! && big.red! < 85, `${small.red} ${big.red}`);
+  assert.equal(big.black, 100);
+  assert(sixty(0.2, [11, 31, 51]).red! < sixty(0.2, [31]).red!);
+});
+
+test('总分：手算核对加权平均与调和平均', () => {
+  // Four moves, windows of two positions: swings of 10, 10, 0 (counted as 0.5) and 0.
+  const moves = swings([0.5, 0.3, 0.5, 0.5, 0.5]);
+  const bad = moveAccuracy(0.2),
+    good = moveAccuracy(0);
+  const mix = (10 * bad + 0.5 * good) / 10.5,
+    harmonic = 2 / (1 / bad + 1 / good);
+  assert.equal(gameAccuracy(moves).red, Math.round((mix + harmonic) / 2));
+  // A move that scores 0 counts as 1 in the harmonic mean and never divides by zero.
+  const lost = swings([0.999999, 0.000001]);
+  assert.equal(gameAccuracy(lost).red, 1);
+});
+
+test('总分：没走过的一方与没算完的步不计分', () => {
+  assert.deepEqual(gameAccuracy([]), { red: null, black: null });
+  assert.deepEqual(gameAccuracy([null, null]), { red: null, black: null });
+  const moves = swings([0.5, 0.5, 0.5]);
+  assert.deepEqual(gameAccuracy(moves.slice(0, 1)), { red: 100, black: null });
+  assert.deepEqual(gameAccuracy([...moves, null, null]), {
+    red: 100,
+    black: 100,
+  });
+});
+
+test('总分：阶段分沿用整局的轻重，总分落在各阶段之间', () => {
+  // Red slips by 20 points once in each phase of 20, 35 and 25 moves.
+  const chances = Array.from({ length: 81 }, () => 0.5);
+  for (const ply of [11, 37, 67])
+    for (let i = ply; i < ply + 5; i++) chances[i] = 0.3;
+  const moves = swings(chances);
+  const phases = [
+    [0, 20],
+    [20, 55],
+    [55, 80],
+  ].map(([from, to]) => gameAccuracy(moves, (i) => i >= from && i < to).red!);
+  const total = gameAccuracy(moves).red!;
+  assert(
+    total >= Math.min(...phases) && total <= Math.max(...phases),
+    `${total} ${phases.join()}`,
+  );
+});
+
+test('总分：深搜改判的失误，前一步的旧评分不会把它当成平淡的步', () => {
+  const chances = Array.from({ length: 61 }, () => 0.5);
+  const shown = swings(chances),
+    score = (red: number) => cp(SCALE * Math.log(red / (1 - red)));
+  // The deeper search finds 70% before move 31; the move before it still says 50%.
+  shown[30] = analyseMove({
+    ply: 31,
+    side: 'red',
+    move: 'h3e3',
+    before: evaluation(score(0.7), ['h3e3']),
+    after: evaluation(score(0.5), ['h3e3']),
+  });
+  assert.equal(shown[30].rating, 'mistake');
+  assert(gameAccuracy(shown).red! < 95, String(gameAccuracy(shown).red));
 });
 
 test('报告：按走棋方统计评级、失误摘要与阶段得分', () => {

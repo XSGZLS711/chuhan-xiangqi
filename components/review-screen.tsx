@@ -33,7 +33,7 @@ import ChessBoard, {
 import { SideStone } from './club-marks';
 import { EvalChart } from '@/components/eval-chart';
 import { archiveLabel, type ArchivedGame } from '@/lib/archive';
-import { drillKey, nextDrill, priorities } from '@/lib/growth';
+import { drillKey, inBook, nextDrill, priorities } from '@/lib/growth';
 import { readDrills, rememberDrill, trainingStorage } from '@/lib/training';
 import { useBookQueue } from '@/lib/use-book-queue';
 import { ratingLabel } from '@/lib/game-analysis';
@@ -385,8 +385,8 @@ export default function ReviewScreen({
         answer &&
         !game.startFen &&
         game.viewerSide === side &&
-        drill.result?.rating &&
-        answer !== drill.result.move
+        inBook(drill.result?.rating) &&
+        answer !== drill.result?.move
       ) {
         if (practice.hint || assisted.current.has(practice.ply)) {
           setRecorded('growth.assisted');
