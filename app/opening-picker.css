@@ -344,6 +344,9 @@ html:not(:lang(zh)) .step-board {
   border-color: var(--primary);
   color: var(--emphasis);
 }
+.opening-tool[data-on] {
+  background: var(--accent);
+}
 .opening-paste {
   height: 36px;
   padding: 0 10px;
@@ -389,6 +392,13 @@ html:not(:lang(zh)) .step-board {
   min-width: 0;
   margin: 0;
   padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+/* Beside a title it is as wide as its words. */
+.step-head > .step-switch {
+  flex: none;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;

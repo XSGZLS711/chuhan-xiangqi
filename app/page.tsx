@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { changeMap } from '@/web/puzzle-transition';
+import { closeStep, openStep } from '@/components/step-motion';
 import { moveTo, routeOf } from '@/web/router';
 import {
   afterTableTurn,
@@ -1471,7 +1472,9 @@ export default function Home({
           id="handicap-open"
           aria-labelledby="timing-handicap handicap-open"
           data-set={createOff.length ? '' : undefined}
-          onClick={() => setGiving(createOff)}
+          onClick={(event) =>
+            openStep(event.currentTarget, () => setGiving(createOff))
+          }
         >
           {createOff.length
             ? handicapText(locale, createOff, 'red', 'friend')
@@ -1494,7 +1497,7 @@ export default function Home({
         }}
         // Once seated the sides are settled, and swap by themselves for the next game.
         onHuman={room ? undefined : setCreateSide}
-        onDone={() => setGiving(null)}
+        onDone={() => closeStep('.handicap-open', () => setGiving(null))}
       />
     );
   }

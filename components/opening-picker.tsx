@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   BookmarkPlus,
+  Check,
   ChevronRight,
   ClipboardPaste,
   Eraser,
@@ -32,11 +33,14 @@ import { parseRecord } from '@/lib/record';
 import { trainingStorage } from '@/lib/training';
 import { cleanName, NAME_LIMIT, planFor, type Work } from '@/lib/workshop';
 import { useLocale } from '@/lib/use-locale';
-import { legalTargets, type Side } from '@/lib/xiangqi';
+import { initialBoard, legalTargets, type Side } from '@/lib/xiangqi';
 import ChessBoard from './chess-board';
-import HandicapPanel, { SideSwitch, StepHead } from './handicap-panel';
+import { givePiece, SideSwitch, StepHead } from './handicap-panel';
 import PositionDiagram from './position-diagram';
+import { closeStep, openStep } from './step-motion';
 
+/** 自定义, which the player's own openings open out of. */
+const OWN = '.opening-kinds button:last-child';
 export const EMPTY: OpeningPlan = { id: null, moves: [], off: [] };
 const GROUPS: [MessageKey, readonly OpeningId[]][] = [
   ['opening.group.first', OPENING_PATTERNS.slice(0, 6)],
@@ -67,7 +71,7 @@ export function OpeningRow({
 }: {
   opening: OpeningPlan | null;
   human: Side;
-  onOpen: () => void;
+  onOpen: (row: Element) => void;
 }) {
   const { locale, t, tn } = useLocale();
   const name = usePlanName();
@@ -78,7 +82,7 @@ export function OpeningRow({
       type="button"
       className="opening-row"
       data-set={opening ? '' : undefined}
-      onClick={onOpen}
+      onClick={(event) => onOpen(event.currentTarget)}
     >
       <span className="opening-row-label">{t('opening.label')}</span>
       <span className="opening-row-value">
@@ -132,8 +136,10 @@ export default function OpeningPicker({
         onPlan={setDraft}
         onHuman={onHuman}
         onBack={() => {
-          if (draft.name) setDraft(EMPTY);
-          setView(saved.length ? 'saved' : 'pick');
+          closeStep(saved.length ? '.opening-new' : OWN, () => {
+            if (draft.name) setDraft(EMPTY);
+            setView(saved.length ? 'saved' : 'pick');
+          });
         }}
         onSaved={() => setSaved(readOpenings(trainingStorage()))}
         onUse={(plan) => {
@@ -147,12 +153,14 @@ export default function OpeningPicker({
       <div className="setup-step">
         <StepHead
           title={t('opening.own.title')}
-          onBack={() => setView('pick')}
+          onBack={() => closeStep(OWN, () => setView('pick'))}
         />
         <button
           type="button"
           className="opening-new"
-          onClick={() => setView('play')}
+          onClick={(event) =>
+            openStep(event.currentTarget, () => setView('play'))
+          }
         >
           <Plus size={18} />
           {t('opening.own.new')}
@@ -167,8 +175,10 @@ export default function OpeningPicker({
                   entry={entry}
                   human={human}
                   onPick={(plan) => {
-                    onChange(plan);
-                    setView('pick');
+                    closeStep(OWN, () => {
+                      onChange(plan);
+                      setView('pick');
+                    });
                   }}
                   onRemove={() => {
                     removeWork(trainingStorage(), entry.id);
@@ -195,7 +205,11 @@ export default function OpeningPicker({
         <button
           type="button"
           aria-pressed={!!opening && !opening.id}
-          onClick={() => setView(saved.length ? 'saved' : 'play')}
+          onClick={(event) =>
+            openStep(event.currentTarget, () =>
+              setView(saved.length ? 'saved' : 'play'),
+            )
+          }
         >
           <Pencil size={15} />
           {t('opening.own')}
@@ -332,9 +346,7 @@ export function PlayOpening({
   onUse?: (plan: OpeningPlan) => void;
 }) {
   const { locale, t, tn } = useLocale();
-  const [mode, setMode] = useState<'play' | 'paste' | 'name' | 'handicap'>(
-    'play',
-  );
+  const [mode, setMode] = useState<'play' | 'paste' | 'name' | 'give'>('play');
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState('');
   const [name, setName] = useState('');
@@ -361,21 +373,11 @@ export function PlayOpening({
     setPlan(changeSides(plan));
     onHuman(side);
   }
-  if (mode === 'handicap')
-    return (
-      <HandicapPanel
-        off={plan.off}
-        human={human}
-        opponent="ai"
-        onChange={(off) => change({ ...plan, off })}
-        onHuman={changeHuman}
-        onDone={() => setMode('play')}
-      />
-    );
+  const backToPlay = () => closeStep('.opening-paste', () => setMode('play'));
   if (mode === 'paste')
     return (
       <div className="setup-step">
-        <StepHead title={t('opening.paste')} onBack={() => setMode('play')} />
+        <StepHead title={t('opening.paste')} onBack={backToPlay} />
         <textarea
           className="opening-text"
           value={text}
@@ -400,13 +402,15 @@ export function PlayOpening({
           disabled={!read.plan}
           onClick={() => {
             change(read.plan!);
-            setMode('play');
+            backToPlay();
           }}
         >
           {t('opening.paste.put')}
         </button>
       </div>
     );
+  // 让子 is done on the board that is there already; only a tap means something else.
+  const giving = mode === 'give';
   const targets = picked === null ? [] : legalTargets(board, picked);
   const ready = (plan.moves.length > 0 || plan.off.length > 0) && !problem;
   return (
@@ -418,7 +422,9 @@ export function PlayOpening({
         <button
           type="button"
           className="opening-paste"
-          onClick={() => setMode('paste')}
+          onClick={(event) =>
+            openStep(event.currentTarget, () => setMode('paste'))
+          }
         >
           <ClipboardPaste size={15} />
           {t('opening.paste')}
@@ -457,13 +463,14 @@ export function PlayOpening({
         ) : (
           <span>
             {handicapText(locale, plan.off, human, 'ai') ||
-              t('opening.play.hint')}
+              t(giving ? 'handicap.hint' : 'opening.play.hint')}
           </span>
         )}
       </p>
       <div className="step-board">
         <ChessBoard
-          board={board}
+          board={giving ? initialBoard() : board}
+          faded={giving ? plan.off : undefined}
           selected={picked}
           targets={targets}
           last={last ? { from: last[0], to: last[1] } : null}
@@ -473,7 +480,8 @@ export function PlayOpening({
           onSquare={(n) => {
             // What is being named stays as it is.
             if (mode === 'name') return;
-            if (picked !== null && targets.includes(n))
+            if (giving) change({ ...plan, off: givePiece(plan.off, n) });
+            else if (picked !== null && targets.includes(n))
               change({ ...plan, moves: [...plan.moves, [picked, n]] });
             else setPicked(!problem && board[n]?.side === turn ? n : null);
           }}
@@ -531,11 +539,15 @@ export function PlayOpening({
             <button
               type="button"
               className="opening-tool"
-              data-set={plan.off.length ? '' : undefined}
-              onClick={() => setMode('handicap')}
+              data-set={giving || plan.off.length ? '' : undefined}
+              data-on={giving ? '' : undefined}
+              onClick={() => {
+                setPicked(null);
+                setMode(giving ? 'play' : 'give');
+              }}
             >
-              <Eraser size={17} />
-              {t('handicap.title')}
+              {giving ? <Check size={17} /> : <Eraser size={17} />}
+              {t(giving ? 'handicap.done' : 'handicap.title')}
             </button>
           )}
           <button
