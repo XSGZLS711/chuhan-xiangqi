@@ -73,11 +73,15 @@ export async function openSession(transport = browser, timeout = 12000) {
   if (!res.ok) throw apiError(null, res.status, 'unavailable');
 }
 
-async function post(transport: Transport, body: Record<string, unknown>) {
+async function post(
+  transport: Transport,
+  body: Record<string, unknown>,
+  timeout = 12000,
+) {
   const res = await transport.fetch('/api/game', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(timeout),
     body: JSON.stringify(body),
   });
   const data = (await res.json()) as (PublicRoom | Wire<PublicRoom>) & Body;
@@ -85,12 +89,38 @@ async function post(transport: Transport, body: Record<string, unknown>) {
   return read(data);
 }
 
+// A phone that has just changed networks, or a site just updated, can leave one request
+// without an answer while the next goes through, so a room is asked for twice.
+const CREATE_MS = [6000, 12000];
+/** The room asked for last, until the server answers. Asking for the same one again, here or
+ * by another tap on the button, carries the same id and so never makes a second room. */
+let unanswered = { key: '', request: '' };
+async function make(transport: Transport, body: Record<string, unknown>) {
+  const key = JSON.stringify(body);
+  if (unanswered.key !== key) unanswered = { key, request: requestId() };
+  const asked = unanswered;
+  for (let n = 0; ; n++)
+    try {
+      const room = await post(
+        transport,
+        { ...body, request: asked.request },
+        CREATE_MS[n],
+      );
+      if (unanswered === asked) unanswered = { key: '', request: '' };
+      return room;
+    } catch (error) {
+      const refused = error instanceof ApiError && error.status < 500;
+      if (refused || n === CREATE_MS.length - 1)
+        throw plain(error, 'network-unstable');
+    }
+}
+
 export function createLeisureRoom(
   name: string,
   mode: LeisureMode,
   transport = browser,
 ) {
-  return post(transport, { action: 'create-leisure', name, mode });
+  return make(transport, { action: 'create-leisure', name, mode });
 }
 
 /** A new room with its maker on `side`; the friend who opens the link takes the other. A
@@ -106,7 +136,7 @@ export function createRoom(
 ): Promise<PublicRoom> {
   const { minutes, moveLimit, byoyomi, increment } =
     typeof clock === 'number' ? { minutes: clock } : clock;
-  return post(transport, {
+  return make(transport, {
     action: 'create',
     name,
     clockMinutes: minutes,

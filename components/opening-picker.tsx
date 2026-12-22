@@ -13,6 +13,7 @@ import type { MessageKey } from '@/lib/i18n';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import { handicapText } from '@/lib/handicap';
 import {
+  changeSides,
   openingFor,
   planLine,
   planProblem,
@@ -33,10 +34,10 @@ import { cleanName, NAME_LIMIT, planFor, type Work } from '@/lib/workshop';
 import { useLocale } from '@/lib/use-locale';
 import { legalTargets, type Side } from '@/lib/xiangqi';
 import ChessBoard from './chess-board';
-import HandicapPanel, { StepHead } from './handicap-panel';
+import HandicapPanel, { SideSwitch, StepHead } from './handicap-panel';
 import PositionDiagram from './position-diagram';
 
-const EMPTY: OpeningPlan = { id: null, moves: [], off: [] };
+export const EMPTY: OpeningPlan = { id: null, moves: [], off: [] };
 const GROUPS: [MessageKey, readonly OpeningId[]][] = [
   ['opening.group.first', OPENING_PATTERNS.slice(0, 6)],
   ['opening.group.both', OPENING_PATTERNS.slice(6)],
@@ -104,11 +105,14 @@ export function OpeningRow({
 export default function OpeningPicker({
   opening,
   human,
+  onHuman,
   onChange,
   onDone,
 }: {
   opening: OpeningPlan | null;
   human: Side;
+  /** The setup's own choice of side, `opening` turned with it. */
+  onHuman: (side: Side) => void;
   onChange: (plan: OpeningPlan | null) => void;
   onDone: () => void;
 }) {
@@ -116,13 +120,21 @@ export default function OpeningPicker({
   const nameOf = usePlanName();
   const [view, setView] = useState<'pick' | 'saved' | 'play'>('pick');
   const [saved, setSaved] = useState(() => readOpenings(trainingStorage()));
+  // What was played out stays when the player steps back by mistake.
+  const [draft, setDraft] = useState(EMPTY);
   const { board, texts, last } = useLine(opening ?? EMPTY);
   const name = opening ? nameOf(opening) : t('opening.standard.name');
   if (view === 'play')
     return (
       <PlayOpening
         human={human}
-        onBack={() => setView(saved.length ? 'saved' : 'pick')}
+        plan={draft}
+        onPlan={setDraft}
+        onHuman={onHuman}
+        onBack={() => {
+          if (draft.name) setDraft(EMPTY);
+          setView(saved.length ? 'saved' : 'pick');
+        }}
         onSaved={() => setSaved(readOpenings(trainingStorage()))}
         onUse={(plan) => {
           onChange(plan);
@@ -302,18 +314,24 @@ function SavedRow({
  * given away. */
 export function PlayOpening({
   human,
+  plan,
+  onPlan: setPlan,
+  onHuman,
   onBack,
   onSaved,
   onUse,
 }: {
   human: Side;
+  /** What has been played out so far, `EMPTY` at first. */
+  plan: OpeningPlan;
+  onPlan: (plan: OpeningPlan) => void;
+  onHuman: (side: Side) => void;
   onBack: () => void;
   onSaved: (work: Work) => void;
   /** Left out in 棋局工坊, where an opening is made to be saved. */
   onUse?: (plan: OpeningPlan) => void;
 }) {
   const { locale, t, tn } = useLocale();
-  const [plan, setPlan] = useState(EMPTY);
   const [mode, setMode] = useState<'play' | 'paste' | 'name' | 'handicap'>(
     'play',
   );
@@ -339,6 +357,10 @@ export function PlayOpening({
     setPlan({ id: null, moves: next.moves, off: next.off });
     setPicked(null);
   }
+  function changeHuman(side: Side) {
+    setPlan(changeSides(plan));
+    onHuman(side);
+  }
   if (mode === 'handicap')
     return (
       <HandicapPanel
@@ -346,6 +368,7 @@ export function PlayOpening({
         human={human}
         opponent="ai"
         onChange={(off) => change({ ...plan, off })}
+        onHuman={changeHuman}
         onDone={() => setMode('play')}
       />
     );
@@ -401,6 +424,18 @@ export function PlayOpening({
           {t('opening.paste')}
         </button>
       </StepHead>
+      <div className="step-switches">
+        <SideSwitch
+          human={human}
+          onHuman={changeHuman}
+          disabled={mode === 'name'}
+        />
+        <small>
+          {texts.length
+            ? t('opening.play.ply', { n: texts.length })
+            : t('ai.setup.toMove', { side: t('side.red') })}
+        </small>
+      </div>
       <p className="opening-line">
         {problem ? (
           <span className="step-error" role="alert">
@@ -425,11 +460,6 @@ export function PlayOpening({
               t('opening.play.hint')}
           </span>
         )}
-        <small>
-          {texts.length
-            ? t('opening.play.ply', { n: texts.length })
-            : t('ai.setup.toMove', { side: t('side.red') })}
-        </small>
       </p>
       <div className="step-board">
         <ChessBoard

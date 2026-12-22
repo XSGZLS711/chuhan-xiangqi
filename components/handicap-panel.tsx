@@ -13,7 +13,8 @@ import { opposite, initialBoard, type Side } from '@/lib/xiangqi';
 import type { ErrorCode } from '@/lib/errors';
 import { useLocale } from '@/lib/use-locale';
 import ChessBoard from './chess-board';
-import { DialogTitle } from './ui/dialog';
+import { SideStone } from './club-marks';
+import { DialogTitle, useDialogStep } from './ui/dialog';
 import '@/app/opening-picker.css';
 
 /** The heading of a page that takes the place of a dialog's fields, with the way back. */
@@ -28,6 +29,7 @@ export function StepHead({
 }) {
   const { t } = useLocale();
   const back = useRef<HTMLButtonElement>(null);
+  useDialogStep(onBack);
   // What was pressed to get here is gone from the page: keep the keyboard in the dialog.
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
   return (
@@ -47,19 +49,56 @@ export function StepHead({
   );
 }
 
-/** 让子: who gives, the usual handicaps at a tap, or any pieces taken off the board. The same
- * page for a game against the AI and for a friend room. */
+/** 执红 or 执黑, where a start is made: the setup's own choice is out of sight there. */
+export function SideSwitch({
+  human,
+  onHuman,
+  disabled,
+}: {
+  human: Side;
+  onHuman: (side: Side) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useLocale();
+  return (
+    <fieldset className="step-switch side-switch" disabled={disabled}>
+      <legend className="sr-only">{t('ai.setup.side')}</legend>
+      <div>
+        {(['red', 'black'] as Side[]).map((side) => (
+          <button
+            type="button"
+            key={side}
+            aria-pressed={human === side}
+            onClick={() => {
+              if (side !== human) onHuman(side);
+            }}
+          >
+            <SideStone side={side} />
+            {t(`opening.side.${side}`)}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** 让子: the player's colour, who gives, the usual handicaps at a tap, or any pieces taken off
+ * the board. The same page for a game against the AI and for a friend room. */
 export default function HandicapPanel({
   off,
   human,
   opponent,
   onChange,
+  onHuman,
   onDone,
 }: {
   off: Handicap;
   human: Side;
   opponent: 'ai' | 'friend';
   onChange: (off: Handicap) => void;
+  /** Changes the player's colour; whoever holds `off` turns it, so the same person gives.
+   * Left out where the seats are already taken. */
+  onHuman?: (side: Side) => void;
   onDone: () => void;
 }) {
   const { locale, t } = useLocale();
@@ -74,33 +113,49 @@ export default function HandicapPanel({
   const problem = handicapProblem(off);
   // Back keeps what was chosen, as 好了 does; a start that cannot be played goes back to the
   // one the page opened with.
-  const [opened] = useState(off);
+  const [opened, setOpened] = useState(off);
   function back() {
     if (problem) onChange(opened);
     onDone();
   }
   return (
     <div className="setup-step">
-      <StepHead title={t('handicap.title')} onBack={back}>
-        <div className="handicap-giver">
-          {[human, opposite(human)].map((who) => (
-            <button
-              type="button"
-              key={who}
-              aria-pressed={giver === who}
-              onClick={() => {
-                if (who === giver) return;
-                setChosen(who);
-                onChange(turned(off));
-              }}
-            >
-              {t(
-                who === human ? 'handicap.tab.me' : `handicap.tab.${opponent}`,
-              )}
-            </button>
-          ))}
+      <StepHead title={t('handicap.title')} onBack={back} />
+      <div className="step-switches">
+        {onHuman && (
+          <SideSwitch
+            human={human}
+            onHuman={(next) => {
+              // Who gives is a person, not a colour.
+              setChosen(opposite(chosen));
+              setOpened(turned(opened));
+              onHuman(next);
+            }}
+          />
+        )}
+        <div className="step-switch handicap-giver">
+          <div>
+            {[human, opposite(human)].map((who) => (
+              <button
+                type="button"
+                key={who}
+                aria-pressed={giver === who}
+                onClick={() => {
+                  if (who === giver) return;
+                  setChosen(who);
+                  onChange(turned(off));
+                }}
+              >
+                {t(
+                  who === human
+                    ? 'handicap.tab.me'
+                    : `handicap.tab.${opponent}`,
+                )}
+              </button>
+            ))}
+          </div>
         </div>
-      </StepHead>
+      </div>
       <div className="opening-chips handicap-chips">
         <button
           type="button"
@@ -145,7 +200,13 @@ export default function HandicapPanel({
           {problem
             ? t(`err.${problem}` as `err.${ErrorCode}`)
             : off.length
-              ? handicapText(locale, off, human, opponent)
+              ? [
+                  handicapText(locale, off, human, opponent),
+                  opponent === 'ai' &&
+                    t(`opening.first.${human === 'red' ? 'me' : 'ai'}`),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
               : t('handicap.hint')}
         </output>
         <button

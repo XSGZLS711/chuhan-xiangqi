@@ -37,11 +37,16 @@ export function LobbyAiSetup({
   const [settings, setSettings] = useState(() =>
     loadAiSetup(trainingStorage()),
   );
+  function setHuman(human: Side) {
+    if (human !== settings.human && opening) setOpening(changeSides(opening));
+    setSettings({ ...settings, human });
+  }
   if (picking)
     return (
       <OpeningPicker
         opening={opening}
         human={settings.human}
+        onHuman={setHuman}
         onChange={setOpening}
         onDone={() => setPicking(false)}
       />
@@ -51,11 +56,7 @@ export function LobbyAiSetup({
       <DialogTitle>{t('ai.setup.title')}</DialogTitle>
       <AiSetupFields
         {...settings}
-        setHuman={(human) => {
-          if (human !== settings.human && opening)
-            setOpening(changeSides(opening));
-          setSettings({ ...settings, human });
-        }}
+        setHuman={setHuman}
         setLevel={(level) => setSettings({ ...settings, level })}
         custom={!!opening?.moves.length}
       >

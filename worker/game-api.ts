@@ -1,4 +1,4 @@
-import { randomHex, validateRequestOrigin } from './identity';
+import { hashToken, randomHex, validateRequestOrigin } from './identity';
 import { player } from './accounts';
 import { database } from './db';
 import { LIVE_ROOM, PLAYER_HEADER, liveRoom } from './room-object';
@@ -78,6 +78,14 @@ function timeControl(a: Record<string, unknown>, local: boolean): TimeControl {
     throw new GameError('bad-clock');
   return { minutes, moveLimit, byoyomi, increment };
 }
+/** The id of a new room. A page that got no answer asks again with the same `request`, which
+ * names the same room for the same player. Older pages send none. */
+async function newRoomId(player: string, request: unknown) {
+  if (request === undefined) return randomHex(12);
+  if (typeof request !== 'string' || !/^[a-f0-9]{16}$/.test(request))
+    throw new GameError('bad-request');
+  return (await hashToken(player + ':' + request)).slice(0, 24);
+}
 async function handlePost(req: Request) {
   let cookie = '';
   try {
@@ -96,7 +104,7 @@ async function handlePost(req: Request) {
     if (a.action === 'create-leisure') {
       if (a.mode !== 'hidden' && a.mode !== 'flip')
         throw new GameError('bad-request');
-      const id = randomHex(12);
+      const id = await newRoomId(me.id, a.request);
       const seat = { id: me.id, name: cleanName(a.name) };
       const out = await liveRoom(id).create(id, seat, 0, 'red', 'ask', a.mode);
       return reply(out.body, cookie, out.status);
@@ -118,7 +126,7 @@ async function handlePost(req: Request) {
       const problem = handicapProblem(off);
       if (problem) throw new GameError(problem);
       const seat = { id: me.id, name: cleanName(a.name) };
-      const id = randomHex(12);
+      const id = await newRoomId(me.id, a.request);
       const out = await liveRoom(id).create(
         id,
         seat,

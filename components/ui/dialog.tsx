@@ -1,13 +1,82 @@
 'use client';
 
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { XIcon } from 'lucide-react';
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+type Step = RefObject<() => void>;
+const StepContext = createContext<{
+  step: Step | null;
+  setStep: Dispatch<SetStateAction<Step | null>>;
+} | null>(null);
+
+/** Not in TypeScript's DOM library yet. */
+type Watcher = { onclose: (() => void) | null; destroy(): void };
+
+/** For a page that takes the place of a dialog's content. While it shows, what would close
+ * the dialog (Esc, a tap outside, Android's Back) goes one page `back` instead, and the
+ * dialog's own ✕ is hidden (`data-step` in app/globals.css). */
+export function useDialogStep(back: () => void) {
+  const setStep = useContext(StepContext)?.setStep;
+  const latest = useRef(back);
+  useLayoutEffect(() => {
+    latest.current = back;
+  });
+  useLayoutEffect(() => {
+    setStep?.(latest);
+    return () => setStep?.((step) => (step === latest ? null : step));
+  }, [setStep]);
+  useEffect(() => {
+    // Chrome 126 on. Elsewhere Back stays a step through the browser's history.
+    const { CloseWatcher } = window as { CloseWatcher?: new () => Watcher };
+    if (!CloseWatcher) return;
+    let watcher: Watcher;
+    const watch = () => {
+      watcher = new CloseWatcher();
+      watcher.onclose = () => {
+        // Closed for good now, and this page may only have changed what it shows.
+        watch();
+        latest.current();
+      };
+    };
+    watch();
+    return () => watcher.destroy();
+  }, []);
+}
+
+function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+  const [step, setStep] = useState<Step | null>(null);
+  const steps = useMemo(() => ({ step, setStep }), [step]);
+  return (
+    <StepContext.Provider value={steps}>
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        {...props}
+        onOpenChange={(open, details) => {
+          if (open || !step || details.reason === 'close-press')
+            return onOpenChange?.(open, details);
+          details.cancel();
+          // Esc would reach the page's CloseWatcher as well.
+          if (details.reason === 'escape-key') details.event.preventDefault();
+          step.current();
+        }}
+      />
+    </StepContext.Provider>
+  );
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -46,11 +115,13 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
 }) {
+  const step = useContext(StepContext)?.step;
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-step={step ? '' : undefined}
         className={cn(
           'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,

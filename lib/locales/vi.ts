@@ -985,6 +985,8 @@ export const vi: Messages = {
   'opening.next.ai': 'AI đi tiếp',
   'opening.first.me': 'bạn đi trước',
   'opening.first.ai': 'AI đi trước',
+  'opening.side.red': 'Đỏ',
+  'opening.side.black': 'Đen',
   'opening.play': 'Đi khai cuộc',
   'opening.play.hint': 'Bạn đi cho cả hai bên',
   'opening.play.ply': 'Nước {n}',

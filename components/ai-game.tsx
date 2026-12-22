@@ -1186,6 +1186,10 @@ export default function AiGame({
     setError(null);
     setEngineAttempt((n) => n + 1);
   }
+  function chooseHuman(side: Side) {
+    if (side !== human && nextOpening) setNextOpening(changeSides(nextOpening));
+    setHuman(side);
+  }
   function closeSetup() {
     setPicking(false);
     if (editor.choosing) window.history.back();
@@ -3115,6 +3119,7 @@ export default function AiGame({
             <OpeningPicker
               opening={nextOpening}
               human={human}
+              onHuman={chooseHuman}
               onChange={setNextOpening}
               onDone={() => setPicking(false)}
             />
@@ -3146,11 +3151,7 @@ export default function AiGame({
               <AiSetupFields
                 human={human}
                 level={level}
-                setHuman={(side) => {
-                  if (side !== human && nextOpening)
-                    setNextOpening(changeSides(nextOpening));
-                  setHuman(side);
-                }}
+                setHuman={chooseHuman}
                 setLevel={setLevel}
                 custom={(!!custom && fromCustom) || !!nextOpening?.moves.length}
               >

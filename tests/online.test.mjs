@@ -56,6 +56,13 @@ result=await send(black,'settings',{mode:'xiangqi',clockMinutes:20,undoRule:'ask
 result=await send(red,'ready');ok('再来一局交换先后手',result.status===200&&state.you==='black'&&state.round===2&&state.history.length===0&&state.clockMinutes===20&&!('next'in state));
 viewed=await red.request('GET',id);ok('原红方收到换边状态',viewed.data.you==='black');
 result=await send(red,'name',{name:'更名后的棋友'});ok('称呼修改同步',result.status===200&&state.players.black.name==='更名后的棋友');
+// A page whose first answer was lost asks again with the same request.
+{
+ const [a,b]=[client(),client()];await a.request('GET');await b.request('GET');const ask={action:'create',name:'再问一次',clockMinutes:0,side:'black',undoRule:'ask',off:[82,88],request:'0123456789abcdef'};
+ const twice=await Promise.all([a.request('POST',ask),a.request('POST',ask)]),other=await b.request('POST',ask);
+ ok('同一次建房问两遍得到同一间房，别人用同样的编号是另一间',twice.every(r=>r.status===200&&r.data.you==='black')&&twice[0].data.id===twice[1].data.id&&other.status===200&&other.data.id!==twice[0].data.id);
+ ok('建房编号格式不对时拒绝',(await a.request('POST',{...ask,request:'x'})).status===400);
+}
 // 让子: made with the room, checked by the server, and it follows the player to the other side.
 {
  const host=client(),guest=client();await host.request('GET');await guest.request('GET');const make=(off)=>host.request('POST',{action:'create',name:'红',clockMinutes:0,undoRule:'ask',off});
