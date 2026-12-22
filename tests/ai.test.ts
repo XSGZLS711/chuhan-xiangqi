@@ -74,7 +74,6 @@ import {
 } from '../lib/workshop';
 import { parseFen } from '../lib/position';
 import {
-  HANDICAPS,
   handicapBoard,
   handicapOf,
   handicapProblem,
@@ -230,6 +229,8 @@ void test('A chosen opening can be played from either side', () => {
       assert.equal(undoAiTurn(match), match);
     }
 });
+// Red's left horse, both horses, the left chariot.
+const HANDICAPS = [[82], [82, 88], [81]];
 const own = (off: number[], moves: OpeningPlan['moves'] = []): OpeningPlan => ({
   id: null,
   moves,

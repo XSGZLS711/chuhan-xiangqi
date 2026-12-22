@@ -120,14 +120,6 @@ html:not(:lang(zh)) .opening-chips button {
 .opening-kinds.opening-chips button {
   font-size: 14px;
 }
-.opening-chips.handicap-chips {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-.handicap-chips.opening-chips button {
-  min-height: 36px;
-  font-size: 13px;
-}
 .opening-demo {
   display: grid;
   grid-template-columns: 46% minmax(0, 1fr);
@@ -344,6 +336,9 @@ html:not(:lang(zh)) .step-board {
   border-color: var(--primary);
   color: var(--emphasis);
 }
+.opening-tool[data-on] {
+  background: var(--accent);
+}
 .opening-paste {
   height: 36px;
   padding: 0 10px;
@@ -393,6 +388,13 @@ html:not(:lang(zh)) .step-board {
   border-radius: 10px;
   overflow: hidden;
 }
+/* Beside a title it is as wide as its words. */
+.step-head > .step-switch {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
 .step-switch > div {
   display: flex;
 }
@@ -417,24 +419,6 @@ html:not(:lang(zh)) .step-switch button {
 }
 .step-switch:disabled {
   opacity: 0.6;
-}
-.handicap-foot {
-  flex-wrap: nowrap;
-  align-items: center;
-}
-.handicap-foot output {
-  flex: 1.5;
-  min-width: 0;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--muted-foreground);
-}
-html:not(:lang(zh)) .handicap-foot output {
-  font-size: 13px;
-}
-.handicap-foot output.step-error {
-  font-size: 13px;
-  color: var(--emphasis);
 }
 /* The narrowest phones, in the longer languages above all. */
 @media (max-width: 340px) {

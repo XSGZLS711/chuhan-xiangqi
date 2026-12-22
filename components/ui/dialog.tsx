@@ -67,6 +67,13 @@ function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
         data-slot="dialog"
         {...props}
         onOpenChange={(open, details) => {
+          // The overlay takes every tap outside. One on the root itself came while a page was
+          // opening or closing (`changeStep`), when nothing below can be tapped.
+          if (
+            details.reason === 'outside-press' &&
+            details.event.target === document.documentElement
+          )
+            return details.cancel();
           if (open || !step || details.reason === 'close-press')
             return onOpenChange?.(open, details);
           details.cancel();

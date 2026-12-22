@@ -19,6 +19,7 @@ import { useLocale } from '@/lib/use-locale';
 import { SideStone } from './club-marks';
 import AiLevelPicker from './ai-level-picker';
 import OpeningPicker, { OpeningRow } from './opening-picker';
+import { closeStep, openStep } from './step-motion';
 import { DialogTitle } from './ui/dialog';
 import '@/app/ai-setup.css';
 
@@ -48,7 +49,7 @@ export function LobbyAiSetup({
         human={settings.human}
         onHuman={setHuman}
         onChange={setOpening}
-        onDone={() => setPicking(false)}
+        onDone={() => closeStep('.opening-row', () => setPicking(false))}
       />
     );
   return (
@@ -63,7 +64,7 @@ export function LobbyAiSetup({
         <OpeningRow
           opening={opening}
           human={settings.human}
-          onOpen={() => setPicking(true)}
+          onOpen={(row) => openStep(row, () => setPicking(true))}
         />
       </AiSetupFields>
       <button

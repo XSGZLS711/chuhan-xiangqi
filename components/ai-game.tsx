@@ -40,6 +40,7 @@ import { ratingReviewSelection } from '@/lib/analysis-review';
 import GameSheet from './game-sheet';
 import { AiSetupFields, EngineCredit } from './ai-setup';
 import OpeningPicker, { OpeningRow } from './opening-picker';
+import { closeStep, openStep } from './step-motion';
 import {
   Dialog,
   DialogContent,
@@ -3121,7 +3122,7 @@ export default function AiGame({
               human={human}
               onHuman={chooseHuman}
               onChange={setNextOpening}
-              onDone={() => setPicking(false)}
+              onDone={() => closeStep('.opening-row', () => setPicking(false))}
             />
           ) : (
             <>
@@ -3159,7 +3160,7 @@ export default function AiGame({
                   <OpeningRow
                     opening={nextOpening}
                     human={human}
-                    onOpen={() => setPicking(true)}
+                    onOpen={(row) => openStep(row, () => setPicking(true))}
                   />
                 )}
               </AiSetupFields>

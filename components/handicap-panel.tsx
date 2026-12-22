@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import {
-  givenPieces,
-  HANDICAPS,
   handicapProblem,
   handicapText,
-  sameHandicap,
   turned,
   type Handicap,
 } from '@/lib/handicap';
-import { opposite, initialBoard, type Side } from '@/lib/xiangqi';
+import { initialBoard, type Side } from '@/lib/xiangqi';
 import type { ErrorCode } from '@/lib/errors';
 import { useLocale } from '@/lib/use-locale';
 import ChessBoard from './chess-board';
@@ -82,19 +79,23 @@ export function SideSwitch({
   );
 }
 
-/** 让子: the player's colour, who gives, the usual handicaps at a tap, or any pieces taken off
- * the board. The same page for a game against the AI and for a friend room. */
+/** A tap on the opening gives the piece on `n` away, another puts it back. */
+export function givePiece(off: Handicap, n: number): Handicap {
+  const piece = initialBoard()[n];
+  if (!piece || piece.kind === 'k') return off;
+  return off.includes(n) ? off.filter((other) => other !== n) : [...off, n];
+}
+
+/** 让子 for a friend room, whose rules have no board of their own to do it on. */
 export default function HandicapPanel({
   off,
   human,
-  opponent,
   onChange,
   onHuman,
   onDone,
 }: {
   off: Handicap;
   human: Side;
-  opponent: 'ai' | 'friend';
   onChange: (off: Handicap) => void;
   /** Changes the player's colour; whoever holds `off` turns it, so the same person gives.
    * Left out where the seats are already taken. */
@@ -102,13 +103,6 @@ export default function HandicapPanel({
   onDone: () => void;
 }) {
   const { locale, t } = useLocale();
-  const side = (n: number): Side => (n > 44 ? 'red' : 'black');
-  const [chosen, setChosen] = useState<Side>(() => opposite(human));
-  // Pieces off one side only say who gives; the tab is a choice while none are, or both give.
-  const giver =
-    off.length && off.every((n) => side(n) === side(off[0]))
-      ? side(off[0])
-      : chosen;
   const [board] = useState(initialBoard);
   const problem = handicapProblem(off);
   // Back keeps what was chosen, as 好了 does; a start that cannot be played goes back to the
@@ -120,64 +114,24 @@ export default function HandicapPanel({
   }
   return (
     <div className="setup-step">
-      <StepHead title={t('handicap.title')} onBack={back} />
-      <div className="step-switches">
+      <StepHead title={t('handicap.title')} onBack={back}>
         {onHuman && (
           <SideSwitch
             human={human}
             onHuman={(next) => {
-              // Who gives is a person, not a colour.
-              setChosen(opposite(chosen));
               setOpened(turned(opened));
               onHuman(next);
             }}
           />
         )}
-        <div className="step-switch handicap-giver">
-          <div>
-            {[human, opposite(human)].map((who) => (
-              <button
-                type="button"
-                key={who}
-                aria-pressed={giver === who}
-                onClick={() => {
-                  if (who === giver) return;
-                  setChosen(who);
-                  onChange(turned(off));
-                }}
-              >
-                {t(
-                  who === human
-                    ? 'handicap.tab.me'
-                    : `handicap.tab.${opponent}`,
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="opening-chips handicap-chips">
-        <button
-          type="button"
-          aria-pressed={!off.length}
-          onClick={() => onChange([])}
-        >
-          {t('handicap.none')}
-        </button>
-        {HANDICAPS.map((quick) => {
-          const squares = giver === 'red' ? quick : turned(quick);
-          return (
-            <button
-              type="button"
-              key={quick.join()}
-              aria-pressed={sameHandicap(squares, off)}
-              onClick={() => onChange(squares)}
-            >
-              {t('handicap.give', { pieces: givenPieces(locale, squares) })}
-            </button>
-          );
-        })}
-      </div>
+      </StepHead>
+      <p className="opening-line">
+        <output className={problem ? 'step-error' : undefined}>
+          {problem
+            ? t(`err.${problem}` as `err.${ErrorCode}`)
+            : handicapText(locale, off, human, 'friend') || t('handicap.hint')}
+        </output>
+      </p>
       <div className="step-board">
         <ChessBoard
           board={board}
@@ -185,30 +139,10 @@ export default function HandicapPanel({
           flipped={human === 'black'}
           animate={false}
           animationContext="handicap"
-          onSquare={(n) => {
-            if (!board[n] || board[n].kind === 'k') return;
-            onChange(
-              off.includes(n)
-                ? off.filter((other) => other !== n)
-                : [...off, n],
-            );
-          }}
+          onSquare={(n) => onChange(givePiece(off, n))}
         />
       </div>
-      <div className="step-actions handicap-foot">
-        <output className={problem ? 'step-error' : undefined}>
-          {problem
-            ? t(`err.${problem}` as `err.${ErrorCode}`)
-            : off.length
-              ? [
-                  handicapText(locale, off, human, opponent),
-                  opponent === 'ai' &&
-                    t(`opening.first.${human === 'red' ? 'me' : 'ai'}`),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : t('handicap.hint')}
-        </output>
+      <div className="step-actions">
         <button
           type="button"
           className="primary-button"

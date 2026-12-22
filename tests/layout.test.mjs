@@ -648,6 +648,8 @@ async function oneStepBack(page, open, before) {
   for (const [way, leave] of Object.entries(ways)) {
     if (await stepClose(page).isVisible())
       throw new Error('子页面不应有 ✕，只留左上角的返回');
+    // A tap while the page is still opening is ignored.
+    await finish(page);
     await leave();
     await page
       .locator(before)
@@ -659,6 +661,30 @@ async function oneStepBack(page, open, before) {
     await page.locator('.step-back').waitFor();
   }
 }
+/** A second tap while a page of a dialog is still growing out of the first lands on the root,
+ * not outside the dialog: the page stays open. */
+async function tapTwice(page) {
+  await page.goto('/');
+  await tap(page.locator('.lobby-mode-ai'));
+  const row = page.locator('.opening-row');
+  await row.waitFor();
+  await finish(page);
+  const box = await row.boundingBox();
+  const at = [box.x + 24, box.y + box.height - 4];
+  await page.mouse.click(...at);
+  await page.waitForFunction(
+    () => document.documentElement.dataset.puzzlePage === 'step',
+    null,
+    { polling: 'raf', timeout: 5000 },
+  );
+  await page.mouse.click(...at);
+  await finish(page);
+  if (!(await page.locator('.opening-kinds').isVisible()))
+    throw new Error('连点两下，选开局不应又关掉');
+}
+/** 让子: a tap on a square of the board in the dialog. */
+const giveAway = (page, n) =>
+  page.locator('.step-board .intersection').nth(n).dispatchEvent('click');
 /** A visible height a fraction of a pixel over the compact mark: a later resize event, as a
  * phone sends when a menu opens, must leave the create dialog as it was. */
 async function steadyDialog(page) {
@@ -1639,7 +1665,7 @@ async function session(task, base, rooms, states) {
         async () => {
           await tap(page.locator('.lobby-mode-friend'));
           await tap(page.locator('.handicap-open'));
-          await tap(page.locator('.handicap-chips button').nth(2));
+          for (const n of [1, 7]) await giveAway(page, n);
           await tap(page.locator('.side-switch button').nth(1));
           await check('好友让子', DIALOG);
           await oneStepBack(
@@ -1647,8 +1673,8 @@ async function session(task, base, rooms, states) {
             () => tap(page.locator('.handicap-open[data-set]')),
             '.create-dialog form .side-choice button:nth-child(2).selected',
           );
-          await checkPhone('好友让子', '.handicap-foot .primary-button');
-          await tap(page.locator('.handicap-foot .primary-button'));
+          await checkPhone('好友让子', '.setup-step .primary-button');
+          await tap(page.locator('.setup-step .primary-button'));
         },
         '.friend-dialog',
       );
@@ -1677,8 +1703,8 @@ async function session(task, base, rooms, states) {
     await dialog('下一局规则', async () => {
       await tap(page.locator('.next-terms'));
       await tap(page.locator('.handicap-open'));
-      await tap(page.locator('.handicap-chips button').nth(3));
-      await tap(page.locator('.handicap-foot .primary-button'));
+      await giveAway(page, 0);
+      await tap(page.locator('.setup-step .primary-button'));
     });
     // Both players say a long phrase, before the game and during it, and it must show whole.
     // The room is read over HTTP with the two messages added and its clock held, so neither
@@ -1792,6 +1818,7 @@ async function session(task, base, rooms, states) {
       await step('每日挑战返回与跨日', () => dailyReturn(page));
     if (locale === 'zh' && widths.includes(390) && !signedIn) {
       await step('建房弹窗不跳动', () => steadyDialog(page));
+      await step('子页面连点不误关', () => tapTwice(page));
       await step('建房回应丢失', () => lostAnswer(page));
     }
   } else {
@@ -1817,11 +1844,7 @@ async function session(task, base, rooms, states) {
     if (!signedIn)
       await step('选开局和让子', async () => {
         const chips = (row) => page.locator('.opening-chips').nth(row);
-        const square = (n) =>
-          page
-            .locator('.step-board .intersection')
-            .nth(n)
-            .dispatchEvent('click');
+        const square = (n) => giveAway(page, n);
         await tap(page.locator('.opening-row'));
         await tap(chips(1).locator('button').nth(3));
         await check('选开局', DIALOG);
@@ -1832,8 +1855,10 @@ async function session(task, base, rooms, states) {
         await page.locator('.opening-text').fill('h2e2 zzzz');
         await check('贴棋谱', DIALOG);
         await tap(page.locator('.step-back'));
-        await tap(page.locator('.opening-tool').first());
-        await tap(page.locator('.handicap-chips button').nth(2));
+        // 让子 is done on this same board: the page stays, a tap takes a piece off.
+        const give = page.locator('.opening-tool').first();
+        await tap(give);
+        for (const n of [1, 7]) await square(n);
         // 执黑 turns the board, and the AI still gives, now red's pieces.
         const given = page.locator('.step-board .given-away');
         for (const side of [1, 0]) {
@@ -1843,28 +1868,31 @@ async function session(task, base, rooms, states) {
             .nth(side)
             .and(page.locator('[aria-pressed="true"]'))
             .waitFor();
-          if (
-            (await given.count()) !== 2 ||
-            (await page
-              .locator('.handicap-giver button')
-              .nth(1)
-              .getAttribute('aria-pressed')) !== 'true'
-          )
+          const pieces = await given
+            .locator('.piece')
+            .evaluateAll((all) =>
+              all.map((el) => el.classList.contains('red')),
+            );
+          if (pieces.length !== 2 || pieces.some((red) => red !== (side === 1)))
             throw new Error('换边后让子应跟着人走');
         }
         await check('让子', DIALOG);
         await oneStepBack(
           page,
-          () => tap(page.locator('.opening-tool').first()),
-          '.opening-paste',
+          async () => {
+            await tap(chips(0).locator('button').last());
+            await tap(give);
+          },
+          '.opening-kinds',
         );
         await checkPhone('让子', '.ai-setup');
         for (const n of [31, 58]) await square(n);
-        if (await page.locator('.handicap-foot .primary-button').isEnabled())
+        if (await page.locator('.setup-step .primary-button').isEnabled())
           throw new Error('双方中兵都拿掉，将帅照面，不应能继续');
         await check('让子（将帅照面）', DIALOG);
         for (const n of [31, 58]) await square(n);
-        await tap(page.locator('.handicap-foot .primary-button'));
+        await tap(give);
+        if (await given.count()) throw new Error('让完的子应从棋盘上消失');
         for (const n of [70, 67]) await square(n);
         await tap(page.locator('.opening-tool').last());
         await page.locator('.opening-name').fill('让双马 · 中炮');
