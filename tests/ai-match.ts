@@ -205,6 +205,7 @@ async function play(
 let next = Number(args.from ?? 0);
 const score = { a: 0, b: 0, draw: 0 };
 const results: unknown[] = [];
+// The engines are never told to quit: that ends the process under the other runners.
 async function runner() {
   const ea = await start(A);
   const eb = await start(B);
@@ -226,7 +227,6 @@ async function runner() {
         `A ${score.a} / B ${score.b} / draw ${score.draw}  A scores ${pct.toFixed(1)}%`,
     );
   }
-  for (const e of [ea, eb]) e.send('quit');
 }
 console.log(
   `A = ${JSON.stringify(A)}\nB = ${JSON.stringify(B)}\n${games} games, ${parallel} at a time`,
