@@ -27,6 +27,7 @@ import {
   EditorArt,
 } from './practice-art';
 import MatePractice from './mate-practice';
+import Workshop from './workshop';
 import type { ClubDetail } from './profile-page';
 import '../app/growth.css';
 
@@ -244,6 +245,7 @@ export default function GrowthPanel({
         : null;
   const opening = choices[0]?.[0];
   if (detail === 'mates') return <MatePractice />;
+  if (detail === 'workshop') return <Workshop />;
   if (detail === 'book') {
     if (failed || archiveError || archiveLoading || !results)
       return (
@@ -390,14 +392,18 @@ export default function GrowthPanel({
         </span>
         <ChevronRight size={16} />
       </button>
-      <a className="practice-editor" href="./ai/?edit">
+      <button
+        className="practice-workshop"
+        onClick={() => onDetail('workshop')}
+        data-detail="workshop"
+      >
         <EditorArt />
         <span className="lesson-copy">
-          <strong>{t('lobby.setup')}</strong>
-          <small>{t('practice.setup')}</small>
+          <strong>{t('workshop.title')}</strong>
+          <small>{t('workshop.hint')}</small>
         </span>
         <ChevronRight size={16} />
-      </a>
+      </button>
     </section>
   );
 }

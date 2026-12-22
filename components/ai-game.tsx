@@ -78,6 +78,8 @@ import {
   squareToEngine,
   undoAiTurn,
   type AiLevel,
+  type AiMatch,
+  type AiSetup,
   type EngineInfo,
 } from '@/lib/ai-game';
 import {
@@ -89,6 +91,20 @@ import {
   type Opening,
   type OpeningPlan,
 } from '@/lib/opening-practice';
+import {
+  goalReached,
+  hasGoal,
+  parsePlay,
+  parseWork,
+  planFor,
+  playQuery,
+  workMatch,
+  workSetup,
+  type OwnEndgame,
+  type Work,
+} from '@/lib/workshop';
+import { countWork } from '@/lib/opening-store';
+import { StartWork, useWorkNote } from './work-dialog';
 import { handicapText } from '@/lib/handicap';
 import { errorInfo, errorText, type ErrorInfo } from '@/lib/errors';
 import { playerName, reasonText, sideName } from '@/lib/i18n';
@@ -302,6 +318,7 @@ export default function AiGame({
   };
 }) {
   const goHome = (to: string) => goTo(to);
+  const workNote = useWorkNote();
   const { locale, t, tn, notation } = useLocale();
   const { settings } = useEffectSettings();
   const account = useAccount();
@@ -317,7 +334,29 @@ export default function AiGame({
     null,
   );
   // A direct visit, a puzzle or a shared game still uses its own entry flow.
-  const [launchedOpening] = useState(() => parseOpeningLaunch(search()));
+  // A link to a work of 棋局工坊 opens on what it is; one from there, already chosen, plays.
+  const [launchedWork] = useState(() => {
+    const work = parseWork(search());
+    return work && { work, setup: parsePlay(search(), work) };
+  });
+  const [fromWorkshop] = useState(() => search().get('back') === 'workshop');
+  const [launchedOpening] = useState(() => {
+    if (!launchedWork) return parseOpeningLaunch(search());
+    const { work, setup } = launchedWork;
+    return work.kind === 'opening' && setup
+      ? { ...planFor(work, setup.human), ...setup, gallery: false }
+      : null;
+  });
+  const [offered, setOffered] = useState(
+    launchedWork && !launchedWork.setup ? launchedWork.work : null,
+  );
+  /** The player's own endgame on the table, and whether it has a goal to reach. */
+  const [own, setOwn] = useState<OwnEndgame | null>(
+    launchedWork?.setup && launchedWork.work.kind === 'endgame'
+      ? launchedWork.work
+      : null,
+  );
+  const goal = own && hasGoal(own) ? own : null;
   /** The start of the game on the table when it is not the standard set, and the one the
    * setup dialog has for the next. */
   const [opening, setOpening] = useState<Opening | null>(launchedOpening);
@@ -329,6 +368,7 @@ export default function AiGame({
   const [launch] = useState(
     () =>
       launchedOpening ??
+      launchedWork?.setup ??
       (location.search ? null : parseAiLaunch(location.hash)),
   );
   // A lobby entry already has the library. Include the position in the
@@ -342,9 +382,15 @@ export default function AiGame({
   const [match, setMatch] = useState(() =>
     initialDaily
       ? puzzleMatch(initialDaily.puzzle)
-      : launchedOpening
-        ? createOpeningMatch(launchedOpening, launchedOpening.level)
-        : createAiMatch(launch?.human ?? 'red', launch?.level ?? 'medium'),
+      : launchedWork
+        ? workMatch(
+            launchedWork.work,
+            launchedWork.setup ??
+              workSetup(launchedWork.work, loadAiSetup(trainingStorage())),
+          )
+        : launchedOpening
+          ? createOpeningMatch(launchedOpening, launchedOpening.level)
+          : createAiMatch(launch?.human ?? 'red', launch?.level ?? 'medium'),
   );
   const [running, setStarted] = useState(!!launch || !!initialDaily);
   // 摆棋 (`?edit`, optionally `?edit=<FEN>`) and a shared game (`?fen=…&moves=…`) open
@@ -371,8 +417,10 @@ export default function AiGame({
   const [importCut, setImportCut] = useState<number | null>(null);
   const [linkError, setLinkError] = useState<ErrorInfo | null>(null);
   /** A set-up position the next game may start from, and whether it will. */
-  const [custom, setCustom] = useState<Position | null>(null);
-  const [fromCustom, setFromCustom] = useState(false);
+  const [custom, setCustom] = useState<Position | null>(
+    own && !goal ? own.position : null,
+  );
+  const [fromCustom, setFromCustom] = useState(!!custom);
   const [exporting, setExporting] = useState(false);
   // 残局练习: the puzzle being played (`?endgame=<id>`), and the list when a
   // link can't open it. The lobby shows the map itself (`?endgames`).
@@ -436,7 +484,7 @@ export default function AiGame({
   const [reviewResume, setReviewResume] = useState<ReviewResume | null>(null);
   const assisted = useRef(new Set<number>());
   const [branch, setBranch] = useState<Branch | null>(null);
-  const [analysisOn, setAnalysisOn] = useState(!initialDaily);
+  const [analysisOn, setAnalysisOn] = useState(!initialDaily && !goal);
   const [evaluation, setEvaluation] = useState<AnalysisResult | null>(null);
   /** The engine's view of each position the player was to move in, for the 局势 button
    * and its curve; kept by position, so taking a move back keeps what is still true. */
@@ -649,6 +697,7 @@ export default function AiGame({
     room.turn === match.human &&
     !room.offer &&
     !declined &&
+    !goal &&
     engineState === 'ready';
   // A decided level stays on the board to look at, but takes no move: red's moves are spent
   // and a further one would start the AI again.
@@ -657,7 +706,7 @@ export default function AiGame({
     !setup &&
     (!!branch ||
       (live &&
-        (!launch || engineState === 'ready') &&
+        (!launch || !!launchedWork || engineState === 'ready') &&
         !room.result &&
         room.turn === match.human &&
         (!puzzleState || puzzleState === 'playing')));
@@ -690,6 +739,14 @@ export default function AiGame({
       }),
     [puzzle, daily, mateDrill],
   );
+  const reached = !!goal && live && goalReached(goal, room.result);
+  // Taking back the last moves and winning again is still the same try.
+  const countedRound = useRef<number | null>(null);
+  useEffect(() => {
+    if (!goal || !reached || countedRound.current === room.round) return;
+    countedRound.current = room.round;
+    countWork(trainingStorage(), goal);
+  }, [goal, reached, room.round]);
   const redMoves = room.history.filter((m) => m.side === 'red').length;
   const puzzleVerdict = puzzle
     ? room.result
@@ -858,7 +915,7 @@ export default function AiGame({
   }
   useLayoutEffect(() => {
     if (!launch) return;
-    if (!launchedOpening)
+    if (!location.search)
       window.history.replaceState(null, '', location.pathname);
     // The lobby's AI setup turning into this table (web/club.tsx).
     const tableReady = tableTurn();
@@ -1076,7 +1133,7 @@ export default function AiGame({
           setError(errorInfo(null, 'engine-no-move'));
           return;
         }
-        const offer = aiOffersDraw(match, latest);
+        const offer = !goal && aiOffersDraw(match, latest);
         reply = setTimeout(
           () => {
             if (controller.signal.aborted) return;
@@ -1110,6 +1167,7 @@ export default function AiGame({
     turn,
     aiTurn,
     opening,
+    goal,
     mateDrill,
     puzzle,
     considering,
@@ -1139,6 +1197,67 @@ export default function AiGame({
       editor.play();
       setSessionId(newSessionId());
     }
+    const round = started && !imported ? room.round + 1 : 1;
+    const from = fromCustom && custom ? custom : undefined;
+    const next = !from && nextOpening ? { ...nextOpening, human } : null;
+    if (next) {
+      saveAiSetup(trainingStorage(), { level, human });
+      // Its name stays in the address of a game that leads back to 棋局工坊.
+      window.history.replaceState(
+        null,
+        '',
+        '?' +
+          (fromWorkshop && next.name
+            ? playQuery(
+                { kind: 'opening', side: human, plan: next },
+                { human, level },
+              )
+            : openingQuery(next, level, fromGallery)),
+      );
+      deal(createOpeningMatch(next, level, round), next);
+      return;
+    }
+    const kept = own && from === own.position ? own : null;
+    window.history.replaceState(
+      null,
+      '',
+      kept && fromWorkshop
+        ? '?' + playQuery(kept, { human, level })
+        : location.pathname,
+    );
+    saveAiSetup(trainingStorage(), from ? { level } : { level, human });
+    deal(createAiMatch(human, level, round, from), null, kept);
+  }
+  /** Plays a work a link offered. The address stays, to open it again or send it on. */
+  function startWork(work: Work, setup: AiSetup) {
+    unlockSound();
+    setOffered(null);
+    setHuman(setup.human);
+    setLevel(setup.level);
+    if (work.kind === 'opening') {
+      saveAiSetup(trainingStorage(), setup);
+      const plan = planFor(work, setup.human);
+      setNextOpening(plan);
+      deal(workMatch(work, setup), { ...plan, human: setup.human });
+      return;
+    }
+    if (hasGoal(work)) setAnalysisOn(false);
+    else {
+      saveAiSetup(trainingStorage(), { level: setup.level });
+      setCustom(work.position);
+      setFromCustom(true);
+    }
+    deal(workMatch(work, setup), null, work);
+  }
+  function retryGoal() {
+    if (goal) deal(workMatch(goal, match, room.round + 1), null, goal);
+  }
+  /** Puts a new game on the table. */
+  function deal(
+    next: AiMatch,
+    from: Opening | null,
+    endgame: OwnEndgame | null = null,
+  ) {
     setReviewResume(null);
     assisted.current.clear();
     setRatedPly(null);
@@ -1150,23 +1269,9 @@ export default function AiGame({
     setDaily(null);
     setMateDrill(null);
     setPuzzle(null);
-    const round = started && !imported ? room.round + 1 : 1;
-    const from = fromCustom && custom ? custom : undefined;
-    const next = !from && nextOpening ? { ...nextOpening, human } : null;
-    setOpening(next);
-    if (next) {
-      window.history.replaceState(
-        null,
-        '',
-        '?' + openingQuery(next, level, fromGallery),
-      );
-      saveAiSetup(trainingStorage(), { level, human });
-      setMatch(createOpeningMatch(next, level, round));
-    } else {
-      window.history.replaceState(null, '', location.pathname);
-      saveAiSetup(trainingStorage(), from ? { level } : { level, human });
-      setMatch(createAiMatch(human, level, round, from));
-    }
+    setOpening(from);
+    setOwn(endgame);
+    setMatch(next);
     setStarted(true);
     setSetup(false);
     setReview(null);
@@ -1190,6 +1295,7 @@ export default function AiGame({
     setMateDrill(null);
     setPuzzle(null);
     setOpening(null);
+    setOwn(null);
     setImportCut(played < record.moves.length ? played : null);
     setArchived(null);
     setArchiveId(null);
@@ -1216,7 +1322,7 @@ export default function AiGame({
   // A shared link opens its game; one that cannot be read opens 摆棋 and says why. It is
   // read once, when the page opens.
   useEffect(() => {
-    if (launchedOpening) return;
+    if (launchedOpening || launchedWork) return;
     if (!search().has('fen') && !search().has('moves')) return;
     let active = true;
     void Promise.resolve(location.search)
@@ -1284,6 +1390,7 @@ export default function AiGame({
     }
     setPuzzle(next);
     setOpening(null);
+    setOwn(null);
     setMatch(left?.match ?? puzzleMatch(next));
     setHuman('red');
     setLevel('grandmaster');
@@ -2002,7 +2109,26 @@ export default function AiGame({
             onClick: () => setSheet('record'),
           },
         ]
-      : [hintAction, undoAction, exploreAction];
+      : goal && !branch
+        ? [
+            hintAction,
+            undoAction,
+            {
+              key: 'retry',
+              icon: <RotateCcw size={21} />,
+              label: t('endgames.retry'),
+              onClick: retryGoal,
+              disabled: !room.history.length && !room.result,
+            },
+            {
+              key: 'resign',
+              icon: <Flag size={21} />,
+              label: t('play.resign'),
+              onClick: () => setConfirmResign(true),
+              disabled: !!room.result,
+            },
+          ]
+        : [hintAction, undoAction, exploreAction];
 
   if (levelPending)
     return (
@@ -2045,7 +2171,18 @@ export default function AiGame({
           loadRecord({ start: position, moves: [], style: null })
         }
         onImport={loadRecord}
-        onClose={() => goHome('/?practice')}
+        importFirst={search().has('import')}
+        // The editor's entries in history are over. Back comes to this one, which opens
+        // the position again.
+        onPractise={(position) => {
+          hosted?.hold(false);
+          window.history.replaceState(
+            null,
+            '',
+            `${location.pathname}?${new URLSearchParams({ edit: boardFen(position.board, position.turn).split(' - ')[0] }).toString()}`,
+          );
+        }}
+        onClose={() => goHome('/?practice=workshop')}
       />
     );
   if (archiveId && !archived)
@@ -2097,7 +2234,8 @@ export default function AiGame({
     opening &&
     (opening.id
       ? t(`pattern.${opening.id}`)
-      : t(opening.moves.length ? 'opening.own.title' : 'handicap.game'));
+      : (opening.name ??
+        t(opening.moves.length ? 'opening.own.title' : 'handicap.game')));
   const openingSide = t(
     match.human === 'red' ? 'ai.setup.redPlain' : 'ai.setup.blackPlain',
   );
@@ -2107,6 +2245,16 @@ export default function AiGame({
       handicapText(locale, opening.off, match.human, 'ai') ||
         t(fromGallery ? 'openingPractice.title' : 'lobby.ai'),
       openingSide,
+    ].join(' · ');
+  const ownNote =
+    own &&
+    [
+      workNote(own),
+      reached
+        ? t('workshop.reached')
+        : goal
+          ? levelName(locale, match.level)
+          : openingSide,
     ].join(' · ');
   const replayOpening = fromGallery && opening && (
     <button
@@ -2130,13 +2278,20 @@ export default function AiGame({
         onClick: puzzleMap,
       }
     : editor.draft
-      ? { label: t('lobby.setup'), onClick: () => window.history.back() }
-      : fromGallery
-        ? {
-            label: t('openingPractice.back'),
-            href: `../?practice=gallery&opening=${launchedOpening!.id}`,
-          }
-        : { label: t('ai.back'), href: '../' };
+      ? {
+          label: t(
+            editor.draft.importing ? 'editor.import' : 'workshop.endgame',
+          ),
+          onClick: () => window.history.back(),
+        }
+      : fromWorkshop
+        ? { label: t('workshop.back'), href: '../?practice=workshop' }
+        : fromGallery
+          ? {
+              label: t('openingPractice.back'),
+              href: `../?practice=gallery&opening=${launchedOpening!.id}`,
+            }
+          : { label: t('ai.back'), href: '../' };
   const backToRoom =
     archived?.mode.kind === 'friend' && back === 'room'
       ? archived.id.split(':')[1]
@@ -2257,6 +2412,7 @@ export default function AiGame({
               </button>
             ) : (
               (openingName ??
+              own?.name ??
               t(
                 imported
                   ? room.history.length
@@ -2287,8 +2443,8 @@ export default function AiGame({
                   </span>
                 )}
               </>
-            ) : opening ? (
-              openingNote
+            ) : (openingNote ?? ownNote) ? (
+              (openingNote ?? ownNote)
             ) : imported ? (
               room.history.length ? (
                 tn('ai.imported.banner', room.history.length)
@@ -2332,9 +2488,9 @@ export default function AiGame({
         />
       )}
       <output className="ai-status-line">
-        {openingName && (
+        {(openingName ?? own) && (
           <strong>
-            {openingName} · {openingNote}
+            {openingName ?? own!.name} · {openingNote ?? ownNote}
           </strong>
         )}
         <span>{statusLine}</span>
@@ -2633,26 +2789,38 @@ export default function AiGame({
                   {t('play.undo')}
                 </button>
               )}
-              <button onClick={branch ? backToLive : explore}>
-                <GitBranch size={18} />
-                {branch
-                  ? t(
-                      imported
-                        ? 'ai.backToRecord'
-                        : archived
-                          ? 'ai.backToReview'
-                          : 'play.backToGame',
-                    )
-                  : t('play.explore')}
-              </button>
+              {goal && !branch ? (
+                <button
+                  disabled={!room.history.length && !room.result}
+                  onClick={retryGoal}
+                >
+                  <RotateCcw size={18} />
+                  {t('endgames.retry')}
+                </button>
+              ) : (
+                <button onClick={branch ? backToLive : explore}>
+                  <GitBranch size={18} />
+                  {branch
+                    ? t(
+                        imported
+                          ? 'ai.backToRecord'
+                          : archived
+                            ? 'ai.backToReview'
+                            : 'play.backToGame',
+                      )
+                    : t('play.explore')}
+                </button>
+              )}
               {fixed ? (
                 playFromHere
               ) : (
                 <>
-                  <button disabled={!canDraw} onClick={offerDraw}>
-                    <Handshake size={18} />
-                    {t('play.draw')}
-                  </button>
+                  {!goal && (
+                    <button disabled={!canDraw} onClick={offerDraw}>
+                      <Handshake size={18} />
+                      {t('play.draw')}
+                    </button>
+                  )}
                   <button
                     disabled={!!room.result}
                     onClick={() => setConfirmResign(true)}
@@ -2715,6 +2883,7 @@ export default function AiGame({
           actions={actions}
           more={
             !fixed &&
+            !goal &&
             !puzzle && (
               <>
                 <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
@@ -2841,7 +3010,10 @@ export default function AiGame({
         // Every way out leaves as ✕ does: the board flies home while what follows
         // comes in. A take-back changes the position under it.
         steam={{ onClick: undo, disabled: !canUndo, leave: true }}
-        rematch={{ onClick: () => setSetup(true), leave: true }}
+        rematch={{
+          onClick: goal ? retryGoal : () => setSetup(true),
+          leave: true,
+        }}
         // A finished game's review is the full one, with the engine's analysis. It
         // replaces the table, so the board grows into the review's board instead.
         review={{
@@ -2851,7 +3023,8 @@ export default function AiGame({
         }}
         // ✕ leaves the finished game for the choice of the next one, which opens over
         // the screen as it goes: closing first showed the bare table for a frame or two.
-        onLeave={() => setSetup(true)}
+        // An endgame with a goal has nothing to choose: it stays on the board.
+        onLeave={goal ? undefined : () => setSetup(true)}
         onClose={resultScreen.close}
       />
       {puzzle && puzzleDecided && mateDrill && isMatePuzzle(puzzle) && (
@@ -3021,6 +3194,32 @@ export default function AiGame({
             </>
           )}
         </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!offered}
+        onOpenChange={(open) => {
+          if (!open) goHome('/');
+        }}
+      >
+        {offered && (
+          <DialogContent
+            className="ai-setup work-dialog"
+            showCloseButton={false}
+          >
+            <button
+              className="ai-setup-close"
+              aria-label={t('dialog.close')}
+              onClick={() => goHome('/')}
+            >
+              <X size={20} />
+            </button>
+            <StartWork
+              work={offered}
+              shared
+              onStart={(setup) => startWork(offered, setup)}
+            />
+          </DialogContent>
+        )}
       </Dialog>
       <RecordExport
         open={exporting}

@@ -51,10 +51,28 @@ import {
   OPENINGS_KEY,
   OPENINGS_LIMIT,
   readOpenings,
-  removeOpening,
-  savedPlan,
+  removeWork,
+  countWork,
+  ownsWork,
+  readWorks,
+  renameWork,
   saveOpening,
+  saveWork,
 } from '../lib/opening-store';
+import {
+  cleanName,
+  goalReached,
+  parsePlay,
+  parseWork,
+  planFor,
+  playQuery,
+  workMatch,
+  workQuery,
+  workType,
+  type OwnEndgame,
+  type Work,
+} from '../lib/workshop';
+import { parseFen } from '../lib/position';
 import {
   HANDICAPS,
   handicapBoard,
@@ -64,7 +82,7 @@ import {
   turned,
 } from '../lib/handicap';
 import { archiveGame, parseArchive, replayArchive } from '../lib/archive';
-import { parseRecord } from '../lib/record';
+import { parseRecord, parseRecordLink } from '../lib/record';
 import '../lib/locales/en';
 import { initialBoard, type Board } from '../lib/xiangqi';
 import { BrowserEngine } from '../lib/ai-engine';
@@ -379,9 +397,9 @@ void test('Saved openings keep their giver, and rows of another kind', () => {
   const [cannon, horses] = readOpenings(store);
   assert.deepEqual(cannon.plan, { ...own([], [[70, 67]]), name: '中炮' });
   assert.deepEqual(horses.plan, { ...plan, name: '让双马' });
-  assert.equal(savedPlan(horses, 'red'), horses.plan);
-  assert.deepEqual(savedPlan(horses, 'black').off, HANDICAPS[1]);
-  assert(removeOpening(store, cannon.id));
+  assert.equal(planFor(horses, 'red'), horses.plan);
+  assert.deepEqual(planFor(horses, 'black').off, HANDICAPS[1]);
+  assert(removeWork(store, cannon.id));
   assert.equal(readOpenings(store).length, 1);
   assert(stored!.includes('"puzzle"') && stored!.includes('7'));
   for (let i = 1; i < OPENINGS_LIMIT; i++)
@@ -391,6 +409,116 @@ void test('Saved openings keep their giver, and rows of another kind', () => {
   assert.deepEqual(readOpenings(store), []);
   assert(!saveOpening(null, plan, 'x', 'red'));
   assert.equal(OPENINGS_KEY, 'chuhan-openings-v1');
+});
+const ownEndgame = (goal: OwnEndgame['goal'], fen: string): OwnEndgame => ({
+  kind: 'endgame',
+  name: '巷口那盘',
+  goal,
+  position: parseFen(fen),
+});
+const LONE_CHARIOT = '3k5/9/9/9/7r1/9/9/4B4/4A4/2BAK4';
+void test('棋局工坊 keeps openings, handicaps and endgames in one list', () => {
+  let stored: string | null = JSON.stringify([{ kind: 'later', id: 'x' }]);
+  const store = {
+    getItem: () => stored,
+    setItem: (_: string, value: string) => void (stored = value),
+  };
+  const draw = ownEndgame('draw', LONE_CHARIOT + ' w');
+  const line = own([], [[70, 67]]);
+  const handicap = own(turned(HANDICAPS[1]));
+  assert(saveOpening(store, line, '中炮', 'red', 1));
+  assert(saveOpening(store, handicap, '让双马', 'red', 2));
+  assert(saveWork(store, draw, 3));
+  assert.deepEqual(
+    readWorks(store).map(({ work, done }) => [workType(work), done]),
+    [
+      ['endgame', 0],
+      ['handicap', 0],
+      ['opening', 0],
+    ],
+  );
+  // The AI game's list has the openings alone.
+  assert.equal(readOpenings(store).length, 2);
+  // The same position with another goal is another one; the name does not matter.
+  assert(ownsWork(store, { ...draw, name: '别的名字' }));
+  assert(!ownsWork(store, { ...draw, goal: 'win' }));
+  countWork(store, { ...draw, name: '别的名字' });
+  countWork(store, draw);
+  countWork(store, { ...draw, goal: 'win' });
+  const [saved] = readWorks(store);
+  assert.equal(saved.done, 2);
+  assert(renameWork(store, saved.id, '  士象\n全守单车 '));
+  assert.deepEqual(readWorks(store)[0], {
+    ...saved,
+    work: { ...draw, name: '士象 全守单车' },
+  });
+  // Each kind has its own room in the list.
+  for (let i = 1; i < OPENINGS_LIMIT; i++) assert(saveWork(store, draw));
+  assert(!saveWork(store, draw));
+  assert(saveOpening(store, line, '还能存', 'red'));
+  assert(stored!.includes('"later"'));
+});
+void test('A link to a work carries its name, goal and side, and opens as a plain game elsewhere', () => {
+  const works: Work[] = [
+    ownEndgame('win', LONE_CHARIOT + ' b'),
+    ownEndgame('free', LONE_CHARIOT + ' w'),
+    {
+      kind: 'opening',
+      side: 'black',
+      plan: { ...own([], [[70, 67]]), name: '中炮 & 50%' },
+    },
+    {
+      kind: 'opening',
+      side: 'red',
+      plan: { ...own(turned(HANDICAPS[1])), name: '让双马' },
+    },
+  ];
+  for (const work of works) {
+    const query = new URLSearchParams(workQuery(work));
+    assert.deepEqual(parseWork(query), work);
+    assert.equal(parsePlay(query, work), null);
+    // Pages from before read the position and the moves, and nothing launches by itself.
+    const record = parseRecordLink('?' + query.toString())!;
+    assert.equal(
+      record.moves.length,
+      work.kind === 'opening' ? work.plan.moves.length : 0,
+    );
+    assert.equal(parseOpeningLaunch(query), null);
+    const play = new URLSearchParams(
+      playQuery(work, { human: 'red', level: 'easy' }),
+    );
+    assert.deepEqual(parseWork(play), work);
+    // A goal fixes who plays and against whom.
+    assert.deepEqual(
+      parsePlay(play, work),
+      work === works[0]
+        ? { human: 'black', level: 'grandmaster' }
+        : { human: 'red', level: 'easy' },
+    );
+  }
+  const parse = (query: string) => parseWork(new URLSearchParams(query));
+  const link = workQuery(works[0]);
+  assert.equal(parse(link.replace('share=win', 'share=later')), null);
+  assert.equal(parse(link.replace(/&name=.*/, '')), null);
+  assert.equal(parse(link.replace('3k5', '9')), null);
+  assert.equal(parse('share=opening&name=x&fen=' + LONE_CHARIOT + ' w'), null);
+  assert.equal(parse('share=win&name=x&moves=h2e2'), null);
+  assert.equal(cleanName('\u202e' + '长'.repeat(30)), '长'.repeat(20));
+});
+void test('A goal is reached by the side to move; to hold a draw a win is as good', () => {
+  const win = ownEndgame('win', LONE_CHARIOT + ' w');
+  const draw = { ...win, goal: 'draw' as const };
+  const result = (winner: 'red' | 'black' | 'draw') => ({ winner, reason: '' });
+  assert(goalReached(win, result('red')) && goalReached(draw, result('red')));
+  assert(
+    !goalReached(win, result('draw')) && goalReached(draw, result('draw')),
+  );
+  assert(!goalReached(draw, result('black')) && !goalReached(draw, null));
+  const match = workMatch(draw, { human: 'red', level: 'grandmaster' }, 3);
+  assert.deepEqual(
+    [match.room.turn, match.room.round, match.preset],
+    ['red', 3, undefined],
+  );
 });
 void test('Mates, unknown patterns and links for other game modes do not launch opening practice', () => {
   const parse = (query: string) =>

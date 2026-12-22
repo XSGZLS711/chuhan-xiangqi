@@ -1422,8 +1422,7 @@ async function session(task, base, rooms, states) {
       );
       if (
         (await page.locator('.practice-lessons > *').count()) !== 4 ||
-        (await page.locator('.practice-editor').getAttribute('href')) !==
-          './ai/?edit'
+        (await page.locator('.practice-workshop').count()) !== 1
       )
         throw new Error('练习入口不正确');
       await tap(page.locator('.practice-mates'));
@@ -1961,6 +1960,103 @@ async function session(task, base, rooms, states) {
         await inSheet.waitFor();
         await tap(inSheet);
       });
+      await step('棋局工坊', async () => {
+        const dialog = page.locator('.work-dialog');
+        const save = dialog.locator('.step-actions .primary-button');
+        await page.goto('/?practice=workshop');
+        await page.locator('.workshop-empty').waitFor();
+        await check('棋局工坊（空）');
+        await tap(page.locator('.workshop-make button'));
+        await page.locator('.step-board .chess-board').waitFor();
+        await check('走出开局', '.work-dialog');
+        const points = page.locator('.step-board .intersection');
+        await tap(points.nth(70));
+        await tap(points.nth(67));
+        await tap(save);
+        await dialog.locator('.opening-name').fill('中炮');
+        await tap(save);
+        await dialog.locator('.work-card').waitFor();
+        await check('存好开局', '.work-dialog');
+        await tap(dialog.locator('.work-pair button').last());
+        await dialog.locator('.ai-level').waitFor();
+        await check('练开局', '.work-dialog');
+        await page.keyboard.press('Escape');
+        await page.locator('button.workshop-open').waitFor();
+
+        await page.goto('/ai/?edit');
+        await page.locator('.editor-tools button').last().click();
+        // A chariot each side of black's general: 双车错 in one.
+        const chip = page.locator('.editor-chip').nth(4);
+        const board = page.locator('.editor-board .intersection');
+        await tap(chip);
+        for (const at of [9, 80, 40]) await tap(board.nth(at));
+        await tap(board.nth(85));
+        await tap(board.nth(84));
+        // A second tap takes a piece off.
+        await tap(board.nth(80));
+        await tap(board.nth(80));
+        const placed = page.locator(
+          '.editor-board .pieces-layer .piece-position',
+        );
+        if ((await placed.count()) !== 3)
+          throw new Error('再点一下没有拿掉棋子');
+        await tap(chip);
+        await tap(board.nth(80));
+        await tap(page.locator('.editor-actions .primary-button'));
+        await dialog.locator('.field-input').fill('双车错');
+        await check('保存残局', '.work-dialog');
+        await tap(dialog.locator('.work-form .primary-button'));
+        await dialog.locator('.work-card').waitFor();
+        await check('存好残局', '.work-dialog');
+        await tap(dialog.locator('.work-pair button').last());
+        await page.locator('.ai-room.in-room').waitFor();
+        await check('练残局');
+        const link = new URL(page.url());
+        const table = page.locator('.board-stage .intersection');
+        await page.locator('.ai-room .chess-board').waitFor();
+        await tap(table.nth(80));
+        await tap(table.nth(8));
+        const result = page.locator('.result-screen');
+        await result.waitFor({ timeout: 25_000 });
+        await finish(page);
+        await tap(result.locator('.primary-button'));
+        await result.waitFor({ state: 'detached' });
+        // The same endgame again, its chariot back where it stood.
+        await page
+          .locator('.board-stage .last-to')
+          .waitFor({ state: 'detached' });
+        await tap(table.nth(80));
+        await page.locator('.board-stage .intersection.selected').waitFor();
+        // Back returns to the editor with the position still on it.
+        await page.goBack();
+        await page.locator('.editor-board').waitFor();
+        if ((await placed.count()) !== 4)
+          throw new Error('返回摆残局后棋子没了');
+
+        await page.goto('/?practice=workshop');
+        await page.locator('.workshop-list li').nth(1).waitFor();
+        await check('我的棋局');
+        const done = await page.evaluate(
+          () => JSON.parse(localStorage.getItem('chuhan-openings-v1'))[0].done,
+        );
+        if (done !== 1) throw new Error('赢了没有记一次练成 ' + done);
+
+        // The same position from a friend: what it is first, then the table.
+        link.searchParams.delete('play');
+        link.searchParams.delete('back');
+        link.searchParams.set('share', 'draw');
+        await page.goto(link.href);
+        await dialog.locator('.work-from').waitFor();
+        await check('朋友发来残局', '.work-dialog');
+        await tap(dialog.locator('.secondary-button'));
+        await tap(dialog.locator('.primary-button'));
+        await page.locator('.ai-room.in-room').waitFor();
+        await page.goto('/ai/?share=opening&side=red&moves=h3e3+h10g8&name=x');
+        await dialog.locator('.ai-level').waitFor();
+        await check('朋友发来开局', '.work-dialog');
+        await page.goto('/?practice=workshop');
+        await page.locator('.workshop-list li').nth(2).waitFor();
+      });
       await step('摆棋页', async () => {
         await page.goto('/ai/?edit');
         await page.locator('.editor-shell .chess-board').waitFor();
@@ -1969,7 +2065,7 @@ async function session(task, base, rooms, states) {
           '摆棋页',
           '.editor-bar, .editor-actions, .editor-board .chess-board',
         );
-        await tap(page.locator('.editor-modes button').last());
+        await page.goto('/ai/?edit&import');
         const source = page.locator('#editor-source');
         await source.waitFor();
         await check('导入棋谱');

@@ -670,7 +670,8 @@ for (const locale of LOCALES) {
   assert(markup.includes('class="lobby-daily"'));
   assert(markup.includes('class="club-fire"'));
   assert(!markup.includes(t(locale, 'lobby.explore')));
-  assert(markup.includes('href="./ai/?edit"'));
+  assert(markup.includes('data-detail="workshop"'));
+  assert(markup.includes(t(locale, 'workshop.title')));
   assert(
     markup.includes(t(locale, 'lobby.flip')) &&
       markup.includes(t(locale, 'lobby.hidden')),

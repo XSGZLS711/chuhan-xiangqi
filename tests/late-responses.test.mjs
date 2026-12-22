@@ -58,8 +58,7 @@ async function lateCreation(forward) {
 async function fileOrder() {
   const p = await browser.newPage({ locale: 'zh-CN' });
   try {
-    await p.goto(url.origin + '/ai/?edit');
-    await p.locator('.editor-modes button').last().click();
+    await p.goto(url.origin + '/ai/?edit&import');
     await p.evaluate(() => {
       window.reads = [];
       window.FileReader = class {
