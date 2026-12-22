@@ -258,6 +258,22 @@
   .in-room:not(.ai-room) .player-seat > .player-bar > .avatar-bubble {
     grid-area: name;
   }
+  /* Before the game starts there is no time to keep in sight, and the name's column is only
+     as wide as the name: speech has the whole row, or a two-letter name would cut it
+     (2026-12). */
+  .in-room:not(.ai-room)
+    .player-seat
+    > .player-bar:has(> .before-start)
+    > .avatar-bubble {
+    grid-column: 2 / -1;
+  }
+  .in-room:not(.ai-room)
+    .board-stage
+    + .player-seat
+    > .player-bar:has(> .before-start)
+    > .avatar-bubble {
+    grid-column: 1 / name-end;
+  }
 }
 @media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
   .in-room .player-seat > .player-bar .player-avatar {
