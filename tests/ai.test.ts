@@ -412,10 +412,13 @@ void test('The search counts towards the pause, and a slower search waits no lon
   assert.equal(pauseLeft(1500, 650), 850);
   assert.equal(pauseLeft(1500, 1500), 0);
   assert.equal(pauseLeft(1500, 2400), 0);
-  // 进阶 waits out the rest; 挑战's search can outlast a short pause.
-  assert.equal(pauseLeft(aiMovePause(1, 0), AI_LEVELS.medium.time), 550);
-  assert.equal(pauseLeft(aiMovePause(1, 0), AI_LEVELS.hard.time), 0);
-  assert.equal(pauseLeft(aiMovePause(1, 0.999999), AI_LEVELS.hard.time), 300);
+  // 入门 waits out the rest; a search up to 特级大师's time can outlast a short pause.
+  assert.equal(pauseLeft(aiMovePause(1, 0), AI_LEVELS.easy.time), 950);
+  assert.equal(pauseLeft(aiMovePause(1, 0), AI_LEVELS.grandmaster.time), 0);
+  assert.equal(
+    pauseLeft(aiMovePause(1, 0.999999), AI_LEVELS.grandmaster.time),
+    300,
+  );
 });
 
 void test('Threads leave a core to the page, and the hash follows the device memory', () => {
@@ -610,7 +613,7 @@ void test('The network is switched on for the searches after it arrived that wan
     );
     worker.emit('bestmove b3e3');
     await fourth;
-    // 入门 and 进阶 search on one thread; the next search goes back to the device's.
+    // Every level below 特级大师 searches on one thread; the next search goes back to the device's.
     const device = engineThreads(navigator.hardwareConcurrency);
     assert(worker.commands.includes(`setoption name Threads value ${device}`));
     const fifth = engine.search({ ...options, threads: 1 });
@@ -768,16 +771,24 @@ void test('the weakest levels slip now and then, the others never', () => {
     () =>
       values.shift() ?? 0;
   // A draw at or above the level's slip rate keeps the engine's move.
-  assert.equal(slipMove(room, AI_LEVELS.starter, draws(0.3)), null);
+  assert.equal(slipMove(room, AI_LEVELS.starter, draws(0.85)), null);
   // Below it, the second draw picks among the 44 opening moves.
-  assert.equal(slipMove(room, AI_LEVELS.starter, draws(0.29, 0)), 'a4a5');
+  assert.equal(slipMove(room, AI_LEVELS.starter, draws(0.84, 0)), 'a4a5');
   const last = slipMove(room, AI_LEVELS.starter, draws(0, 0.999));
   assert(last && engineMove(last));
-  assert.equal(slipMove(room, AI_LEVELS.novice, draws(0.12)), null);
+  assert.equal(slipMove(room, AI_LEVELS.novice, draws(0.24)), null);
   for (const level of ['easy', 'medium', 'grandmaster'] as const)
     assert.equal(slipMove(room, AI_LEVELS[level], draws(0, 0)), null);
   // The ladder runs weakest first, the two slipping levels at its foot.
   assert.deepEqual(Object.keys(AI_LEVELS).slice(0, 2), ['starter', 'novice']);
+});
+
+void test('no level searches on past the depth where its skill settles the move', () => {
+  // Below skill 20 the engine picks the move at depth max(skill, 0) + 1: a deeper limit reads
+  // like a stronger level and is not one (easy keeps its old one, as the ladder's fixed foot).
+  for (const [level, { skill, depth }] of Object.entries(AI_LEVELS))
+    if (skill < 20 && level !== 'easy')
+      assert(depth <= Math.max(skill, 0) + 1, level);
 });
 
 void test('lobby launches carry only a valid side and level', () => {
