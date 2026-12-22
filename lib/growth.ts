@@ -74,6 +74,13 @@ export function matingPatterns(games: readonly ArchivedGame[]) {
   return [...counts];
 }
 
+/** The mistake book takes 差, 错 and the missed or allowed mates. A 中 is marked in the review
+ * only: practising it there leaves no mark either. */
+export const inBook = (
+  rating: MoveRating | undefined,
+): rating is Exclude<MoveRating, null | 'inaccuracy'> =>
+  !!rating && rating !== 'inaccuracy';
+
 export type Drill = {
   key: string;
   ply: number;
@@ -162,7 +169,7 @@ export function performanceFor(
       const token = result.before.pv[0];
       const best = token && engineMove(token);
       if (
-        result.rating &&
+        inBook(result.rating) &&
         best &&
         token !== entry.move &&
         legalMove(board, best.from, best.to, entry.side)
