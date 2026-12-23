@@ -558,14 +558,10 @@ export default function AiGame({
     whole.analysis,
     ratedPly ?? 0,
   );
+  // A level, a drill and the daily challenge keep records of their own: 最近对局 is for games.
   const archiveFailed = useAutoArchive(
     room,
-    started &&
-      !archived &&
-      !archiveId &&
-      !imported &&
-      !mateDrill &&
-      daily === null
+    started && !archived && !archiveId && !imported && !puzzle
       ? `ai:${sessionId}:${room.round}`
       : null,
     { kind: 'ai', level: match.level },
@@ -1389,7 +1385,7 @@ export default function AiGame({
     }
     if (left) {
       setHelp({ hint: left.attempt.hint, answer: left.attempt.answer });
-      // The same game in 最近对局, and no sound or stamp for moves played before.
+      // The same try, and no sound or stamp for moves played before.
       setSessionId(left.attempt.game);
       feedbackRef.current = null;
     }

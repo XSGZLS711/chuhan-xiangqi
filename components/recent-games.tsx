@@ -4,24 +4,30 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { archiveLabel, type ArchivedGame } from '@/lib/archive';
 import { gameArchive } from '@/lib/archive-storage';
 import { syncAccountArchive } from '@/lib/archive-sync';
+import { withoutLevels } from '@/lib/endgames';
 import { formatDateTime, localeMeta, reasonText } from '@/lib/i18n';
 import { useLocale } from '@/lib/use-locale';
 
-/** The finished games this browser keeps, merged with the account's when signed in. */
+/** The finished games this browser keeps, merged with the account's when signed in, without
+ * the levels among them. */
 export function useRecentGames(signedIn: boolean) {
   const [local, setLocal] = useState<ArchivedGame[]>([]);
+  const [own, setOwn] = useState<ArchivedGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   // Signed in: this browser's games merged with the account's.
   const [synced, setSynced] = useState<ArchivedGame[] | null>(null);
   const [syncError, setSyncError] = useState(false);
-  const games = (signedIn && synced) || local;
+  const games = (signedIn && synced) || own;
   useEffect(() => {
     let active = true;
     void gameArchive()
       .list()
-      .then((games) => {
-        if (active) setLocal(games);
+      .then(async (games) => {
+        const own = await withoutLevels(games);
+        if (!active) return;
+        setLocal(games);
+        setOwn(own);
       })
       .catch(() => {
         if (active) setError(true);
@@ -36,7 +42,9 @@ export function useRecentGames(signedIn: boolean) {
   useEffect(() => {
     if (!signedIn || loading) return;
     let active = true;
+    // Every game goes to the account, the levels too: they are only left out of the list.
     void syncAccountArchive(local)
+      .then((games) => withoutLevels(games))
       .then((games) => {
         if (!active) return;
         setSynced(games);
