@@ -378,11 +378,37 @@ try {
       assert.equal(contexts.length, opened, `${what}：好的不再换`);
       audio.close();
     };
+    // The first context after a page load may be the silent one: what it says is not taken
+    // for the rule, so a good one after it is tried again once, not three times.
+    const first = new GameAudio();
+    first.unlock();
+    contexts.at(-1)!.baseLatency = 0.02;
+    pass(30_000);
+    first.close();
     const good = new GameAudio();
     good.unlock();
-    const opened = contexts.length;
     pass(30_000);
-    assert.equal(contexts.length, opened, '正常打开的不换');
+    const opened = contexts.length;
+    assert.equal(contexts.at(-2)!.state, 'closed');
+    assert.equal(
+      contexts.at(-3)!.baseLatency,
+      0.02,
+      '第一个不作准：只多试一次',
+    );
+    good.close();
+    good.unlock();
+    pass(30_000);
+    assert.equal(contexts.length, opened + 1);
+    // One a browser holds back until a tap is left for that tap.
+    good.close();
+    good.unlock();
+    contexts.at(-1)!.state = 'suspended';
+    pass(30_000);
+    assert.equal(contexts.length, opened + 2, '等点击的不换');
+    contexts.at(-1)!.state = 'running';
+    good.unlock();
+    pass(30_000);
+    assert.equal(contexts.length, opened + 2, '正常打开的不换');
     good.close();
     heals('时钟不走', () => {});
     heals('静音替身', (c) => {

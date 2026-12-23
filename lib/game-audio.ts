@@ -146,8 +146,10 @@ const WAKE_EVENTS = ['pageshow', 'focus', 'online'];
 const LOOK_MS = 250,
   LOOKS = 10,
   LOOKS_MAX = 80;
-/** The last context that opened as it should, on any screen of the page. */
-let usual: { baseLatency: number; sampleRate: number } | null = null;
+/** The last context that opened as it should, on any screen of the page. `sure` once two in a
+ * row agree: the first after a page load may be the one that did not reach the device. */
+let usual: { baseLatency: number; sampleRate: number; sure: boolean } | null =
+  null;
 const hidden = () =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
@@ -176,6 +178,8 @@ export class GameAudio {
   private listening = false;
   private checking: ReturnType<typeof setTimeout> | null = null;
   private patience = LOOKS;
+  /** Whether this context was found to have opened as it should. */
+  private sound = false;
   /** The context whose device reported an error: it is replaced, never resumed. */
   private failed: AudioContext | null = null;
   private wake = () => this.revive();
@@ -188,19 +192,18 @@ export class GameAudio {
         : (navigator as { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== 'ambient') session.type = 'ambient';
     try {
-      this.start(true);
+      this.start();
     } catch {
       /* Browsers without Web Audio keep the game silent. */
     }
   }
-  /** `tapped`: the player's tap asks for it, so a browser that wants one lets it run. */
-  private start(tapped: boolean) {
+  private start() {
     const c = (this.context ??= this.open());
     if (this.failed !== c) void c.resume().catch(() => {});
     this.load(c);
     // The room is built now, well before the first sound needs it.
     this.output(c);
-    this.check(c, tapped);
+    this.check(c);
   }
   /** A device that refuses for a moment while a context opens leaves that context silent for
    * good: Chrome gives it a silent stand-in, whose clock runs and whose state says `running`,
@@ -209,7 +212,7 @@ export class GameAudio {
    * `error`, a clock that never starts, or a `baseLatency` unlike the last context's (the
    * stand-in has its own) at the same sample rate. Such a context is replaced after a moment;
    * a headset can change the latency too, so if new ones still have it, it is believed. */
-  private check(c: AudioContext, tapped: boolean) {
+  private check(c: AudioContext) {
     if (this.checking !== null) return;
     const from = c.currentTime;
     let looks = 0;
@@ -220,18 +223,21 @@ export class GameAudio {
       if (this.failed !== c) {
         const moving = c.currentTime !== from;
         // Interrupted, or waiting for a tap: `revive` and `unlock` see to those.
-        if (
-          !moving &&
-          c.state !== 'running' &&
-          !(tapped && c.state === 'suspended')
-        )
-          return;
+        if (!moving && c.state !== 'running') return;
+        const { baseLatency, sampleRate } = c;
         const strange =
-          usual?.sampleRate === c.sampleRate &&
-          usual.baseLatency !== c.baseLatency &&
-          this.patience < LOOKS_MAX;
+          !this.sound &&
+          usual?.sampleRate === sampleRate &&
+          usual.baseLatency !== baseLatency &&
+          this.patience < (usual.sure ? LOOKS_MAX : LOOKS * 2);
         if (moving && !strange) {
-          usual = { baseLatency: c.baseLatency, sampleRate: c.sampleRate };
+          if (!this.sound)
+            usual = {
+              baseLatency,
+              sampleRate,
+              sure: usual?.baseLatency === baseLatency,
+            };
+          this.sound = true;
           this.patience = LOOKS;
           return;
         }
@@ -242,7 +248,7 @@ export class GameAudio {
       this.patience = Math.min(this.patience * 2, LOOKS_MAX);
       this.drop();
       try {
-        this.start(false);
+        this.start();
       } catch {}
     };
     const again = () => {
@@ -263,7 +269,7 @@ export class GameAudio {
     c.addEventListener('error', () => {
       if (this.context !== c) return;
       this.failed = c;
-      this.check(c, false);
+      this.check(c);
     });
     if (!this.listening && typeof document !== 'undefined') {
       this.listening = true;
@@ -277,7 +283,7 @@ export class GameAudio {
   private revive() {
     const c = this.context;
     if (!c || c.state === 'running' || c.state === 'closed' || hidden()) return;
-    if (this.failed === c) return this.check(c, false);
+    if (this.failed === c) return this.check(c);
     void c.resume().catch(() => {});
   }
   /** The context, if it can sound now. One that has stopped is asked to run, and this
@@ -410,6 +416,7 @@ export class GameAudio {
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;
     this.failed = null;
+    this.sound = false;
     this.bus = null;
   }
   close(): void {
