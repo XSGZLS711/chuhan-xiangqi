@@ -72,7 +72,7 @@ export const findEndgame = (list: readonly Endgame[], id: string | null) =>
     : (list.find((puzzle) => puzzle.id === levelId(id)) ?? null);
 
 /** The saved games that are not levels, for 最近对局. A finished level was saved there as a game
- * until 2026-12-23. Those stay stored, and are known by their start: a level's id is the hash
+ * until the change of 2026-12-23 was deployed. Those stay stored, and are known by their start: a level's id is the hash
  * of its position, a retired one's too. Any that cannot be told are shown as before. */
 export async function withoutLevels(
   games: ArchivedGame[],
@@ -99,8 +99,12 @@ export async function withoutLevels(
     return games;
   }
 }
-const levelLike = ({ mode, startFen, viewerSide }: ArchivedGame) =>
+/** Later than the last day the site could still have saved a level. From then on a game that
+ * starts like one is the player's own, from 摆棋 or 棋局工坊. */
+const LEVELS_SAVED_BEFORE = '2027-01-01';
+const levelLike = ({ mode, startFen, viewerSide, date }: ArchivedGame) =>
   !!startFen &&
+  date < LEVELS_SAVED_BEFORE &&
   viewerSide === ENDGAME_SIDE &&
   mode.kind === 'ai' &&
   mode.level === 'grandmaster';

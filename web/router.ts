@@ -5,6 +5,7 @@
 
 // Its popstate listener has to come before every screen's.
 import './step-history';
+import { forgetCanonical } from '../lib/canonical';
 import { isHomePath } from '../lib/i18n';
 
 export type Route = 'home' | 'daily' | 'page';
@@ -36,6 +37,7 @@ let serving: Serve | null = null;
 
 /** Changes the address for a screen change, as a new entry or in place. */
 export function moveTo(to: URL, replace = false) {
+  forgetCanonical();
   const path = to.pathname + to.search + to.hash;
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);

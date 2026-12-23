@@ -461,10 +461,14 @@ try {
     await page.locator('.club-dialog .primary-button').last().click();
     await page.waitForURL(/\?room=/);
     const room = new URL(page.url()).pathname;
+    // A browser's share menu may take the canonical address: the room's page has none.
+    const canonical = await page
+      .locator('link[rel="canonical"], meta[property="og:url"]')
+      .count();
     check(
-      '语言网址不改掉存下的语言；从 /vi/ 建的房间，网址仍是 /?room=',
-      room === '/' && !errors.length,
-      `${room} ${errors.join('；')}`,
+      '语言网址不改掉存下的语言；从 /vi/ 建的房间，网址仍是 /?room=，不再指向 /vi/',
+      room === '/' && !canonical && !errors.length,
+      `${room} ${canonical} ${errors.join('；')}`,
     );
     await context.close();
   }
@@ -624,6 +628,39 @@ try {
         differing === 0,
         `${differing} 处不同`,
       );
+    }
+    // The program cannot be had: the lobby must not swallow taps for good.
+    {
+      const { context, page } = await visit({ locale: 'zh-CN' });
+      let blocked = true;
+      await page.route('**/assets/main-*.js', (route) =>
+        blocked ? route.abort() : route.continue(),
+      );
+      await page.goto(base + '/', { waitUntil: 'load' });
+      await page.locator('.lobby-mode-ai').click();
+      const linked = await page
+        .waitForURL('**/ai/', { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      await page.goto(base + '/', { waitUntil: 'load' });
+      blocked = false;
+      await page.locator('.lobby-leisure').click();
+      const reloaded = await page
+        .waitForFunction(
+          () =>
+            'shell' in document.documentElement.dataset &&
+            performance.getEntriesByType('navigation')[0].type === 'reload',
+          null,
+          { timeout: 5000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      check(
+        '程序下载失败时，大厅的链接照常打开，点按钮重新载入',
+        linked && reloaded,
+        JSON.stringify({ linked, reloaded }),
+      );
+      await context.close();
     }
     for (const path of ['/?me', '/vi/?practice']) {
       const { context, page } = await visit({ locale: 'zh-CN' });

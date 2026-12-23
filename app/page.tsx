@@ -691,8 +691,7 @@ export default function Home({
           setOpening(null);
           setReady(true);
           setRoomId(data.id);
-          if (data.leisure) history.pushState(null, '', '/?room=' + data.id);
-          else history.replaceState(null, '', '/?room=' + data.id);
+          moveTo(new URL('/?room=' + data.id, location.href), !data.leisure);
           setModal(null);
         }
       };

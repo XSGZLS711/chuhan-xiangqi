@@ -22,6 +22,7 @@ import {
   type Params,
   type PluralKey,
 } from './i18n';
+import { forgetCanonical } from './canonical';
 import { loadMessages } from './locale-loader';
 import { chooseLocale, chosenLocale, visitLocale } from './visit-locale';
 import type { NotationStyle } from './notation';
@@ -60,12 +61,13 @@ export const useLocale = () => useContext(Context);
  * back to it after switching elsewhere. `/` and the other pages name none and stay. */
 function nameLocale(locale: Locale) {
   const named = localeOfPath(location.pathname);
-  if (named && named !== locale)
-    history.replaceState(
-      history.state,
-      '',
-      homePath(locale) + location.search + location.hash,
-    );
+  if (!named || named === locale) return;
+  forgetCanonical();
+  history.replaceState(
+    history.state,
+    '',
+    homePath(locale) + location.search + location.hash,
+  );
 }
 
 /** Both entry points share one saved choice. `page` picks the title and description. */

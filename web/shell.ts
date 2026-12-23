@@ -22,6 +22,8 @@ declare const TEXTS: Record<
   Locale,
   Record<(typeof DAILY_CARD_KEYS)[number], string>
 >;
+/** The address of the page's own script. */
+declare const PROGRAM: string;
 
 const root = document.getElementById('root')!;
 const locale = document.documentElement.dataset.shell as Locale | undefined;
@@ -49,7 +51,8 @@ function fill(locale: Locale) {
   watchPageHeight();
 }
 
-/** A tap before the program can answer it waits, and the last one is made again then. */
+/** A tap before the program can answer it waits, and the last one is made again then. Should
+ * the program not download, links work as plain links and a button loads the page again. */
 function holdTaps() {
   let tapped: HTMLElement | null = null;
   const hold = (event: MouseEvent) => {
@@ -69,15 +72,27 @@ function holdTaps() {
     event.stopPropagation();
     tapped = target;
   };
+  const release = () => {
+    document.removeEventListener('click', hold, true);
+    window.removeEventListener('error', failed, true);
+    if (tapped?.isConnected) tapped.click();
+  };
+  const failed = (event: Event) => {
+    if (
+      !(event.target instanceof HTMLScriptElement) ||
+      event.target.getAttribute('src') !== PROGRAM
+    )
+      return;
+    document.addEventListener('click', ({ target }) => {
+      if (target instanceof Element && target.closest('button'))
+        location.reload();
+    });
+    release();
+  };
   document.addEventListener('click', hold, true);
-  root.addEventListener(
-    LIVE,
-    () => {
-      document.removeEventListener('click', hold, true);
-      if (tapped?.isConnected) tapped.click();
-    },
-    { once: true },
-  );
+  // A file that fails to load tells its own element only, so listen on the way down.
+  window.addEventListener('error', failed, true);
+  root.addEventListener(LIVE, release, { once: true });
 }
 
 if (locale) {

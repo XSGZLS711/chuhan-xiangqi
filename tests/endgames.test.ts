@@ -96,6 +96,7 @@ for (const set of ENDGAME_SETS)
       id: `${startFen}`,
       mode: { kind: 'ai', level: 'grandmaster' },
       viewerSide: 'red',
+      date: '2026-12-01T08:00:00.000Z',
       ...(startFen ? { startFen } : {}),
       ...more,
     }) as ArchivedGame;
@@ -112,6 +113,8 @@ for (const set of ENDGAME_SETS)
     saved(start(level.fen), { mode: { kind: 'friend' } }),
     saved(start(level.fen), { mode: { kind: 'ai', level: 'easy' } }),
     saved(start(level.fen), { viewerSide: 'black' }),
+    // Set up by the player, since levels stopped being saved.
+    saved(start(level.fen), { date: '2027-01-02T08:00:00.000Z' }),
   ];
   assert.deepEqual(await withoutLevels([...levels, ...games]), games);
   assert.deepEqual(

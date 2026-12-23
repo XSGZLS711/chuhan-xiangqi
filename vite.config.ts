@@ -336,6 +336,7 @@ const lobbyPages: Plugin = {
     // shows, and stay in the head, holding the first frame, where it does not.
     let html = page.source.toString();
     const entry: string[] = [];
+    let program = '';
     const preloads: string[] = [];
     let css = '';
     html = html.replace(
@@ -344,6 +345,7 @@ const lobbyPages: Plugin = {
         const file = bundle[(script ?? style)!.slice(1)];
         if (style && file?.type === 'asset') css += file.source.toString();
         entry.push(tag.trim());
+        if (script) program = script;
         preloads.push(
           script
             ? `<link rel="modulepreload" crossorigin href="${script}">`
@@ -352,7 +354,7 @@ const lobbyPages: Plugin = {
         return '';
       },
     );
-    if (entry.length < 3 || !css)
+    if (!program || !css)
       throw new Error('index.html 里没有找到程序和样式的标签');
     // In the order that a style sheet holds back the script after it.
     entry.sort(
@@ -378,6 +380,7 @@ const lobbyPages: Plugin = {
       TEXTS: Object.fromEntries(
         lobbies.map(({ locale, texts }) => [locale, texts]),
       ),
+      PROGRAM: program,
     });
     const drawn = (
       page: string,
