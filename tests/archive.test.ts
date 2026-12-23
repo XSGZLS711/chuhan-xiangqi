@@ -159,10 +159,14 @@ assert.deepEqual(
   ),
   { won: 1, drawn: 1, lost: 1 },
 );
-// How many moves were set out before play is kept, and must fit the game.
+// How many moves were set out before play is kept, and must fit the game. One more than were
+// made: the player gave up before the computer made the last of them.
+for (const preset of [1, 2, 3]) {
+  const practised = { ...vsStarter, moves: ['h3e3', 'h10g8'], preset };
+  assert.deepEqual(deserializeArchive(serializeArchive(practised)), practised);
+}
 const practised = { ...vsStarter, moves: ['h3e3', 'h10g8'], preset: 2 };
-assert.deepEqual(deserializeArchive(serializeArchive(practised)), practised);
-for (const preset of [0, -1, 1.5, '1', 3])
+for (const preset of [0, -1, 1.5, '1', 4])
   assert.equal(
     deserializeArchive(JSON.stringify({ ...practised, preset })),
     null,
@@ -408,6 +412,55 @@ const agreedThen: ArchivedGame = {
   finalFen: boardFen(playedOn.board, playedOn.turn),
 };
 assert.deepEqual(replayArchive(agreedThen).result, agreedThen.result);
+// Or it went on until the bare position itself had come up three times (one from before the
+// rule, 275 moves long, could not be opened): both generals step out and back, twice.
+const circling = fresh();
+for (const token of bareLine) play(circling, token);
+const outAndBack = (room: Room, side: 'red' | 'black') => {
+  const from = room.board.findIndex((p) => p?.side === side && p.kind === 'k');
+  const to = room.board.findIndex((_, to) =>
+    legalMove(room.board, from, to, side),
+  );
+  assert(to >= 0);
+  return [squareToEngine(from), squareToEngine(to)];
+};
+const first = circling.turn;
+const cycle = [
+  outAndBack(circling, first),
+  outAndBack(circling, opposite(first)),
+];
+const circled = [
+  ...cycle.map(([a, b]) => a + b),
+  ...cycle.map(([a, b]) => b + a),
+];
+for (const token of [...circled, ...circled]) {
+  circling.result = null;
+  play(circling, token);
+}
+const repeatedThen: ArchivedGame = {
+  ...bareGame,
+  moves: [...bareGame.moves, ...circled, ...circled],
+  result: { winner: 'draw', reason: '三次重复局面' },
+  finalFen: boardFen(circling.board, circling.turn),
+};
+assert.deepEqual(replayArchive(repeatedThen).result, repeatedThen.result);
+assert.equal(
+  replayArchive(repeatedThen).history.length,
+  bareLine.length + circled.length * 2,
+);
+// A record that only claims so is still turned away.
+assert.throws(() =>
+  replayArchive({
+    ...repeatedThen,
+    moves: [...bareGame.moves, ...circled],
+  }),
+);
+assert.throws(() =>
+  replayArchive({
+    ...repeatedThen,
+    result: { winner: 'draw', reason: '连续 60 回合未吃子' },
+  }),
+);
 const many = Array.from({ length: 205 }, (_, i) => ({
   ...game,
   id: `game-${i}`,

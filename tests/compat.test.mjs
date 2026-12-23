@@ -11,7 +11,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
 const failures = [];
 let passed = 0;
@@ -197,6 +197,102 @@ try {
       errors.join('；') || `页面只剩 ${text} 个字`,
     );
     check(`老浏览器：${String(name)}，下载了补丁`, polyfills);
+    await context.close();
+  }
+
+  // Android's Back on a page inside a dialog goes back one page of it, as Chrome 126's
+  // CloseWatcher does by itself (web/step-history.ts); the next one leaves the screen, and
+  // the steps between are no change of screen.
+  {
+    const context = await browser.newContext({
+      ...devices['Pixel 5'],
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(oldBrowser);
+    await page.addInitScript(() => delete window.CloseWatcher);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const step = page.locator('.setup-step .step-back');
+    const row = page.locator(DIALOG).locator('.opening-row');
+    const own = page.locator('.opening-kinds button').nth(1);
+    const settled = () =>
+      page
+        .waitForFunction(() => !history.state?.dialogStep, null, {
+          timeout: 3000,
+        })
+        .then(
+          () => true,
+          () => false,
+        );
+    const back = () => page.evaluate(() => history.back());
+    await page.goto(base + '/?practice');
+    await page.locator('.club-nav a, .club-nav button').first().click();
+    await page.locator('.lobby-mode-ai').click();
+    const lobby = page.url();
+    const entries = () => page.evaluate(() => history.length);
+    await row.click();
+    await own.click();
+    await page.locator('.opening-tool').first().waitFor();
+    const deep = await entries();
+    await back();
+    await page.locator('.opening-kinds').waitFor();
+    const one = await page.locator('.opening-tool').count();
+    await back();
+    await row.waitFor();
+    check(
+      '旧安卓：开局的子页按系统返回，一次退一页，弹窗还在',
+      !one && !(await step.count()) && page.url() === lobby,
+      page.url(),
+    );
+    check(
+      '旧安卓：退回弹窗首页后，历史里不留多余的一步',
+      (await settled()) && (await entries()) === deep,
+    );
+    // Closed by its own arrow: the entry goes too, and Back leaves the lobby's tab at once.
+    await row.click();
+    await step.click();
+    await row.waitFor();
+    const gone = await settled();
+    await page.evaluate(() => history.forward());
+    const stays = (await settled()) && (await row.isVisible());
+    check(
+      '旧安卓：点左上角返回后同样不留多余的一步，前进也不换屏',
+      gone && stays,
+    );
+    await back();
+    await page.locator('.club-practice, .profile-practice').waitFor();
+    const closed = await page
+      .locator(DIALOG)
+      .waitFor({ state: 'hidden', timeout: 3000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      '旧安卓：在弹窗首页按返回，照旧退出这一屏',
+      closed && new URL(page.url()).search === '?practice',
+      page.url(),
+    );
+    // On the AI page, where a stray step through history would deal the screen afresh.
+    await page.goto(base + '/ai/');
+    await row.click({ timeout: 30000 });
+    await page
+      .locator('.opening-chips')
+      .nth(1)
+      .locator('button')
+      .last()
+      .click();
+    const chosen = await page.locator('.opening-demo strong').innerText();
+    await back();
+    await row.waitFor();
+    check(
+      '旧安卓：人机页选好开局再按返回，选的还在',
+      (await settled()) && (await row.innerText()).includes(chosen),
+      await row.innerText(),
+    );
+    check('旧安卓：以上都没有页面错误', !errors.length, errors.join('；'));
     await context.close();
   }
 

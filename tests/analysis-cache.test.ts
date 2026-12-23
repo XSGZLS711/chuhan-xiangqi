@@ -8,9 +8,11 @@ import { archiveGame } from '../lib/archive';
 import { GAME_ANALYSIS_PROFILES } from '../lib/analyse-game';
 import { createAiMatch, playAiMove, resignAiMatch } from '../lib/ai-game';
 import {
+  bookRating,
   createGameAnalysis,
   completeMoveAnalysis,
   DEFAULT_ANALYSIS_CONFIG,
+  type GameAnalysis,
   type PositionEvaluation,
 } from '../lib/game-analysis';
 
@@ -134,6 +136,44 @@ assert.equal(ratingOf(older), null);
 const rescaled = restoreAnalysisCache({ ...stored, analysis: older }, game);
 assert.equal(rescaled?.model.config.cpScale, DEFAULT_ANALYSIS_CONFIG.cpScale);
 assert.equal(ratingOf(rescaled), 'inaccuracy', '旧尺度的缓存按新尺度重算');
+// A 中 of then can be a 差 now, but no deeper search confirmed it as one is today: it is marked
+// so, however often it is saved again, and the mistake book leaves it out.
+{
+  const at400 = (cp: number, profile: string = GAME_ANALYSIS_PROFILES.nnue) => {
+    const analysis = {
+      ...completeMoveAnalysis(
+        createGameAnalysis(game.id, game.moves, {
+          ...DEFAULT_ANALYSIS_CONFIG,
+          cpScale: 400,
+        }),
+        1,
+        evaluation(0, ['h3e3']),
+        evaluation(cp, ['a7a6']),
+        evaluation(cp, ['a4a5']),
+      ),
+      profile,
+    };
+    return restoreAnalysisCache({ ...stored!, profile, analysis }, game);
+  };
+  const first = (analysis: GameAnalysis | null) => {
+    const move = analysis?.moves[0];
+    assert(move?.status === 'complete');
+    return move.analysis;
+  };
+  const slip = at400(-120);
+  assert.equal(first(slip).rating, 'mistake');
+  assert.equal(first(slip).unchecked, true);
+  assert.equal(bookRating(first(slip)), null);
+  const again = restoreAnalysisCache({ ...stored, analysis: slip! }, game);
+  assert.deepEqual(again, slip, '再存一次也留着标记');
+  // It was a 差 then as well, and was searched again.
+  assert.equal(first(at400(-200)).unchecked, undefined);
+  assert.equal(bookRating(first(at400(-200))), 'mistake');
+  // The quick analysis never searches deeper, so its ratings are today's as they are.
+  const quickly = at400(-120, GAME_ANALYSIS_PROFILES.quickNnue);
+  assert.equal(first(quickly).unchecked, undefined);
+  assert.equal(bookRating(first(quickly)), 'mistake');
+}
 assert(stored);
 const corrupt = structuredClone(stored);
 if (corrupt.analysis.moves[0].status === 'complete')

@@ -1460,6 +1460,27 @@ function sources(dir: string): string[] {
     return /\.(ts|tsx)$/.test(name) && !name.endsWith('.d.ts') ? [path] : [];
   });
 }
+test('规则弹窗的悔棋说法与建房时的三个选项一致，隐私页删账号的路径与界面一致', () => {
+  for (const locale of LOCALES) {
+    const rule = t(locale, 'rules.2.body');
+    for (const key of ['undo.ask', 'undo.never', 'undo.free'] as const)
+      assert(rule.includes(t(locale, key)), `${locale} 没提到 ${key}`);
+  }
+  const privacy = readFileSync('public/privacy.html', 'utf8').replace(
+    /\s+/g,
+    ' ',
+  );
+  const zh = privacy.slice(privacy.indexOf('<h2>删除账号</h2>'));
+  const english = privacy.slice(privacy.indexOf('Deleting your account'));
+  for (const key of [
+    'profile.title',
+    'club.settings',
+    'account.delete',
+  ] as const) {
+    assert(zh.slice(0, 80).includes(t('zh', key)), key);
+    assert(english.slice(0, 140).includes(t('en', key)), key);
+  }
+});
 const withoutComments = (code: string) =>
   code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 test('components/、app/、lib/、worker/、web/ 里没有写死的中文（词典与白名单除外）', () => {

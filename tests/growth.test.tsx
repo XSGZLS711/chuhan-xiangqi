@@ -15,6 +15,7 @@ import { GAME_ANALYSIS_PROFILES } from '../lib/analyse-game';
 import {
   completeMoveAnalysis,
   createGameAnalysis,
+  inBook,
   type PositionEvaluation,
 } from '../lib/game-analysis';
 import { CLASSICS } from '../lib/classics';
@@ -50,7 +51,6 @@ import {
   recentPerformance,
   playedGames,
   drillKey,
-  inBook,
   nextDrill,
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
@@ -383,6 +383,11 @@ for (const [red, rating, drills] of [
   assert.equal(performance?.drills.length, drills, rating);
   const entry = slip.moves[1];
   assert.equal(entry.status === 'complete' && entry.analysis.rating, rating);
+  // One a deeper search never confirmed (lib/analysis-cache.ts) keeps its rating and its score.
+  if (entry.status === 'complete') entry.analysis.unchecked = true;
+  const unchecked = performanceFor(game, quick, slip);
+  assert.equal(unchecked?.drills.length, 0);
+  assert.equal(unchecked?.score, performance?.score);
 }
 assert(inBook('missed-mate') && inBook('allowed-mate') && !inBook(null));
 assert.deepEqual(

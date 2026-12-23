@@ -3,6 +3,9 @@
 // every other page of /ai/ are screens of one program (web/club.tsx), which
 // serves the navigations below. Without it they load the address as a link.
 
+// Its popstate listener has to come before every screen's.
+import './step-history';
+
 export type Route = 'home' | 'daily' | 'page';
 
 /** Which screen an address of this site shows. */

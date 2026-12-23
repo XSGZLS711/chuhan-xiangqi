@@ -80,7 +80,13 @@ import {
   handicapText,
   turned,
 } from '../lib/handicap';
-import { archiveGame, parseArchive, replayArchive } from '../lib/archive';
+import {
+  aiRecord,
+  archiveGame,
+  fromStandard,
+  parseArchive,
+  replayArchive,
+} from '../lib/archive';
 import { parseRecord, parseRecordLink } from '../lib/record';
 import '../lib/locales/en';
 import { initialBoard, type Board } from '../lib/xiangqi';
@@ -313,7 +319,8 @@ void test('An own opening starts the game it describes, whichever side it is pla
     assert(game.startFen);
     assert.deepEqual(replayArchive(game).board, match.room.board);
   }
-  // Over before the computer made the last move: only what was played counts as set out.
+  // Over before the computer made the last move: still a chosen opening, and no lost game
+  // against this level.
   const early = resignAiMatch(
     createOpeningMatch(openingFor('central-cannon')!, 'easy'),
   );
@@ -324,8 +331,12 @@ void test('An own opening starts the game it describes, whichever side it is pla
     viewerSide: 'black',
   } as const;
   const cut = archiveGame(early.room, { ...options, preset: early.preset });
-  assert.equal(cut.preset, undefined);
-  assert(parseArchive(cut));
+  assert.deepEqual(cut.moves, []);
+  assert.equal(cut.preset, 1);
+  assert(!fromStandard(cut));
+  assert.deepEqual(aiRecord([cut], 'easy'), { won: 0, drawn: 0, lost: 0 });
+  assert.deepEqual(parseArchive(cut), cut);
+  assert.equal(replayArchive(cut).result?.winner, 'red');
   // A handicap alone sets nothing out, and the giver stays the giver on the other side.
   const alone = createOpeningMatch({ ...own(off), human: 'red' }, 'easy');
   assert.equal(alone.preset, undefined);

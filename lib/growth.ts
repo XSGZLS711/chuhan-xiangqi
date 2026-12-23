@@ -11,7 +11,12 @@ import {
 import { REASON } from './tokens';
 import { openingPattern, matePattern, type PatternId } from './patterns';
 import { gameAccuracy } from './review';
-import type { GameAnalysis, MoveAnalysis, MoveRating } from './game-analysis';
+import {
+  bookRating,
+  type GameAnalysis,
+  type MoveAnalysis,
+  type MoveRating,
+} from './game-analysis';
 import type { AnalysisMode } from './analyse-game';
 
 /** Use only games the player actually played from the opening. Set-ups (including
@@ -73,13 +78,6 @@ export function matingPatterns(games: readonly ArchivedGame[]) {
   }
   return [...counts];
 }
-
-/** The mistake book takes 差, 错 and the missed or allowed mates. A 中 is marked in the review
- * only: practising it there leaves no mark either. */
-export const inBook = (
-  rating: MoveRating | undefined,
-): rating is Exclude<MoveRating, null | 'inaccuracy'> =>
-  !!rating && rating !== 'inaccuracy';
 
 export type Drill = {
   key: string;
@@ -169,8 +167,9 @@ export function performanceFor(
     if (entry.side === game.viewerSide) {
       const token = result.before.pv[0];
       const best = token && engineMove(token);
+      const rating = bookRating(result);
       if (
-        inBook(result.rating) &&
+        rating &&
         best &&
         token !== entry.move &&
         legalMove(board, best.from, best.to, entry.side)
@@ -180,7 +179,7 @@ export function performanceFor(
           game,
           before: board,
           ply: entry.ply,
-          rating: result.rating,
+          rating,
         });
       }
     }

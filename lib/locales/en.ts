@@ -571,9 +571,9 @@ export const en: Messages = {
   'rules.1.title': 'Moves and winning',
   'rules.1.body':
     'Chariots slide in straight lines. Horses move in an L and can be blocked by an adjacent piece. Elephants move two points diagonally, cannot be blocked at the midpoint and cannot cross the river. Advisors and Generals stay in the palace. Cannons capture by jumping over exactly one piece. Soldiers step forward and, after crossing the river, sideways, but never back. The two Generals may not face each other on an open file, and you may not leave your own General in check. You lose by checkmate, by having no legal moves, by resigning or by running out of time.',
-  'rules.2.title': 'Unlimited undo',
+  'rules.2.title': 'Takebacks',
   'rules.2.body':
-    'Either player can take back the last move, as often as they like, with no confirmation. Pieces, captures, whose turn it is and the clocks all return to how they were before that move. You can even undo after the game has ended and play on.',
+    'You choose when setting up a friend room: Ask first (the default), Not allowed or Anytime. With Ask first, your opponent agrees and your last move goes back together with their reply. With Anytime, either player can simply take back the last move. Pieces, captures, whose turn it is and the clocks all go back too.',
   'rules.3.title': 'Exploring and review',
   'rules.3.body':
     'Tap the move list to look back at any move, or explore on your own from any position. Exploring is never sent to your opponent, and the real game and its clocks carry on. The record can be exported.',

@@ -44,6 +44,18 @@ export type MoveRating =
   | 'missed-mate'
   | 'allowed-mate'
   | null;
+/** The mistake book takes 差, 错 and the missed or allowed mates. A 中 is marked in the review
+ * only: practising it there leaves no mark either. */
+export const inBook = (
+  rating: MoveRating | undefined,
+): rating is Exclude<MoveRating, null | 'inaccuracy'> =>
+  !!rating && rating !== 'inaccuracy';
+/** What the mistake book files this move under, or null when it does not take it. */
+export const bookRating = ({
+  rating,
+  unchecked,
+}: Pick<MoveAnalysis, 'rating' | 'unchecked'>) =>
+  inBook(rating) && !unchecked ? rating : null;
 /** A rating in the viewer's language: the short badge (中, ?!, ??) or, with `long`, the word. */
 export function ratingLabel(
   locale: Locale,
@@ -69,6 +81,9 @@ export type MoveAnalysis = MoveIdentity & {
   missedMate: boolean;
   allowedMate: boolean;
   rating: MoveRating;
+  /** 差 or worse only on today's scale, in a deep analysis from before it changed: the deeper
+   * search such a move gets now was never made, so the mistake book leaves it out. */
+  unchecked?: true;
 };
 export type MoveAnalysisEntry = MoveIdentity &
   (
