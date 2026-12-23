@@ -2355,7 +2355,7 @@ export default function AiGame({
       className={`app-shell table-view ai-room ${started ? 'in-room' : ''} ${ended ? 'game-ended' : ''}`}
       style={viewport}
       onPointerDown={onInteraction}
-      onPointerUpCapture={launch ? onInteraction : undefined}
+      onPointerUpCapture={onInteraction}
       onKeyDownCapture={onInteraction}
     >
       <header className="site-header">

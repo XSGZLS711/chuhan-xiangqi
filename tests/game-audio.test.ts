@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import {
   feedbackSounds,
   GameAudio,
@@ -33,6 +34,8 @@ class AudioContextStub {
   sampleRate = 48000;
   destination = {};
   resumes = 0;
+  baseLatency = 0.01;
+  onerror: (() => void) | null = null;
   onstatechange: (() => void) | null = null;
   constructor() {
     contexts.push(this);
@@ -40,7 +43,12 @@ class AudioContextStub {
   async resume() {
     this.resumes++;
   }
-  async close() {}
+  async close() {
+    this.state = 'closed';
+  }
+  addEventListener(type: string, heard: () => void) {
+    if (type === 'error') this.onerror = heard;
+  }
   // A fetched recording "decodes" to a buffer that remembers its URL.
   async decodeAudioData(url: string) {
     return {
@@ -336,6 +344,116 @@ try {
       Reflect.deleteProperty(globalThis, key);
   }
   console.log('✓ 音频被系统打断后自己恢复，不用等下一次点击');
+
+  // A context the device refused while it opened stays silent though it says `running`. It is
+  // replaced within the same game, not only when the player leaves the table.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    /** `ms` of the clock running on whichever contexts are open, unless `stuck`. */
+    const pass = (ms: number, stuck?: AudioContextStub) => {
+      for (let i = 0; i < ms; i += 250) {
+        for (const c of contexts)
+          if (c.state === 'running' && c !== stuck) c.currentTime += 0.25;
+        mock.timers.tick(250);
+      }
+    };
+    const heals = (what: string, spoil: (c: AudioContextStub) => void) => {
+      const audio = new GameAudio();
+      audio.unlock();
+      const bad = contexts.at(-1)!;
+      spoil(bad);
+      pass(2250, bad);
+      assert.equal(contexts.at(-1), bad, `${what}：先等一等`);
+      pass(500, bad);
+      const next = contexts.at(-1)!;
+      assert.notEqual(next, bad, `${what}：换新的`);
+      assert.equal(bad.state, 'closed', `${what}：旧的关掉`);
+      sources.length = 0;
+      audio.play('move');
+      assert(sources.length > 0, `${what}：换完就有声音`);
+      const opened = contexts.length;
+      pass(30_000);
+      audio.unlock();
+      pass(30_000);
+      assert.equal(contexts.length, opened, `${what}：好的不再换`);
+      audio.close();
+    };
+    // The first context after a page load may be the silent one: what it says is not taken
+    // for the rule, so a good one after it is tried again once, not three times.
+    const first = new GameAudio();
+    first.unlock();
+    contexts.at(-1)!.baseLatency = 0.02;
+    pass(30_000);
+    first.close();
+    const good = new GameAudio();
+    good.unlock();
+    pass(30_000);
+    const opened = contexts.length;
+    assert.equal(contexts.at(-2)!.state, 'closed');
+    assert.equal(
+      contexts.at(-3)!.baseLatency,
+      0.02,
+      '第一个不作准：只多试一次',
+    );
+    good.close();
+    good.unlock();
+    pass(30_000);
+    assert.equal(contexts.length, opened + 1);
+    // One a browser holds back until a tap is left for that tap.
+    good.close();
+    good.unlock();
+    contexts.at(-1)!.state = 'suspended';
+    pass(30_000);
+    assert.equal(contexts.length, opened + 2, '等点击的不换');
+    contexts.at(-1)!.state = 'running';
+    good.unlock();
+    pass(30_000);
+    assert.equal(contexts.length, opened + 2, '正常打开的不换');
+    good.close();
+    heals('时钟不走', () => {});
+    heals('静音替身', (c) => {
+      c.baseLatency = 0.02;
+      c.currentTime++;
+    });
+    heals('设备报错', (c) => {
+      const asked = c.resumes;
+      c.onerror!();
+      c.state = 'suspended';
+      c.onstatechange!();
+      assert.equal(c.resumes, asked, '报错的不再叫它恢复');
+      c.state = 'running';
+      sources.length = 0;
+    });
+    // A headset changes the latency for good: a few tries, then it is believed.
+    const headset = new GameAudio();
+    headset.unlock();
+    const before = contexts.length;
+    const plug = () => contexts.forEach((c) => (c.baseLatency = 0.03));
+    for (let i = 0; i < 480; i++) {
+      plug();
+      pass(250);
+    }
+    assert.equal(contexts.length - before, 3, '换了耳机：试三次就认');
+    // Safari's latency follows the sample rate, and there a new context waits for a tap.
+    const known = contexts.length;
+    headset.close();
+    headset.unlock();
+    contexts.at(-1)!.sampleRate = 44100;
+    contexts.at(-1)!.baseLatency = 0.04;
+    pass(30_000);
+    assert.equal(contexts.length, known + 1, '采样率也变了：是换了设备，不换');
+    headset.close();
+    // Closing stops the looking.
+    const left = new GameAudio();
+    left.unlock();
+    left.close();
+    const closed = contexts.length;
+    pass(30_000);
+    assert.equal(contexts.length, closed, '离开后不再打开');
+  } finally {
+    mock.timers.reset();
+  }
+  console.log('✓ 打开时设备没接上的音频，几秒内自己换新的');
 
   // The player's music or audiobook keeps playing: the page's audio session mixes, and
   // nothing goes through the system voice, which iOS lets pause other apps.
