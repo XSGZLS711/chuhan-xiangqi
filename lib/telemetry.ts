@@ -1,5 +1,6 @@
 import type { ReportKind } from '../worker/client-error';
-import { loadLocale, localeMeta } from './i18n';
+import { localeMeta } from './i18n';
+import { visitLocale } from './visit-locale';
 
 // Error reports and the page-load count. Both are same-origin POSTs sent without cookies
 // (credentials: 'omit'), so they work on the cross-origin-isolated /ai/ page and carry nothing
@@ -107,15 +108,11 @@ export function startTelemetry(entry: 'home' | 'ai') {
         ? 'room'
         : 'home';
   // Sent before the first render sets <html lang>: the language the page is about to pick.
-  let storage: Storage | null = null;
-  try {
-    storage = window.localStorage;
-  } catch {}
   post('/api/visit', {
     page,
     from: cameFrom(),
     lang: navigator.language,
-    ui: localeMeta(loadLocale(storage, navigator.languages)).htmlLang,
+    ui: localeMeta(visitLocale()).htmlLang,
     touch: matchMedia('(pointer: coarse)').matches,
   });
 }

@@ -92,7 +92,7 @@ export function Trend({ results }: { results: Performance[] }) {
           <a
             className="growth-match"
             key={game.id}
-            href={`./ai/?game=${encodeURIComponent(game.id)}&back=me`}
+            href={`/ai/?game=${encodeURIComponent(game.id)}&back=me`}
           >
             <span>
               {archiveLabel(game, locale).opponent}

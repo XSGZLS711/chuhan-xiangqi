@@ -87,12 +87,12 @@ export default function Workshop() {
           <strong>{t('opening.play')}</strong>
           <small>{t('workshop.opening.note')}</small>
         </button>
-        <a href="./ai/?edit">
+        <a href="/ai/?edit">
           <LayoutGrid size={22} />
           <strong>{t('workshop.endgame')}</strong>
           <small>{t('workshop.endgame.note')}</small>
         </a>
-        <a href="./ai/?edit&import">
+        <a href="/ai/?edit&import">
           <FileInput size={22} />
           <strong>{t('editor.import')}</strong>
           <small>{t('workshop.import.note')}</small>
@@ -146,7 +146,7 @@ export default function Workshop() {
                 // Nothing to choose: the card itself grows into the board.
                 <a
                   className="workshop-open"
-                  href={`./ai/?${playQuery(work, { human: work.position.turn, level: GOAL_LEVEL })}`}
+                  href={`/ai/?${playQuery(work, { human: work.position.turn, level: GOAL_LEVEL })}`}
                 >
                   {inside}
                 </a>

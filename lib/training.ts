@@ -150,6 +150,34 @@ export function streak(days: ReadonlyMap<number, DayResult>, today: number) {
   return n;
 }
 
+export const DAILY_CARD_KEYS = [
+  'growth.daily',
+  'growth.streak',
+  'growth.replay',
+  'club.challenge',
+  'club.days',
+] as const;
+/** What the lobby's daily card says on `day`. The page writes the same into the lobby it
+ * shows before the program arrives (web/shell.ts). */
+export function dailyCard(
+  days: ReadonlyMap<number, DayResult>,
+  day: number,
+  t: (key: (typeof DAILY_CARD_KEYS)[number], params?: { n: number }) => string,
+) {
+  const n = streak(days, day);
+  const solved = days.get(day);
+  return {
+    date: new Date(day * 86400000).getUTCDate(),
+    streak: t('club.days', { n }),
+    complete: !!solved,
+    label: [
+      t('growth.daily'),
+      t('growth.streak', { n }),
+      solved ? t('growth.replay', { n: solved.stars }) : t('club.challenge'),
+    ].join(' · '),
+  };
+}
+
 export function readDrills(store: Store) {
   return new Set(
     read(store, DRILLS).filter(

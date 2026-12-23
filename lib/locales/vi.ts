@@ -5,7 +5,7 @@ export const vi: Messages = {
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Chơi cờ tướng cùng bạn bè',
   'meta.home.description':
-    'Chơi cờ tướng trực tuyến với bạn bè. Đi lại không giới hạn, tự do thử nước và xem lại từng nước. Mở liên kết là vào bàn.',
+    'Chơi cờ tướng miễn phí ngay trên trình duyệt: gửi liên kết mời bạn bè vào bàn, luyện với máy và xem lại từng nước. Không cần đăng ký.',
   'meta.ai.title': 'Chơi với máy · Chuhan Xiangqi',
   'meta.ai.description':
     'Luyện cờ tướng với máy ngay trên trình duyệt, kèm đánh giá thế cờ trực tiếp, nước gợi ý và xem lại ván cờ.',
@@ -567,9 +567,9 @@ export const vi: Messages = {
   'rules.1.title': 'Cách đi quân và thắng thua',
   'rules.1.body':
     'Xe đi thẳng theo hàng dọc hoặc hàng ngang. Mã đi chữ nhật và bị cản nếu có quân đứng ngay cạnh theo hướng đi (cản chân mã). Tượng đi chéo hai ô theo hình chữ điền, bị chặn nếu có quân ở giữa (chặn mắt tượng) và không được qua sông. Sĩ và Tướng chỉ đi trong cung. Pháo ăn quân bằng cách nhảy qua đúng một quân. Tốt đi thẳng, qua sông thì được đi ngang, nhưng không bao giờ được lùi. Hai Tướng không được đối mặt nhau trên một cột trống, và không được để Tướng mình bị chiếu. Bị chiếu bí, hết nước đi, xin thua hoặc hết giờ đều bị xử thua.',
-  'rules.2.title': 'Đi lại không giới hạn',
+  'rules.2.title': 'Đi lại',
   'rules.2.body':
-    'Bên nào cũng có thể rút lại nước vừa đi, bao nhiêu lần cũng được, không cần xác nhận. Quân cờ, quân bị ăn, lượt đi và đồng hồ đều trở lại như trước nước đó. Ván đã kết thúc vẫn có thể đi lại để chơi tiếp.',
+    'Chọn khi tạo phòng với bạn: Cần đồng ý (mặc định), Không cho hoặc Tự do. Khi cần đồng ý, đối thủ chấp nhận thì nước gần nhất của bạn và nước đáp lại đều được rút về. Khi tự do, bên nào cũng có thể rút lại nước vừa đi. Quân cờ, quân bị ăn, lượt đi và đồng hồ đều trở lại như trước.',
   'rules.3.title': 'Thử nước và xem lại',
   'rules.3.body':
     'Chạm vào biên bản để xem lại từng nước, hoặc tự thử nước từ bất kỳ thế cờ nào. Các nước thử không gửi cho đối thủ; ván thật và đồng hồ vẫn chạy bình thường. Biên bản có thể xuất ra để lưu.',

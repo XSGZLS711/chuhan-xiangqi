@@ -2,7 +2,7 @@ import { messagesLoaded, type Locale } from './i18n';
 
 /** Each dictionary but Chinese is its own file, fetched the first time its language is
  * chosen. The pages' heads start that fetch before anything else when the saved or browser
- * language needs it (`localePreload` in vite.config.ts); the service worker keeps every one
+ * language needs it (web/head.ts); the service worker keeps every one
  * of them, so switching works offline. */
 const LOADERS: Record<Exclude<Locale, 'zh'>, () => Promise<unknown>> = {
   en: () => import('./locales/en'),

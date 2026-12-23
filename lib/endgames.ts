@@ -7,6 +7,7 @@ import {
   type EndgameProgress,
   type LikedProgress,
 } from './endgame-progress';
+import type { ArchivedGame } from './archive';
 import { RETIRED } from './endgames-retired';
 import type { PatternId } from './patterns';
 import type { Side } from './xiangqi';
@@ -69,6 +70,56 @@ export const findEndgame = (list: readonly Endgame[], id: string | null) =>
   id === null
     ? null
     : (list.find((puzzle) => puzzle.id === levelId(id)) ?? null);
+
+/** The saved games that are not levels, for 最近对局. A finished level was saved there as a game
+ * until the change of 2026-12-23 was deployed. Those stay stored, and are known by their start: a level's id is the hash
+ * of its position, a retired one's too. When the library cannot be had, all are shown as before. */
+export async function withoutLevels(
+  games: ArchivedGame[],
+  load = loadEndgames,
+): Promise<ArchivedGame[]> {
+  const starts = new Set(
+    games.flatMap((game) => (levelLike(game) ? [game.startFen!] : [])),
+  );
+  if (!starts.size) return games;
+  try {
+    const known = new Set([
+      ...(await load()).map((puzzle) => puzzle.id),
+      ...Object.keys(RETIRED),
+    ]);
+    const levels = new Set<string>();
+    for (const fen of starts) {
+      const hash = await positionHash(fen);
+      if (known.has(`b-${hash}`) || known.has(`c-${hash}`)) levels.add(fen);
+    }
+    return games.filter(
+      (game) => !levelLike(game) || !levels.has(game.startFen!),
+    );
+  } catch {
+    return games;
+  }
+}
+/** Later than the last day the site could still have saved a level. From then on a game that
+ * starts like one is the player's own, from 摆棋 or 棋局工坊. One of those dated earlier cannot
+ * be told from a level, and is left out with them. */
+const LEVELS_SAVED_BEFORE = '2027-01-01';
+const levelLike = ({ mode, startFen, viewerSide, date }: ArchivedGame) =>
+  !!startFen &&
+  date < LEVELS_SAVED_BEFORE &&
+  viewerSide === ENDGAME_SIDE &&
+  mode.kind === 'ai' &&
+  mode.level === 'grandmaster';
+/** The part of a level's id after its set: the pieces and the side to move. */
+async function positionHash(fen: string) {
+  const position = fen.split(' ', 2).join(' ');
+  const digest = await crypto.subtle.digest(
+    'SHA-1',
+    new TextEncoder().encode(position),
+  );
+  return [...new Uint8Array(digest, 0, 3)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
 
 /** Where a puzzle stands: `played` moves of the solver so far, the game's result, and the
  * side to move. Once the solver's moves run out without a win, the defence has the last word
@@ -621,7 +672,7 @@ export type LevelAttempt = {
   moves: [number, number][];
   hint: boolean;
   answer: boolean;
-  /** The game's id in 最近对局, so that a pass saved a second time replaces itself. */
+  /** The try's own id, which its analysis is kept under. */
   game: string;
   /** `trainingSession` as it was: a try is not handed past a sign-out. */
   session: string | null;

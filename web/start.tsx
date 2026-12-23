@@ -1,10 +1,11 @@
 import React from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { whenReady } from './ready';
 import { installInkTouch } from '../lib/ink-touch';
 import Club, { type Screens } from './club';
 import { applyBoardTheme } from '../lib/board-theme';
 import { holdPortrait } from '../lib/orientation';
+import { LIVE } from './shell-live';
 import { watchPageHeight } from './viewport';
 import { startServiceWorker } from '../lib/service-worker';
 import { startTelemetry } from '../lib/telemetry';
@@ -22,12 +23,23 @@ export function start(first: Screens) {
   startTelemetry(first.game ? 'ai' : 'home');
   startServiceWorker();
   holdPortrait();
-  watchPageHeight();
+  // The lobby the page came with, already on screen (web/shell.ts), or an empty root.
+  const { shell } = document.documentElement.dataset;
+  if (!shell) watchPageHeight();
   applyBoardTheme();
 
   installInkTouch();
-  const root = createRoot(document.getElementById('root')!);
+  const root = document.getElementById('root')!;
   // The first render waits for the saved language's dictionary and an old
   // browser's polyfills (web/ready.ts).
-  whenReady(() => root.render(<Club first={first} />));
+  whenReady(() => {
+    if (!shell) return createRoot(root).render(<Club first={first} />);
+    hydrateRoot(
+      root,
+      <Club first={first} onLive={() => root.dispatchEvent(new Event(LIVE))} />,
+      // Should the two not match (its dictionary did not come, midnight passed), React
+      // draws the lobby afresh. The dialogs, not in the page, are always drawn afresh.
+      { onRecoverableError() {} },
+    );
+  });
 }

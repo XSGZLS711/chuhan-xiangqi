@@ -45,9 +45,11 @@ import {
   starTotals,
   applyProgress,
   localProgress,
+  withoutLevels,
   type Endgame,
   type Stars,
 } from '../lib/endgames';
+import type { ArchivedGame } from '../lib/archive';
 import { matePattern } from '../lib/patterns';
 import { boardFen, parseFen } from '../lib/position';
 import { REASON } from '../lib/tokens';
@@ -85,6 +87,48 @@ for (const set of ENDGAME_SETS)
     ENDGAMES.some((puzzle) => puzzle.set === set),
     set,
   );
+// Levels used to be saved in 最近对局. Each is told from a game by its start, a retired one's
+// included; a position of the player's own against the same AI, a drawn-up opening and a game
+// between friends stay, and so does everything when the library cannot be had.
+{
+  const saved = (startFen?: string, more: Partial<ArchivedGame> = {}) =>
+    ({
+      id: `${startFen}`,
+      mode: { kind: 'ai', level: 'grandmaster' },
+      viewerSide: 'red',
+      date: '2026-12-01T08:00:00.000Z',
+      ...(startFen ? { startFen } : {}),
+      ...more,
+    }) as ArchivedGame;
+  const start = (fen: string) => {
+    const { board, turn } = parseFen(fen);
+    return boardFen(board, turn);
+  };
+  const levels = ENDGAMES.map(({ fen }) => saved(start(fen)));
+  levels.push(saved(start('4k4/9/9/9/9/9/9/R8/4C4/3K5 w')));
+  const [level] = ENDGAMES;
+  const games = [
+    saved(),
+    saved(start('4k4/9/9/9/9/9/9/R8/3C5/3K5 w')),
+    saved(start(level.fen), { mode: { kind: 'friend' } }),
+    saved(start(level.fen), { mode: { kind: 'ai', level: 'easy' } }),
+    saved(start(level.fen), { viewerSide: 'black' }),
+    // Set up by the player, since levels stopped being saved.
+    saved(start(level.fen), { date: '2027-01-02T08:00:00.000Z' }),
+  ];
+  assert.deepEqual(await withoutLevels([...levels, ...games]), games);
+  assert.deepEqual(
+    await withoutLevels([levels[0], games[0]], () =>
+      Promise.reject(new Error('offline')),
+    ),
+    [levels[0], games[0]],
+  );
+  // Without a likely one, the library is not even asked for.
+  assert.deepEqual(
+    await withoutLevels(games.slice(0, 1), () => assert.fail()),
+    games.slice(0, 1),
+  );
+}
 // Every level shows its name on the map, so no two in a part share one (2026-12-05: the basic
 // set's numbers renumbered in order, the classic set's repeated titles numbered).
 for (const set of ENDGAME_SETS) {

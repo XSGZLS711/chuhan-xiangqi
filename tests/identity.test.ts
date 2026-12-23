@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { identity, validateRequestOrigin } from '../worker/identity';
 import { ApiError, invitationUrl } from '../lib/client-api';
+import { LOCALES, homePath } from '../lib/i18n';
 import { createRoom, type Transport } from '../lib/room-sync';
 
 let checks = 0;
@@ -67,22 +68,33 @@ await test('格式不对的 Cookie 被忽略并重新发放，不会成为他人
   assert(forged.cookie.length > 0, '旧的请求头凭证不再被接受');
 });
 await test('邀请链接指向站点根路径并保留房间号', () => {
-  assert.equal(invitationUrl(site, '/', 'abc'), site + '/?room=abc');
-  assert.equal(invitationUrl(site, '/ai/', 'abc'), site + '/ai/?room=abc');
+  assert.equal(invitationUrl(site, 'abc'), site + '/?room=abc');
 });
 await test('页面的联机请求只经过统一的同源客户端', () => {
   const source = readFileSync('app/page.tsx', 'utf8');
   assert(!/\bfetch\('/.test(source));
-  assert(!source.includes('href="/"'));
-  assert(
-    /invitationUrl\(\s*location\.origin\s*,\s*location\.pathname\s*,\s*room\.id\s*\)/.test(
-      source,
-    ),
-  );
+  assert(source.includes('invitationUrl(location.origin, room.id)'));
+});
+await test('大厅里的链接写全路径：在 /vi/ 这样的语言网址上，./ai/ 会变成 /vi/ai/', () => {
+  for (const dir of ['app', 'components'])
+    for (const name of readdirSync(dir)) {
+      if (!/\.tsx?$/.test(name)) continue;
+      const source = readFileSync(`${dir}/${name}`, 'utf8');
+      const [relative] =
+        /["'`](\.\/(ai\/|\?|["'`])|\.\.\/(\?|["'`])).*/.exec(
+          source.replace("useState('./')", ''),
+        ) ?? [];
+      assert(!relative, `${dir}/${name}: ${relative}`);
+    }
 });
 await test('AI 页及引擎文件下发隔离响应头', () => {
   const headers = readFileSync('public/_headers', 'utf8');
-  for (const path of ['/ai', '/ai/*']) {
+  for (const path of [
+    '/',
+    ...LOCALES.map(homePath).map((p) => p + '*'),
+    '/ai',
+    '/ai/*',
+  ]) {
     const block = headers
       .split(/\n(?=\S)/)
       .find((b) => b.startsWith(path + '\n'));

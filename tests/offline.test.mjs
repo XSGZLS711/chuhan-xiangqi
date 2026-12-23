@@ -292,6 +292,17 @@ try {
     );
   }
 
+  const buildOf = async (path) =>
+    (await (await fetch(base + path)).text()).match(
+      /<meta name="chuhan-build" content="(\w+)">/,
+    )?.[1];
+  const builds = await Promise.all(['/', ...BUILD.homes].map(buildOf));
+  check(
+    '各语言的大厅网址和 / 同一个版本名（都由存下的 / 回答）',
+    builds.length === 4 && builds.every((name) => name === BUILD.pages['/']),
+    builds.join(' '),
+  );
+
   // ── Each page downloads only the dictionary it shows (lib/locale-loader.ts) ──
   for (const [locale, saved, expected] of [
     ['zh-CN', null, 'zh'],
@@ -518,6 +529,19 @@ try {
       ),
     );
   }
+  // The language addresses open from the saved copy of `/`.
+  for (const [path, lang] of [
+    ['/vi/', 'vi'],
+    ['/zh/', 'zh-CN'],
+  ]) {
+    await page.goto(base + path);
+    await page.locator('.lobby-welcome').waitFor();
+    const shown = await page.evaluate(
+      () => `${location.pathname} ${document.documentElement.lang}`,
+    );
+    check(`断网后能打开 ${path}`, shown === `${path} ${lang}`, shown);
+  }
+  await page.goto(base + '/');
   await page.locator('.lobby-endgames-map').click();
   await page.locator('.endgame-node.current').waitFor();
   await page.locator('.map-continue button').click();

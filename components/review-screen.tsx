@@ -33,10 +33,10 @@ import ChessBoard, {
 import { SideStone } from './club-marks';
 import { EvalChart } from '@/components/eval-chart';
 import { archiveLabel, fromStandard, type ArchivedGame } from '@/lib/archive';
-import { drillKey, inBook, nextDrill, priorities } from '@/lib/growth';
+import { drillKey, nextDrill, priorities } from '@/lib/growth';
 import { readDrills, rememberDrill, trainingStorage } from '@/lib/training';
 import { useBookQueue } from '@/lib/use-book-queue';
-import { ratingLabel } from '@/lib/game-analysis';
+import { bookRating, ratingLabel } from '@/lib/game-analysis';
 import { errorText } from '@/lib/errors';
 import { playerName, sideName } from '@/lib/i18n';
 import type { useGameAnalysis } from '@/lib/use-game-analysis';
@@ -383,10 +383,11 @@ export default function ReviewScreen({
       if (
         correct &&
         answer &&
+        drill.result &&
         fromStandard(game) &&
         game.viewerSide === side &&
-        inBook(drill.result?.rating) &&
-        answer !== drill.result?.move
+        bookRating(drill.result) &&
+        answer !== drill.result.move
       ) {
         if (practice.hint || assisted.current.has(practice.ply)) {
           setRecorded('growth.assisted');

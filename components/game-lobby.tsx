@@ -17,7 +17,12 @@ import {
   type Endgame,
 } from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
-import { streak, trainingDays, trainingStorage } from '@/lib/training';
+import {
+  dailyCard,
+  streak,
+  trainingDays,
+  trainingStorage,
+} from '@/lib/training';
 import { lobbyHour, lobbyMood } from '@/lib/lobby-life';
 import { gameArchive } from '@/lib/archive-storage';
 import type { ArchivedGame } from '@/lib/archive';
@@ -258,11 +263,10 @@ export function Challenge({
   onDaily?: () => void;
 }) {
   const { t } = useLocale();
-  const n = streak(days, day);
-  const solved = days.get(day);
+  const card = dailyCard(days, day, t);
   return (
     <a
-      href="./ai/?daily"
+      href="/ai/?daily"
       className="lobby-daily"
       onClick={(event) => {
         if (
@@ -277,20 +281,16 @@ export function Challenge({
         event.preventDefault();
         onDaily();
       }}
-      data-complete={solved ? '' : undefined}
-      aria-label={[
-        t('growth.daily'),
-        t('growth.streak', { n }),
-        solved ? t('growth.replay', { n: solved.stars }) : t('club.challenge'),
-      ].join(' · ')}
+      data-complete={card.complete ? '' : undefined}
+      aria-label={card.label}
     >
       <span className="club-calendar" aria-hidden="true">
-        <b>{new Date(day * 86400000).getUTCDate()}</b>
+        <b>{card.date}</b>
       </span>
       <strong>{t('growth.daily')}</strong>
       <span className="club-fire">
         <Spark />
-        {t('club.days', { n })}
+        {card.streak}
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </a>
@@ -350,7 +350,7 @@ export function LobbyMap({
   if (!ui)
     return (
       <main className="app-shell map-loading">
-        <a className="text-button game-top-back" href="../" onClick={back}>
+        <a className="text-button game-top-back" href="/" onClick={back}>
           {t('ai.back')}
         </a>
         <output>
@@ -478,7 +478,7 @@ export default function GameLobby({
         </button>
         <a
           className="lobby-mode lobby-mode-ai"
-          href="./ai/"
+          href="/ai/"
           aria-label={t('lobby.ai')}
           aria-haspopup="dialog"
           aria-expanded={openCard === 'ai'}
@@ -492,7 +492,7 @@ export default function GameLobby({
           <Mountains />
           <a
             className="lobby-endgames-map"
-            href="./ai/?endgames"
+            href="/ai/?endgames"
             onClick={(event) => followHere(event, onMap)}
           >
             <strong>{t('lobby.endgames')}</strong>
@@ -515,7 +515,7 @@ export default function GameLobby({
                 )
                   showDeparture(event.currentTarget);
               }}
-              href={`./ai/?endgame=${encodeURIComponent(level.id)}`}
+              href={`/ai/?endgame=${encodeURIComponent(level.id)}`}
               aria-label={`${t('lobby.endgames.go')} · ${t('endgames.levelShort', place)} ${title(level)}`}
             >
               {t('lobby.endgames.go')}

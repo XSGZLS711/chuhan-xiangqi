@@ -15,6 +15,7 @@ import {
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 
 import { cn } from '@/lib/utils';
+import { holdBack } from '@/web/step-history';
 import { Button } from '@/components/ui/button';
 import { XIcon } from 'lucide-react';
 
@@ -41,9 +42,9 @@ export function useDialogStep(back: () => void) {
     return () => setStep?.((step) => (step === latest ? null : step));
   }, [setStep]);
   useEffect(() => {
-    // Chrome 126 on. Elsewhere Back stays a step through the browser's history.
+    // Chrome 126 on. Before it, Back is a step through the browser's history.
     const { CloseWatcher } = window as { CloseWatcher?: new () => Watcher };
-    if (!CloseWatcher) return;
+    if (!CloseWatcher) return holdBack(() => latest.current());
     let watcher: Watcher;
     const watch = () => {
       watcher = new CloseWatcher();

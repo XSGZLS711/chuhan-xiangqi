@@ -35,7 +35,7 @@ export default function AccountMenu({
   };
   return (
     <a
-      href="./?me"
+      href="/?me"
       className={`text-button account-button ${user ? 'signed-in' : ''}`}
       aria-label={name ? t('account.label', { name }) : t('profile.title')}
       title={name || t('profile.title')}

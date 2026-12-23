@@ -1,9 +1,18 @@
-# The lobby can run the daily board in place. Both entry documents and
-# the engine files need isolation for SharedArrayBuffer.
+# The lobby can run the daily board in place. Both entry documents (the lobby's
+# in each language too) and the engine files need isolation for SharedArrayBuffer.
 /
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
 /index.html
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+/zh/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+/en/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+/vi/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
 /ai

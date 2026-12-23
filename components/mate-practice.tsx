@@ -122,7 +122,7 @@ export default function MatePractice() {
         (span ? '&band=' + span : ''),
     );
   }
-  const href = (puzzle: MatePuzzle) => './ai/?' + mateQuery(puzzle, band);
+  const href = (puzzle: MatePuzzle) => '/ai/?' + mateQuery(puzzle, band);
   return (
     <section className="mate-practice">
       <fieldset
