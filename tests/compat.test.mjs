@@ -11,7 +11,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
 const failures = [];
 let passed = 0;
@@ -200,6 +200,102 @@ try {
     await context.close();
   }
 
+  // Android's Back on a page inside a dialog goes back one page of it, as Chrome 126's
+  // CloseWatcher does by itself (web/step-history.ts); the next one leaves the screen, and
+  // the steps between are no change of screen.
+  {
+    const context = await browser.newContext({
+      ...devices['Pixel 5'],
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(oldBrowser);
+    await page.addInitScript(() => delete window.CloseWatcher);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const step = page.locator('.setup-step .step-back');
+    const row = page.locator(DIALOG).locator('.opening-row');
+    const own = page.locator('.opening-kinds button').nth(1);
+    const settled = () =>
+      page
+        .waitForFunction(() => !history.state?.dialogStep, null, {
+          timeout: 3000,
+        })
+        .then(
+          () => true,
+          () => false,
+        );
+    const back = () => page.evaluate(() => history.back());
+    await page.goto(base + '/?practice');
+    await page.locator('.club-nav a, .club-nav button').first().click();
+    await page.locator('.lobby-mode-ai').click();
+    const lobby = page.url();
+    const entries = () => page.evaluate(() => history.length);
+    await row.click();
+    await own.click();
+    await page.locator('.opening-tool').first().waitFor();
+    const deep = await entries();
+    await back();
+    await page.locator('.opening-kinds').waitFor();
+    const one = await page.locator('.opening-tool').count();
+    await back();
+    await row.waitFor();
+    check(
+      '旧安卓：开局的子页按系统返回，一次退一页，弹窗还在',
+      !one && !(await step.count()) && page.url() === lobby,
+      page.url(),
+    );
+    check(
+      '旧安卓：退回弹窗首页后，历史里不留多余的一步',
+      (await settled()) && (await entries()) === deep,
+    );
+    // Closed by its own arrow: the entry goes too, and Back leaves the lobby's tab at once.
+    await row.click();
+    await step.click();
+    await row.waitFor();
+    const gone = await settled();
+    await page.evaluate(() => history.forward());
+    const stays = (await settled()) && (await row.isVisible());
+    check(
+      '旧安卓：点左上角返回后同样不留多余的一步，前进也不换屏',
+      gone && stays,
+    );
+    await back();
+    await page.locator('.club-practice, .profile-practice').waitFor();
+    const closed = await page
+      .locator(DIALOG)
+      .waitFor({ state: 'hidden', timeout: 3000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      '旧安卓：在弹窗首页按返回，照旧退出这一屏',
+      closed && new URL(page.url()).search === '?practice',
+      page.url(),
+    );
+    // On the AI page, where a stray step through history would deal the screen afresh.
+    await page.goto(base + '/ai/');
+    await row.click({ timeout: 30000 });
+    await page
+      .locator('.opening-chips')
+      .nth(1)
+      .locator('button')
+      .last()
+      .click();
+    const chosen = await page.locator('.opening-demo strong').innerText();
+    await back();
+    await row.waitFor();
+    check(
+      '旧安卓：人机页选好开局再按返回，选的还在',
+      (await settled()) && (await row.innerText()).includes(chosen),
+      await row.innerText(),
+    );
+    check('旧安卓：以上都没有页面错误', !errors.length, errors.join('；'));
+    await context.close();
+  }
+
   // An old browser in English waits for its polyfills and its dictionary together
   // (web/ready.ts); a current one downloads no polyfills.
   for (const old of [true, false]) {
@@ -284,6 +380,295 @@ try {
       `失败请求 ${failed} 次，载入 ${loads} 次，${errors.join('；') || '无报错'}`,
     );
     await context.close();
+  }
+
+  // Each language's address of the lobby (web/home-pages.ts): the server already names the
+  // page in that language, the address outweighs the saved choice, and it follows a switch.
+  {
+    const served = {};
+    for (const [path, lang] of [
+      ['/zh/', 'zh-CN'],
+      ['/en/', 'en'],
+      ['/vi/', 'vi'],
+    ]) {
+      const html = await (await fetch(base + path)).text();
+      served[path] = html.match(/<title>([^<]*)</)?.[1];
+      check(
+        `${path} 发来的网页写明语言、规范网址和其他语言的网址`,
+        html.includes(`<html lang="${lang}">`) &&
+          html.includes(
+            `<link rel="canonical" href="https://chuhanxiangqi.com${path}" />`,
+          ) &&
+          ['/zh/', '/en/', '/vi/', '/'].every((other) =>
+            html.includes(`href="https://chuhanxiangqi.com${other}"`),
+          ),
+        html.slice(0, 200),
+      );
+    }
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const shows = (lang) =>
+      page.waitForFunction(
+        (lang) =>
+          document.documentElement.lang === lang &&
+          !!document.querySelector('.lobby-mode-friend'),
+        lang,
+      );
+    const path = () => page.evaluate(() => location.pathname + location.search);
+    await page.goto(base + '/vi/');
+    await shows('vi');
+    await page.evaluate(() => (window.sameDocument = true));
+    const title = await page.title();
+    await page.locator('.lobby-growth').click();
+    await page.locator('.practice-book').waitFor();
+    const tab = await path();
+    await page.locator('.club-start').click();
+    await page.locator('.locale-menu summary').click();
+    await page
+      .locator('.locale-panel')
+      .getByRole('button', { name: 'English' })
+      .click();
+    await shows('en');
+    const switched = await path();
+    await page.locator('.lobby-daily').click();
+    await page.locator('.daily-head').waitFor();
+    await page.locator('.game-top-back').first().click();
+    await page.locator('.lobby-mode-friend').waitFor();
+    const back = await path();
+    const same = await page.evaluate(() => window.sameDocument === true);
+    check(
+      '/vi/ 显示越南语；换标签、换语言、进出每日题都不重载，网址跟着语言走',
+      title === served['/vi/'] &&
+        tab === '/vi/?practice' &&
+        switched === '/en/' &&
+        back === '/en/' &&
+        same,
+      JSON.stringify({ title, tab, switched, back, same }),
+    );
+    await page.goto(base + '/zh/');
+    await shows('zh-CN');
+    await page.goto(base + '/');
+    await shows('en');
+    await page.goto(base + '/vi/');
+    await shows('vi');
+    await page.locator('.lobby-mode-friend').click();
+    await page.locator('.club-dialog .primary-button').last().click();
+    await page.waitForURL(/\?room=/);
+    const room = new URL(page.url()).pathname;
+    // A browser's share menu may take the canonical address: the room's page has none.
+    const canonical = await page
+      .locator('link[rel="canonical"], meta[property="og:url"]')
+      .count();
+    check(
+      '语言网址不改掉存下的语言；从 /vi/ 建的房间，网址仍是 /?room=，不再指向 /vi/',
+      room === '/' && !canonical && !errors.length,
+      `${room} ${canonical} ${errors.join('；')}`,
+    );
+    await context.close();
+  }
+
+  // The lobby in the page (web/shell.ts): there before the program, in the visitor's language
+  // and with their streak, styled as the program styles it, and then taken over as it is.
+  {
+    const visit = async ({ locale, size = VIEWPORT, hour = 9, days = 0 }) => {
+      const context = await browser.newContext({
+        viewport: size,
+        locale,
+        timezoneId: 'UTC',
+        serviceWorkers: 'block',
+      });
+      await context.addInitScript(
+        ([hour, days]) => {
+          const RealDate = Date;
+          const at = RealDate.UTC(2026, 11, 23, hour);
+          window.Date = class extends RealDate {
+            constructor(...given) {
+              super(...(given.length ? given : [at]));
+            }
+            static now() {
+              return at;
+            }
+          };
+          const today = Math.floor(at / 86400000);
+          localStorage.setItem(
+            'chuhan-training-days-v1',
+            JSON.stringify(
+              Array.from({ length: days }, (_, i) => [today - i, 'b-0', 2]),
+            ),
+          );
+          // Every lobby put into the page: the parser's, then the visitor's language.
+          window.lobbies = new Set();
+          new MutationObserver(() => {
+            const main = document.querySelector('#root > main');
+            if (main) window.lobbies.add(main);
+          }).observe(document, { childList: true, subtree: true });
+        },
+        [hour, days],
+      );
+      return { context, page: await context.newPage() };
+    };
+    for (const [locale, days, label] of [
+      ['zh-CN', 3, '每日挑战 · 连续 3 天 · 今日已得 2 星 · 再练一次'],
+      ['en-US', 0, 'Daily challenge · Streak · 0 d · Start challenge'],
+      ['vi-VN', 1, 'Thử thách ngày · Chuỗi 1 ngày · Hôm nay đạt 2 / 3 sao'],
+    ]) {
+      const { context, page } = await visit({ locale, days });
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      let release;
+      const held = new Promise((resolve) => (release = resolve));
+      await page.route('**/assets/*.js', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(base + '/', { waitUntil: 'commit' });
+      await page.locator('.lobby-daily').waitFor();
+      const early = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        label: document.querySelector('.lobby-daily').ariaLabel,
+        date: document.querySelector('.club-calendar').textContent,
+      }));
+      // Tapped before anything can answer.
+      await page.locator('.lobby-mode-friend').click();
+      const before = await page.evaluate(() => {
+        window.early = document.querySelector('#root > main');
+        return window.lobbies.size;
+      });
+      release();
+      const opened = await page
+        .locator('.club-dialog')
+        .waitFor({ timeout: 15000 })
+        .then(() => true)
+        .catch(() => false);
+      const kept = await page.evaluate(
+        (before) =>
+          window.early === document.querySelector('#root > main') &&
+          window.lobbies.size === before,
+        before,
+      );
+      check(
+        `${locale} 程序没到时大厅已经画好；提前点的「好友对弈」随后打开，大厅没有重画`,
+        early.lang === locale.slice(0, locale === 'zh-CN' ? 5 : 2) &&
+          early.label.startsWith(label) &&
+          early.date === '23' &&
+          opened &&
+          kept &&
+          !errors.length,
+        JSON.stringify({ early, opened, kept, errors }),
+      );
+      await context.close();
+    }
+    for (const { name, ...look } of [
+      { name: '手机中文早晨', locale: 'zh-CN' },
+      {
+        name: '小屏英文傍晚',
+        locale: 'en-US',
+        size: { width: 320, height: 568 },
+        hour: 17,
+      },
+      { name: '手机越南文夜里', locale: 'vi-VN', hour: 22, days: 2 },
+      {
+        name: '电脑中文夜里',
+        locale: 'zh-CN',
+        size: { width: 1440, height: 900 },
+        hour: 22,
+      },
+      {
+        name: '横屏越南文中午',
+        locale: 'vi-VN',
+        size: { width: 844, height: 390 },
+        hour: 12,
+      },
+    ]) {
+      const pictures = [];
+      for (const own of [true, false]) {
+        const { context, page } = await visit(look);
+        await page.route(own ? /\.(js|webp|css)$/ : /\.(js|webp)$/, (route) =>
+          route.abort(),
+        );
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          for (const animation of document.getAnimations()) {
+            const { endTime } = animation.effect.getComputedTiming();
+            animation.pause();
+            animation.currentTime = Number.isFinite(endTime) ? endTime : 0;
+          }
+        });
+        pictures.push((await page.screenshot()).toString('base64'));
+        await context.close();
+      }
+      const reader = await browser.newPage();
+      const differing = await reader.evaluate(async (pictures) => {
+        const [one, other] = await Promise.all(
+          pictures.map(async (data) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${data}`;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, image.width, image.height).data;
+          }),
+        );
+        // Two drawings of one page can round a shade differently by a step or two.
+        return one.filter((value, i) => Math.abs(value - other[i]) > 8).length;
+      }, pictures);
+      await reader.close();
+      check(
+        `${name}：网页自带的样式和完整样式画出的大厅一模一样`,
+        differing === 0,
+        `${differing} 处不同`,
+      );
+    }
+    // The program cannot be had: the lobby must not swallow taps for good.
+    {
+      const { context, page } = await visit({ locale: 'zh-CN' });
+      let blocked = true;
+      await page.route('**/assets/main-*.js', (route) =>
+        blocked ? route.abort() : route.continue(),
+      );
+      await page.goto(base + '/', { waitUntil: 'load' });
+      await page.locator('.lobby-mode-ai').click();
+      const linked = await page
+        .waitForURL('**/ai/', { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      await page.goto(base + '/', { waitUntil: 'load' });
+      blocked = false;
+      await page.locator('.lobby-leisure').click();
+      const reloaded = await page
+        .waitForFunction(
+          () =>
+            'shell' in document.documentElement.dataset &&
+            performance.getEntriesByType('navigation')[0].type === 'reload',
+          null,
+          { timeout: 5000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      check(
+        '程序下载失败时，大厅的链接照常打开，点按钮重新载入',
+        linked && reloaded,
+        JSON.stringify({ linked, reloaded }),
+      );
+      await context.close();
+    }
+    for (const path of ['/?me', '/vi/?practice']) {
+      const { context, page } = await visit({ locale: 'zh-CN' });
+      await page.route('**/assets/*.js', (route) => route.abort());
+      await page.goto(base + path, { waitUntil: 'load' });
+      check(`${path} 不先闪出大厅`, !(await page.locator('#root > *').count()));
+      await context.close();
+    }
   }
 
   // An English page waits for its dictionary at its first render. From the map a level now

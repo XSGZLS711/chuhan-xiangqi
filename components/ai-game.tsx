@@ -558,14 +558,10 @@ export default function AiGame({
     whole.analysis,
     ratedPly ?? 0,
   );
+  // A level, a drill and the daily challenge keep records of their own: 最近对局 is for games.
   const archiveFailed = useAutoArchive(
     room,
-    started &&
-      !archived &&
-      !archiveId &&
-      !imported &&
-      !mateDrill &&
-      daily === null
+    started && !archived && !archiveId && !imported && !puzzle
       ? `ai:${sessionId}:${room.round}`
       : null,
     { kind: 'ai', level: match.level },
@@ -1389,7 +1385,7 @@ export default function AiGame({
     }
     if (left) {
       setHelp({ hint: left.attempt.hint, answer: left.attempt.answer });
-      // The same game in 最近对局, and no sound or stamp for moves played before.
+      // The same try, and no sound or stamp for moves played before.
       setSessionId(left.attempt.game);
       feedbackRef.current = null;
     }
@@ -2193,7 +2189,7 @@ export default function AiGame({
   if (archiveId && !archived)
     return (
       <main className="app-shell">
-        <a href={search().get('back') === 'book' ? '../?practice=book' : '../'}>
+        <a href={search().get('back') === 'book' ? '/?practice=book' : '/'}>
           {t(search().get('back') === 'book' ? 'growth.book' : 'ai.back')}
         </a>
         <p role={archiveLoadError ? 'alert' : 'status'}>
@@ -2290,13 +2286,13 @@ export default function AiGame({
           onClick: () => window.history.back(),
         }
       : fromWorkshop
-        ? { label: t('workshop.back'), href: '../?practice=workshop' }
+        ? { label: t('workshop.back'), href: '/?practice=workshop' }
         : fromGallery
           ? {
               label: t('openingPractice.back'),
-              href: `../?practice=gallery&opening=${launchedOpening!.id}`,
+              href: `/?practice=gallery&opening=${launchedOpening!.id}`,
             }
-          : { label: t('ai.back'), href: '../' };
+          : { label: t('ai.back'), href: '/' };
   const backToRoom =
     archived?.mode.kind === 'friend' && back === 'room'
       ? archived.id.split(':')[1]
@@ -2328,7 +2324,7 @@ export default function AiGame({
               ? () =>
                   backToRoom
                     ? window.location.assign(
-                        `../?room=${encodeURIComponent(backToRoom)}`,
+                        `/?room=${encodeURIComponent(backToRoom)}`,
                       )
                     : goHome(
                         backToBook
@@ -2359,13 +2355,13 @@ export default function AiGame({
       className={`app-shell table-view ai-room ${started ? 'in-room' : ''} ${ended ? 'game-ended' : ''}`}
       style={viewport}
       onPointerDown={onInteraction}
-      onPointerUpCapture={launch ? onInteraction : undefined}
+      onPointerUpCapture={onInteraction}
       onKeyDownCapture={onInteraction}
     >
       <header className="site-header">
         <a
           className="brand"
-          href="../"
+          href="/"
           onClick={(event) => {
             if (
               !dailyEntry ||

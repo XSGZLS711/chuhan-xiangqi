@@ -45,7 +45,7 @@ function readView() {
   return start;
 }
 function path(game: ArchivedGame) {
-  return `./ai/?game=${encodeURIComponent(game.id)}&back=book`;
+  return `/ai/?game=${encodeURIComponent(game.id)}&back=book`;
 }
 function DrillRow({ item, completed }: { item: Drill; completed: boolean }) {
   const { t, locale } = useLocale();
@@ -184,7 +184,7 @@ export default function MistakeBook({
             )}
           </strong>
           {!completed && empty && (
-            <a className="book-action" href="./ai/">
+            <a className="book-action" href="/ai/">
               {t('lobby.ai')} <ArrowRight size={17} />
             </a>
           )}

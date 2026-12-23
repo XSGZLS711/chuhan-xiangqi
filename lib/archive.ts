@@ -10,7 +10,7 @@ import { AppError } from './errors';
 import { isOpening, parseFen, startPosition } from './position';
 import { playerName, sideName, t, type Locale } from './i18n';
 import { REASON } from './tokens';
-import { opposite, type Result, type Side } from './xiangqi';
+import { opposite, positionKey, type Result, type Side } from './xiangqi';
 
 export const ARCHIVE_LIMIT = 200;
 // Characters of serialized JSON. The 60-move rule caps a game near 3,700 plies,
@@ -30,7 +30,8 @@ export type ArchivedGame = {
   finalFen: string;
   /** The FEN the game started from, when it was not the opening. */
   startFen?: string;
-  /** How many of the first moves were set out before play, in a game from a chosen opening. */
+  /** How many of the first moves were set out before play, in a game from a chosen opening: one
+   * more than `moves` when the player gave up before the computer made the last of them. */
   preset?: number;
 };
 export type ArchiveSource = Pick<
@@ -55,8 +56,9 @@ export function archiveGame(
   if (!room.result || !room.players.red || !room.players.black)
     throw new Error('只能保存已结束的完整对局');
   const start = startPosition(room);
-  // A game may end before the last of them was played.
-  const set = Math.min(preset ?? 0, room.history.length);
+  // A game may end before the last of them, the computer's, is on the board. It was still set
+  // out, and still counts for no record (`fromStandard`).
+  const set = Math.min(preset ?? 0, room.history.length + 1);
   return {
     version: 1,
     ...options,
@@ -120,7 +122,7 @@ export function parseArchive(value: unknown): ArchivedGame | null {
     (game.preset !== undefined &&
       (!Number.isInteger(game.preset) ||
         game.preset < 1 ||
-        game.preset > game.moves.length)) ||
+        game.preset > game.moves.length + 1)) ||
     (game.mode?.kind !== 'friend' &&
       (game.mode?.kind !== 'ai' || !Object.hasOwn(AI_LEVELS, game.mode.level)))
   )
@@ -151,6 +153,14 @@ export function deserializeArchive(raw: string): ArchivedGame | null {
   }
 }
 
+/** The position on the board has come up twice before. */
+function thirdTime({ board, turn, history }: Room): boolean {
+  const key = positionKey(board, turn);
+  return (
+    history.filter((move) => positionKey(move.before, move.side) === key)
+      .length >= 2
+  );
+}
 /** Rebuild the existing review model through the same rules used by live games. */
 export function replayArchive(game: ArchivedGame): Room {
   const now = Date.parse(game.date);
@@ -164,6 +174,7 @@ export function replayArchive(game: ArchivedGame): Room {
   );
   applyAction(room, 'black', { action: 'join', name: game.players.black }, now);
   room.round = game.round;
+  let bare = false;
   for (const token of game.moves) {
     const move = engineMove(token);
     if (!move) throw new AppError('archive-invalid');
@@ -172,9 +183,20 @@ export function replayArchive(game: ArchivedGame): Room {
     if (
       room.result?.reason === REASON.material &&
       game.result.reason !== REASON.material
-    )
+    ) {
       room.result = null;
+      bare = true;
+    }
   }
+  // Once past a bare board, `outcome` sees nothing else there. The two rules that could still
+  // end such a game are checked here.
+  if (
+    bare &&
+    !room.result &&
+    ((game.result.reason === REASON.repetition && thirdTime(room)) ||
+      (game.result.reason === REASON.quiet && room.quiet >= 120))
+  )
+    room.result = { ...game.result };
   if (!room.result) {
     if (game.result.reason === REASON.agreed) {
       applyAction(room, 'red', { action: 'offer-draw' }, now);

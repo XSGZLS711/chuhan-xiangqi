@@ -500,7 +500,7 @@ export default function PositionEditor({
   return (
     <main className="app-shell editor-shell position-editor">
       <header className="editor-bar">
-        <a className="brand" href="../">
+        <a className="brand" href="/">
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>

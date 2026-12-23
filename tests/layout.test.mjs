@@ -2601,6 +2601,31 @@ async function session(task, base, rooms, states) {
             throw new Error('重新加载后同一次过关又记了一次');
           if ((await goOn()) !== next)
             throw new Error('重新加载后「继续」被指回已经过的这一关');
+          // Failed and passed, it is no game for 最近对局.
+          const saved = await page.evaluate(
+            () =>
+              new Promise((resolve, reject) => {
+                const request = indexedDB.open('chuhan-archive');
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                  const db = request.result;
+                  const all = db
+                    .transaction('games')
+                    .objectStore('games')
+                    .getAll();
+                  all.onerror = () => reject(all.error);
+                  all.onsuccess = () => {
+                    db.close();
+                    resolve(
+                      all.result.filter((game) =>
+                        game.startFen?.startsWith('3a1k3/9/9/2C6/p8/7R1/'),
+                      ).length,
+                    );
+                  };
+                };
+              }),
+          );
+          if (saved) throw new Error('残局关卡存进了最近对局');
           await page.goto('/ai/?endgames');
           await page.locator('.endgame-node').first().waitFor();
           await page.goto('/ai/?endgame=' + level);

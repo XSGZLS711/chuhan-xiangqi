@@ -5,9 +5,11 @@ import {
 } from './analyse-game';
 import type { ArchivedGame } from './archive';
 import {
+  analyseMove,
   completeMoveAnalysis,
   DEFAULT_ANALYSIS_CONFIG,
   createGameAnalysis,
+  inBook,
   type GameAnalysis,
   type PositionEvaluation,
 } from './game-analysis';
@@ -97,6 +99,20 @@ export function restoreAnalysisCache(
           after as PositionEvaluation,
           played as PositionEvaluation,
         );
+        const rated = fresh.moves[i];
+        if (
+          rated.status === 'complete' &&
+          inBook(rated.analysis.rating) &&
+          analysisMode(entry.profile) === 'deep' &&
+          (move.analysis.unchecked === true ||
+            !inBook(
+              analyseMove(
+                { ...expected, before, after, played },
+                stored.model.config,
+              ).rating,
+            ))
+        )
+          rated.analysis.unchecked = true;
       } else if (move.status === 'failed' && typeof move.message === 'string') {
         fresh.moves[i] = {
           ...expected,

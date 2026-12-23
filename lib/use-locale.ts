@@ -10,11 +10,11 @@ import {
 } from 'react';
 import {
   LOCALE_STORAGE_KEY,
-  loadLocale,
+  homePath,
   localeMeta,
+  localeOfPath,
   messagesLoaded,
   notationFor,
-  saveLocale,
   t as translate,
   tn as translatePlural,
   type Locale,
@@ -22,7 +22,9 @@ import {
   type Params,
   type PluralKey,
 } from './i18n';
+import { forgetCanonical } from './canonical';
 import { loadMessages } from './locale-loader';
+import { chooseLocale, chosenLocale, visitLocale } from './visit-locale';
 import type { NotationStyle } from './notation';
 
 export type Translate = (key: MessageKey, params?: Params) => string;
@@ -55,15 +57,18 @@ const Context = createContext<LocaleState>(bind('zh', () => {}));
 /** The current locale and `t` bound to it. Switching re-renders in place: nothing reloads. */
 export const useLocale = () => useContext(Context);
 
-function storage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+/** Keeps an address that names a language naming the one shown: switching at /vi/, or going
+ * back to it after switching elsewhere. `/` and the other pages name none and stay. */
+function nameLocale(locale: Locale) {
+  const named = localeOfPath(location.pathname);
+  if (!named || named === locale) return;
+  forgetCanonical();
+  history.replaceState(
+    history.state,
+    '',
+    homePath(locale) + location.search + location.hash,
+  );
 }
-const languages = () =>
-  typeof navigator === 'undefined' ? undefined : navigator.languages;
 
 /** Both entry points share one saved choice. `page` picks the title and description. */
 export function LocaleProvider({
@@ -80,7 +85,7 @@ export function LocaleProvider({
   // (web/ready.ts). Should that download have failed, they open in Chinese, the one always
   // here, and switch once it arrives.
   const [wanted, setWanted] = useState(() => ({
-    locale: initialLocale ?? loadLocale(storage(), languages()),
+    locale: initialLocale ?? visitLocale(),
     chosen: false,
   }));
   const [locale, setLocaleState] = useState<Locale>(() =>
@@ -113,7 +118,7 @@ export function LocaleProvider({
   }, [wanted]);
   const setLocale = useCallback(
     (next: Locale) => {
-      saveLocale(storage(), next);
+      chooseLocale(next);
       show(next, true);
     },
     [show],
@@ -122,11 +127,23 @@ export function LocaleProvider({
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === LOCALE_STORAGE_KEY)
-        show(loadLocale(storage(), languages()));
+        show(visitLocale());
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [show]);
+  useEffect(() => {
+    // Whoever came by a language's address with no choice of their own keeps that language
+    // on the pages whose address names none.
+    const named = localeOfPath(location.pathname);
+    if (named && !chosenLocale()) chooseLocale(named);
+  }, []);
+  useEffect(() => {
+    const follow = () => nameLocale(wanted.locale);
+    follow();
+    window.addEventListener('popstate', follow);
+    return () => window.removeEventListener('popstate', follow);
+  }, [wanted]);
   // The static pages are Chinese; the rest follows the choice at run time.
   useEffect(() => {
     document.documentElement.lang = localeMeta(locale).htmlLang;

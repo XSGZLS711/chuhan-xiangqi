@@ -6,6 +6,7 @@ import {
   loadedEndgames,
   type Endgame,
 } from '@/lib/endgames';
+import { isHomePath } from '@/lib/i18n';
 import { LocaleProvider, useLocale } from '@/lib/use-locale';
 import { changeCard, changeDaily } from './puzzle-transition';
 import { changeTable, tableTurn } from './table-transition';
@@ -69,7 +70,14 @@ function Waiting({
  * daily board and every page of /ai/ are its screens: following a link
  * between them, or going back, changes the screen without a page load, and
  * a card grows into its page and the page shrinks back into it. */
-export default function App({ first }: { first: Screens }) {
+export default function App({
+  first,
+  onLive,
+}: {
+  first: Screens;
+  /** Called once this answers taps. */
+  onLive?: () => void;
+}) {
   const [booted] = useState(() => routeOf(location));
   const [view, setView] = useState({
     screen: booted,
@@ -166,7 +174,7 @@ export default function App({ first }: { first: Screens }) {
     );
     // The map scrolls to its level itself.
     if (now !== 'home') window.scrollTo(0, 0);
-    else if (lobby && location.pathname === '/')
+    else if (lobby && isHomePath(location.pathname))
       window.scrollTo(0, lobbyScroll.current);
   }
   // The row or card a page shrinks back into, once the lobby is drawn: the
@@ -185,7 +193,7 @@ export default function App({ first }: { first: Screens }) {
       [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
         (link) => link.href === opener.current.link,
       ) ||
-      (opener.current.bare && location.pathname === '/' && !location.search
+      (opener.current.bare && isHomePath(location.pathname) && !location.search
         ? document.querySelector('.lobby-mode-ai')
         : null)
     );
@@ -304,6 +312,7 @@ export default function App({ first }: { first: Screens }) {
     return () => window.removeEventListener('popstate', follow);
   }, []);
   // Links between the screens stay in this document.
+  const live = useRef(onLive);
   useEffect(() => {
     const click = (event: MouseEvent) => {
       if (
@@ -322,6 +331,8 @@ export default function App({ first }: { first: Screens }) {
         event.preventDefault();
     };
     document.addEventListener('click', click);
+    live.current?.();
+    live.current = undefined;
     return () => document.removeEventListener('click', click);
   }, []);
   function dailyBack() {

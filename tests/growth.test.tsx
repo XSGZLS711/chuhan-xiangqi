@@ -15,6 +15,7 @@ import { GAME_ANALYSIS_PROFILES } from '../lib/analyse-game';
 import {
   completeMoveAnalysis,
   createGameAnalysis,
+  inBook,
   type PositionEvaluation,
 } from '../lib/game-analysis';
 import { CLASSICS } from '../lib/classics';
@@ -50,7 +51,6 @@ import {
   recentPerformance,
   playedGames,
   drillKey,
-  inBook,
   nextDrill,
 } from '../lib/growth';
 import { drawCard } from '../lib/game-card';
@@ -383,6 +383,11 @@ for (const [red, rating, drills] of [
   assert.equal(performance?.drills.length, drills, rating);
   const entry = slip.moves[1];
   assert.equal(entry.status === 'complete' && entry.analysis.rating, rating);
+  // One a deeper search never confirmed (lib/analysis-cache.ts) keeps its rating and its score.
+  if (entry.status === 'complete') entry.analysis.unchecked = true;
+  const unchecked = performanceFor(game, quick, slip);
+  assert.equal(unchecked?.drills.length, 0);
+  assert.equal(unchecked?.score, performance?.score);
 }
 assert(inBook('missed-mate') && inBook('allowed-mate') && !inBook(null));
 assert.deepEqual(
@@ -664,9 +669,9 @@ for (const locale of LOCALES) {
   assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 4);
   assert(markup.includes(t(locale, 'practice.start')));
   assert(!markup.includes('class="ai-level"'));
-  assert(markup.includes('href="./ai/"'));
+  assert(markup.includes('href="/ai/"'));
   assert(markup.includes('class="lobby-endgames-map"'));
-  assert(markup.includes('href="./ai/?endgames"'));
+  assert(markup.includes('href="/ai/?endgames"'));
   assert(markup.includes('class="lobby-daily"'));
   assert(markup.includes('class="club-fire"'));
   assert(!markup.includes(t(locale, 'lobby.explore')));
@@ -686,7 +691,7 @@ for (const locale of LOCALES) {
   assert(markup.includes(t(locale, 'growth.daily')));
   assert(markup.includes(t(locale, 'pattern.iron-bolt')));
   assert(markup.includes(t(locale, 'pattern.screen-horses')));
-  assert(markup.includes('href="./ai/?daily"'));
+  assert(markup.includes('href="/ai/?daily"'));
   assert(markup.includes('game=ai%3Atest%3A1&amp;back=me'));
   assert(!markup.includes('NaN'));
 }

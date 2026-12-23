@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <!-- Opened over http (as one visitor's Safari did), the page is not a secure context:
@@ -33,6 +33,15 @@
     </title>
     <!-- No canonical or og:url here: invitations are /?room=… links, and Facebook would
          send a shared invitation to the canonical address instead of the room. -->
+    <!-- The same lobby at an address per language (web/home-pages.ts). -->
+    <link rel="alternate" hreflang="zh" href="https://chuhanxiangqi.com/zh/" />
+    <link rel="alternate" hreflang="en" href="https://chuhanxiangqi.com/en/" />
+    <link rel="alternate" hreflang="vi" href="https://chuhanxiangqi.com/vi/" />
+    <link
+      rel="alternate"
+      hreflang="x-default"
+      href="https://chuhanxiangqi.com/"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="楚汉棋社 Chuhan Xiangqi" />
     <meta
@@ -56,6 +65,7 @@
     />
     <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:locale:alternate" content="vi_VN" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
@@ -94,7 +104,7 @@
             "genre": "Xiangqi",
             "operatingSystem": "Any",
             "browserRequirements": "Requires JavaScript",
-            "inLanguage": ["zh-CN", "en"],
+            "inLanguage": ["zh-CN", "en", "vi"],
             "isAccessibleForFree": true,
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
           }

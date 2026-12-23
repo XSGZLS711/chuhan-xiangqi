@@ -1,9 +1,10 @@
-/** @type {{ on: boolean, version: string, shell: string[], pages: Record<string, string>, engine: string[], engineVersion: string }} */
+/** @type {{ on: boolean, version: string, shell: string[], pages: Record<string, string>, homes: string[], engine: string[], engineVersion: string }} */
 const BUILD = {
   on: true,
   version: 'dev',
   shell: [],
   pages: {},
+  homes: [],
   engine: [],
   engineVersion: 'dev',
 };
@@ -11,7 +12,9 @@ const BUILD = {
 // (SERVICE_WORKER there is the off switch) and lib/service-worker.ts registers it, in
 // production builds only. What it touches:
 // - The two pages saved at install, / for the lobby and /ai/ for the AI room, open from that
-//   copy whatever the query (?room=…, ?game=…), without waiting for the network. The page
+//   copy whatever the query (?room=…, ?game=…), without waiting for the network. The lobby's
+//   address in each language (BUILD.homes: /zh/ and so on) opens from the copy of / too:
+//   the page reads its language from the address, and all of them carry one build name. The page
 //   request still goes out alongside (navigation preload), and its answer only checks that
 //   the server sends the same build: see "Updates". Other page loads (/privacy.html, the
 //   /api/ ones of signing in, /ai without its slash) go to the network, and fall back to a
@@ -58,7 +61,7 @@ const KEPT = '/sw-note/kept';
 
 /** The hashed files a page loads. */
 const assetsOf = (html) => [
-  ...new Set(html.match(/\/assets\/[^"'\s)?#]+/g) || []),
+  ...new Set(html.match(/\/assets\/[^"'`\s)?#]+/g) || []),
 ];
 /** The build a page is from: the name vite.config.ts writes into it (BUILD.pages), which
  * changes with the page's text and public/_headers. Nothing else in the page is compared,
@@ -70,9 +73,14 @@ const buildOf = (html) =>
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .join(' ');
 
+/** The page of BUILD.shell that `path` shows, if any. */
+const pageOf = (path) =>
+  BUILD.homes.includes(path) ? '/' : PAGES.includes(path) ? path : null;
 /** The saved page that stands in for `path` when the network fails. */
 const savedPage = (path) =>
-  path === '/' || path === '/index.html'
+  pageOf(path) === '/' ||
+  path === '/index.html' ||
+  BUILD.homes.includes(path + '/')
     ? '/'
     : path === '/ai' || path === '/ai/' || path === '/ai/index.html'
       ? '/ai/'
@@ -242,23 +250,22 @@ async function compare(path, fresh) {
 async function page(event, path) {
   // Asked for at once, so the browser keeps the preloaded answer for this worker.
   const preload = Promise.resolve(event.preloadResponse);
-  if (PAGES.includes(path) && !(await stale(path))) {
-    const saved = await copyOf(path, SHELL_CACHE);
+  const shown = pageOf(path);
+  if (shown && !(await stale(shown))) {
+    const saved = await copyOf(shown, SHELL_CACHE);
     if (saved) {
       // Browsers without navigation preload (Safari before 15.4) fetch the page here.
       const fresh = preload.then(
         (preloaded) => preloaded || fetch(path, { cache: 'no-cache' }),
       );
-      return { response: saved, after: compare(path, fresh) };
+      return { response: saved, after: compare(shown, fresh) };
     }
   }
   try {
     const response = (await preload) || (await fetch(event.request));
     return {
       response,
-      after: PAGES.includes(path)
-        ? compare(path, response.clone())
-        : Promise.resolve(),
+      after: shown ? compare(shown, response.clone()) : Promise.resolve(),
     };
   } catch (error) {
     const saved = savedPage(path);

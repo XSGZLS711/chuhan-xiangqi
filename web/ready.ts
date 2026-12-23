@@ -1,14 +1,7 @@
 import { needsLegacyPolyfills } from './polyfills';
-import { loadLocale, messagesLoaded } from '../lib/i18n';
+import { messagesLoaded } from '../lib/i18n';
 import { loadMessages } from '../lib/locale-loader';
-
-function storage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
+import { visitLocale } from '../lib/visit-locale';
 
 const RETRIED = 'chuhan-polyfills-retried';
 /** Without its polyfills an old browser blanks at the first missing function, so a failed
@@ -43,8 +36,8 @@ function polyfills(): Promise<unknown> {
 export function whenReady(start: () => void): void {
   const waits: Promise<unknown>[] = [];
   if (needsLegacyPolyfills()) waits.push(polyfills());
-  const locale = loadLocale(storage(), navigator.languages);
-  // The head usually has it evaluated by now (`localePreload` in vite.config.ts).
+  const locale = visitLocale();
+  // The head usually has it evaluated by now (web/head.ts).
   if (!messagesLoaded(locale)) waits.push(loadMessages(locale));
   if (!waits.length) return start();
   void Promise.all(waits.map((wait) => wait.catch(() => {}))).then(start);
