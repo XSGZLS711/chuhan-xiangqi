@@ -140,6 +140,14 @@ function quiet(work: () => void) {
 }
 /** What can bring an interrupted context back without a tap. */
 const WAKE_EVENTS = ['pageshow', 'focus', 'online'];
+/** How often a context just asked to run is looked at, and how many looks a doubtful one
+ * gets before it is replaced (2.5 s: a slow phone or a Bluetooth headset opens within that).
+ * Doubled for each replacement in a row, up to 20 s. */
+const LOOK_MS = 250,
+  LOOKS = 10,
+  LOOKS_MAX = 80;
+/** The last context that opened as it should, on any screen of the page. */
+let usual: { baseLatency: number; sampleRate: number } | null = null;
 const hidden = () =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
@@ -166,6 +174,10 @@ export class GameAudio {
   private calling: AudioBufferSourceNode | null = null;
   private calls = 0;
   private listening = false;
+  private checking: ReturnType<typeof setTimeout> | null = null;
+  private patience = LOOKS;
+  /** The context whose device reported an error: it is replaced, never resumed. */
+  private failed: AudioContext | null = null;
   private wake = () => this.revive();
   unlock(): void {
     // Our sounds play over the player's music or audiobook instead of pausing it
@@ -176,14 +188,67 @@ export class GameAudio {
         : (navigator as { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== 'ambient') session.type = 'ambient';
     try {
-      this.context ??= this.open();
-      void this.context.resume().catch(() => {});
-      this.load(this.context);
-      // The room is built now, well before the first sound needs it.
-      this.output(this.context);
+      this.start(true);
     } catch {
       /* Browsers without Web Audio keep the game silent. */
     }
+  }
+  /** `tapped`: the player's tap asks for it, so a browser that wants one lets it run. */
+  private start(tapped: boolean) {
+    const c = (this.context ??= this.open());
+    if (this.failed !== c) void c.resume().catch(() => {});
+    this.load(c);
+    // The room is built now, well before the first sound needs it.
+    this.output(c);
+    this.check(c, tapped);
+  }
+  /** A device that refuses for a moment while a context opens leaves that context silent for
+   * good: Chrome gives it a silent stand-in, whose clock runs and whose state says `running`,
+   * and only a new context reaches the device again. So a level could be mute from its first
+   * tap until the player left it. No property says so outright. What gives it away is an
+   * `error`, a clock that never starts, or a `baseLatency` unlike the last context's (the
+   * stand-in has its own) at the same sample rate. Such a context is replaced after a moment;
+   * a headset can change the latency too, so if new ones still have it, it is believed. */
+  private check(c: AudioContext, tapped: boolean) {
+    if (this.checking !== null) return;
+    const from = c.currentTime;
+    let looks = 0;
+    const look = () => {
+      this.checking = null;
+      // A page in the background is looked at again after the next tap.
+      if (this.context !== c || hidden()) return;
+      if (this.failed !== c) {
+        const moving = c.currentTime !== from;
+        // Interrupted, or waiting for a tap: `revive` and `unlock` see to those.
+        if (
+          !moving &&
+          c.state !== 'running' &&
+          !(tapped && c.state === 'suspended')
+        )
+          return;
+        const strange =
+          usual?.sampleRate === c.sampleRate &&
+          usual.baseLatency !== c.baseLatency &&
+          this.patience < LOOKS_MAX;
+        if (moving && !strange) {
+          usual = { baseLatency: c.baseLatency, sampleRate: c.sampleRate };
+          this.patience = LOOKS;
+          return;
+        }
+        // It may be sounding after all: let it finish.
+        if (moving && this.active.size) return again();
+      }
+      if (++looks < this.patience) return again();
+      this.patience = Math.min(this.patience * 2, LOOKS_MAX);
+      this.drop();
+      try {
+        this.start(false);
+      } catch {}
+    };
+    const again = () => {
+      this.checking = setTimeout(look, LOOK_MS);
+    };
+    again();
   }
   /** A phone call, another app's sound, a headset or a long sleep interrupts the context,
    * and nothing used to wake it but the player's next tap on the table: the other side's
@@ -194,6 +259,12 @@ export class GameAudio {
     c.onstatechange = () => {
       if (this.context === c) this.revive();
     };
+    // Resumed at once, it would settle on the silent stand-in; a new one waits a moment.
+    c.addEventListener('error', () => {
+      if (this.context !== c) return;
+      this.failed = c;
+      this.check(c, false);
+    });
     if (!this.listening && typeof document !== 'undefined') {
       this.listening = true;
       for (const type of WAKE_EVENTS) addEventListener(type, this.wake);
@@ -206,6 +277,7 @@ export class GameAudio {
   private revive() {
     const c = this.context;
     if (!c || c.state === 'running' || c.state === 'closed' || hidden()) return;
+    if (this.failed === c) return this.check(c, false);
     void c.resume().catch(() => {});
   }
   /** The context, if it can sound now. One that has stopped is asked to run, and this
@@ -213,7 +285,7 @@ export class GameAudio {
    * context came back. */
   private live(): AudioContext | null {
     const c = this.context;
-    if (c?.state === 'running') return c;
+    if (c?.state === 'running' && this.failed !== c) return c;
     this.revive();
     return null;
   }
@@ -332,11 +404,18 @@ export class GameAudio {
       })
       .catch(() => {});
   }
-  close(): void {
+  /** Lets go of the context, for good or to open another. */
+  private drop() {
     this.silence();
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;
+    this.failed = null;
     this.bus = null;
+  }
+  close(): void {
+    this.drop();
+    if (this.checking !== null) clearTimeout(this.checking);
+    this.checking = null;
     if (this.listening) {
       this.listening = false;
       for (const type of WAKE_EVENTS) removeEventListener(type, this.wake);
