@@ -382,6 +382,93 @@ try {
     await context.close();
   }
 
+  // Each language's address of the lobby (web/home-pages.ts): the server already names the
+  // page in that language, the address outweighs the saved choice, and it follows a switch.
+  {
+    const served = {};
+    for (const [path, lang] of [
+      ['/zh/', 'zh-CN'],
+      ['/en/', 'en'],
+      ['/vi/', 'vi'],
+    ]) {
+      const html = await (await fetch(base + path)).text();
+      served[path] = html.match(/<title>([^<]*)</)?.[1];
+      check(
+        `${path} 发来的网页写明语言、规范网址和其他语言的网址`,
+        html.includes(`<html lang="${lang}">`) &&
+          html.includes(
+            `<link rel="canonical" href="https://chuhanxiangqi.com${path}" />`,
+          ) &&
+          ['/zh/', '/en/', '/vi/', '/'].every((other) =>
+            html.includes(`href="https://chuhanxiangqi.com${other}"`),
+          ),
+        html.slice(0, 200),
+      );
+    }
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const shows = (lang) =>
+      page.waitForFunction(
+        (lang) =>
+          document.documentElement.lang === lang &&
+          !!document.querySelector('.lobby-mode-friend'),
+        lang,
+      );
+    const path = () => page.evaluate(() => location.pathname + location.search);
+    await page.goto(base + '/vi/');
+    await shows('vi');
+    await page.evaluate(() => (window.sameDocument = true));
+    const title = await page.title();
+    await page.locator('.lobby-growth').click();
+    await page.locator('.practice-book').waitFor();
+    const tab = await path();
+    await page.locator('.club-start').click();
+    await page.locator('.locale-menu summary').click();
+    await page
+      .locator('.locale-panel')
+      .getByRole('button', { name: 'English' })
+      .click();
+    await shows('en');
+    const switched = await path();
+    await page.locator('.lobby-daily').click();
+    await page.locator('.daily-head').waitFor();
+    await page.locator('.game-top-back').first().click();
+    await page.locator('.lobby-mode-friend').waitFor();
+    const back = await path();
+    const same = await page.evaluate(() => window.sameDocument === true);
+    check(
+      '/vi/ 显示越南语；换标签、换语言、进出每日题都不重载，网址跟着语言走',
+      title === served['/vi/'] &&
+        tab === '/vi/?practice' &&
+        switched === '/en/' &&
+        back === '/en/' &&
+        same,
+      JSON.stringify({ title, tab, switched, back, same }),
+    );
+    await page.goto(base + '/zh/');
+    await shows('zh-CN');
+    await page.goto(base + '/');
+    await shows('en');
+    await page.goto(base + '/vi/');
+    await shows('vi');
+    await page.locator('.lobby-mode-friend').click();
+    await page.locator('.club-dialog .primary-button').last().click();
+    await page.waitForURL(/\?room=/);
+    const room = new URL(page.url()).pathname;
+    check(
+      '语言网址不改掉存下的语言；从 /vi/ 建的房间，网址仍是 /?room=',
+      room === '/' && !errors.length,
+      `${room} ${errors.join('；')}`,
+    );
+    await context.close();
+  }
+
   // An English page waits for its dictionary at its first render. From the map a level now
   // opens in the same document (web/router.ts), so no page arrives through a cross-document
   // transition: the level must be drawn in the page's language without a new page.

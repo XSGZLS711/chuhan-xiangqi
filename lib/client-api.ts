@@ -36,12 +36,9 @@ export function gameFetch(
   return fetch(path, { ...init, credentials: 'same-origin' });
 }
 
-export function invitationUrl(
-  origin: string,
-  pathname: string,
-  roomId: string,
-): string {
-  const url = new URL(pathname, origin);
+/** Always at `/`, which opens in the friend's own language. */
+export function invitationUrl(origin: string, roomId: string): string {
+  const url = new URL('/', origin);
   url.searchParams.set('room', roomId);
   return url.href;
 }

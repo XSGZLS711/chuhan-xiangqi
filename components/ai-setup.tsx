@@ -90,7 +90,7 @@ export function LobbyAiSetup({
         <Bot size={18} />
         {t('ai.setup.start')}
       </button>
-      <EngineCredit assetBase="./ai/" />
+      <EngineCredit assetBase="/ai/" />
     </>
   );
 }

@@ -2189,7 +2189,7 @@ export default function AiGame({
   if (archiveId && !archived)
     return (
       <main className="app-shell">
-        <a href={search().get('back') === 'book' ? '../?practice=book' : '../'}>
+        <a href={search().get('back') === 'book' ? '/?practice=book' : '/'}>
           {t(search().get('back') === 'book' ? 'growth.book' : 'ai.back')}
         </a>
         <p role={archiveLoadError ? 'alert' : 'status'}>
@@ -2286,13 +2286,13 @@ export default function AiGame({
           onClick: () => window.history.back(),
         }
       : fromWorkshop
-        ? { label: t('workshop.back'), href: '../?practice=workshop' }
+        ? { label: t('workshop.back'), href: '/?practice=workshop' }
         : fromGallery
           ? {
               label: t('openingPractice.back'),
-              href: `../?practice=gallery&opening=${launchedOpening!.id}`,
+              href: `/?practice=gallery&opening=${launchedOpening!.id}`,
             }
-          : { label: t('ai.back'), href: '../' };
+          : { label: t('ai.back'), href: '/' };
   const backToRoom =
     archived?.mode.kind === 'friend' && back === 'room'
       ? archived.id.split(':')[1]
@@ -2324,7 +2324,7 @@ export default function AiGame({
               ? () =>
                   backToRoom
                     ? window.location.assign(
-                        `../?room=${encodeURIComponent(backToRoom)}`,
+                        `/?room=${encodeURIComponent(backToRoom)}`,
                       )
                     : goHome(
                         backToBook
@@ -2361,7 +2361,7 @@ export default function AiGame({
       <header className="site-header">
         <a
           className="brand"
-          href="../"
+          href="/"
           onClick={(event) => {
             if (
               !dailyEntry ||

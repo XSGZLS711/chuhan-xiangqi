@@ -103,16 +103,31 @@ export function detectLocale(languages: readonly string[] | undefined): Locale {
 }
 export const parseLocale = (value: unknown): Locale | null =>
   LOCALES.find((locale) => locale === value) ?? null;
-/** The saved choice, else the browser's language. Storage may be missing or throw. */
+/** The lobby has an address per language (/zh/, /en/, /vi/) for search engines and links
+ * shared in that language. `/` is the same lobby in the visitor's own. */
+export const homePath = (locale: Locale) => `/${locale}/`;
+/** The language an address names, null for every other page. */
+export const localeOfPath = (path: string): Locale | null =>
+  LOCALES.find((locale) => path === homePath(locale)) ?? null;
+export const isHomePath = (path: string) =>
+  path === '/' || localeOfPath(path) !== null;
+/** What the address names, else the saved choice, else the browser's language. Storage may
+ * be missing or throw. */
 export function loadLocale(
   storage: Pick<Storage, 'getItem'> | null,
   languages: readonly string[] | undefined,
+  path = '/',
 ): Locale {
+  return localeOfPath(path) ?? savedLocale(storage) ?? detectLocale(languages);
+}
+export function savedLocale(
+  storage: Pick<Storage, 'getItem'> | null,
+): Locale | null {
   try {
-    const saved = parseLocale(storage?.getItem(LOCALE_STORAGE_KEY));
-    if (saved) return saved;
-  } catch {}
-  return detectLocale(languages);
+    return parseLocale(storage?.getItem(LOCALE_STORAGE_KEY));
+  } catch {
+    return null;
+  }
 }
 export function saveLocale(
   storage: Pick<Storage, 'setItem'> | null,

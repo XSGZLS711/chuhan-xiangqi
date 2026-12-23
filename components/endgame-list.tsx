@@ -286,7 +286,7 @@ export default function EndgameList({
   return (
     <main className="app-shell editor-shell endgame-shell" ref={shell}>
       <GameTopBar
-        back={{ label: t('ai.back'), href: '../', onClick: onBack }}
+        back={{ label: t('ai.back'), href: '/', onClick: onBack }}
         title={t('endgames.title')}
         tools={
           onClose ? (
@@ -301,14 +301,14 @@ export default function EndgameList({
         }
       />
       <header className="site-header">
-        <a className="brand" href="../" onClick={onBack}>
+        <a className="brand" href="/" onClick={onBack}>
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
         <div className="header-tools">
           <a
             className="text-button"
-            href="../"
+            href="/"
             aria-label={t('ai.back')}
             onClick={onBack}
           >

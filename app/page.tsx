@@ -691,8 +691,8 @@ export default function Home({
           setOpening(null);
           setReady(true);
           setRoomId(data.id);
-          if (data.leisure) history.pushState(null, '', '?room=' + data.id);
-          else history.replaceState(null, '', '?room=' + data.id);
+          if (data.leisure) history.pushState(null, '', '/?room=' + data.id);
+          else history.replaceState(null, '', '/?room=' + data.id);
           setModal(null);
         }
       };
@@ -1033,7 +1033,7 @@ export default function Home({
           date: new Date().toISOString(),
         }),
       );
-      location.assign(`./ai/?game=${encodeURIComponent(id)}&back=room`);
+      location.assign(`/ai/?game=${encodeURIComponent(id)}&back=room`);
     } catch {
       // Without local storage the full review cannot load; step through here.
       navigate(0);
@@ -1042,7 +1042,7 @@ export default function Home({
   }
   const inviteUrl =
     typeof window !== 'undefined' && room
-      ? invitationUrl(location.origin, location.pathname, room.id)
+      ? invitationUrl(location.origin, room.id)
       : '';
   /** Phones and tablets get the system share sheet (WeChat, WhatsApp, a contact); elsewhere,
    * or where it is refused (WeChat's own browser), the link is copied. */
@@ -1779,7 +1779,7 @@ export default function Home({
       }}
     >
       <header className="site-header">
-        <a href="./" className="brand">
+        <a href="/" className="brand">
           <span className="brand-seal">楚</span>
           <span>{t('brand.name')}</span>
         </a>
@@ -1867,7 +1867,7 @@ export default function Home({
       )}
       {room && (
         <GameTopBar
-          back={{ label: t('dock.leave'), href: './' }}
+          back={{ label: t('dock.leave'), href: '/' }}
           title={t('room.friendGame')}
           tools={
             <>
@@ -2164,7 +2164,7 @@ export default function Home({
                   <Users size={18} /> {t('room.createGame')}{' '}
                   <ArrowRight size={18} />
                 </button>
-                <a className="secondary-button ai-entry" href="./ai/">
+                <a className="secondary-button ai-entry" href="/ai/">
                   <Bot size={18} /> {t('room.aiEntry')}
                 </a>
               </section>

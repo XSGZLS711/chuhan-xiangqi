@@ -669,9 +669,9 @@ for (const locale of LOCALES) {
   assert.equal(markup.match(/aria-haspopup="dialog"/g)?.length, 4);
   assert(markup.includes(t(locale, 'practice.start')));
   assert(!markup.includes('class="ai-level"'));
-  assert(markup.includes('href="./ai/"'));
+  assert(markup.includes('href="/ai/"'));
   assert(markup.includes('class="lobby-endgames-map"'));
-  assert(markup.includes('href="./ai/?endgames"'));
+  assert(markup.includes('href="/ai/?endgames"'));
   assert(markup.includes('class="lobby-daily"'));
   assert(markup.includes('class="club-fire"'));
   assert(!markup.includes(t(locale, 'lobby.explore')));
@@ -691,7 +691,7 @@ for (const locale of LOCALES) {
   assert(markup.includes(t(locale, 'growth.daily')));
   assert(markup.includes(t(locale, 'pattern.iron-bolt')));
   assert(markup.includes(t(locale, 'pattern.screen-horses')));
-  assert(markup.includes('href="./ai/?daily"'));
+  assert(markup.includes('href="/ai/?daily"'));
   assert(markup.includes('game=ai%3Atest%3A1&amp;back=me'));
   assert(!markup.includes('NaN'));
 }

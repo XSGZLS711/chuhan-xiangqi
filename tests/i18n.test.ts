@@ -11,6 +11,7 @@ import {
   parseArchive,
   replayArchive,
 } from '../lib/archive';
+import { localePage } from '../web/home-pages';
 import { AppError, errorBody, errorInfo, errorText } from '../lib/errors';
 import { explainMove } from '../lib/explain';
 import {
@@ -27,6 +28,7 @@ import {
 } from '../lib/game';
 import {
   detectLocale,
+  homePath,
   formatDateTime,
   hasMessage,
   loadLocale,
@@ -198,6 +200,11 @@ test('语言选择：zh 开头读中文，vi 开头读越南语，其余读英�
     'zh',
   );
   assert.equal(loadLocale(null, ['en']), 'en');
+  // An address that names a language wins; a room's or the AI page's names none.
+  assert.equal(loadLocale(store('zh'), ['en'], '/vi/'), 'vi');
+  assert.equal(loadLocale(store(null), ['vi-VN'], '/en/'), 'en');
+  assert.equal(loadLocale(store('vi'), ['en'], '/ai/'), 'vi');
+  assert.equal(loadLocale(store('vi'), ['en'], '/fr/'), 'vi');
   const written: string[] = [];
   saveLocale({ setItem: (key, value) => written.push(key, value) }, 'en');
   assert.deepEqual(written, [LOCALE_STORAGE_KEY, 'en']);
@@ -1480,6 +1487,34 @@ test('规则弹窗的悔棋说法与建房时的三个选项一致，隐私页�
     assert(zh.slice(0, 80).includes(t('zh', key)), key);
     assert(english.slice(0, 140).includes(t('en', key)), key);
   }
+});
+test('每种语言一个大厅网址：网页、hreflang、站点地图和隔离响应头都列全', () => {
+  const index = readFileSync('index.html', 'utf8');
+  const sitemap = readFileSync('public/sitemap.xml', 'utf8');
+  const headers = readFileSync('public/_headers', 'utf8');
+  for (const locale of LOCALES) {
+    const url = `https://chuhanxiangqi.com${homePath(locale)}`;
+    assert(index.includes(`hreflang="${locale}" href="${url}"`), url);
+    assert(sitemap.includes(`<loc>${url}</loc>`), url);
+    assert(headers.includes(`\n${homePath(locale)}*\n`), url);
+    const page = localePage(index, locale);
+    const { htmlLang } = localeMeta(locale);
+    assert(page.includes(`<html lang="${htmlLang}">`));
+    assert(page.includes(`<link rel="canonical" href="${url}" />`));
+    assert(page.includes(`<title>${t(locale, 'meta.home.title')}</title>`));
+    assert.equal(
+      page.split(t(locale, 'meta.home.description')).length - 1,
+      4,
+      '描述、分享卡片两处、结构化数据',
+    );
+    assert.doesNotThrow(() =>
+      JSON.parse(page.match(/ld\+json">([\s\S]*?)<\/script>/)![1]),
+    );
+  }
+  assert(
+    !/rel="canonical"|"og:url"/.test(index),
+    '/ 上写了规范网址，邀请链接会变成首页',
+  );
 });
 const withoutComments = (code: string) =>
   code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');

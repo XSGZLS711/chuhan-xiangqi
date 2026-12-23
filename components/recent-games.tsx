@@ -127,7 +127,7 @@ export default function RecentGames({
                   : 'lost';
             return (
               <li key={game.id}>
-                <a href={`./ai/?game=${encodeURIComponent(game.id)}&back=me`}>
+                <a href={`/ai/?game=${encodeURIComponent(game.id)}&back=me`}>
                   <span
                     className="archive-result"
                     data-outcome={outcome}

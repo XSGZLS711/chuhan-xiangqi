@@ -5,7 +5,7 @@ export const vi: Messages = {
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Chơi cờ tướng cùng bạn bè',
   'meta.home.description':
-    'Chơi cờ tướng trực tuyến với bạn bè. Đi lại không giới hạn, tự do thử nước và xem lại từng nước. Mở liên kết là vào bàn.',
+    'Chơi cờ tướng miễn phí ngay trên trình duyệt: gửi liên kết mời bạn bè vào bàn, luyện với máy và xem lại từng nước. Không cần đăng ký.',
   'meta.ai.title': 'Chơi với máy · Chuhan Xiangqi',
   'meta.ai.description':
     'Luyện cờ tướng với máy ngay trên trình duyệt, kèm đánh giá thế cờ trực tiếp, nước gợi ý và xem lại ván cờ.',

@@ -262,7 +262,7 @@ export function Challenge({
   const solved = days.get(day);
   return (
     <a
-      href="./ai/?daily"
+      href="/ai/?daily"
       className="lobby-daily"
       onClick={(event) => {
         if (
@@ -350,7 +350,7 @@ export function LobbyMap({
   if (!ui)
     return (
       <main className="app-shell map-loading">
-        <a className="text-button game-top-back" href="../" onClick={back}>
+        <a className="text-button game-top-back" href="/" onClick={back}>
           {t('ai.back')}
         </a>
         <output>
@@ -478,7 +478,7 @@ export default function GameLobby({
         </button>
         <a
           className="lobby-mode lobby-mode-ai"
-          href="./ai/"
+          href="/ai/"
           aria-label={t('lobby.ai')}
           aria-haspopup="dialog"
           aria-expanded={openCard === 'ai'}
@@ -492,7 +492,7 @@ export default function GameLobby({
           <Mountains />
           <a
             className="lobby-endgames-map"
-            href="./ai/?endgames"
+            href="/ai/?endgames"
             onClick={(event) => followHere(event, onMap)}
           >
             <strong>{t('lobby.endgames')}</strong>
@@ -515,7 +515,7 @@ export default function GameLobby({
                 )
                   showDeparture(event.currentTarget);
               }}
-              href={`./ai/?endgame=${encodeURIComponent(level.id)}`}
+              href={`/ai/?endgame=${encodeURIComponent(level.id)}`}
               aria-label={`${t('lobby.endgames.go')} · ${t('endgames.levelShort', place)} ${title(level)}`}
             >
               {t('lobby.endgames.go')}

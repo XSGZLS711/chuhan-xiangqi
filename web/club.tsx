@@ -6,6 +6,7 @@ import {
   loadedEndgames,
   type Endgame,
 } from '@/lib/endgames';
+import { isHomePath } from '@/lib/i18n';
 import { LocaleProvider, useLocale } from '@/lib/use-locale';
 import { changeCard, changeDaily } from './puzzle-transition';
 import { changeTable, tableTurn } from './table-transition';
@@ -166,7 +167,7 @@ export default function App({ first }: { first: Screens }) {
     );
     // The map scrolls to its level itself.
     if (now !== 'home') window.scrollTo(0, 0);
-    else if (lobby && location.pathname === '/')
+    else if (lobby && isHomePath(location.pathname))
       window.scrollTo(0, lobbyScroll.current);
   }
   // The row or card a page shrinks back into, once the lobby is drawn: the
@@ -185,7 +186,9 @@ export default function App({ first }: { first: Screens }) {
       [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
         (link) => link.href === opener.current.link,
       ) ||
-      (opener.current.bare && location.pathname === '/' && !location.search
+      (opener.current.bare &&
+      isHomePath(location.pathname) &&
+      !location.search
         ? document.querySelector('.lobby-mode-ai')
         : null)
     );

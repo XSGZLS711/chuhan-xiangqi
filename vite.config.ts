@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/postcss';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { build, defineConfig, type Plugin } from 'vite';
+import { LOCALES, homePath, isHomePath, localeOfPath } from './lib/i18n';
+import { localePage } from './web/home-pages';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
@@ -14,6 +16,19 @@ const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 // and unregisters itself on its next page load (at the latest within a day), and the pages
 // stop registering it. Back on: true, and deploy.
 const SERVICE_WORKER = true;
+
+// The oldest browsers the pages are built for: those with all of ES2020 (Chrome and Edge 80,
+// Firefox 72, Safari 13.1). Vite's own default is Chrome 111 and Safari 16.4, which leaves
+// the Baidu app, phone WebViews that are not updated and other in-app browsers on an older
+// Chromium with a blank page. Functions those browsers lack come from web/polyfills.ts.
+// The engine on /ai/ still needs cross-origin isolation, which only newer ones give.
+const BROWSER_TARGETS = [
+  'es2020',
+  'chrome80',
+  'edge80',
+  'firefox72',
+  'safari13.1',
+];
 
 // Production sends these headers from public/_headers. The dev server serves
 // public files itself, so it needs them too: the AI engine worker must carry
@@ -32,8 +47,14 @@ const aiIsolationHeaders = {
     };
   }) {
     server.middlewares.use((req, res, next) => {
-      const path = req.url?.split('?')[0];
-      if (path === '/' || path === '/index.html' || path?.startsWith('/ai')) {
+      const path = req.url?.split('?')[0] ?? '';
+      // A build has a page for each language's lobby; here index.html answers.
+      if (localeOfPath(path)) req.url = req.url!.replace(path, '/');
+      if (
+        isHomePath(path) ||
+        path === '/index.html' ||
+        path.startsWith('/ai')
+      ) {
         res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       }
@@ -62,18 +83,31 @@ const serviceWorker: Plugin = {
     // public/_headers changed.
     const headers = file('/public/_headers');
     const pages: Record<string, string> = {};
-    const html = ['index.html', 'ai/index.html'].map((name) => {
-      const page = bundle[name];
-      if (page?.type !== 'asset') throw new Error(`没有 ${name}`);
-      const source = page.source.toString();
-      const id = hash([source, headers]);
-      pages[name === 'index.html' ? '/' : '/ai/'] = id;
-      page.source = source.replace(
-        '</head>',
-        `<meta name="chuhan-build" content="${id}"></head>`,
-      );
-      return page.source;
-    });
+    const nameBuild = (path: string, names: string[]) => {
+      const files = names.map((name) => {
+        const page = bundle[name];
+        if (page?.type !== 'asset') throw new Error(`没有 ${name}`);
+        return page;
+      });
+      const id = hash([...files.map((page) => page.source), headers]);
+      pages[path] = id;
+      for (const page of files)
+        page.source = page.source
+          .toString()
+          .replace(
+            '</head>',
+            `<meta name="chuhan-build" content="${id}"></head>`,
+          );
+      return files[0].source;
+    };
+    const html = [
+      // The saved `/` opens at every language's address too, so they share one name.
+      nameBuild('/', [
+        'index.html',
+        ...LOCALES.map((locale) => homePath(locale).slice(1) + 'index.html'),
+      ]),
+      nameBuild('/ai/', ['ai/index.html']),
+    ];
     // The public files the pages load: the tab icon, the move sound and the called 吃 and 将军
     // (lib/game-audio.ts).
     const loaded = [
@@ -116,6 +150,7 @@ const serviceWorker: Plugin = {
           ]),
           shell,
           pages,
+          homes: LOCALES.map(homePath),
           engine,
           engineVersion,
         }
@@ -124,6 +159,7 @@ const serviceWorker: Plugin = {
           version: 'off',
           shell: [],
           pages: {},
+          homes: [],
           engine: [],
           engineVersion: 'off',
         };
@@ -162,42 +198,65 @@ const roomPreload: Plugin = {
   },
 };
 
+/** Bundles one of the scripts written into the pages, so that it shares the program's own
+ * functions. `define` fills in what only this build knows. */
+async function inlineScript(entry: string, define: Record<string, unknown>) {
+  const built = await build({
+    configFile: false,
+    logLevel: 'error',
+    publicDir: false,
+    resolve: { alias: { '@': projectRoot } },
+    define: Object.fromEntries(
+      Object.entries(define).map(([name, value]) => [
+        name,
+        JSON.stringify(value),
+      ]),
+    ),
+    build: {
+      write: false,
+      target: BROWSER_TARGETS,
+      lib: {
+        entry: fileURLToPath(new URL(entry, import.meta.url)),
+        formats: ['iife'],
+        name: 'chuhan',
+      },
+    },
+  });
+  const code = [built]
+    .flat()
+    .flatMap((result) => ('output' in result ? result.output : []))
+    .map((file) => (file.type === 'chunk' ? file.code : ''))
+    .join('');
+  return `<script>${code.trim().replace(/<\/(script)/gi, '<\\/$1')}</script>`;
+}
+
 /** Each dictionary but Chinese, and the polyfills for old browsers, are files of their own
- * that the first render waits for (web/ready.ts). Both pages' heads start them at once, before
- * the page's own scripts: the dictionary of the saved or browser language (`loadLocale` in
- * lib/i18n.ts), run render-blocking so that it is in before the first frame, and the
- * polyfills where a function web/polyfills.ts tests for is missing. */
-const localePreload: Plugin = {
-  name: 'locale-preload',
+ * that the first render waits for (web/ready.ts). Both pages' heads start them at once
+ * (web/head.ts), before the page's own scripts. */
+const headScript: Plugin = {
+  name: 'head-script',
   enforce: 'post',
-  generateBundle(_options, bundle) {
+  async generateBundle(_options, bundle) {
     if (this.environment.name !== 'client') return;
-    const chunks = Object.values(bundle).filter(
-      (file) => file.type === 'chunk' && file.isDynamicEntry,
-    );
     const dictionaries: Record<string, string> = {};
     let legacy = '';
-    for (const chunk of chunks) {
-      if (chunk.type !== 'chunk') continue;
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue;
       const id = chunk.facadeModuleId ?? '';
       const locale = id.match(/\/lib\/locales\/(\w+)\.ts$/)?.[1];
       if (locale) dictionaries[locale] = '/' + chunk.fileName;
       if (id.endsWith('/web/legacy-polyfills.ts'))
         legacy = '/' + chunk.fileName;
     }
-    if (!dictionaries.en || !dictionaries.vi || !legacy)
-      throw new Error('没有找到英文、越南文词典或旧浏览器补丁的文件');
-    const script =
-      '<script>(function(){' +
-      `var d=${JSON.stringify(dictionaries)},l=null,s;` +
-      // LOCALE_STORAGE_KEY, then detectLocale: the same choice lib/i18n.ts makes.
-      `try{l=localStorage.getItem(${JSON.stringify('chuhan-locale')})}catch(e){}` +
-      'if(l!=="zh"&&!d.hasOwnProperty(l)){l=((navigator.languages||[]).filter(Boolean)[0]||"").split("-")[0].toLowerCase();if(l!=="zh"&&l!=="vi")l="en"}' +
-      'if(l!=="zh"){s=document.createElement("script");s.type="module";s.crossOrigin="";s.setAttribute("blocking","render");s.src=d[l];document.head.appendChild(s)}' +
-      'var A=Array.prototype,S=String.prototype;' +
-      'if(!("at"in A&&"findLast"in A&&"findLastIndex"in A&&"hasOwn"in Object&&"at"in S&&"replaceAll"in S)){s=document.createElement("link");s.rel="modulepreload";s.crossOrigin="";' +
-      `s.href=${JSON.stringify(legacy)};document.head.appendChild(s)}` +
-      '})()</script>';
+    if (
+      LOCALES.some((locale) => locale !== 'zh' && !dictionaries[locale]) ||
+      !legacy
+    )
+      throw new Error('没有找到某种语言的词典或旧浏览器补丁的文件');
+    const script = await inlineScript('./web/head.ts', {
+      DICTIONARIES: dictionaries,
+      LEGACY_POLYFILLS: legacy,
+    });
     for (const name of ['index.html', 'ai/index.html']) {
       const page = bundle[name];
       if (page?.type !== 'asset') throw new Error(`没有 ${name}`);
@@ -211,18 +270,22 @@ const localePreload: Plugin = {
   },
 };
 
-// The oldest browsers the pages are built for: those with all of ES2020 (Chrome and Edge 80,
-// Firefox 72, Safari 13.1). Vite's own default is Chrome 111 and Safari 16.4, which leaves
-// the Baidu app, phone WebViews that are not updated and other in-app browsers on an older
-// Chromium with a blank page. Functions those browsers lack come from web/polyfills.ts.
-// The engine on /ai/ still needs cross-origin isolation, which only newer ones give.
-const BROWSER_TARGETS = [
-  'es2020',
-  'chrome80',
-  'edge80',
-  'firefox72',
-  'safari13.1',
-];
+/** The lobby's page in each language, /zh/ and so on (web/home-pages.ts). */
+const localePages: Plugin = {
+  name: 'locale-pages',
+  enforce: 'post',
+  generateBundle(_options, bundle) {
+    if (this.environment.name !== 'client') return;
+    const page = bundle['index.html'];
+    if (page?.type !== 'asset') throw new Error('没有 index.html');
+    for (const locale of LOCALES)
+      this.emitFile({
+        type: 'asset',
+        fileName: homePath(locale).slice(1) + 'index.html',
+        source: localePage(page.source.toString(), locale),
+      });
+  },
+};
 
 export default defineConfig({
   plugins: [
@@ -244,7 +307,8 @@ export default defineConfig({
       },
     },
     roomPreload,
-    localePreload,
+    headScript,
+    localePages,
     serviceWorker,
   ],
   // Whether the pages register the worker or remove it (lib/service-worker.ts).

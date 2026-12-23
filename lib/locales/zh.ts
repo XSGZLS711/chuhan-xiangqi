@@ -7,7 +7,7 @@ export const zhMessages = {
   'brand.name': '楚汉棋社',
   'meta.home.title': '楚汉棋社 · 好友象棋对战',
   'meta.home.description':
-    '邀请好友在线下中国象棋。无限悔棋、独立推演、棋谱复盘，打开链接即可入座。',
+    '免费在线中国象棋：发链接约好友对弈、和 AI 练习、逐步复盘，无需注册。',
   'meta.ai.title': '人机练习 · 楚汉棋社',
   'meta.ai.description':
     '在浏览器中与象棋 AI 练习，查看实时局势、推荐走法与棋谱复盘。',

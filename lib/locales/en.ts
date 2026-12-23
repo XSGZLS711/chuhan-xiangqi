@@ -5,7 +5,7 @@ export const en: Messages = {
   'brand.name': 'Chuhan Xiangqi',
   'meta.home.title': 'Chuhan Xiangqi · Play Xiangqi with Friends',
   'meta.home.description':
-    'Play Chinese chess online with friends. Unlimited undo, free exploration and move-by-move review. Open the link and take a seat.',
+    'Free xiangqi (Chinese chess) in your browser: send a friend a link to play, practice against the computer and review your games move by move. No sign-up needed.',
   'meta.ai.title': 'Play the Computer · Chuhan Xiangqi',
   'meta.ai.description':
     'Practice against a xiangqi engine in your browser, with live evaluation, recommended moves and game review.',
