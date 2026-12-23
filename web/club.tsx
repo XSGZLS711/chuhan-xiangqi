@@ -70,7 +70,14 @@ function Waiting({
  * daily board and every page of /ai/ are its screens: following a link
  * between them, or going back, changes the screen without a page load, and
  * a card grows into its page and the page shrinks back into it. */
-export default function App({ first }: { first: Screens }) {
+export default function App({
+  first,
+  onLive,
+}: {
+  first: Screens;
+  /** Called once this answers taps. */
+  onLive?: () => void;
+}) {
   const [booted] = useState(() => routeOf(location));
   const [view, setView] = useState({
     screen: booted,
@@ -186,9 +193,7 @@ export default function App({ first }: { first: Screens }) {
       [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
         (link) => link.href === opener.current.link,
       ) ||
-      (opener.current.bare &&
-      isHomePath(location.pathname) &&
-      !location.search
+      (opener.current.bare && isHomePath(location.pathname) && !location.search
         ? document.querySelector('.lobby-mode-ai')
         : null)
     );
@@ -307,6 +312,7 @@ export default function App({ first }: { first: Screens }) {
     return () => window.removeEventListener('popstate', follow);
   }, []);
   // Links between the screens stay in this document.
+  const live = useRef(onLive);
   useEffect(() => {
     const click = (event: MouseEvent) => {
       if (
@@ -325,6 +331,8 @@ export default function App({ first }: { first: Screens }) {
         event.preventDefault();
     };
     document.addEventListener('click', click);
+    live.current?.();
+    live.current = undefined;
     return () => document.removeEventListener('click', click);
   }, []);
   function dailyBack() {

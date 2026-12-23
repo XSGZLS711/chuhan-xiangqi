@@ -469,6 +469,171 @@ try {
     await context.close();
   }
 
+  // The lobby in the page (web/shell.ts): there before the program, in the visitor's language
+  // and with their streak, styled as the program styles it, and then taken over as it is.
+  {
+    const visit = async ({ locale, size = VIEWPORT, hour = 9, days = 0 }) => {
+      const context = await browser.newContext({
+        viewport: size,
+        locale,
+        timezoneId: 'UTC',
+        serviceWorkers: 'block',
+      });
+      await context.addInitScript(
+        ([hour, days]) => {
+          const RealDate = Date;
+          const at = RealDate.UTC(2026, 11, 23, hour);
+          window.Date = class extends RealDate {
+            constructor(...given) {
+              super(...(given.length ? given : [at]));
+            }
+            static now() {
+              return at;
+            }
+          };
+          const today = Math.floor(at / 86400000);
+          localStorage.setItem(
+            'chuhan-training-days-v1',
+            JSON.stringify(
+              Array.from({ length: days }, (_, i) => [today - i, 'b-0', 2]),
+            ),
+          );
+          // Every lobby put into the page: the parser's, then the visitor's language.
+          window.lobbies = new Set();
+          new MutationObserver(() => {
+            const main = document.querySelector('#root > main');
+            if (main) window.lobbies.add(main);
+          }).observe(document, { childList: true, subtree: true });
+        },
+        [hour, days],
+      );
+      return { context, page: await context.newPage() };
+    };
+    for (const [locale, days, label] of [
+      ['zh-CN', 3, '每日挑战 · 连续 3 天 · 今日已得 2 星 · 再练一次'],
+      ['en-US', 0, 'Daily challenge · Streak · 0 d · Start challenge'],
+      ['vi-VN', 1, 'Thử thách ngày · Chuỗi 1 ngày · Hôm nay đạt 2 / 3 sao'],
+    ]) {
+      const { context, page } = await visit({ locale, days });
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      let release;
+      const held = new Promise((resolve) => (release = resolve));
+      await page.route('**/assets/*.js', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(base + '/', { waitUntil: 'commit' });
+      await page.locator('.lobby-daily').waitFor();
+      const early = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        label: document.querySelector('.lobby-daily').ariaLabel,
+        date: document.querySelector('.club-calendar').textContent,
+      }));
+      // Tapped before anything can answer.
+      await page.locator('.lobby-mode-friend').click();
+      const before = await page.evaluate(() => {
+        window.early = document.querySelector('#root > main');
+        return window.lobbies.size;
+      });
+      release();
+      const opened = await page
+        .locator('.club-dialog')
+        .waitFor({ timeout: 15000 })
+        .then(() => true)
+        .catch(() => false);
+      const kept = await page.evaluate(
+        (before) =>
+          window.early === document.querySelector('#root > main') &&
+          window.lobbies.size === before,
+        before,
+      );
+      check(
+        `${locale} 程序没到时大厅已经画好；提前点的「好友对弈」随后打开，大厅没有重画`,
+        early.lang === locale.slice(0, locale === 'zh-CN' ? 5 : 2) &&
+          early.label.startsWith(label) &&
+          early.date === '23' &&
+          opened &&
+          kept &&
+          !errors.length,
+        JSON.stringify({ early, opened, kept, errors }),
+      );
+      await context.close();
+    }
+    for (const { name, ...look } of [
+      { name: '手机中文早晨', locale: 'zh-CN' },
+      {
+        name: '小屏英文傍晚',
+        locale: 'en-US',
+        size: { width: 320, height: 568 },
+        hour: 17,
+      },
+      { name: '手机越南文夜里', locale: 'vi-VN', hour: 22, days: 2 },
+      {
+        name: '电脑中文夜里',
+        locale: 'zh-CN',
+        size: { width: 1440, height: 900 },
+        hour: 22,
+      },
+      {
+        name: '横屏越南文中午',
+        locale: 'vi-VN',
+        size: { width: 844, height: 390 },
+        hour: 12,
+      },
+    ]) {
+      const pictures = [];
+      for (const own of [true, false]) {
+        const { context, page } = await visit(look);
+        await page.route(own ? /\.(js|webp|css)$/ : /\.(js|webp)$/, (route) =>
+          route.abort(),
+        );
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          for (const animation of document.getAnimations()) {
+            const { endTime } = animation.effect.getComputedTiming();
+            animation.pause();
+            animation.currentTime = Number.isFinite(endTime) ? endTime : 0;
+          }
+        });
+        pictures.push((await page.screenshot()).toString('base64'));
+        await context.close();
+      }
+      const reader = await browser.newPage();
+      const differing = await reader.evaluate(async (pictures) => {
+        const [one, other] = await Promise.all(
+          pictures.map(async (data) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${data}`;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, image.width, image.height).data;
+          }),
+        );
+        // Two drawings of one page can round a shade differently by a step or two.
+        return one.filter((value, i) => Math.abs(value - other[i]) > 8).length;
+      }, pictures);
+      await reader.close();
+      check(
+        `${name}：网页自带的样式和完整样式画出的大厅一模一样`,
+        differing === 0,
+        `${differing} 处不同`,
+      );
+    }
+    for (const path of ['/?me', '/vi/?practice']) {
+      const { context, page } = await visit({ locale: 'zh-CN' });
+      await page.route('**/assets/*.js', (route) => route.abort());
+      await page.goto(base + path, { waitUntil: 'load' });
+      check(`${path} 不先闪出大厅`, !(await page.locator('#root > *').count()));
+      await context.close();
+    }
+  }
+
   // An English page waits for its dictionary at its first render. From the map a level now
   // opens in the same document (web/router.ts), so no page arrives through a cross-document
   // transition: the level must be drawn in the page's language without a new page.

@@ -17,7 +17,12 @@ import {
   type Endgame,
 } from '@/lib/endgames';
 import { onEndgamesSynced, useEndgameSync } from '@/lib/endgame-sync';
-import { streak, trainingDays, trainingStorage } from '@/lib/training';
+import {
+  dailyCard,
+  streak,
+  trainingDays,
+  trainingStorage,
+} from '@/lib/training';
 import { lobbyHour, lobbyMood } from '@/lib/lobby-life';
 import { gameArchive } from '@/lib/archive-storage';
 import type { ArchivedGame } from '@/lib/archive';
@@ -258,8 +263,7 @@ export function Challenge({
   onDaily?: () => void;
 }) {
   const { t } = useLocale();
-  const n = streak(days, day);
-  const solved = days.get(day);
+  const card = dailyCard(days, day, t);
   return (
     <a
       href="/ai/?daily"
@@ -277,20 +281,16 @@ export function Challenge({
         event.preventDefault();
         onDaily();
       }}
-      data-complete={solved ? '' : undefined}
-      aria-label={[
-        t('growth.daily'),
-        t('growth.streak', { n }),
-        solved ? t('growth.replay', { n: solved.stars }) : t('club.challenge'),
-      ].join(' · ')}
+      data-complete={card.complete ? '' : undefined}
+      aria-label={card.label}
     >
       <span className="club-calendar" aria-hidden="true">
-        <b>{new Date(day * 86400000).getUTCDate()}</b>
+        <b>{card.date}</b>
       </span>
       <strong>{t('growth.daily')}</strong>
       <span className="club-fire">
         <Spark />
-        {t('club.days', { n })}
+        {card.streak}
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </a>

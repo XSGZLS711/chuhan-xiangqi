@@ -1,14 +1,21 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/postcss';
 import react from '@vitejs/plugin-react';
-import { build, defineConfig, type Plugin } from 'vite';
-import { LOCALES, homePath, isHomePath, localeOfPath } from './lib/i18n';
-import { localePage } from './web/home-pages';
+import Beasties from 'beasties';
+import { build, defineConfig, runnerImport, type Plugin } from 'vite';
+import type { Locale } from './lib/i18n';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
+
+/** Every language has a dictionary in lib/locales and the lobby's page at an address of its
+ * own (`homePath` in lib/i18n.ts). */
+const LOCALES = readdirSync(new URL('./lib/locales', import.meta.url)).map(
+  (name) => name.replace(/\.ts$/, '') as Locale,
+);
+const HOMES = LOCALES.map((locale) => `/${locale}/`);
 
 // The service worker (web/sw.js): the site installs as an app, its two pages open offline,
 // and the AI engine stays on the device. The off switch: set this to false and deploy.
@@ -49,10 +56,11 @@ const aiIsolationHeaders = {
     server.middlewares.use((req, res, next) => {
       const path = req.url?.split('?')[0] ?? '';
       // A build has a page for each language's lobby; here index.html answers.
-      if (localeOfPath(path)) req.url = req.url!.replace(path, '/');
+      if (HOMES.includes(path)) req.url = req.url!.replace(path, '/');
       if (
-        isHomePath(path) ||
+        path === '/' ||
         path === '/index.html' ||
+        HOMES.includes(path) ||
         path.startsWith('/ai')
       ) {
         res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -104,7 +112,7 @@ const serviceWorker: Plugin = {
       // The saved `/` opens at every language's address too, so they share one name.
       nameBuild('/', [
         'index.html',
-        ...LOCALES.map((locale) => homePath(locale).slice(1) + 'index.html'),
+        ...HOMES.map((path) => path.slice(1) + 'index.html'),
       ]),
       nameBuild('/ai/', ['ai/index.html']),
     ];
@@ -150,7 +158,7 @@ const serviceWorker: Plugin = {
           ]),
           shell,
           pages,
-          homes: LOCALES.map(homePath),
+          homes: HOMES,
           engine,
           engineVersion,
         }
@@ -270,20 +278,136 @@ const headScript: Plugin = {
   },
 };
 
-/** The lobby's page in each language, /zh/ and so on (web/home-pages.ts). */
-const localePages: Plugin = {
-  name: 'locale-pages',
+/** The styles the lobby in the page needs, out of the program's own style sheets. `forms`
+ * are every one the first frame can take: a rule none of them uses is left out. So are the
+ * photographs: fetched this early they hold back the program on a slow line, by a second at
+ * 1.6 Mbps. They come with the style sheets. */
+async function lobbyStyles(css: string, forms: string[]) {
+  const beasties = new Beasties({ logLevel: 'silent', inlineFonts: true });
+  const page = await beasties.process(
+    `<html lang="vi" data-shell data-short data-compact-menu data-board-theme="wood"><head><style>${css}</style></head><body><div id="root">${forms.join('')}</div></body></html>`,
+  );
+  const styles = page.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+  if (!styles) throw new Error('没有取到大厅首屏的样式');
+  return styles.replace(/url\([^)]*\.webp\)/g, 'none');
+}
+
+/** The lobby's pages: `/`, and one in each language, /zh/ and so on (web/home-pages.ts).
+ * Each comes with the lobby drawn and styled, so that it shows before the program and its
+ * style sheets arrive (web/shell.ts). */
+const lobbyPages: Plugin = {
+  name: 'lobby-pages',
   enforce: 'post',
-  generateBundle(_options, bundle) {
+  async generateBundle(_options, bundle) {
     if (this.environment.name !== 'client') return;
     const page = bundle['index.html'];
     if (page?.type !== 'asset') throw new Error('没有 index.html');
-    for (const locale of LOCALES)
+    const files = Object.values(bundle).filter((file) => file.type === 'asset');
+
+    const { module } = await runnerImport<typeof import('./web/prerender')>(
+      fileURLToPath(new URL('./web/prerender.tsx', import.meta.url)),
+      {
+        configFile: false,
+        logLevel: 'error',
+        resolve: { alias: { '@': projectRoot } },
+        plugins: [
+          {
+            name: 'no-styles',
+            enforce: 'pre',
+            resolveId: (id) => (id.endsWith('.css') ? '\0no-styles' : null),
+            load: (id) => (id === '\0no-styles' ? '' : null),
+          },
+        ],
+      },
+    );
+    const lobbies = module.lobbies().map(({ html, ...lobby }) => ({
+      ...lobby,
+      // A picture imported by a component, under the name the build gave it.
+      html: html.replace(/file:\/\/[^"]*\/(assets\/[^"]+)/g, (_, source) => {
+        const asset = files.find((file) =>
+          file.originalFileNames.includes(source),
+        );
+        if (!asset) throw new Error(`没有 ${source}`);
+        return '/' + asset.fileName;
+      }),
+    }));
+
+    // The program and its styles, out of the head: they come after the lobby where that
+    // shows, and stay in the head, holding the first frame, where it does not.
+    let html = page.source.toString();
+    const entry: string[] = [];
+    const preloads: string[] = [];
+    let css = '';
+    html = html.replace(
+      /\s*(?:<script type="module" [^>]*src="([^"]+)"><\/script>|<link rel="stylesheet" [^>]*href="([^"]+)">)/g,
+      (tag, script: string | undefined, style: string | undefined) => {
+        const file = bundle[(script ?? style)!.slice(1)];
+        if (style && file?.type === 'asset') css += file.source.toString();
+        entry.push(tag.trim());
+        preloads.push(
+          script
+            ? `<link rel="modulepreload" crossorigin href="${script}">`
+            : `<link rel="preload" as="style" crossorigin href="${style}">`,
+        );
+        return '';
+      },
+    );
+    if (entry.length < 3 || !css)
+      throw new Error('index.html 里没有找到程序和样式的标签');
+    // In the order that a style sheet holds back the script after it.
+    entry.sort(
+      (a, b) =>
+        Number(a.startsWith('<script')) - Number(b.startsWith('<script')),
+    );
+    const styles = await lobbyStyles(
+      css,
+      lobbies.flatMap(({ html }) => module.forms(html)),
+    );
+    const write = (where: string) =>
+      `<script>if(${where}("shell"in document.documentElement.dataset))document.write(document.getElementById("entry").innerHTML)</script>`;
+    html = html.replace('</head>', () =>
+      [
+        ...preloads,
+        `<style>html:not([data-shell]) #root[data-drawn]>*{display:none}${styles}</style>`,
+        `<template id="entry">${entry.join('')}</template>`,
+        write('!'),
+        '</head>',
+      ].join(''),
+    );
+    const shell = await inlineScript('./web/shell.ts', {
+      TEXTS: Object.fromEntries(
+        lobbies.map(({ locale, texts }) => [locale, texts]),
+      ),
+    });
+    const drawn = (
+      page: string,
+      locale: Locale,
+      others = lobbies.slice(0, 0),
+    ) =>
+      page.replace(
+        '<div id="root"></div>',
+        () =>
+          `<div id="root" data-drawn>${lobbies.find((lobby) => lobby.locale === locale)!.html}</div>` +
+          others
+            .map(
+              (lobby) =>
+                `<template data-lobby="${lobby.locale}">${lobby.html}</template>`,
+            )
+            .join('') +
+          shell +
+          write(''),
+      );
+    for (const { locale, path } of lobbies)
       this.emitFile({
         type: 'asset',
-        fileName: homePath(locale).slice(1) + 'index.html',
-        source: localePage(page.source.toString(), locale),
+        fileName: path.slice(1) + 'index.html',
+        source: drawn(module.localePage(html, locale), locale),
       });
+    page.source = drawn(
+      html,
+      'en',
+      lobbies.filter(({ locale }) => locale !== 'en'),
+    );
   },
 };
 
@@ -308,7 +432,7 @@ export default defineConfig({
     },
     roomPreload,
     headScript,
-    localePages,
+    lobbyPages,
     serviceWorker,
   ],
   // Whether the pages register the worker or remove it (lib/service-worker.ts).

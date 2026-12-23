@@ -2,7 +2,8 @@ import type { ArchivedGame } from './archive';
 import { dayNumber } from './training';
 
 /** The light over the lobby's two generals, by the device's own clock. */
-export type LobbyHour = 'dawn' | 'day' | 'dusk' | 'night';
+export const LOBBY_HOURS = ['dawn', 'day', 'dusk', 'night'] as const;
+export type LobbyHour = (typeof LOBBY_HOURS)[number];
 export function lobbyHour(date: Date): LobbyHour {
   const hour = date.getHours();
   if (hour >= 5 && hour < 10) return 'dawn';

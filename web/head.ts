@@ -1,7 +1,7 @@
 // The first script of both pages, inlined into their heads (`headScript` in vite.config.ts).
 // It starts what the first render waits for (web/ready.ts) before the page's own scripts:
 // the dictionary of the language this visit speaks, and an old browser's polyfills.
-import { localeMeta } from '../lib/i18n';
+import { isHomePath, localeMeta } from '../lib/i18n';
 import { visitLocale } from '../lib/visit-locale';
 import { needsLegacyPolyfills } from './needs-polyfills';
 
@@ -10,13 +10,27 @@ declare const DICTIONARIES: Record<string, string>;
 declare const LEGACY_POLYFILLS: string;
 
 const locale = visitLocale();
-document.documentElement.lang = localeMeta(locale).htmlLang;
+const page = document.documentElement;
+page.lang = localeMeta(locale).htmlLang;
+// A plain visit to the lobby in a current browser sees the one in the page at once
+// (web/shell.ts). Links from elsewhere may carry the sender's marks; any other query, or a
+// history entry with something to restore, opens another screen.
+if (
+  isHomePath(location.pathname) &&
+  [...new URLSearchParams(location.search).keys()].every((name) =>
+    /^(utm_\w+|fbclid|gclid|zarsrc)$/.test(name),
+  ) &&
+  !history.state &&
+  !needsLegacyPolyfills() &&
+  CSS.supports('height', '100dvh')
+)
+  page.dataset.shell = locale;
 if (locale in DICTIONARIES) {
-  // Render-blocking, so that it is in before the first frame.
   const script = document.createElement('script');
   script.type = 'module';
   script.crossOrigin = '';
-  script.setAttribute('blocking', 'render');
+  // With nothing else to show, it has to be in before the first frame.
+  if (!page.dataset.shell) script.setAttribute('blocking', 'render');
   script.src = DICTIONARIES[locale];
   document.head.appendChild(script);
 }

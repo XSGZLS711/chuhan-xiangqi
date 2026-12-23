@@ -66,14 +66,14 @@ export const notationFor = (locale: Locale): NotationStyle =>
   LOCALE_META[locale].notation;
 
 /** `{name}` placeholders are replaced; one that has no parameter stays visible. */
-export function t(locale: Locale, key: MessageKey, params?: Params): string {
-  const template = (MESSAGES[locale] ?? zhMessages)[key];
-  return params
+export const fillIn = (template: string, params?: Params): string =>
+  params
     ? template.replace(/\{(\w+)\}/g, (whole, name: string) =>
         name in params ? String(params[name]) : whole,
       )
     : template;
-}
+export const t = (locale: Locale, key: MessageKey, params?: Params): string =>
+  fillIn((MESSAGES[locale] ?? zhMessages)[key], params);
 /** Keys that come in `<base>.one` / `<base>.other` pairs, picked by the locale's plural rules. */
 export type PluralKey = MessageKey extends infer K
   ? K extends `${infer Base}.other`

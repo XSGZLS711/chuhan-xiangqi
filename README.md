@@ -65,6 +65,8 @@
 
 <p align="center"><sub>英文棋谱用 WXF 记法，越南文用本地记法；棋子字形和楚河汉界保持原样。</sub></p>
 
+首页按浏览器语言打开，也可以直接用某种语言的网址：[中文](https://chuhanxiangqi.com/zh/) · [English](https://chuhanxiangqi.com/en/) · [Tiếng Việt](https://chuhanxiangqi.com/vi/)。
+
 ## 关于
 
 可通过邀请链接进入的中国象棋好友对战网页。无需注册，匿名座位身份由 HttpOnly Cookie 保存，棋室在 Durable Object 里，账号与对局存档在 D1。两位玩家入座并准备后开始，后续访客以观战身份进入。
