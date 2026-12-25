@@ -298,35 +298,26 @@ export function tallyGames(
 }
 /** Signed in, 最近对局 lists both copies, a game in both as it ended last. Only local games
  * inside the newest 200 are sent up: the server keeps 200 per account and would drop older
- * ones again. `behind` are the account's games that ended again on another device since this
- * browser saved them. */
+ * ones again. */
 export function syncArchives(
   local: ArchivedGame[],
   server: ArchivedGame[],
-): {
-  games: ArchivedGame[];
-  upload: ArchivedGame[];
-  behind: ArchivedGame[];
-} {
-  const own = new Map(local.map((game) => [game.id, game]));
+): { games: ArchivedGame[]; upload: ArchivedGame[] } {
   const stored = new Map(server.map((game) => [game.id, game]));
-  const later = (game: ArchivedGame, kept: ArchivedGame | undefined) =>
-    !kept || endedAgain(game, kept);
-  const games = newestGames([
-    ...local.filter((game) => later(game, stored.get(game.id))),
-    ...server,
-  ]);
+  const lacking = new Set(
+    local.filter((game) => {
+      const kept = stored.get(game.id);
+      return !kept || endedAgain(game, kept);
+    }),
+  );
+  const games = newestGames([...lacking, ...server]);
   return {
     games,
     upload: games.filter(
       (game) =>
-        own.get(game.id) === game &&
+        lacking.has(game) &&
         serializeArchive(game).length <= ARCHIVE_MAX_LENGTH,
     ),
-    behind: server.filter((game) => {
-      const kept = own.get(game.id);
-      return !!kept && !endedAgain(kept, game) && endedAgain(game, kept);
-    }),
   };
 }
 export function archiveLabel(

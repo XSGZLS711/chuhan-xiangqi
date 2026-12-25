@@ -16,11 +16,13 @@ import {
   type ArchiveMode,
 } from '../lib/archive';
 import {
+  findArchivedGame,
   nextAccountGames,
   readAccountGames,
   settleArchive,
   syncAccountArchive,
   uploadToAccount,
+  verifiedAccountGames,
   ACCOUNT_GAMES,
 } from '../lib/archive-sync';
 import { gameArchive } from '../lib/archive-storage';
@@ -499,28 +501,27 @@ assert.deepEqual(
 );
 {
   const both = (one: ArchivedGame, two: ArchivedGame) => {
-    const { games, upload, behind } = syncArchives([one], [two]);
-    return [games, upload, behind];
+    const { games, upload } = syncArchives([one], [two]);
+    return [games, upload];
   };
   assert.deepEqual(
     both(wonThen, lostFirst),
-    [[wonThen], [wonThen], []],
+    [[wonThen], [wonThen]],
     '账号停在前一次的结局：补传',
   );
   const asBefore = { ...wonThen, date: lostFirst.date };
   assert.deepEqual(
     both(asBefore, lostFirst),
-    [[asBefore], [asBefore], []],
+    [[asBefore], [asBefore]],
     '修复前留下的记录（日期相同、结局不同）也补传',
   );
   assert.deepEqual(
     both(lostFirst, wonThen),
-    [[wonThen], [], [wonThen]],
-    '别的设备上后来又下完：本机跟上',
+    [[wonThen], []],
+    '别的设备上后来又下完：列出后来的结局',
   );
   assert.deepEqual(both({ ...wonThen, date: minutes(9) }, wonThen), [
     [wonThen],
-    [],
     [],
   ]);
 }
@@ -715,7 +716,8 @@ assert.deepEqual(await fallback.list(), []);
   );
 }
 // The account's copy here has the game's first ending: a later one is still sent, and the
-// first is not sent again. One that ended again on another device is kept here too.
+// first is not sent again. One that ended again on another device is listed and opened as
+// it ended there, and this browser's record of it stays as it was.
 {
   const kept = new Map<string, string>();
   Object.assign(globalThis, {
@@ -732,7 +734,8 @@ assert.deepEqual(await fallback.list(), []);
     );
   const sent: ArchivedGame[] = [];
   Object.assign(globalThis, {
-    fetch: async (_url: string, init: RequestInit) => {
+    fetch: async (url: string, init: RequestInit) => {
+      if (url.includes('?id=')) return Response.json({ game: wonThen });
       if (init.method !== 'POST')
         return Response.json({
           games: [wonThen],
@@ -754,12 +757,14 @@ assert.deepEqual(await fallback.list(), []);
   await uploadToAccount(lostFirst);
   assert.equal(sent.length, 1);
   copy([lostFirst]);
+  assert.deepEqual(await verifiedAccountGames(), [wonThen]);
   await gameArchive().save(lostFirst);
+  assert.deepEqual(await findArchivedGame('again'), lostFirst);
   assert.deepEqual(await syncAccountArchive(await gameArchive().list(), now), [
     wonThen,
   ]);
-  await new Promise((resolve) => setTimeout(resolve));
-  assert.deepEqual(await gameArchive().list(), [wonThen]);
+  assert.deepEqual(await findArchivedGame('again'), wonThen);
+  assert.deepEqual(await gameArchive().list(), [lostFirst]);
   assert.equal(sent.length, 1);
   await gameArchive().clear();
 }
