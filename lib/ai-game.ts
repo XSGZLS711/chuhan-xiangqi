@@ -191,6 +191,8 @@ export function createAiMatch(
 
 export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
   const room = copyRoom(match.room);
+  // The AI may still be weighing a draw offer; here a move turns it down.
+  room.offer = null;
   applyAction(room, room.turn, { action: 'move', from, to }, Date.now());
   return { ...match, room, revision: match.revision + 1 };
 }

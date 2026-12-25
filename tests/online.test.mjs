@@ -159,6 +159,38 @@ let sent=performance.now();request=act(rejoined,'move',version,{from:7,to:24});
 const polled=await holding,pollMs=performance.now()-sent;
 ok(`挂起的 HTTP 轮询在对方落子后 ${Math.round(pollMs)} ms 返回，旧标签页照常同步`,polled.status===200&&polled.data.version===version+1&&polled.data.history.length===10&&pollMs<1000);version++;
 rs.close();rejoined.close();
+// ── Talk beside the game, and a seat its player has left ──
+{
+ const [r,b,again,other]=await players(client(),client(),client(),client());
+ const room=(await r.request('POST',{action:'create',name:'小明',clockMinutes:0,undoRule:'ask'})).data.id;
+ const host=socket(r,room),guest=socket(b,room);await host.opened;await guest.opened;
+ let v=0;const does=async(s,action,extra={},from=v)=>{const answer=await s.next(ackOf(act(s,action,from,extra)));if(answer.status===200)v++;return answer;};
+ await does(guest,'join',{name:'小红'});
+ const grab=async(seat)=>(await other.request('POST',{action:'join',room,version:v,seat,name:'别人'})).data.code;
+ await does(guest,'ready');
+ const watching=socket(again,room);await watching.opened;m=await watching.next();
+ ok('好友还在时，后来的人只能观战，抢不了座',m.room.you===null&&!m.room.players.black.free&&await grab('black')==='room-full');
+ guest.close();m=await watching.next((x)=>x.t==='presence'&&x.players.black.online===false);
+ ok('好友换浏览器再打开：原来那页一关，他的座位马上能坐',m.players.black.free===true&&!m.players.red.free);
+ request=act(watching,'join',v,{seat:'black',name:'换了浏览器'});m=await watching.next(roomAt(++v));await watching.next(ackOf(request));
+ ok('坐回原来的座位，准备要重新点',m.room.you==='black'&&m.room.players.black.name==='换了浏览器'&&m.room.ready.black===false);
+ host.close();m=await watching.next((x)=>x.t==='presence'&&x.players.red.online===false);
+ ok('房主离开去发链接，他的座位不会被别人坐走',!m.players.red.free&&await grab('red')==='room-full');
+ const back=socket(r,room);await back.opened;
+ for(const s of [back,watching])assert.equal((await does(s,'ready')).status,200);
+ watching.close();await back.next((x)=>x.t==='presence'&&x.players.black.online===false);
+ ok('开局之后离线也不让座',await grab('black')==='room-full');
+ const friend=socket(again,room);await friend.opened;
+ const before=v;await does(friend,'chat',{text:'慢慢想'});await does(friend,'name',{name:'阿红'});
+ const moved=await does(back,'move',{from:54,to:45},before);
+ ok('对方说话、改名的同时走子，着法不会被顶掉',moved.status===200&&v===before+3);
+ ok('棋局变过之后，旧版本的着法照样被拒绝',(await does(friend,'move',{from:27,to:36},before)).code==='room-changed');
+ ok('说话不看版本',(await does(back,'chat',{text:'到你了'},0)).status===200);
+ await does(friend,'offer-draw');
+ ok('提和没答复前双方都不能走子',(await does(friend,'move',{from:27,to:36})).code==='offer-pending');
+ await does(friend,'cancel-offer');ok('撤回之后可以接着走',(await does(friend,'move',{from:27,to:36})).status===200);
+ back.close();friend.close();
+}
 
 if(local){
  const [r2,b2]=await players(client(),client());

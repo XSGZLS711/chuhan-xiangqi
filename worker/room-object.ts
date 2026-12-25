@@ -11,6 +11,7 @@ import {
   type Player,
   type PublicRoom,
   type Room,
+  type SeatView,
   type TimeControl,
   type UndoRule,
 } from '../lib/game';
@@ -51,6 +52,10 @@ export type Outcome = {
 type Seat = { player: string; seen: number };
 type Result = { status: number; code?: ErrorCode };
 
+/** Words and names leave the game as it is, so they go through whatever version the page has,
+ * and cost nobody a move sent at the same moment. */
+const aside = (action: unknown) => action === 'chat' || action === 'name';
+
 const failed = (code: ErrorCode, status: number): Outcome => ({
   status,
   body: errorBody(code),
@@ -83,6 +88,10 @@ export class GameRoom extends DurableObject {
   private room: Room | null = null;
   private leisure: LeisureMatch | null = null;
   private version = 0;
+  /** The version the game last changed in. Between it and `version` there was only talk, so an
+   * action on any of those is on the game as it stands. Not stored: after waking it is the
+   * current version, which at worst refuses a move as it always did. */
+  private changedAt = 0;
   private done: string[] = [];
   /** The room as stored, until the next change; sockets get it with their own `you`. */
   private packed: Wire<Room> | null = null;
@@ -122,7 +131,7 @@ export class GameRoom extends DurableObject {
       this.packed = saved.room;
     } else this.packed = saved;
     this.room = unpack(this.packed);
-    this.version = row.version;
+    this.version = this.changedAt = row.version;
     this.done = JSON.parse(row.done) as string[];
   }
 
@@ -336,11 +345,30 @@ export class GameRoom extends DurableObject {
       await this.commit(now);
       return { status: 200 };
     }
-    if (action.version !== this.version)
+    const talk = aside(action.action),
+      seen = action.version;
+    if (
+      !talk &&
+      !(
+        typeof seen === 'number' &&
+        seen >= this.changedAt &&
+        seen <= this.version
+      )
+    )
       return { status: 409, code: 'room-changed' };
     if (action.action === 'join' && playerSide(room, player))
       return { status: 200 };
     const next = structuredClone(room);
+    // The seat a newcomer asked for by name, its player gone.
+    const { seat } = action;
+    if (
+      action.action === 'join' &&
+      (seat === 'red' || seat === 'black') &&
+      this.free(seat, now)
+    ) {
+      next.players[seat] = null;
+      next.ready![seat] = false;
+    }
     try {
       if (this.leisure)
         this.leisure = applyLeisure(next, this.leisure, player, action, now);
@@ -362,15 +390,16 @@ export class GameRoom extends DurableObject {
     const seated = !playerSide(room, player) && !!playerSide(next, player);
     this.room = next;
     if (request) this.done = [...this.done, request].slice(-DONE_KEPT);
-    await this.commit(now);
+    await this.commit(now, talk);
     if (seated) this.index(player, now);
     return { status: 200 };
   }
 
   /** Stores the next version and sends it to every socket. The answers wait until it is
    * written, so nothing a page has seen can be lost. */
-  private async commit(now: number) {
+  private async commit(now: number, talk = false) {
     this.version++;
+    if (!talk) this.changedAt = this.version;
     this.packed = pack(this.room!);
     const cursor = this.ctx.storage.sql.exec(
       'UPDATE room SET state = ?, version = ?, done = ? WHERE id = 1',
@@ -432,11 +461,35 @@ export class GameRoom extends DurableObject {
       );
   }
 
+  /** Whether someone else may sit in `side`'s seat: a friend who followed the invitation in
+   * one browser and left it, say WeChat's for the phone's own, comes back as a stranger and
+   * could only watch. Until the first game begins, then, a guest who is no longer here leaves
+   * the seat open. Never the seat of whoever made the room, who goes off to send the link. */
+  private free(side: Side, now: number) {
+    const { players, ready, result, round } = this.room!,
+      player = players[side];
+    return (
+      !!ready &&
+      round === 1 &&
+      !result &&
+      !this.leisure?.game.result &&
+      !!player?.guest &&
+      !this.online(player.id, now)
+    );
+  }
+
   private players(now: number): PublicRoom['players'] {
-    const { red, black } = this.room!.players;
-    const seat = (player: Player | null) =>
-      player && { name: player.name, online: this.online(player.id, now) };
-    return { red: seat(red), black: seat(black) };
+    const seat = (side: Side): SeatView | null => {
+      const player = this.room!.players[side];
+      return (
+        player && {
+          name: player.name,
+          online: this.online(player.id, now),
+          ...(this.free(side, now) ? { free: true } : {}),
+        }
+      );
+    };
+    return { red: seat('red'), black: seat('black') };
   }
 
   private presenceKey(now: number) {

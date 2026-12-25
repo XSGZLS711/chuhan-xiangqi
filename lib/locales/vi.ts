@@ -192,10 +192,6 @@ export const vi: Messages = {
   'leisure.waiting': 'Chờ bạn sẵn sàng',
   'leisure.joined': 'Đã vào bàn',
   'leisure.theirTurn': 'Lượt đối thủ',
-  'leisure.askUndo': 'Xin đi lại?',
-  'leisure.undoBody':
-    'Nếu bạn chơi đồng ý, nước vừa đi của bạn và nước đáp lại sẽ được rút lại. Các quân đã mở sẽ úp lại đúng chỗ cũ.',
-  'leisure.request': 'Gửi yêu cầu',
   'leisure.askDraw': 'Đề nghị hòa?',
   'leisure.drawBody': 'Ván cờ sẽ hòa nếu bạn chơi đồng ý.',
   'leisure.friendResign': 'Bạn chơi sẽ thắng ván này.',
@@ -418,6 +414,11 @@ export const vi: Messages = {
   'room.ready': 'Sẵn sàng',
   'room.ready.done': 'Đã sẵn sàng',
   'room.ready.seal': 'Sẵn sàng',
+  'room.watch.full':
+    'Hai ghế đã có người nên bạn đang xem. Nếu bạn vừa đổi trình duyệt, hãy đóng trang cũ rồi ngồi vào đây.',
+  'room.watch.free':
+    '{name} đã rời đi. Nếu đây là ghế của bạn, bạn có thể ngồi lại.',
+  'room.watch.sit': 'Ngồi vào',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Đang thử · {n} nước',

@@ -196,10 +196,6 @@ export const en: Messages = {
   'leisure.waiting': 'Waiting for your friend',
   'leisure.joined': 'Seated',
   'leisure.theirTurn': 'Their turn',
-  'leisure.askUndo': 'Request a takeback?',
-  'leisure.undoBody':
-    'If your friend agrees, your last move and any reply are undone. Revealed pieces go back face down in their original places.',
-  'leisure.request': 'Send request',
   'leisure.askDraw': 'Offer a draw?',
   'leisure.drawBody': 'The game ends in a draw if your friend agrees.',
   'leisure.friendResign': 'Your friend will win this game.',
@@ -422,6 +418,11 @@ export const en: Messages = {
   'room.ready': 'Ready',
   'room.ready.done': 'Ready',
   'room.ready.seal': 'Ready',
+  'room.watch.full':
+    'Both seats are taken, so you are watching. If you switched browsers, close the other page and you can sit here.',
+  'room.watch.free':
+    '{name} has gone. If this is your seat, you can take it back.',
+  'room.watch.sit': 'Sit down',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Exploring · {n} moves',

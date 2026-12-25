@@ -85,6 +85,27 @@
   font-size: clamp(16px, calc(var(--unit) * 2.25), 19px);
   font-weight: 550;
 }
+.profile-rename {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 34px;
+  margin: -5px 0 -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.profile-rename span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-rename svg {
+  flex: none;
+  color: var(--club-muted);
+}
 .profile-who small,
 .recent-games p,
 .recent-info small,
