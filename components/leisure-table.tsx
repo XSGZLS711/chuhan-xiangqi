@@ -611,6 +611,7 @@ export default function LeisureTable({
           start={trial}
           wide={wide}
           reverse={reverse}
+          effects={moveEffects}
           close={() => setTrial(null)}
         />
       </main>
@@ -628,6 +629,7 @@ export default function LeisureTable({
           ply={displayed?.ply ?? past.length}
           wide={wide}
           reverse={reverse}
+          effects={moveEffects}
           close={() => setRecord(null)}
         />
       </main>

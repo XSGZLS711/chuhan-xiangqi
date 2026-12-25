@@ -2325,6 +2325,10 @@ html[data-compact-menu] {
     thread-in 0.5s ease-out calc(var(--land) + 700ms) forwards,
     thread-march 1.4s linear infinite;
 }
+/* A check that was there already: no lightning to wait for. */
+.check-lines[data-still] .check-thread {
+  animation-delay: 0s, 0s;
+}
 @keyframes thread-in {
   to {
     opacity: 0.65;
@@ -3064,6 +3068,27 @@ html[data-compact-menu] {
   to {
     opacity: 0;
     filter: blur(3px);
+  }
+}
+/* Cut short by the next move (useCut in components/board-effect.tsx): gone in a blink from
+   wherever it had got to, rather than between two frames. */
+.board-effect[data-cut] {
+  animation:
+    stamp-fade var(--stamp-fade) ease-in var(--stamp-fade-at) forwards,
+    stamp-cut 120ms ease-out forwards;
+}
+.check-edges {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.check-edges[data-cut] {
+  animation: stamp-cut 120ms ease-out forwards;
+}
+@keyframes stamp-cut {
+  to {
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -32,7 +32,7 @@ import {
   tapSquare,
   type BoardEffect as Effect,
 } from '@/lib/presentation';
-import BoardEffect from '@/components/board-effect';
+import BoardEffect, { CheckEdges } from '@/components/board-effect';
 import BoardFx, {
   type Celebration,
   type InkSplash,
@@ -76,6 +76,8 @@ type Frame = {
     key: string;
     delay: number;
   } | null;
+  /** The side whose piece the last step moved, null where the board was laid out or jumped. */
+  mover: Side | null;
   /** Restored by an undo; fades back in once the mover has left its square. */
   revived: string | null;
   ghost: {
@@ -178,6 +180,7 @@ export default function ChessBoard({
   animationContext = 'live',
   faded,
   animate = true,
+  deals = true,
   waiting = false,
   captureEffects = true,
   shower = true,
@@ -201,6 +204,8 @@ export default function ChessBoard({
   /** Squares whose piece is taken off before play, left as a shadow (让子). */
   faded?: number[];
   animate?: boolean;
+  /** Whether a new set is dealt onto the board, rather than simply being there. */
+  deals?: boolean;
   /** The set is laid out but not shown yet (a friend room between the second 准备 and the
    * deal): the pieces are drawn unseen, so that dealing them is only a change of style. */
   waiting?: boolean;
@@ -228,9 +233,10 @@ export default function ChessBoard({
     board,
     context: animationContext,
     flipped,
-    deal: animate && signature === OPENING,
+    deal: animate && deals && signature === OPENING,
     pattern: null,
     move: null,
+    mover: null,
     revived: null,
     ghost: null,
   });
@@ -262,7 +268,7 @@ export default function ChessBoard({
       context: animationContext,
       flipped,
       // Only a newly laid-out board is dealt; undoing back to the opening is not.
-      deal: animate && fresh && signature === OPENING,
+      deal: animate && deals && fresh && signature === OPENING,
       // An opening is written as the piece lands; a mate's figure is drawn with its stamp,
       // which carries the name.
       pattern:
@@ -292,6 +298,7 @@ export default function ChessBoard({
             lean: leanAxis(transition.from, transition.to, flipped),
           }
         : null,
+      mover: transition?.piece.side ?? null,
       revived: transition?.revived?.id ?? null,
       ghost: transition?.captured
         ? {
@@ -436,7 +443,14 @@ export default function ChessBoard({
   const landMs = frame.move?.timing.landMs ?? 0;
   // A new check (not a re-sent copy of the same position) jolts the board once, as its
   // stamp hits; a mate's stamp shakes it harder below.
-  const checkKey = lines ? `${signature}:${checkSide}` : null;
+  // Only a check just given strikes. One the board opens on, goes back to (a take-back, the
+  // result, the review) or keeps is shown by its thread and the beating edges alone. An
+  // undone move leaves the side that made it to move, so it never reads as the other's; a
+  // check that came with the player's own move in one snapshot is known by its stamp.
+  const struck =
+    !!lines &&
+    ((!!frame.mover && frame.mover !== checkSide) || effect?.kind === 'check');
+  const checkKey = struck ? `${signature}:${checkSide}` : null;
   const onCheck = useEffectEvent(() => {
     if (!mated) shake(6, stampDelay(landMs) + STAMP_TIMING.enterMs);
   });
@@ -613,6 +627,7 @@ export default function ChessBoard({
             <svg
               key={`check:${signature}`}
               className="check-lines"
+              data-still={!struck || undefined}
               viewBox="0 0 900 1000"
               preserveAspectRatio="none"
               aria-hidden="true"
@@ -636,37 +651,37 @@ export default function ChessBoard({
                       y2={y2}
                       pathLength={1}
                     />
-                    <path
-                      className="check-bolt umbra"
-                      d={d}
-                      pathLength={1}
-                      filter={`url(#${glow})`}
-                    />
-                    <path
-                      className="check-bolt halo"
-                      d={d}
-                      pathLength={1}
-                      filter={`url(#${glow})`}
-                    />
-                    <path className="check-bolt core" d={d} pathLength={1} />
+                    {struck && (
+                      <>
+                        <path
+                          className="check-bolt umbra"
+                          d={d}
+                          pathLength={1}
+                          filter={`url(#${glow})`}
+                        />
+                        <path
+                          className="check-bolt halo"
+                          d={d}
+                          pathLength={1}
+                          filter={`url(#${glow})`}
+                        />
+                        <path
+                          className="check-bolt core"
+                          d={d}
+                          pathLength={1}
+                        />
+                      </>
+                    )}
                   </g>
                 );
               })}
             </svg>
           )}
-        {lines &&
-          captureEffects &&
-          !mated && (
-            // While the check stands, the edges of the board beat like a heart.
-            <i className="check-heartbeat" aria-hidden="true" />
-          )}
-        {lines && captureEffects && (
-          <i
-            key={`vignette:${signature}`}
-            className={`check-vignette ${mated ? 'final' : ''}`}
-            aria-hidden="true"
-          />
-        )}
+        <CheckEdges
+          id={lines && captureEffects ? signature : null}
+          struck={struck}
+          final={mated}
+        />
         {frame.move && (
           <svg
             key={`trail:${frame.move.key}`}
