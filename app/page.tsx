@@ -541,9 +541,10 @@ export default function Home({
         setSelected(null);
       // 认输 or 重新开局 still waiting for a yes was about the game that has just ended.
       if (step.kind === 'new' || step.ended) setConfirm(null);
-      // Gone too long before the first game, and someone else sat down (`WatchNote`).
-      if (prev.you && !r.you)
-        setMessage(note('room.watch.lost', { sticky: true }));
+      // Gone too long before the first game, and someone else sat down (`WatchNote`). Only a
+      // join moves `turnAt` then: signing in on another tab takes the seat along without one.
+      if (prev.you && !r.you && r.ready && prev.turnAt !== r.turnAt)
+        setMessage(note('room.watch.lost'));
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (step.kind === 'new') {
         setReview(null);

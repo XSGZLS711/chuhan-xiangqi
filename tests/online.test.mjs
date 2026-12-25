@@ -193,6 +193,16 @@ rs.close();rejoined.close();
  await does(friend,'cancel-offer');ok('撤回之后可以接着走',(await does(friend,'move',{from:27,to:36})).status===200);
  back.close();friend.close();
 }
+// The same with no socket anywhere, as on networks that block them.
+{
+ const [r,b,again]=await players(client(),client(),client());
+ let step=await r.request('POST',{action:'create',name:'小明',clockMinutes:0});const room=step.data.id;
+ step=await b.request('POST',{action:'join',room,version:0,name:'小红'});const left=performance.now();
+ let seen;do{await sleep(1400);seen=(await again.request('GET',room)).data;}while(!seen.players.black.free&&performance.now()-left<45000);
+ const waited=Math.round((performance.now()-left)/1000);
+ step=await again.request('POST',{action:'join',room,version:seen.version,seat:'black',name:'换了浏览器'});
+ ok(`只能轮询的网络上也一样：好友离开 ${waited} 秒后座位能坐`,seen.players.black.free===true&&step.data.you==='black');
+}
 
 if(local){
  const [r2,b2]=await players(client(),client());

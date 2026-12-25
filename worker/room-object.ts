@@ -452,9 +452,9 @@ export class GameRoom extends DurableObject {
   }
 
   private poll(player: string, now: number) {
-    const fresh = !(now - (this.polled.get(player) ?? -Infinity) < ONLINE_MS);
     this.polled.set(player, now);
-    if (fresh) this.tellPresence(now);
+    // Where nobody has a socket, only this notices that someone has gone.
+    this.tellPresence(now);
   }
 
   private online(id: string, now: number) {
