@@ -801,7 +801,12 @@ async function friendAsks(page, base) {
   );
   if (!again.includes('already-asked'))
     throw new Error('同一个局面被婉拒后又能提和：' + again);
+  // A rematch invitation only shows on the bar, so it leaves the 认输 window alone.
   await resign();
+  await act('offer-rematch');
+  await page.locator('.mobile-offer-bar').waitFor();
+  if (!(await confirm.isVisible())) throw new Error('邀请重开把认输窗关了');
+  await act('cancel-offer');
   await act('undo');
   await request.waitFor();
   await gone(confirm);

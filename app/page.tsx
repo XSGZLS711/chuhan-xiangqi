@@ -529,14 +529,8 @@ export default function Home({
         (viewModeRef.current === 'live' && step.kind !== 'same')
       )
         setSelected(null);
-      // 认输 or 重新开局 still waiting for a yes was about the game as it was: it goes when that
-      // ends, and gives way when the other side asks something.
-      if (
-        step.kind === 'new' ||
-        step.ended ||
-        (r.offer && r.offer.side !== r.you && !prev.offer)
-      )
-        setConfirm(null);
+      // 认输 or 重新开局 still waiting for a yes was about the game that has just ended.
+      if (step.kind === 'new' || step.ended) setConfirm(null);
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (step.kind === 'new') {
         setReview(null);
@@ -807,9 +801,13 @@ export default function Home({
         ? room.offer
         : null
       : null;
-  // The window keeps its words while it fades out.
+  // The window keeps its words while it fades out, and 认输 or 重新开局 still waiting for a yes
+  // makes way for it.
   const [question, setQuestion] = useState(asked);
-  if (asked && asked !== question) setQuestion(asked);
+  if (asked && asked !== question) {
+    setQuestion(asked);
+    setConfirm(null);
+  }
   function square(n: number) {
     if (!analysis) {
       if (review !== null) return;
