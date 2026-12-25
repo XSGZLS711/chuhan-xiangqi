@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import Waiting from '@/components/waiting';
 import {
   findEndgame,
   loadEndgames,
@@ -38,31 +39,29 @@ function loadedAgain() {
 /** A module or the library: undefined until it arrives, null if it failed. */
 type Loaded<T> = { current: T | null | undefined };
 
-function Waiting({
+/** The screen that takes this one's place is still on its way (components/waiting.tsx). */
+function Arriving({
   back,
   failed,
   page,
 }: {
   back?: () => void;
   failed: boolean;
-  /** daily-loading in the lobby's styles, puzzle-loading in the game's. */
   page: string;
 }) {
   const { t } = useLocale();
   return (
-    <main className={`app-shell ${page}`}>
-      {back && (
-        <button className="text-button game-top-back" onClick={back}>
-          {t('ai.back')}
-        </button>
-      )}
-      <output>{t(failed ? 'err.network-unstable' : 'recent.loading')}</output>
-      {failed && (
-        <button className="secondary-button" onClick={() => location.reload()}>
-          {t('ai.retry')}
-        </button>
-      )}
-    </main>
+    <Waiting
+      page={page}
+      back={back}
+      retry={
+        failed
+          ? { label: t('ai.retry'), onClick: () => location.reload() }
+          : undefined
+      }
+    >
+      {t(failed ? 'err.network-unstable' : 'recent.loading')}
+    </Waiting>
   );
 }
 
@@ -356,13 +355,13 @@ export default function App({
             onDaily={() => navigate('/ai/?daily')}
           />
         ) : (
-          <Waiting page={waitingStyle} failed={home.current === null} />
+          <Arriving page={waitingStyle} failed={home.current === null} />
         )
       ) : screen === 'daily' ? (
         Game && library.current ? (
           <Game dailyEntry={{ library: library.current, back: dailyBack }} />
         ) : (
-          <Waiting
+          <Arriving
             page={waitingStyle}
             back={dailyBack}
             failed={game.current === null || library.current === null}
@@ -383,7 +382,7 @@ export default function App({
           }}
         />
       ) : (
-        <Waiting
+        <Arriving
           page={waitingStyle}
           back={() => navigate('/')}
           failed={game.current === null}

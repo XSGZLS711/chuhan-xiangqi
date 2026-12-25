@@ -365,11 +365,8 @@ export const zhMessages = {
   'room.status.watching': '观战中',
   'room.status.checkYou': '将军 · 请应将',
   'room.status.yourTurn': '轮到你走',
-  'room.pill.replay': '棋谱复盘',
-  'room.pill.over': '对局结束',
   'room.pill.check': '将军！',
   'room.pill.toMove': '{side}走棋',
-  'room.pill.connecting': '正在连接',
   'room.loading.offline': '暂时无法打开棋室，请重新连接。',
   'room.loading': '正在打开好友棋室…',
   'room.presence.online': '在线',
@@ -382,8 +379,6 @@ export const zhMessages = {
   'room.youPlay.meta': '执{side} · {time}',
   'room.rematch': '重新开局',
   'room.copyRoomLink': '复制棋室链接',
-  'room.createGame': '创建好友对局',
-  'room.aiEntry': '人机对战与局势分析',
   'room.waitingReply': '等待好友回应',
   'room.offer.draw': '好友提议和棋',
   'room.offer.rematch': '好友邀你再战',
@@ -426,7 +421,6 @@ export const zhMessages = {
   'play.rematchInvite': '邀请重新开局',
   'play.steam': '再蒸一下',
   'play.illegal': '这一步不可走，请选择标记位置。',
-  'play.noRoom': '创建好友对局开始对弈，或点击“推演”先试试棋。',
   'play.clock.limit': '每方 {n} 分钟',
 
   // Friend room: connection messages
