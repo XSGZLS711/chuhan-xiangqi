@@ -2298,9 +2298,10 @@ async function session(task, base, rooms, states) {
         await tap(
           page.locator('.editor-source .editor-actions .primary-button'),
         );
-        await page.locator('.ai-room.in-room').waitFor();
+        await page.locator('.review-screen').waitFor();
         if (new URL(page.url()).searchParams.get('moves') !== 'h3e3 h8e8 h1g3')
           throw new Error('改正后的棋谱未完整导入');
+        await check('复盘没下完的棋谱');
         await page.goBack();
         await source.waitFor();
         if ((await source.inputValue()) !== '1. 炮二平五 炮8平5 2. 马二进三')
@@ -2308,15 +2309,58 @@ async function session(task, base, rooms, states) {
         if (locale === 'zh' && widths[0] === GROUPS[0][0]) {
           await source.fill('炮二平五');
           await page.goForward();
-          await page.locator('.ai-room.in-room').waitFor();
+          await page.locator('.review-screen').waitFor();
           await page.goBack();
           await source.waitFor();
           if ((await source.inputValue()) !== '炮二平五')
             throw new Error('前进再返回丢失新编辑的原文');
+          // The same two rounds, with their result, as older programs save them.
+          for (const [encoding, result, hex] of [
+            [
+              'GBK',
+              '红方胜',
+              '5b526573756c742022312d30225d0a312e20c5dab6fec6bdcee520c2ed38bdf8370a322e20c2edb6febdf8c8fd20b3b539c6bd38',
+            ],
+            [
+              'Big5',
+              '黑方胜',
+              '5b526573756c742022302d31225d0a312e20acb6a447a5ada4ad20b0a838b669370a322e20b0a8a447b669a45420a8ae39a5ad38',
+            ],
+          ]) {
+            await page.goto('/ai/?edit&import');
+            await page.locator('input[type=file]').setInputFiles({
+              name: `${encoding}.pgn`,
+              mimeType: 'text/plain',
+              buffer: Buffer.from(hex, 'hex'),
+            });
+            await tap(
+              page.locator('.editor-source .editor-actions .primary-button'),
+            );
+            const outcome = page.locator('.review-players');
+            await outcome.waitFor();
+            if (new URL(page.url()).searchParams.get('moves')?.length !== 22)
+              throw new Error(`${encoding} 棋谱没有读全`);
+            await page.reload();
+            await outcome.waitFor();
+            if ((await outcome.innerText()) !== result)
+              throw new Error(`${encoding} 棋谱刷新后没有写上结果`);
+          }
+          // Neither text in any of them nor a record.
+          await page.goto('/ai/?edit&import');
+          await page.locator('input[type=file]').setInputFiles({
+            name: 'other.txt',
+            mimeType: 'text/plain',
+            buffer: Buffer.from('c4e3bac3ff', 'hex'),
+          });
+          await page.locator('#editor-error').waitFor();
+          if (await source.inputValue())
+            throw new Error('读不出的文件留下了乱码');
         }
       });
       await step('打谱页', async () => {
+        // A record opens in the review; its board to play on is one press away.
         await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
+        await tap(page.locator('.review-header .lucide-git-branch'));
         await page.locator('.ai-room .play-from-here:visible').waitFor();
         await check('打谱页');
         if (
@@ -2357,11 +2401,9 @@ async function session(task, base, rooms, states) {
       if (phone)
         await step('打谱推演', async () => {
           const controls = page.locator('.analysis-controls');
-          const original = await controls.locator('span').first().innerText();
           const branch = page.locator(
             '.game-action-bar button:has(svg.lucide-git-branch)',
           );
-          await tap(branch);
           const points = page.locator('.ai-room .chess-board .intersection');
           await tap(points.nth(64));
           await tap(points.nth(67));
@@ -2377,18 +2419,17 @@ async function session(task, base, rooms, states) {
           if (!(await undo.isEnabled()))
             throw new Error('查看局势丢失推演步数');
           await tap(branch);
-          if ((await controls.locator('span').first().innerText()) !== original)
+          const ply = page.locator('.review-ply');
+          await ply.waitFor();
+          if ((await ply.innerText()) !== '0 / 4')
             throw new Error('退出推演没有回到原来的那一步');
-          await tap(branch);
+          await tap(page.locator('.review-header .lucide-git-branch'));
           await tap(
             page.locator('.game-action-bar button:has(svg.lucide-scroll-text)'),
           );
           await tap(page.locator('.replay-nav:visible button:last-child'));
-          if (
-            !(await controls
-              .locator('button:has(svg.lucide-chevron-last)')
-              .isDisabled())
-          )
+          await ply.waitFor();
+          if ((await ply.innerText()) !== '4 / 4')
             throw new Error('棋谱的末步按钮没有跳到最后一步');
         });
       await step('残局练习', async () => {

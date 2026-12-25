@@ -4,7 +4,7 @@ import {
   restoreAnalysisCache,
   type CachedAnalysis,
 } from '../lib/analysis-cache';
-import { archiveGame } from '../lib/archive';
+import { archiveGame, reviewedGame } from '../lib/archive';
 import { GAME_ANALYSIS_PROFILES } from '../lib/analyse-game';
 import { createAiMatch, playAiMove, resignAiMatch } from '../lib/ai-game';
 import {
@@ -71,6 +71,27 @@ assert.equal(
   await cache.load({ ...game, id: 'another' }).catch(() => null),
   null,
 );
+// An imported record that stops before the end has no result, and is kept all the same.
+{
+  let entry: CachedAnalysis | undefined;
+  const open = reviewedGame(
+    playAiMove(createAiMatch('red', 'medium'), 54, 45).room,
+    {
+      id: 'import:test',
+      date: '2026-11-02T00:00:00Z',
+      mode: { kind: 'friend' },
+      viewerSide: null,
+    },
+  );
+  assert.equal(open.result, null);
+  const imported = createAnalysisCache({
+    read: () => Promise.resolve(entry),
+    write: (next) => Promise.resolve(void (entry = structuredClone(next))),
+  });
+  const analysis = { ...done, gameId: open.id };
+  await imported.save(open, analysis);
+  assert.deepEqual(await imported.load(open), analysis);
+}
 assert.equal(
   restoreAnalysisCache({ ...stored, profile: 'old-engine' }, game),
   null,

@@ -113,6 +113,15 @@ export function useEditorHistory(setEditing: (show: boolean) => void) {
   return { draft, remember, leave, choosing, play: () => setChoosing(false) };
 }
 
+/** A record is there, though a move in it may still need correcting. */
+function readsAsRecord(text: string) {
+  try {
+    parseRecord(text);
+    return true;
+  } catch (error) {
+    return errorInfo(error, 'record-empty').code !== 'record-empty';
+  }
+}
 function preview(source: Source) {
   if (!source.checked) return { error: source.error };
   try {
@@ -310,9 +319,21 @@ export default function PositionEditor({
       setSource((current) => (current === source ? value : current));
     }
     if (selected.size > 1_000_000) return finish();
+    // Older xiangqi programs save their records in GBK, which GB18030 covers, or in Big5. Either
+    // reads most bytes as some character, so what it gives must also read as a record.
+    const older = ['gb18030', 'big5'];
+    let guess = false;
     reader.onerror = () => finish();
-    reader.onload = () =>
-      finish(typeof reader.result === 'string' ? reader.result : undefined);
+    reader.onloadend = () => {
+      if (typeof reader.result !== 'string') return;
+      const contents = reader.result;
+      if (!contents.includes('\ufffd') && (!guess || readsAsRecord(contents)))
+        return finish(contents);
+      const encoding = older.shift();
+      if (!encoding) return finish();
+      guess = true;
+      reader.readAsText(selected, encoding);
+    };
     reader.readAsText(selected);
   }
   async function copyFen() {
@@ -351,6 +372,7 @@ export default function PositionEditor({
   const sample = !source.text && !read.error;
   const shown = sample ? example.room : read.room;
   const last = shown?.history.at(-1);
+  const winner = shown?.result?.winner ?? read.record?.winner;
   const style = read.record?.style ?? read.failed?.prefix.style;
   const format =
     style === 'chinese' || style === 'vietnamese'
@@ -481,11 +503,11 @@ export default function PositionEditor({
                 {last && ' · ' + tn('recent.moves', shown.history.length)}
               </span>
               <strong>
-                {shown.result
-                  ? shown.result.winner === 'draw'
+                {winner
+                  ? winner === 'draw'
                     ? t('result.draw')
                     : t('result.sideWon', {
-                        side: sideName(locale, shown.result.winner),
+                        side: sideName(locale, winner),
                       })
                   : t('room.pill.toMove', {
                       side: sideName(locale, shown.turn),

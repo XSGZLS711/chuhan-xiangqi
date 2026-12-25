@@ -34,6 +34,8 @@ export type ImportedRecord = {
   start: Position;
   moves: { from: number; to: number }[];
   style: RecordStyle | null;
+  /** Who the text says won, for a game that ended off the board (resigned, on time, agreed). */
+  winner?: Result['winner'];
 };
 
 /** Keep the legal prefix and the range in the original text for inline correction.
@@ -152,6 +154,25 @@ const PATTERN: Record<RecordStyle, RegExp> = {
 function iccsSquare(file: string, rank: string) {
   return (9 - Number(rank)) * 9 + file.toLowerCase().charCodeAt(0) - 97;
 }
+/** The ways a legal move may be written. Two advisors or elephants on one file need no 前 or 后:
+ * only the front one can retreat and only the rear one advance, so most records name the file
+ * (`仕六退五`, `A6-5`). We always write the place, but read both. */
+function spellings(
+  board: Board,
+  from: number,
+  to: number,
+  style: NotationStyle,
+): string[] {
+  const written = moveText(board, from, to, style);
+  const { side, kind } = board[from]!;
+  if (kind !== 'a' && kind !== 'e') return [written];
+  const alone = board.map((p, i) =>
+    i !== from && i % 9 === from % 9 && p?.side === side && p.kind === kind
+      ? null
+      : p,
+  );
+  return [written, moveText(alone, from, to, style)];
+}
 /** The legal move `token` names on `board`, or null. A written move is read by writing every
  * legal move the same way and finding the one that reads alike, so reading can never drift
  * from writing. */
@@ -171,7 +192,7 @@ export function readMove(
     for (let to = 0; to < 90; to++)
       if (
         legalMove(board, from, to, turn) &&
-        CANON[style](moveText(board, from, to, style)) === want
+        spellings(board, from, to, style).some((s) => CANON[style](s) === want)
       )
         return { from, to };
   }
@@ -189,6 +210,27 @@ function engineMoveIn(token: string, style: 'uci' | 'iccs') {
 // so a stray letter is not silently treated as red to move.
 const FEN_IN_TEXT =
   /([rnbakcpehRNBAKCPEH1-9]{1,9}(?:\/[rnbakcpehRNBAKCPEH1-9]{1,9}){9})(?:\s+([A-Za-z])\b)?/;
+
+const RESULT_WORDS =
+  '(1-0|[红紅]方?[胜勝]|Red won|Đỏ thắng)|(0-1|黑方?[胜勝]|Black won|Đen thắng)|(1/2-1/2|和棋|Draw|Hòa)';
+const RESULT_TAG = new RegExp(`\\[Result\\s+"\\s*(?:${RESULT_WORDS})`, 'i');
+const RESULT_LINE = new RegExp(
+  `^[^\\S\\n]*(?:[对對棋比]?[局赛賽]?[结結]果\\s*[:：]\\s*)?(?:${RESULT_WORDS})[^\\S\\n]*(?:·|$)`,
+  'im',
+);
+const RESULT_LAST = new RegExp(`\\s(?:${RESULT_WORDS})\\s*$`, 'i');
+/** The result a record states: in its PGN tag, else on a line of its own (as our own export
+ * writes it, before the reason) or after the last move. `body` is the text without comments:
+ * a sentence that mentions a result, or one in a variation, does not count. */
+function statedWinner(
+  text: string,
+  body: string,
+): Result['winner'] | undefined {
+  const match =
+    RESULT_TAG.exec(text) ?? RESULT_LINE.exec(body) ?? RESULT_LAST.exec(body);
+  if (!match) return undefined;
+  return match[1] ? 'red' : match[2] ? 'black' : 'draw';
+}
 
 /** The moves of `text` in one style from `start`: as many as are legal in a row, and the
  * first one that is not. */
@@ -263,10 +305,13 @@ export function parseRecord(text: string): ImportedRecord {
       best.failed.offset,
     );
   if (!fen && !best.moves.length) throw new AppError('record-empty');
+  // A set-up position labelled 红胜 names its goal, not a game that is over.
+  const winner = best.moves.length ? statedWinner(text, body) : undefined;
   return {
     start,
     moves: best.moves,
     style: best.moves.length ? best.style : null,
+    ...(winner ? { winner } : {}),
   };
 }
 
@@ -286,13 +331,24 @@ export function recordQuery(
     );
   return query.toString();
 }
+/** The same with the result, which the moves alone do not give when a side resigned, ran out of
+ * time or agreed to a draw. */
+export function gameQuery(
+  start: Position,
+  moves: { from: number; to: number }[],
+  winner?: Result['winner'] | null,
+): string {
+  const query = recordQuery(start, moves);
+  return winner && moves.length ? `${query}&result=${winner}` : query;
+}
 /** A link that opens the game on the AI page, where it can be replayed and analysed. */
 export function recordLink(
   origin: string,
   start: Position,
   moves: { from: number; to: number }[],
+  winner?: Result['winner'] | null,
 ): string {
-  const query = recordQuery(start, moves);
+  const query = gameQuery(start, moves, winner);
   return `${origin}/ai/?${query || 'fen=' + encodeURIComponent(START_FEN.split(' - ')[0])}`;
 }
 /** The game a share link (or just its query) holds, or null when it is not one. Throws when
@@ -327,7 +383,15 @@ export function parseRecordLink(text: string): ImportedRecord | null {
     board = moveBoard(board, move.from, move.to);
     turn = opposite(turn);
   }
-  return { start, moves, style: moves.length ? 'uci' : null };
+  const winner = (['red', 'black', 'draw'] as const).find(
+    (side) => side === query.get('result'),
+  );
+  return {
+    start,
+    moves,
+    style: moves.length ? 'uci' : null,
+    ...(winner && moves.length ? { winner } : {}),
+  };
 }
 
 /** What an exported record is made from. A seat nobody took has no name. */
@@ -380,7 +444,7 @@ export function recordText(
     ),
     '',
     t(locale, 'export.link', {
-      url: recordLink(origin, game.start, history),
+      url: recordLink(origin, game.start, history, result?.winner),
     }),
     '',
     t(locale, 'export.coordinates'),
