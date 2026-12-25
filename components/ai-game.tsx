@@ -3129,7 +3129,7 @@ export default function AiGame({
           ) : (
             <>
               <DialogTitle>{t('ai.setup.title')}</DialogTitle>
-              {started && (
+              {started && !room.result && (
                 <DialogDescription>{t('ai.setup.replaces')}</DialogDescription>
               )}
               {custom && (
@@ -3189,7 +3189,7 @@ export default function AiGame({
                   )}
                 </button>
               )}
-              {started && (
+              {started && !room.result && (
                 <button className="ai-cancel" onClick={() => setSetup(false)}>
                   {t('ai.setup.continue')}
                 </button>
