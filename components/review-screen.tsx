@@ -707,12 +707,17 @@ export default function ReviewScreen({
     const best = drill?.best[0];
     const finished =
       practice?.state === 'solved' || practice?.state === 'revealed';
+    // A deep analysis still running may come to prefer the very move that solved it.
+    const other =
+      practice?.other?.from === best?.from && practice?.other?.to === best?.to
+        ? undefined
+        : practice?.other;
     const message = !practice
       ? t('practice.pick')
       : practice.state === 'solved'
-        ? practice.other
+        ? other
           ? t('practice.solved.good', {
-              move: practice.other.text,
+              move: other.text,
               best: best?.text ?? '',
             })
           : t('practice.solved', { move: best?.text ?? '' })
