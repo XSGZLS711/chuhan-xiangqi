@@ -76,8 +76,10 @@ type Frame = {
     key: string;
     delay: number;
   } | null;
-  /** The side whose piece the last step moved, null where the board was laid out or jumped. */
-  mover: Side | null;
+  /** The move that brought this board gave the check it shows: only then does it strike. */
+  given: boolean;
+  /** The stamp up when this board came, which belongs to an earlier one. */
+  stamp: string | null;
   /** Restored by an undo; fades back in once the mover has left its square. */
   revived: string | null;
   ghost: {
@@ -236,7 +238,8 @@ export default function ChessBoard({
     deal: animate && deals && signature === OPENING,
     pattern: null,
     move: null,
-    mover: null,
+    given: false,
+    stamp: effect?.id ?? null,
     revived: null,
     ghost: null,
   });
@@ -298,7 +301,14 @@ export default function ChessBoard({
             lean: leanAxis(transition.from, transition.to, flipped),
           }
         : null,
-      mover: transition?.piece.side ?? null,
+      // An undone move leaves the side that made it to move, or brings back a taken piece:
+      // neither reads as the other side giving check.
+      given:
+        !!checkSide &&
+        !!transition &&
+        !transition.revived &&
+        transition.piece.side !== checkSide,
+      stamp: effect?.id ?? null,
       revived: transition?.revived?.id ?? null,
       ghost: transition?.captured
         ? {
@@ -313,6 +323,16 @@ export default function ChessBoard({
         : null,
     });
   }
+  // A check that came in one snapshot with the player's own move shows no single step; its
+  // stamp, a moment later, says it is new.
+  if (
+    step.kind === 'same' &&
+    !frame.given &&
+    checkSide &&
+    effect?.kind === 'check' &&
+    effect.id !== frame.stamp
+  )
+    setFrame({ ...frame, given: true });
   const move = frame.move;
   useEffect(() => {
     if (!move) return;
@@ -443,13 +463,9 @@ export default function ChessBoard({
   const landMs = frame.move?.timing.landMs ?? 0;
   // A new check (not a re-sent copy of the same position) jolts the board once, as its
   // stamp hits; a mate's stamp shakes it harder below.
-  // Only a check just given strikes. One the board opens on, goes back to (a take-back, the
-  // result, the review) or keeps is shown by its thread and the beating edges alone. An
-  // undone move leaves the side that made it to move, so it never reads as the other's; a
-  // check that came with the player's own move in one snapshot is known by its stamp.
-  const struck =
-    !!lines &&
-    ((!!frame.mover && frame.mover !== checkSide) || effect?.kind === 'check');
+  // Only a check just given strikes. One the board opens on, or goes back to (a take-back,
+  // the result, the review), is shown by its thread and the beating edges alone.
+  const struck = !!lines && frame.given;
   const checkKey = struck ? `${signature}:${checkSide}` : null;
   const onCheck = useEffectEvent(() => {
     if (!mated) shake(6, stampDelay(landMs) + STAMP_TIMING.enterMs);

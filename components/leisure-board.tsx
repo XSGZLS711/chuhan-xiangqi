@@ -365,7 +365,10 @@ export default function LeisureBoard({
     >
       {flip ? <BanqiLines wide={wide} /> : <BoardLines />}
       {source && end && motion?.travel ? (
+        // Keyed by the board, as what a move leaves on its square is: stepping on quickly
+        // in 着法回看, the next move starts before this one is over.
         <svg
+          key={`trail:${boardKey}`}
           aria-hidden="true"
           viewBox={`0 0 ${width} ${height}`}
           className={`move-trail trail-${motion.style}`}
@@ -479,6 +482,7 @@ export default function LeisureBoard({
               last?.captured &&
               (flying || !(taken && last.tookHidden)) && (
                 <span
+                  key={`taken:${boardKey}`}
                   className="leisure-stone leisure-taken"
                   data-flown={flying || undefined}
                   aria-hidden="true"
@@ -516,7 +520,11 @@ export default function LeisureBoard({
             )}
             {flight &&
               (last?.captured ? (
-                <span className="leisure-burst" aria-hidden="true">
+                <span
+                  key={`burst:${boardKey}`}
+                  className="leisure-burst"
+                  aria-hidden="true"
+                >
                   <i className="capture-impact" />
                   {Array.from({ length: 8 }, (_, n) => (
                     <i
@@ -527,7 +535,11 @@ export default function LeisureBoard({
                   ))}
                 </span>
               ) : (
-                <i className="land-ripple" aria-hidden="true" />
+                <i
+                  key={`ripple:${boardKey}`}
+                  className="land-ripple"
+                  aria-hidden="true"
+                />
               ))}
           </button>
         );
