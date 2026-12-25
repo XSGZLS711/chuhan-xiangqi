@@ -274,6 +274,9 @@ export default function LeisureBoard({
       back: 'cover',
       font: box.width * 0.64 + 'px',
       letter: pieceName('zh', captured),
+      attacker: square.querySelector(
+        '.leisure-stone[data-travel] > .leisure-disc',
+      ),
     });
     if (!cancel) return;
     flights.current.add(cancel);

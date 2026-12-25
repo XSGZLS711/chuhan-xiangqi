@@ -578,6 +578,10 @@ test('被吃的子沿弧线飞进吃子栏，暗子先翻开亮相', () => {
   assert.ok(Math.abs(seconds(plain) - (tip + fly + settle)) < 0.03);
   assert.ok(Math.abs(seconds(covered) - (reveal + hold + fly + settle)) < 0.03);
   assert.equal(covered.arrive - plain.arrive, (reveal + hold - tip) * 1000);
+  // It is drawn under its captor till the two discs part, soon after the blow; a covered
+  // piece jumps up over the square instead.
+  assert.ok(plain.clear > 80 && plain.clear < 250);
+  assert.equal(covered.clear, 0);
   for (const plan of [plain, covered]) {
     for (const frames of [
       plan.piece,

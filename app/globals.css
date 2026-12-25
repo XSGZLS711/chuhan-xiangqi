@@ -1851,9 +1851,18 @@ html[data-compact-menu] {
   grid-area: 1 / 1;
   animation: ghost-vanish 1ms linear calc(var(--impact-delay) + 50ms) forwards;
 }
-/* Knocked away into the tray (components/capture-flight.ts) the moment it is hit. */
+/* Knocked away into the tray (components/capture-flight.ts) the moment it is hit. It never
+   rises above the attacker: the browser starts a z-index animation some frames ahead of the
+   transforms and fades beside it, and for those frames the taken piece covered its captor. */
+.capture-ghost[data-flown] {
+  animation: none;
+}
 .capture-ghost[data-flown] .ghost-whole {
   animation-delay: var(--impact-delay);
+}
+.capture-ghost.blow {
+  z-index: 7;
+  animation: none;
 }
 @keyframes ghost-vanish {
   to {

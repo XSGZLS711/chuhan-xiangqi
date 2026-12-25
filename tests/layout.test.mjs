@@ -2545,6 +2545,58 @@ async function session(task, base, rooms, states) {
           if ((await lastTo()) !== answer)
             throw new Error('没解开之后关掉弹窗还能走棋');
         });
+      // Not a layout check, done once: the piece a cannon takes stays under it, and leaves
+      // for the tray as the cannon lands. It used to jump on top of the cannon and leave
+      // before the landing (2026-12-25).
+      if (locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('吃子重影', async () => {
+          const query = new URLSearchParams({
+            share: 'free',
+            fen: '3k5/9/4r4/9/9/4P4/9/4C4/9/4K4 w',
+            name: 'x',
+            play: 'red.starter',
+          });
+          await page.goto('/ai/?' + query);
+          const points = page.locator('.ai-room .chess-board .intersection');
+          await points.first().waitFor();
+          await points.nth(67).dispatchEvent('click');
+          await points.nth(22).dispatchEvent('click');
+          await page.locator('.capture-flight').waitFor({ state: 'attached' });
+          const seen = await page.evaluate(async () => {
+            const taken = document.querySelector('.capture-ghost');
+            const pieces = document.querySelector('.ai-room .pieces-layer');
+            const hop = pieces
+              .querySelector('.piece-position.moving > .piece')
+              .getAnimations()
+              .find((animation) => animation.animationName === 'piece-hop');
+            const [flight] = document
+              .querySelector('.capture-flight')
+              .getAnimations();
+            await hop.ready;
+            await new Promise((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(done)),
+            );
+            const { delay, duration } = hop.effect.getTiming();
+            const early =
+              hop.startTime +
+              delay +
+              duration -
+              (flight.startTime + flight.effect.getTiming().delay);
+            const layer = (element) => +getComputedStyle(element).zIndex;
+            let above = false;
+            while (taken.isConnected && hop.playState !== 'finished') {
+              above ||= layer(taken) >= layer(pieces);
+              await new Promise(requestAnimationFrame);
+            }
+            above ||= layer(taken) >= layer(pieces);
+            return { early, above };
+          });
+          if (Math.abs(seen.early) > 1)
+            throw new Error(
+              `被吃的棋子比落子早 ${Math.round(seen.early)} 毫秒飞走`,
+            );
+          if (seen.above) throw new Error('被吃的棋子跳到了吃它的棋子上面');
+        });
       // A phone puts the page away while the app is out of sight and loads it again on the
       // way back: the level goes on from where it was, its end still showing, and a pass is
       // not counted twice. A link to the level starts it over.
