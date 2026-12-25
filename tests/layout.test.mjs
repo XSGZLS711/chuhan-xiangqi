@@ -2804,9 +2804,10 @@ try {
   ]);
   const states = { me: mine, friend: theirs };
   const queue = [];
-  // Check the live rooms before their move clocks expire on a multi-language run.
-  for (const signedIn of [true, false])
-    for (const part of ['club', 'ai'])
+  // Every session that opens the live rooms (`club`) goes first: a player there has five
+  // minutes for a move, and on a slow runner all the sessions together take longer.
+  for (const part of ['club', 'ai'])
+    for (const signedIn of [true, false])
       for (const locale of LOCALES)
         for (const widths of GROUPS)
           queue.push({ locale, widths, signedIn, part });
