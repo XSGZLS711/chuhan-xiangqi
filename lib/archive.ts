@@ -251,18 +251,23 @@ const sameEnding = (a: ArchivedGame, b: ArchivedGame) =>
  * ending's date with the last one's moves, while the account stayed at the first ending. */
 export const endedAgain = (game: ArchivedGame, kept: ArchivedGame) =>
   Date.parse(game.date) >= Date.parse(kept.date) && !sameEnding(game, kept);
-/** Keeps `game` as it ended last. The same ending saved again (its page opened once more) keeps
- * its date; a new one takes its own, unless this device's clock was set back in between. */
+/** Keeps the game as it ended last. The same ending saved again (its page opened once more)
+ * keeps its date. A friend game is dated by the server, so an earlier ending, from a tab that
+ * lost its line, is passed over. An AI game has one page and this device's clock: what comes is
+ * always its last ending, also when the clock was set back in between. */
 export function mergeGame(
   games: ArchivedGame[],
   game: ArchivedGame,
 ): ArchivedGame[] {
   const existing = games.find((entry) => entry.id === game.id);
+  const others = games.filter((entry) => entry.id !== game.id);
+  if (!existing || endedAgain(game, existing))
+    return newestGames([game, ...others]);
   return newestGames([
-    existing && !endedAgain(game, existing)
-      ? { ...game, date: existing.date }
-      : game,
-    ...games.filter((entry) => entry.id !== game.id),
+    game.mode.kind === 'friend' && !sameEnding(game, existing)
+      ? existing
+      : { ...game, date: existing.date },
+    ...others,
   ]);
 }
 /** Who a saved game was against, for the record kept per opponent: the AI at one level,

@@ -496,9 +496,17 @@ const wonThen: ArchivedGame = {
 assert.deepEqual(mergeGame([lostFirst], wonThen), [wonThen]);
 assert.deepEqual(
   mergeGame([wonThen], lostFirst),
-  [{ ...lostFirst, date: wonThen.date }],
-  '本机时间被拨回过：仍记最后的结局',
+  [wonThen],
+  '断线的旧标签页存来前一次的结局：不理会',
 );
+{
+  const ai = { kind: 'ai', level: 'hard' } as const;
+  assert.deepEqual(
+    mergeGame([{ ...wonThen, mode: ai }], { ...lostFirst, mode: ai }),
+    [{ ...lostFirst, mode: ai, date: wonThen.date }],
+    '人机局中途本机时间被拨回：仍记最后的结局',
+  );
+}
 {
   const both = (one: ArchivedGame, two: ArchivedGame) => {
     const { games, upload } = syncArchives([one], [two]);
