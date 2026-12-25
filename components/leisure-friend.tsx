@@ -5,6 +5,7 @@ import type { LeisureView } from '@/lib/leisure';
 import { useLocale } from '@/lib/use-locale';
 import { opposite } from '@/lib/xiangqi';
 import NextGameChoice from './next-game';
+import OfferAnswer from './offer-answer';
 import {
   Dialog,
   DialogContent,
@@ -152,49 +153,34 @@ export function LeisureOffer({ friend }: { friend: LeisureFriend }) {
           {t(own ? 'room.waitingReply' : `room.offer.${offer.kind}`)}
         </DialogTitle>
         {notice && <DialogDescription>{notice}</DialogDescription>}
-        <div className="leisure-actions">
-          {reconnect ? (
-            <button onClick={reconnect}>{t('room.reconnect.label')}</button>
-          ) : own ? (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void action('cancel-offer', { version: room.version })
-              }
-            >
-              {t('room.offer.withdraw')}
-            </button>
-          ) : (
-            <>
+        {reconnect || own ? (
+          <div className="leisure-actions">
+            {reconnect ? (
+              <button onClick={reconnect}>{t('room.reconnect.label')}</button>
+            ) : (
               <button
                 disabled={busy}
                 onClick={() =>
-                  void action('respond', {
-                    accept: false,
-                    version: room.version,
-                  })
+                  void action('cancel-offer', { version: room.version })
                 }
               >
-                {t('room.offer.decline')}
+                {t('room.offer.withdraw')}
               </button>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void action('respond', {
-                    accept: true,
-                    version: room.version,
-                  })
-                }
-              >
-                {t(
-                  offer.kind === 'undo'
-                    ? 'room.offer.acceptUndo'
-                    : 'room.offer.accept',
-                )}
-              </button>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        ) : (
+          <OfferAnswer
+            key={offer.kind}
+            className="leisure-actions"
+            busy={busy}
+            accept={
+              offer.kind === 'undo' ? t('room.offer.acceptUndo') : undefined
+            }
+            onAnswer={(accept) =>
+              void action('respond', { accept, version: room.version })
+            }
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

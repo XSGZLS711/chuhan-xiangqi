@@ -86,6 +86,7 @@ import {
 } from '@/lib/xiangqi';
 import { NAME } from '@/lib/tokens';
 import {
+  canAsk,
   canUndo,
   clockView,
   seated,
@@ -186,6 +187,7 @@ const Dialog = fromRoomUi('Dialog');
 const DialogContent = fromRoomUi('DialogContent');
 const DialogTitle = fromRoomUi('DialogTitle');
 const DialogDescription = fromRoomUi('DialogDescription');
+const OfferAnswer = fromRoomUi('OfferAnswer');
 const AlertDialog = fromRoomUi('AlertDialog');
 const AlertDialogContent = fromRoomUi('AlertDialogContent');
 const AlertDialogTitle = fromRoomUi('AlertDialogTitle');
@@ -335,6 +337,8 @@ export default function Home({
       LobbyCard | 'rules' | 'invite' | 'name' | null
     >(null),
     [confirm, setConfirm] = useState<'resign' | 'rematch' | null>(null),
+    // What its window says, kept while it fades out.
+    [confirming, setConfirming] = useState(confirm),
     // The next game's time, take-back and handicap choices, from the 准备 card.
     [termsOpen, setTermsOpen] = useState(false),
     [atTable, setAtTable] = useState<string | null>(null);
@@ -355,6 +359,7 @@ export default function Home({
   // flash the 对局规则 title on its way out.
   const [shown, setShown] = useState(modal);
   if (modal && modal !== shown) setShown(modal);
+  if (confirm && confirm !== confirming) setConfirming(confirm);
   const [message, setMessage] = useState<Notice | null>(null),
     [selected, setSelected] = useState<number | null>(null),
     [flipped, setFlipped] = useState(false),
@@ -524,6 +529,14 @@ export default function Home({
         (viewModeRef.current === 'live' && step.kind !== 'same')
       )
         setSelected(null);
+      // 认输 or 重新开局 still waiting for a yes was about the game as it was: it goes when that
+      // ends, and gives way when the other side asks something.
+      if (
+        step.kind === 'new' ||
+        step.ended ||
+        (r.offer && r.offer.side !== r.you && !prev.offer)
+      )
+        setConfirm(null);
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (step.kind === 'new') {
         setReview(null);
@@ -778,7 +791,13 @@ export default function Home({
   // deal a moment later starts without drawing 32 pieces in its first frame.
   const laid = preparing && !room.ready;
   const participant = !!room?.you,
-    canAct = participant && !!room && started(room) && !busy;
+    canAct = participant && !!room && started(room) && !busy,
+    canOfferDraw =
+      canAct &&
+      !room.result &&
+      !room.offer &&
+      !!room.you &&
+      canAsk(room, room.you, 'draw');
   // A draw offer or a request to take back from the other side asks in a small dialog in the
   // middle of the screen (Lucian's ask); a rematch invitation stays on the bar and the result
   // screen.
@@ -788,6 +807,9 @@ export default function Home({
         ? room.offer
         : null
       : null;
+  // The window keeps its words while it fades out.
+  const [question, setQuestion] = useState(asked);
+  if (asked && asked !== question) setQuestion(asked);
   function square(n: number) {
     if (!analysis) {
       if (review !== null) return;
@@ -2160,7 +2182,7 @@ export default function Home({
             ) : (
               <GameActions
                 canUndo={canAct && !!room?.you && canUndo(room, room.you)}
-                canDraw={canAct && !room?.result && !room?.offer}
+                canDraw={canOfferDraw}
                 canResign={canAct && !room?.result}
                 canRematch={canAct && !room?.offer}
                 onUndo={() => void undoAndContinue()}
@@ -2277,7 +2299,7 @@ export default function Home({
                 ? !!analysis.moves.length
                 : canAct && !!room.you && canUndo(room, room.you)
             }
-            canDraw={canAct && !room.result && !room.offer}
+            canDraw={canOfferDraw}
             canResign={canAct && !room.result}
             waiting={!!preparing}
             viewportStyle={viewportStyle}
@@ -2494,12 +2516,12 @@ export default function Home({
           </button>
           <AlertDialogTitle>
             {t(
-              confirm === 'resign'
+              confirming === 'resign'
                 ? 'dialog.resign.title'
                 : 'dialog.rematch.title',
             )}
           </AlertDialogTitle>
-          {confirm === 'rematch' && (
+          {confirming === 'rematch' && (
             <AlertDialogDescription>
               {t('dialog.rematch.body')}
             </AlertDialogDescription>
@@ -2513,14 +2535,14 @@ export default function Home({
               onClick={async () => {
                 if (
                   await action(
-                    confirm === 'resign' ? 'resign' : 'offer-rematch',
+                    confirming === 'resign' ? 'resign' : 'offer-rematch',
                   )
                 )
                   setConfirm(null);
               }}
             >
               {t(
-                confirm === 'resign'
+                confirming === 'resign'
                   ? 'dialog.resign.confirm'
                   : 'dialog.rematch.confirm',
               )}
@@ -2535,28 +2557,20 @@ export default function Home({
       >
         <AlertDialogContent className="small-window offer-dialog">
           <AlertDialogTitle>
-            {asked &&
+            {question &&
               t(
-                asked.kind === 'draw'
+                question.kind === 'draw'
                   ? 'room.offer.panel.draw'
                   : 'room.offer.panel.undo',
-                { side: sideName(locale, asked.side) },
+                { side: sideName(locale, question.side) },
               )}
           </AlertDialogTitle>
-          <div className="window-actions">
-            <button
-              disabled={busy}
-              onClick={() => void action('respond', { accept: false })}
-            >
-              {t('room.offer.decline')}
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => void action('respond', { accept: true })}
-            >
-              {t('room.offer.accept')}
-            </button>
-          </div>
+          <OfferAnswer
+            key={question?.kind}
+            className="window-actions"
+            busy={busy}
+            onAnswer={(accept) => void action('respond', { accept })}
+          />
         </AlertDialogContent>
       </AlertDialog>
       {termsDialog}

@@ -414,21 +414,21 @@ async function exercise(mode, locale, width, height) {
     assert(await spectator.locator('.leisure-undo').isDisabled());
     assert.deepEqual((await read(a)).leisure, second.leisure);
     await spectator.close();
-    const offer = async (selector, accept) => {
-      if (selector === '.leisure-undo') await hit(a, selector);
-      else await more(a, selector);
+    const offer = async (selector, accept, from = a, to = b) => {
+      if (selector === '.leisure-undo') await hit(from, selector);
+      else await more(from, selector);
       // A draw goes straight out; the one asking waits on a line, not in a window.
-      if (selector !== '.leisure-draw') await confirm(a);
-      await a.locator('.leisure-wait').waitFor();
-      assert.equal(await a.locator('.leisure-offer').count(), 0);
-      await b.locator('.leisure-offer').waitFor();
-      await shot(b, selector.slice(9));
+      if (selector !== '.leisure-draw') await confirm(from);
+      await from.locator('.leisure-wait').waitFor();
+      assert.equal(await from.locator('.leisure-offer').count(), 0);
+      await to.locator('.leisure-offer').waitFor();
+      await shot(to, selector.slice(9));
       await hit(
-        b,
+        to,
         '.leisure-offer button:' + (accept ? 'last' : 'first') + '-child',
       );
-      await gone(a, '.leisure-wait');
-      await gone(b, '.leisure-offer');
+      await gone(from, '.leisure-wait');
+      await gone(to, '.leisure-offer');
     };
     // The asker can take the request back from the waiting line.
     await hit(a, '.leisure-undo');
@@ -437,8 +437,17 @@ async function exercise(mode, locale, width, height) {
     await hit(a, '.leisure-wait button');
     await gone(a, '.leisure-wait');
     await gone(b, '.leisure-offer');
-    await offer('.leisure-undo', false);
+    await offer('.leisure-undo', false, b, a);
     assert.deepEqual((await read(b)).leisure, second.leisure);
+    // Withdrawn or turned down, neither asks again until the board has changed.
+    for (const p of [a, b])
+      assert(await p.locator('.leisure-undo').isDisabled());
+    if (!flip) await square(a, 81).click();
+    await square(a, flip ? 16 : 72).click();
+    await waitTurn(b);
+    await offer('.leisure-undo', true);
+    await waitTurn(a);
+    assert.deepEqual((await read(a)).leisure, second.leisure);
     await offer('.leisure-undo', true);
     await waitTurn(a);
     assert.deepEqual((await read(a)).leisure, start.leisure);

@@ -1125,8 +1125,15 @@ html:not(:lang(zh)) .in-room .ready-stamp {
   cursor: pointer;
 }
 .leisure-actions button:disabled,
-.window-actions button:disabled {
+.window-actions button:disabled,
+.leisure-actions button[aria-disabled],
+.window-actions button[aria-disabled] {
   opacity: 0.45;
+}
+/* A request's two buttons light up once they take a tap (components/offer-answer.tsx). */
+.leisure-offer .leisure-actions button,
+.offer-dialog .window-actions button {
+  transition: opacity 0.15s;
 }
 .leisure-actions,
 .window-actions {

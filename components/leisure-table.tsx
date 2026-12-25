@@ -42,7 +42,7 @@ import {
   leisureTrial,
   type LeisureFrame,
 } from '@/lib/leisure-record';
-import { seated } from '@/lib/game';
+import { canAsk, seated, type Ask } from '@/lib/game';
 import {
   FriendNotices,
   LeisureOffer,
@@ -597,6 +597,8 @@ export default function LeisureTable({
         friend.busy ||
         !!friend.reconnect ||
         snapshot?.version !== version));
+  // A friend is asked once on the board as it stands.
+  const asked = (kind: Ask) => !!room?.you && !canAsk(room, seat, kind);
   const noStudy =
     moving || !!result || !!offer || snapshot?.version !== version;
   if (trial && !offer && !result)
@@ -765,7 +767,7 @@ export default function LeisureTable({
             <>
               <DropdownMenuItem
                 className="leisure-draw"
-                disabled={noAction || moving}
+                disabled={noAction || moving || asked('draw')}
                 onClick={() => {
                   setDeclined(false);
                   // To a friend the offer goes straight out, as in the main game: it
@@ -825,7 +827,9 @@ export default function LeisureTable({
             icon: <Undo2 size={21} />,
             label: t('play.undo'),
             disabled:
-              noAction || !undoPlies(displayed?.ply ?? past.length, seat),
+              noAction ||
+              asked('undo') ||
+              !undoPlies(displayed?.ply ?? past.length, seat),
             onClick: () => (friend ? setPanel('undo') : undo()),
           },
           {
