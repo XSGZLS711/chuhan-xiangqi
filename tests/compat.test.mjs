@@ -1584,6 +1584,7 @@ try {
       fen: 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w',
       moves: 'h3e3',
     });
+    let meanwhile;
     for (const [name, path, settled] of [
       ['点邀请链接进房', `/?room=${made.id}`, '.ready-card .ready-button'],
       ['直接打开人机页', '/ai/', DIALOG],
@@ -1603,7 +1604,17 @@ try {
       });
       await page.routeWebSocket('**/api/game/ws**', (ws) => {
         const server = ws.connectToServer();
-        ws.onMessage((message) => setTimeout(() => server.send(message), 400));
+        ws.onMessage(async (message) => {
+          await sleep(400);
+          // The host does something just as the guest sits down: the seat is asked for again,
+          // and the guest still sees no table in between.
+          if (!meanwhile && /"join"/.test(String(message)))
+            meanwhile = await owner.request.post(base + '/api/game', {
+              headers: { Origin: base },
+              data: { action: 'ready', room: made.id, version: made.version },
+            });
+          server.send(message);
+        });
       });
       await page.addInitScript(() => {
         const looks = (window.looks = new Set());
@@ -1645,7 +1656,8 @@ try {
           tables.every((look) => look.bar) &&
           !looks.some((look) => look.old) &&
           new Set(tables.map((look) => look.top)).size === 1 &&
-          (!path.startsWith('/?room') || looks.some((look) => look.waiting)),
+          (!path.startsWith('/?room') ||
+            (meanwhile?.ok() && looks.some((look) => look.waiting))),
         JSON.stringify({ made: made.id, arrived, looks }),
       );
       await context.close();

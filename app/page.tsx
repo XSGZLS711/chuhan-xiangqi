@@ -379,8 +379,9 @@ export default function Home({
   const [uiFailed, setUiFailed] = useState(false);
   const [, setUiArrived] = useState(roomUiIn);
   // An invited friend is about to sit down: the room they arrive in is still an onlooker's,
-  // seen from the other side.
+  // seen from the other side. Only the first try waits; a table once drawn stays.
   const [joining, setJoining] = useState(false);
+  const arrived = useRef('');
   useEffect(() => {
     if (!roomId || roomUiIn) return;
     roomUi().then(
@@ -573,14 +574,17 @@ export default function Home({
             new URLSearchParams(location.search).get('spectate') !== '1'
           ) {
             autoJoin.current = roomId;
-            setJoining(true);
+            setJoining(arrived.current !== roomId);
             sync
               .send('join', { name: nameRef.current })
               .catch((e: ApiError) => {
                 autoJoin.current = '';
                 if (e.status !== 409) setMessage(problem(e, 'join-failed'));
               })
-              .finally(() => setJoining(false));
+              .finally(() => {
+                arrived.current = roomId;
+                setJoining(false);
+              });
           }
         },
         onLost(e) {
