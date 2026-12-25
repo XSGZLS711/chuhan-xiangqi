@@ -398,9 +398,10 @@ export const zhMessages = {
   'room.ready.done': '已准备',
   'room.ready.seal': '已准备',
   'room.watch.full':
-    '两个座位都有人了，你正在观战。换了浏览器的话，先关掉原来那一页，就能在这里坐下。',
+    '座位已满，你正在观战。受邀入座后换了浏览器的话，先关掉原来那一页，稍等一会儿就能在这里坐下。',
   'room.watch.free': '「{name}」不在线。这是你的座位的话，可以坐回来。',
   'room.watch.sit': '坐下',
+  'room.watch.lost': '你离开了一会儿，座位已经由别人坐下，现在是观战。',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': '推演 {n} 步',

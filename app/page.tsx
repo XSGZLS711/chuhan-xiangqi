@@ -289,13 +289,6 @@ function clubPage(): { tab: ClubTab; detail: ClubDetail | null } {
   return { tab: 'home', detail: null };
 }
 let mapModule: typeof import('./map-ui') | undefined;
-function savedName(): string {
-  try {
-    return localStorage.getItem('chuhan-name') || NAME.player;
-  } catch {
-    return NAME.player;
-  }
-}
 const currentRoom = () =>
   new URLSearchParams(location.search).get('room') || '';
 
@@ -319,7 +312,15 @@ export default function Home({
     [connection, setConnection] = useState<'online' | 'offline' | 'loading'>(
       'loading',
     );
-  const [name, setName] = useState(savedName),
+  const [name, setName] = useState<string>(() => {
+      try {
+        return localStorage.getItem('chuhan-name') || NAME.player;
+      } catch {
+        return NAME.player;
+      }
+    }),
+    // What is being typed in the name dialog, the player's name only once saved.
+    [draft, setDraft] = useState(name),
     // The create dialog's time control: 经典计时 has byoyomi, 每步加时 an increment.
     [timingMode, setTimingMode] = useState<'classic' | 'increment'>('classic'),
     [timing, setTiming] = useState<Record<TimingRow, string>>({
@@ -540,6 +541,9 @@ export default function Home({
         setSelected(null);
       // 认输 or 重新开局 still waiting for a yes was about the game that has just ended.
       if (step.kind === 'new' || step.ended) setConfirm(null);
+      // Gone too long before the first game, and someone else sat down (`WatchNote`).
+      if (prev.you && !r.you)
+        setMessage(note('room.watch.lost', { sticky: true }));
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (step.kind === 'new') {
         setReview(null);
@@ -763,10 +767,9 @@ export default function Home({
   function sit(seat: Side) {
     void action('join', { seat, name });
   }
-  function rememberName() {
-    try {
-      localStorage.setItem('chuhan-name', name.trim() || NAME.player);
-    } catch {}
+  function rename() {
+    setDraft(name);
+    setModal('name');
   }
   const historyMoves = room?.history ?? [],
     reviewIndex =
@@ -996,8 +999,6 @@ export default function Home({
   function dismissDialog() {
     if (modal === 'create' && !roomId) cancelCreation();
     else stopTableTurn();
-    // A name typed and not saved is not the player's name.
-    if (modal === 'name') setName(savedName());
     setModal(null);
   }
   const follow = useCallback(() => {
@@ -1339,7 +1340,7 @@ export default function Home({
               {me && (
                 <button
                   className={`inline-link ${preparing ? 'before-start' : ''}`}
-                  onClick={() => setModal('name')}
+                  onClick={rename}
                 >
                   {t('room.rename')}
                 </button>
@@ -1711,17 +1712,23 @@ export default function Home({
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        rememberName();
-        if (!room || (await action('name', { name }))) setModal(null);
+        if (room && !(await action('name', { name: draft }))) return;
+        setName(draft);
+        try {
+          localStorage.setItem('chuhan-name', draft.trim() || NAME.player);
+        } catch {
+          // The name lasts as long as the page.
+        }
+        setModal(null);
       }}
     >
       <input
         aria-label={t('dialog.yourName')}
         className="field-input"
-        value={playerName(locale, name)}
+        value={playerName(locale, draft)}
         maxLength={16}
         required
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => setDraft(e.target.value)}
       />
       <button className="primary-button save-name" disabled={busy}>
         {t('dialog.saveName')}
@@ -1842,7 +1849,7 @@ export default function Home({
                   saying,
                   say,
                   sit,
-                  rename: () => setModal('name'),
+                  rename,
                   invite: copyInvite,
                   manual: modal === 'invite' ? inviteUrl : '',
                   closeInvite: () => setModal(null),
@@ -2137,7 +2144,7 @@ export default function Home({
           detail={detail}
           onDetail={(next) => openTab(tab, next)}
           onRules={() => setModal('rules')}
-          onRename={() => setModal('name')}
+          onRename={rename}
         />
       ) : lobby ? (
         <GameLobby
@@ -2370,7 +2377,7 @@ export default function Home({
             chat={chat}
             setChat={setChat}
             participant={participant}
-            busy={busy}
+            busy={saying}
             canUndo={
               analysis
                 ? !!analysis.moves.length

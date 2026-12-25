@@ -37,6 +37,9 @@ export const PLAYER_HEADER = 'X-Chuhan-Player';
 // A socket that sent nothing for this long no longer counts as present; pages ping every 15 s.
 const SOCKET_ONLINE_MS = 40000;
 const MAX_SOCKETS = 64;
+// A guest gone this long before the first game leaves the seat. A locked phone, a reload or a
+// site just updated closes the socket for a moment too.
+const AWAY_MS = 15000;
 // Request ids remembered, so an action sent again after a reconnect is answered, not repeated.
 const DONE_KEPT = 32;
 // More messages than this in 10 s closes the socket.
@@ -400,6 +403,16 @@ export class GameRoom extends DurableObject {
   private async commit(now: number, talk = false) {
     this.version++;
     if (!talk) this.changedAt = this.version;
+    this.save();
+    for (const ws of this.ctx.getWebSockets())
+      send(ws, { t: 'room', room: this.wire(seatOf(ws)?.player ?? '', now) });
+    this.shown = this.presenceKey(now);
+    // Each one leaves the set as it wakes, which a set allows mid-loop.
+    for (const wake of this.waiters) wake();
+    await this.schedule(now);
+  }
+
+  private save() {
     this.packed = pack(this.room!);
     const cursor = this.ctx.storage.sql.exec(
       'UPDATE room SET state = ?, version = ?, done = ? WHERE id = 1',
@@ -409,12 +422,6 @@ export class GameRoom extends DurableObject {
     );
     cursor.toArray();
     usage.durableRowsWritten += cursor.rowsWritten;
-    for (const ws of this.ctx.getWebSockets())
-      send(ws, { t: 'room', room: this.wire(seatOf(ws)?.player ?? '', now) });
-    this.shown = this.presenceKey(now);
-    // Each one leaves the set as it wakes, which a set allows mid-loop.
-    for (const wake of this.waiters) wake();
-    await this.schedule(now);
   }
 
   /** Keeps an alarm at or before the next possible timeout, writing it only when it must move. */
@@ -463,19 +470,35 @@ export class GameRoom extends DurableObject {
 
   /** Whether someone else may sit in `side`'s seat: a friend who followed the invitation in
    * one browser and left it, say WeChat's for the phone's own, comes back as a stranger and
-   * could only watch. Until the first game begins, then, a guest who is no longer here leaves
-   * the seat open. Never the seat of whoever made the room, who goes off to send the link. */
+   * could only watch. Until the first game begins, then, a guest who has been gone for
+   * `AWAY_MS` leaves the seat open. Never the seat of whoever made the room, who goes off to
+   * send the link. */
   private free(side: Side, now: number) {
-    const { players, ready, result, round } = this.room!,
-      player = players[side];
+    const guest = this.guest(side);
     return (
-      !!ready &&
-      round === 1 &&
-      !result &&
-      !this.leisure?.game.result &&
-      !!player?.guest &&
-      !this.online(player.id, now)
+      !!guest?.awaySince &&
+      now - guest.awaySince >= AWAY_MS &&
+      !this.online(guest.id, now)
     );
+  }
+  /** Who came by the invitation and sits at `side`, until the first game begins. */
+  private guest(side: Side) {
+    const { players, ready, result, round } = this.room!,
+      before = !!ready && round === 1 && !result && !this.leisure?.game.result;
+    return before && players[side]?.guest ? players[side] : null;
+  }
+  /** Keeps when a guest went. It is stored, because the room sleeps between messages. */
+  private noteAway(now: number) {
+    for (const side of ['red', 'black'] as const) {
+      const guest = this.guest(side);
+      if (!guest || this.online(guest.id, now) !== !!guest.awaySince) continue;
+      if (guest.awaySince) delete guest.awaySince;
+      else {
+        guest.awaySince = now;
+        setTimeout(() => this.tellPresence(Date.now()), AWAY_MS);
+      }
+      this.save();
+    }
   }
 
   private players(now: number): PublicRoom['players'] {
@@ -494,7 +517,7 @@ export class GameRoom extends DurableObject {
 
   private presenceKey(now: number) {
     const { red, black } = this.players(now);
-    return `${red?.online ?? ''}:${black?.online ?? ''}`;
+    return JSON.stringify([red?.online, red?.free, black?.online, black?.free]);
   }
 
   private presence(now: number) {
@@ -509,6 +532,7 @@ export class GameRoom extends DurableObject {
   /** Tells every socket who is present, when that changed since it was last told. */
   private tellPresence(now: number) {
     if (!this.room) return;
+    this.noteAway(now);
     const key = this.presenceKey(now);
     if (key === this.shown) return;
     this.shown = key;

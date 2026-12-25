@@ -415,10 +415,12 @@ export const vi: Messages = {
   'room.ready.done': 'Đã sẵn sàng',
   'room.ready.seal': 'Sẵn sàng',
   'room.watch.full':
-    'Hai ghế đã có người nên bạn đang xem. Nếu bạn vừa đổi trình duyệt, hãy đóng trang cũ rồi ngồi vào đây.',
+    'Đã đủ người nên bạn đang xem. Nếu bạn được mời và vừa đổi trình duyệt, hãy đóng trang cũ, chờ một lát rồi ngồi vào đây.',
   'room.watch.free':
     '{name} đã rời đi. Nếu đây là ghế của bạn, bạn có thể ngồi lại.',
   'room.watch.sit': 'Ngồi vào',
+  'room.watch.lost':
+    'Bạn đã rời đi một lúc và người khác đã ngồi vào ghế. Bây giờ bạn đang xem.',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Đang thử · {n} nước',

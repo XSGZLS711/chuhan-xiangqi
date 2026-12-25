@@ -4,8 +4,9 @@ import {NAME,REASON} from './tokens';
 import {handicapBoard,handicapProblem,turned} from './handicap';
 import {chatContent,chatTooFast,type ChatMessage} from './quick-chat';
 /** `guest`: came in by the invitation. Only a guest's seat can be taken again before the first
- * game (`GameRoom.free`), never the seat of whoever made the room. */
-export type Player={id:string;name:string;guest?:true};
+ * game (`GameRoom.free`), never the seat of whoever made the room. `awaySince`: when the server
+ * found that guest gone. */
+export type Player={id:string;name:string;guest?:true;awaySince?:number};
 /** The last thing that happened, as data, so each viewer reads it in their own language. Rooms
  * saved before the English interface hold a plain Chinese string instead; see `noteText`. */
 export type RoomNote=

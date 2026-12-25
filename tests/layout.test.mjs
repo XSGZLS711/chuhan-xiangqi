@@ -829,17 +829,30 @@ async function seatAgain(page, base) {
     side: 'red',
     undoRule: 'ask',
   });
-  await send(friend, {
-    action: 'join',
-    room: made.id,
-    version: made.version,
-    name: '小红',
+  const first = new WebSocket(
+    `${base.replace(/^http/, 'ws')}/api/game/ws?room=${made.id}`,
+    { headers: { cookie: friend.cookie, Origin: base } },
+  );
+  await new Promise((resolve, reject) => {
+    first.onopen = resolve;
+    first.onerror = reject;
   });
+  first.send(
+    JSON.stringify({
+      t: 'act',
+      action: 'join',
+      version: made.version,
+      name: '小红',
+    }),
+  );
+  const room = () => host.request('GET', `/api/game?room=${made.id}`);
+  while (!(await room()).players.black) await sleep(100);
   await page.goto(`/?room=${made.id}`);
   await page.locator('.watch-note').waitFor();
   if (!(await page.locator('.game-top-title span').isVisible()))
     throw new Error('观战时顶栏没有说明');
-  // Its first page counts as here for a while after its last request.
+  // The seat is kept for a moment after the first page has gone.
+  first.close();
   await page.locator('.watch-note button').click({ timeout: 40000 });
   await page.locator('.ready-card .ready-invite').waitFor();
   // Then a name, from the seat on a phone too.
@@ -847,16 +860,24 @@ async function seatAgain(page, base) {
   await page.locator('.field-input').fill('阿红');
   await page.locator('.save-name').click();
   await page.locator('.field-input').waitFor({ state: 'hidden' });
-  const { players } = await host.request('GET', `/api/game?room=${made.id}`);
+  const { players } = await room();
   if (players.black.name !== '阿红')
     throw new Error('坐回座位再改名没有生效：' + JSON.stringify(players));
-  await page.goto('/?me');
+  await page.goto('/');
+  await tap(page.locator('.club-me'));
   await tap(page.locator('.profile-rename'));
   await page.locator('.field-input').fill('小青');
   await page.locator('.save-name').click();
-  await page
-    .locator('.profile-rename', { hasText: '小青' })
-    .waitFor({ timeout: 5000 });
+  const named = (name) =>
+    page.locator('.profile-rename', { hasText: name }).waitFor();
+  await named('小青');
+  // One typed and left with Back is not taken.
+  await tap(page.locator('.profile-rename'));
+  await page.locator('.field-input').fill('没存');
+  await page.goBack();
+  await page.locator('.field-input').waitFor({ state: 'hidden' });
+  await tap(page.locator('.club-me'));
+  await named('小青');
 }
 async function dailyReturn(page) {
   const noon = (n) => new Date(2026, 11, n, 12);

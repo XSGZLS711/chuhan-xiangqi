@@ -419,10 +419,12 @@ export const en: Messages = {
   'room.ready.done': 'Ready',
   'room.ready.seal': 'Ready',
   'room.watch.full':
-    'Both seats are taken, so you are watching. If you switched browsers, close the other page and you can sit here.',
+    'Both seats are taken, so you are watching. If you were invited and switched browsers, close the other page, wait a moment, and you can sit here.',
   'room.watch.free':
     '{name} has gone. If this is your seat, you can take it back.',
   'room.watch.sit': 'Sit down',
+  'room.watch.lost':
+    'You were away for a while and someone else took the seat. You are now watching.',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Exploring · {n} moves',
