@@ -8,6 +8,7 @@
 // was not while the xiangqi network downloaded alongside it. One window height: Chrome 80 drops
 // a dvh declaration, and 100dvh disagreed with var(--page-height) whenever web/viewport.ts sets it
 // (the keyboard open, a page transition holding the height), so no sheet uses viewport units.
+// The way in: a table is drawn only as it will stay, never with a stand-in's layout first.
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -1563,6 +1564,105 @@ try {
       JSON.stringify(heights),
     );
     await context.close();
+  }
+
+  // ── Nothing but the table itself is ever drawn as a table ──
+  // While a friend room, a shared game or the AI's setup was on its way, a phone showed the
+  // page as it looked long ago for a moment: the site's header, a card with 创建好友对局 or
+  // 局势分析 on top, a full board pushed off the screen, in a room its guest had not joined.
+  // Every frame from the first is looked at, with the server made slow to answer.
+  {
+    const owner = await browser.newContext();
+    const hello = await owner.request.get(base + '/api/game');
+    const made = await (
+      await owner.request.post(base + '/api/game', {
+        headers: { Origin: base },
+        data: { action: 'create', name: '房主', side: 'red' },
+      })
+    ).json();
+    const link = new URLSearchParams({
+      fen: 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w',
+      moves: 'h3e3',
+    });
+    let meanwhile;
+    for (const [name, path, settled] of [
+      ['点邀请链接进房', `/?room=${made.id}`, '.ready-card .ready-button'],
+      ['直接打开人机页', '/ai/', DIALOG],
+      ['打开分享的棋谱', `/ai/?${link}`, '.ai-room .chess-board'],
+    ]) {
+      const context = await browser.newContext({
+        viewport: VIEWPORT,
+        isMobile: true,
+        hasTouch: true,
+        locale: 'zh-CN',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      await page.route('**/api/game', async (route) => {
+        await sleep(400);
+        await route.continue().catch(() => {});
+      });
+      await page.routeWebSocket('**/api/game/ws**', (ws) => {
+        const server = ws.connectToServer();
+        ws.onMessage(async (message) => {
+          await sleep(400);
+          // The host does something just as the guest sits down: the seat is asked for again,
+          // and the guest still sees no table in between.
+          if (!meanwhile && /"join"/.test(String(message)))
+            meanwhile = await owner.request.post(base + '/api/game', {
+              headers: { Origin: base },
+              data: { action: 'ready', room: made.id, version: made.version },
+            });
+          server.send(message);
+        });
+      });
+      await page.addInitScript(() => {
+        const looks = (window.looks = new Set());
+        const look = () => {
+          requestAnimationFrame(look);
+          const main = document.querySelector('main');
+          if (!main) return;
+          const shown = (selector) =>
+            !!main.querySelector(selector)?.getClientRects().length;
+          looks.add(
+            JSON.stringify({
+              waiting: shown('.room-loading'),
+              board: shown('.chess-board'),
+              bar: shown('.game-top-bar'),
+              old: shown('.site-header') || shown('.room-column .panel'),
+              // Whoever sits at the top stays there.
+              top: main.querySelector('.player-seat .player-name')?.textContent,
+            }),
+          );
+        };
+        look();
+      });
+      await page.goto(base + path);
+      const arrived = await page
+        .locator(settled)
+        .first()
+        .waitFor({ timeout: 20000 })
+        .then(() => true)
+        .catch(() => false);
+      const looks = (await page.evaluate(() => [...window.looks])).map((look) =>
+        JSON.parse(look),
+      );
+      const tables = looks.filter((look) => look.board || look.top);
+      check(
+        `${name}：从第一帧起，画出来的棋桌就是正式的布局`,
+        hello.ok() &&
+          arrived &&
+          tables.length > 0 &&
+          tables.every((look) => look.bar) &&
+          !looks.some((look) => look.old) &&
+          new Set(tables.map((look) => look.top)).size === 1 &&
+          (!path.startsWith('/?room') ||
+            (meanwhile?.ok() && looks.some((look) => look.waiting))),
+        JSON.stringify({ made: made.id, arrived, looks }),
+      );
+      await context.close();
+    }
+    await owner.close();
   }
 
   // ── A slow line: the engine is ready in time ──

@@ -2,15 +2,6 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @custom-variant dark (&:is(.dark *));
-.ai-entry {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 10px;
-  width: 100%;
-  text-decoration: none;
-}
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -254,28 +245,6 @@ button:not(:disabled):active {
 }
 .play-column {
   min-width: 0;
-}
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--success-surface);
-  border: 1px solid var(--success-border);
-  border-radius: 20px;
-  padding: 6px 12px 6px 10px;
-  color: var(--success);
-  font-size: 12px;
-  white-space: nowrap;
-  animation: pill-pop 0.45s var(--ease-spring) both;
-}
-.status-pill::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 0 currentColor;
-  animation: live-dot 2.2s ease-out infinite;
 }
 @keyframes live-dot {
   0% {
@@ -627,17 +596,6 @@ button:not(:disabled):active {
     var(--shadow-sm),
     inset 0 1px 0 var(--hairline);
 }
-.invite-panel {
-  padding: 28px;
-  position: relative;
-  background:
-    radial-gradient(
-      220px 160px at 100% 0,
-      color-mix(in srgb, var(--primary) 7%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(135deg, var(--card), var(--accent));
-}
 h2 {
   font-family: 'Songti SC', serif;
   font-size: 25px;
@@ -646,11 +604,6 @@ h2 {
 }
 p {
   line-height: 1.8;
-}
-.invite-panel p {
-  font-size: 14px;
-  color: var(--muted-foreground);
-  margin: 0 0 25px;
 }
 .primary-button {
   display: flex;
@@ -763,9 +716,6 @@ p {
     gap: 24px;
     grid-template-columns: minmax(290px, 1fr) 280px;
   }
-  .invite-panel {
-    padding: 22px;
-  }
   .board-frame {
     padding: 12px;
   }
@@ -816,9 +766,6 @@ p {
     width: 35px;
     height: 35px;
     font-size: 22px;
-  }
-  .invite-panel {
-    padding: 22px;
   }
   .empty-record {
     min-height: 190px;
@@ -978,20 +925,6 @@ p {
   letter-spacing: 1px;
   font-variant-numeric: tabular-nums;
   transition: color 0.3s;
-}
-.analysis-pill {
-  background: var(--success-surface);
-  border-color: var(--success-border);
-  color: var(--success);
-}
-.room-card-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-.invite-panel h2 {
-  line-height: 1.45;
 }
 .icon-button {
   border: 0;
@@ -1636,14 +1569,6 @@ html[data-compact-menu] {
   text-decoration: underline;
   color: var(--emphasis);
 }
-.room-loading {
-  display: block;
-  background: var(--secondary);
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 14px;
-  color: var(--muted-foreground);
-}
 .room-column {
   position: relative;
 }
@@ -1661,25 +1586,6 @@ html[data-compact-menu] {
   }
   .play-column {
     grid-row: 2;
-  }
-  .room-column > .invite-panel {
-    grid-row: 1;
-    margin-top: 0;
-    padding: 15px 18px;
-  }
-  .room-column > .invite-panel p {
-    display: none;
-  }
-  .room-column > .invite-panel h2 {
-    font-size: 19px;
-    margin: 0 0 11px;
-  }
-  .room-card-label {
-    float: right;
-  }
-  .room-column > .invite-panel .primary-button {
-    padding: 11px;
-    font-size: 14px;
   }
   .room-column > .score-panel {
     grid-row: auto;
@@ -3233,9 +3139,6 @@ html {
   .in-room .play-column {
     grid-row: 1;
   }
-  .in-room .room-column > .invite-panel {
-    display: none;
-  }
   .in-room .room-column > .offer-panel {
     grid-row: 2;
   }
@@ -4196,15 +4099,9 @@ html {
   .table-view .ai-status-line {
     grid-area: status;
   }
-  .table-view .ai-error,
-  .table-view .room-loading {
+  .table-view .ai-error {
     grid-area: error;
     margin-top: 8px;
-  }
-  .table-view .invite-panel {
-    grid-area: room;
-    margin-top: 6px;
-    padding: 14px 16px 12px;
   }
   .table-view .offer-panel {
     grid-area: offer;
@@ -4334,12 +4231,6 @@ html {
   }
 
   /* ---- room card ---- */
-  .table-view .room-card-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    float: none;
-  }
   .table-view .room-meta {
     margin: 8px 0 12px;
     font-size: 13px;
@@ -4368,15 +4259,6 @@ html {
   .table-view .room-meta button:not(:disabled):hover {
     color: var(--emphasis);
     background: var(--accent);
-  }
-  .table-view .invite-panel .primary-button {
-    padding: 11px 16px;
-  }
-  .table-view .ai-entry {
-    margin-top: 8px;
-  }
-  .table-view .room-card-label + .primary-button {
-    margin-top: 12px;
   }
 
   /* ---- records and chat fill whatever height is left ---- */
@@ -4547,111 +4429,6 @@ html {
   }
 }
 
-/* Free analysis from the lobby in a portrait tablet: one big board, no side column. */
-@media (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  html:has(.app-shell.table-view:not(.in-room)),
-  body:has(.app-shell.table-view:not(.in-room)) {
-    overflow: hidden;
-    overscroll-behavior: none;
-  }
-  .app-shell.table-view:not(.in-room) {
-    display: flex;
-    flex-direction: column;
-    height: var(--page-height);
-    max-width: none;
-    margin: 0;
-    padding: max(8px, env(safe-area-inset-top)) 16px
-      max(8px, env(safe-area-inset-bottom));
-    overflow: hidden;
-  }
-  .table-view:not(.in-room) .site-header {
-    height: 52px;
-    flex: 0 0 52px;
-  }
-  .table-view:not(.in-room) .tool-label {
-    display: none;
-  }
-  .table-view:not(.in-room) .workspace {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    margin: 0;
-    gap: 0;
-  }
-  .table-view:not(.in-room) .play-column {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    min-height: 0;
-    width: min(100%, 980px);
-    margin-inline: auto;
-  }
-  .table-view:not(.in-room) .room-column {
-    display: none;
-  }
-  .table-view:not(.in-room) .board-stage {
-    flex: 1 1 0;
-    min-height: 0;
-    container-type: size;
-    display: grid;
-    place-items: center;
-  }
-  .table-view:not(.in-room) .board-stage .board-frame {
-    width: min(100cqw, calc(90cqh - 2px));
-    padding: 10px;
-  }
-  .table-view:not(.in-room) .player-seat {
-    flex: 0 0 auto;
-    padding: 4px 0;
-  }
-  .table-view:not(.in-room) .player-bar {
-    flex-wrap: nowrap;
-    min-height: 52px;
-    padding: 4px 10px;
-    gap: 12px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    box-shadow: var(--shadow-sm);
-  }
-  .table-view:not(.in-room) .player-name-block {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .table-view:not(.in-room) .player-bar strong {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 16px;
-  }
-  .table-view:not(.in-room) .player-tag {
-    margin: 0;
-  }
-  .table-view:not(.in-room) .captured-tray {
-    flex: 0 1 auto;
-    order: 0;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .table-view:not(.in-room) .captured-tray:empty {
-    display: none;
-  }
-  .table-view:not(.in-room) .analysis-controls {
-    flex: 0 0 auto;
-    margin: 6px 0 0;
-  }
-  .table-view:not(.in-room) .notice {
-    position: fixed;
-    z-index: 60;
-    bottom: 18px;
-    left: 50%;
-    translate: -50% 0;
-    width: max-content;
-    max-width: min(480px, calc(100vw - 32px));
-    margin: 0;
-  }
-}
-
 .board-stage {
   position: relative;
 }
@@ -4719,81 +4496,6 @@ html {
 .game-sheet .move-row .move-rating {
   font-size: 12px;
   min-height: 36px;
-}
-
-/* Free play from the lobby has no opponent and no room: drop the empty seats and
-   the record, put the two ways out side by side, and give the board the rest of
-   one screen, sized the same way as a room. */
-@media (max-width: 660px),
-  (max-height: 500px) and (pointer: coarse),
-  (min-width: 661px) and (max-aspect-ratio: 22999/20000) {
-  html:has(.app-shell.is-analysis:not(.in-room)),
-  body:has(.app-shell.is-analysis:not(.in-room)) {
-    overflow: hidden;
-    overscroll-behavior: none;
-  }
-  .app-shell.is-analysis:not(.in-room) {
-    height: var(--page-height);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .is-analysis:not(.in-room) .workspace {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-  }
-  .is-analysis:not(.in-room) .play-column {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-  }
-  /* Portrait tablets hide the side column elsewhere; here its two buttons lead the page. */
-  .is-analysis:not(.in-room) .room-column {
-    display: contents;
-  }
-  .is-analysis:not(.in-room) .player-seat,
-  .is-analysis:not(.in-room) .score-panel,
-  .is-analysis:not(.in-room) .invite-panel .room-card-label {
-    display: none;
-  }
-  .is-analysis:not(.in-room) .invite-panel {
-    order: -1;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    padding: 8px;
-  }
-  .is-analysis:not(.in-room) .invite-panel > .primary-button,
-  .is-analysis:not(.in-room) .invite-panel > .secondary-button {
-    min-height: 40px;
-    margin: 0;
-    padding: 0 8px;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .is-analysis:not(.in-room) .board-stage {
-    flex: 1 1 0;
-    min-height: 0;
-    container-type: size;
-    display: grid;
-    place-items: center;
-  }
-  .is-analysis:not(.in-room) .board-stage .board-frame {
-    width: min(100cqw, calc(90cqh - 2px));
-    padding: 6px;
-    margin: 0 auto;
-  }
-  .is-analysis:not(.in-room) .analysis-controls {
-    flex: 0 0 auto;
-    margin: 0;
-  }
 }
 
 /* Language menu in page headers. */
@@ -4967,26 +4669,6 @@ html:lang(vi)
 html:not(:lang(zh)) .report-table td {
   white-space: nowrap;
 }
-/* At phone width the explore view (no room yet) has no room for the "Rules" label beside the
- * Latin brand, and "Play the computer and analyze positions" squeezed "Create a friend game"
- * out of its button: the rules button keeps its icon and its name for screen readers, and the
- * two buttons share the row evenly, wrapping their words. */
-@media (max-width: 660px) {
-  html:not(:lang(zh)) .is-analysis:not(.in-room) .header-tools .tool-label {
-    display: none;
-  }
-  html:not(:lang(zh)) .is-analysis:not(.in-room) .invite-panel {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  html:not(:lang(zh))
-    .is-analysis:not(.in-room)
-    .invite-panel
-    > :is(.primary-button, .secondary-button) {
-    white-space: normal;
-    line-height: 1.25;
-  }
-}
-
 /* "Player You Edit" is longer than 棋友 我方 改名; the name keeps a few letters when the bar is tight (the tag and the rename link keep all of theirs). */
 html:not(:lang(zh)) .table-view .player-name {
   min-width: 4ch;

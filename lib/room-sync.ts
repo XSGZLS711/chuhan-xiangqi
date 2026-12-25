@@ -423,7 +423,7 @@ export function startRoomSync(
   return {
     async send(action, extra) {
       const before = latest;
-      const joining = action === 'join' && before?.leisure && !before.you;
+      const joining = action === 'join' && !!before && !before.you;
       if (
         !before ||
         (!joining && (action !== 'ready' || !before.you || !before.ready))

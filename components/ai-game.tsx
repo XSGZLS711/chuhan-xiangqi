@@ -161,6 +161,7 @@ import {
   type Board,
   type Side,
 } from '@/lib/xiangqi';
+import Waiting from './waiting';
 import { useGameViewport } from '@/lib/use-game-viewport';
 import {
   isOpening,
@@ -435,6 +436,13 @@ export default function AiGame({
         search().has('daily') ||
         search().has('mate')),
   );
+  // The same for a shared game (`?fen=…&moves=…`), until it has been read.
+  const [linkPending, setLinkPending] = useState(
+    () =>
+      !launchedOpening &&
+      !launchedWork &&
+      (search().has('fen') || search().has('moves')),
+  );
   const [mateDrill, setMateDrill] = useState<MateDrill | null>(null);
   const [daily, setDaily] = useState<number | null>(initialDaily?.day ?? null);
   const [puzzle, setPuzzle] = useState<Endgame | null>(
@@ -510,7 +518,8 @@ export default function AiGame({
   const soundRef = useRef(sound);
   const feedbackRef = useRef<FeedbackRoom | null>(null);
   const viewRef = useRef({ live: true, branch: false, results: true });
-  const viewport = useGameViewport(started);
+  // The table keeps its layout behind the setup dialog too, before the first game.
+  const viewport = useGameViewport(!editing && !listing);
   const { room } = match;
   const reviewing = review !== null;
   const analysisGame = useMemo(
@@ -1323,16 +1332,18 @@ export default function AiGame({
   // A shared link opens its game; one that cannot be read opens 摆棋 and says why. It is
   // read once, when the page opens.
   useEffect(() => {
-    if (launchedOpening || launchedWork) return;
-    if (!search().has('fen') && !search().has('moves')) return;
+    if (!linkPending) return;
     let active = true;
     void Promise.resolve(location.search)
       .then(parseRecordLink)
       .then((record) => {
-        if (active && record) loadRecord(record);
+        if (!active) return;
+        setLinkPending(false);
+        if (record) loadRecord(record);
       })
       .catch((error: unknown) => {
         if (!active) return;
+        setLinkPending(false);
         setLinkError(errorInfo(error, 'record-empty'));
         setEditing(true);
       });
@@ -2131,12 +2142,8 @@ export default function AiGame({
           ]
         : [hintAction, undoAction, exploreAction];
 
-  if (levelPending)
-    return (
-      <main className="app-shell puzzle-loading">
-        <output>{t('recent.loading')}</output>
-      </main>
-    );
+  if (levelPending || linkPending)
+    return <Waiting page="puzzle-loading">{t('recent.loading')}</Waiting>;
   if (listing)
     return (
       <EndgameList
@@ -2186,39 +2193,42 @@ export default function AiGame({
         onClose={() => goHome('/?practice=workshop')}
       />
     );
-  if (archiveId && !archived)
+  if (archiveId && !archived) {
+    const book = search().get('back') === 'book';
     return (
-      <main className="app-shell">
-        <a href={search().get('back') === 'book' ? '/?practice=book' : '/'}>
-          {t(search().get('back') === 'book' ? 'growth.book' : 'ai.back')}
-        </a>
-        <p role={archiveLoadError ? 'alert' : 'status'}>
-          {archiveLoadError
-            ? errorText(locale, archiveLoadError)
-            : t('ai.loadingGame')}
-        </p>
-        {archiveLoadError && (
-          <button
-            onClick={() => {
-              setArchiveId(null);
-              setSetup(true);
-              window.history.replaceState(null, '', location.pathname);
-            }}
-          >
-            {t('ai.startPlaying')}
-          </button>
-        )}
-      </main>
+      <Waiting
+        page="puzzle-loading"
+        back={{
+          href: book ? '/?practice=book' : '/',
+          label: t(book ? 'growth.book' : 'ai.back'),
+        }}
+        retry={
+          archiveLoadError
+            ? {
+                label: t('ai.startPlaying'),
+                onClick: () => {
+                  setArchiveId(null);
+                  setSetup(true);
+                  window.history.replaceState(null, '', location.pathname);
+                },
+              }
+            : undefined
+        }
+        failed={!!archiveLoadError}
+      >
+        {archiveLoadError
+          ? errorText(locale, archiveLoadError)
+          : t('ai.loadingGame')}
+      </Waiting>
     );
+  }
   // A drill needs the cached answer before the practice board first renders.
   const resume =
     reviewResume?.gameId === analysisGame?.id ? reviewResume : null;
   const requestedDrill = archived ? Number(search().get('drill')) : 0;
   if (!resume && requestedDrill > 0 && reviewing && whole.status === 'loading')
     return (
-      <main className="app-shell">
-        <output>{t('analysis.loadingCache')}</output>
-      </main>
+      <Waiting page="puzzle-loading">{t('analysis.loadingCache')}</Waiting>
     );
   const back = archived ? search().get('back') : null;
   const backToProfile = back === 'me';
@@ -2352,7 +2362,7 @@ export default function AiGame({
     );
   return (
     <main
-      className={`app-shell table-view ai-room ${started ? 'in-room' : ''} ${ended ? 'game-ended' : ''}`}
+      className={`app-shell table-view ai-room in-room ${ended ? 'game-ended' : ''}`}
       style={viewport}
       onPointerDown={onInteraction}
       onPointerUpCapture={onInteraction}
@@ -2397,97 +2407,95 @@ export default function AiGame({
           )}
         </div>
       </header>
-      {started && (
-        <GameTopBar
-          back={aiBack}
-          title={
-            puzzle ? (
-              <button
-                className="puzzle-record"
-                onClick={() => setSheet('record')}
-                title={t('record.title')}
-                aria-label={`${puzzleLabel} · ${t('record.title')}`}
-              >
-                {puzzleLabel}
-                <ScrollText size={15} />
-              </button>
-            ) : (
-              (openingName ??
-              own?.name ??
-              t(
-                imported
-                  ? room.history.length
-                    ? 'ai.imported'
-                    : 'editor.analyse'
-                  : archived
-                    ? 'ai.review'
-                    : 'ai.practice',
-              ))
-            )
-          }
-          sub={
-            puzzle ? (
-              <>
-                {puzzleDecided
-                  ? puzzleOutcome
-                  : daily !== null
-                    ? movesLeft
-                    : t('endgames.goal.short', { mate: puzzle.mate })}
-                <span className="puzzle-pips" aria-label={movesLeft}>
-                  {Array.from({ length: puzzle.mate }, (_, i) => (
-                    <i key={i} className={i < redMoves ? 'on' : ''} />
-                  ))}
+      <GameTopBar
+        back={aiBack}
+        title={
+          puzzle ? (
+            <button
+              className="puzzle-record"
+              onClick={() => setSheet('record')}
+              title={t('record.title')}
+              aria-label={`${puzzleLabel} · ${t('record.title')}`}
+            >
+              {puzzleLabel}
+              <ScrollText size={15} />
+            </button>
+          ) : (
+            (openingName ??
+            own?.name ??
+            t(
+              imported
+                ? room.history.length
+                  ? 'ai.imported'
+                  : 'editor.analyse'
+                : archived
+                  ? 'ai.review'
+                  : 'ai.practice',
+            ))
+          )
+        }
+        sub={
+          puzzle ? (
+            <>
+              {puzzleDecided
+                ? puzzleOutcome
+                : daily !== null
+                  ? movesLeft
+                  : t('endgames.goal.short', { mate: puzzle.mate })}
+              <span className="puzzle-pips" aria-label={movesLeft}>
+                {Array.from({ length: puzzle.mate }, (_, i) => (
+                  <i key={i} className={i < redMoves ? 'on' : ''} />
+                ))}
+              </span>
+              {!mateDrill && (
+                <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
+                  <StarRow n={puzzleStars} size={13} cap={starCap} />
                 </span>
-                {!mateDrill && (
-                  <span aria-label={tn('endgames.starsEarned', puzzleStars)}>
-                    <StarRow n={puzzleStars} size={13} cap={starCap} />
-                  </span>
-                )}
-              </>
-            ) : (openingNote ?? ownNote) ? (
-              (openingNote ?? ownNote)
-            ) : imported ? (
-              room.history.length ? (
-                tn('ai.imported.banner', room.history.length)
-              ) : (
-                t('ai.setup.toMove', { side: sideName(locale, turn) })
-              )
-            ) : undefined
-          }
-          tools={
-            puzzle &&
-            daily === null && (
-              <LikeButton
-                liked={puzzleLiked}
-                onClick={likePuzzle}
-                className="game-top-like"
-              />
+              )}
+            </>
+          ) : (openingNote ?? ownNote) ? (
+            (openingNote ?? ownNote)
+          ) : imported ? (
+            room.history.length ? (
+              tn('ai.imported.banner', room.history.length)
+            ) : (
+              t('ai.setup.toMove', { side: sideName(locale, turn) })
             )
-          }
-          menu={
-            fixed && (
-              <>
-                <DropdownMenuItem onClick={() => setSetup(true)}>
-                  <Settings2 />
-                  <span>{t('ai.newGame')}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSheet('record')}>
-                  <ScrollText />
-                  <span>{t('record.title')}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={branch ? backToLive : explore}>
-                  <GitBranch />
-                  <span>{t(branch ? 'dock.back' : 'play.explore')}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSheet('analysis')}>
-                  <Sparkles />
-                  <span>{t('ai.panel.title')}</span>
-                </DropdownMenuItem>
-              </>
-            )
-          }
-        />
-      )}
+          ) : undefined
+        }
+        tools={
+          puzzle &&
+          daily === null && (
+            <LikeButton
+              liked={puzzleLiked}
+              onClick={likePuzzle}
+              className="game-top-like"
+            />
+          )
+        }
+        menu={
+          fixed && (
+            <>
+              <DropdownMenuItem onClick={() => setSetup(true)}>
+                <Settings2 />
+                <span>{t('ai.newGame')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSheet('record')}>
+                <ScrollText />
+                <span>{t('record.title')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={branch ? backToLive : explore}>
+                <GitBranch />
+                <span>{t(branch ? 'dock.back' : 'play.explore')}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSheet('analysis')}>
+                <Sparkles />
+                <span>{t('ai.panel.title')}</span>
+              </DropdownMenuItem>
+            </>
+          )
+        }
+      />
       <output className="ai-status-line">
         {(openingName ?? own) && (
           <strong>
@@ -2878,39 +2886,37 @@ export default function AiGame({
           {engineCredit}
         </aside>
       </div>
-      {started && (
-        <GameActionBar
-          label={t('ai.dock.toolbar')}
-          actions={actions}
-          more={
-            !fixed &&
-            !goal &&
-            !puzzle && (
-              <>
-                <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
-                  <Handshake />
-                  {t('play.draw')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!!room.result}
-                  onClick={() => setConfirmResign(true)}
-                >
-                  <Flag />
-                  {t('play.resign')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSetup(true)}>
-                  <RotateCcw />
-                  {t(fromGallery ? 'openingPractice.retry' : 'ai.restart')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSheet('record')}>
-                  <ScrollText />
-                  {t('dock.moves')}
-                </DropdownMenuItem>
-              </>
-            )
-          }
-        />
-      )}
+      <GameActionBar
+        label={t('ai.dock.toolbar')}
+        actions={actions}
+        more={
+          !fixed &&
+          !goal &&
+          !puzzle && (
+            <>
+              <DropdownMenuItem disabled={!canDraw} onClick={offerDraw}>
+                <Handshake />
+                {t('play.draw')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!!room.result}
+                onClick={() => setConfirmResign(true)}
+              >
+                <Flag />
+                {t('play.resign')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSetup(true)}>
+                <RotateCcw />
+                {t(fromGallery ? 'openingPractice.retry' : 'ai.restart')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSheet('record')}>
+                <ScrollText />
+                {t('dock.moves')}
+              </DropdownMenuItem>
+            </>
+          )
+        }
+      />
       <GameSheet
         open={sheet === 'record'}
         onOpenChange={(open) => setSheet(open ? 'record' : null)}
