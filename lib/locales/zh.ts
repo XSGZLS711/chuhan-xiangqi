@@ -108,6 +108,7 @@ export const zhMessages = {
   'err.action-failed': '操作未成功。',
   'err.network-unstable': '网络不稳定，请稍后重试。',
   'err.unavailable': '棋室暂时连接不上，请稍后重试。',
+  'err.page-broken': '页面出了点问题，请重试。',
   'err.origin-mismatch': '请求来源不匹配。',
   'err.cross-site': '请在棋室页面操作。',
   'err.sign-in-required': '请先登录。',

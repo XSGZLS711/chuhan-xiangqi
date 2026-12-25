@@ -719,6 +719,8 @@ export default function AiGame({
   const targets = selected === null ? [] : legalTargets(board, selected);
   const canUndo = !fixed && canUndoAiTurn(match);
   const ended = live && !!room.result;
+  // The AI's move can end the game while 认输 is being asked about.
+  if (confirmResign && room.result) setConfirmResign(false);
   const challengeCap =
     daily !== null && puzzle
       ? dailyCap(trainingStorage(), daily, puzzle.id)
@@ -1671,7 +1673,10 @@ export default function AiGame({
           { before: board, from: selected, to: n },
           match.human === 'black',
         ).forEach((sound) => playSound(...sound));
-      } else setMatch((current) => playAiMove(current, selected, n));
+      } else
+        setMatch((current) =>
+          current === match ? playAiMove(current, selected, n) : current,
+        );
       setSelected(null);
     } else if (board[n]?.side === turn) {
       if (n !== selected)

@@ -3,6 +3,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { whenReady } from './ready';
 import { installInkTouch } from '../lib/ink-touch';
 import Club, { type Screens } from './club';
+import CatchBroken from '../components/broken-page';
 import { applyBoardTheme } from '../lib/board-theme';
 import { holdPortrait } from '../lib/orientation';
 import { LIVE } from './shell-live';
@@ -20,7 +21,8 @@ import '../app/result-screen.css';
  * needs no further download; the other screen loads when it is first shown. */
 export function start(first: Screens) {
   // The document the visit loaded, even at /ai or /ai/index.html.
-  startTelemetry(first.game ? 'ai' : 'home');
+  const entry = first.game ? 'ai' : 'home';
+  startTelemetry(entry);
   startServiceWorker();
   holdPortrait();
   // The lobby the page came with, already on screen (web/shell.ts), or an empty root.
@@ -30,13 +32,21 @@ export function start(first: Screens) {
 
   installInkTouch();
   const root = document.getElementById('root')!;
+  const live = () => root.dispatchEvent(new Event(LIVE));
   // The first render waits for the saved language's dictionary and an old
   // browser's polyfills (web/ready.ts).
   whenReady(() => {
-    if (!shell) return createRoot(root).render(<Club first={first} />);
+    if (!shell)
+      return createRoot(root).render(
+        <CatchBroken entry={entry} onLive={live}>
+          <Club first={first} />
+        </CatchBroken>,
+      );
     hydrateRoot(
       root,
-      <Club first={first} onLive={() => root.dispatchEvent(new Event(LIVE))} />,
+      <CatchBroken entry={entry} onLive={live}>
+        <Club first={first} onLive={live} />
+      </CatchBroken>,
       // Should the two not match (its dictionary did not come, midnight passed), React
       // draws the lobby afresh. The dialogs, not in the page, are always drawn afresh.
       { onRecoverableError() {} },
