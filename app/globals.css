@@ -361,6 +361,12 @@ button:not(:disabled):active {
   border-radius: 50%;
   -webkit-tap-highlight-color: transparent;
 }
+/* The site's pale ring is lost on the wood, and the arrow keys need to show where they are. */
+.chess-board .intersection:focus-visible {
+  outline: 3px solid #6d1d12;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px #fff3d6;
+}
 .intersection::before {
   content: '';
   position: absolute;

@@ -1086,7 +1086,7 @@ export default function ReviewScreen({
             selected={practice?.selected ?? null}
             targets={targets}
             last={last}
-            onSquare={square}
+            onSquare={practice ? square : undefined}
             mover={
               practice?.state === 'trying' || practice?.state === 'wrong'
                 ? drillSide
