@@ -1,5 +1,6 @@
 import {
   ARCHIVE_LIMIT,
+  endedAgain,
   newestGames,
   parseArchive,
   syncArchives,
@@ -123,7 +124,8 @@ async function wholeList(): Promise<AccountGamesPage[]> {
 }
 
 /** Signed in, 最近对局 shows this browser's games with the account's. Local games the
- * account lacks go up in the background, one at a time; any that fail go next visit. */
+ * account lacks, or has with an earlier ending, go up in the background, one at a time; any
+ * that fail go next visit. One that ended again on another device is kept here as it ended. */
 export async function syncAccountArchive(
   local: ArchivedGame[],
   now = Date.now(),
@@ -138,7 +140,10 @@ export async function syncAccountArchive(
         : nextAccountGames(null, await wholeList(), now);
   } else next = nextAccountGames(null, await wholeList(), now);
   writeAccountGames(next);
-  const { games, upload } = syncArchives(local, next.games);
+  const { games, upload, behind } = syncArchives(local, next.games);
+  void (async () => {
+    for (const game of behind) await gameArchive().save(game);
+  })().catch(() => {});
   void (async () => {
     for (const game of upload) await uploadToAccount(game);
   })().catch(() => {});
@@ -156,10 +161,12 @@ export async function verifiedAccountGames(): Promise<ArchivedGame[]> {
   return page?.owner === copy.owner ? copy.games : [];
 }
 
-/** Sends a finished game to the account, unless the copy here shows the account has it. */
+/** Sends a finished game to the account, unless the copy here shows the account has it, ended
+ * this way or later. */
 export async function uploadToAccount(game: ArchivedGame): Promise<void> {
   const copy = readAccountGames();
-  if (copy?.games.some((entry) => entry.id === game.id)) return;
+  const kept = copy?.games.find((entry) => entry.id === game.id);
+  if (kept && !endedAgain(game, kept)) return;
   await uploadGame(game);
   // Read again: the lobby may have rewritten the copy while this was on its way.
   const latest = readAccountGames();

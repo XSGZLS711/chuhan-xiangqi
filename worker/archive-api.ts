@@ -106,7 +106,9 @@ export async function listGames(req: Request, db: D1Database) {
   );
 }
 
-/** Stores a finished game once; sending it again changes nothing. Past 200, the
+/** Stores a finished game once; sending it again changes nothing, unless it was played on
+ * (再蒸一下) and ended another way since (`endedAgain`). The later ending then takes its place,
+ * whichever arrives first, and counts as just received, so other devices get it. Past 200, the
  * oldest go, as in the browser. */
 export async function saveGame(req: Request, db: D1Database, now = Date.now()) {
   const user = await owner(req, db);
@@ -122,7 +124,15 @@ export async function saveGame(req: Request, db: D1Database, now = Date.now()) {
     db
       .prepare(
         `INSERT INTO archived_games (user_id, id, played_at, data, created_at)
-         VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, id) DO UPDATE SET
+           played_at = excluded.played_at,
+           data = excluded.data,
+           created_at = excluded.created_at
+         WHERE excluded.played_at >= archived_games.played_at AND (
+           excluded.data ->> '$.moves' <> archived_games.data ->> '$.moves' OR
+           excluded.data ->> '$.result.winner' <> archived_games.data ->> '$.result.winner' OR
+           excluded.data ->> '$.result.reason' <> archived_games.data ->> '$.result.reason')`,
       )
       .bind(user, game.id, Date.parse(game.date), serializeArchive(game), now),
     db

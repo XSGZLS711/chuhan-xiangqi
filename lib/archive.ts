@@ -242,13 +242,26 @@ export function newestGames(games: ArchivedGame[]): ArchivedGame[] {
     if (!unique.has(game.id)) unique.set(game.id, game);
   return [...unique.values()].slice(0, ARCHIVE_LIMIT);
 }
+const sameEnding = (a: ArchivedGame, b: ArchivedGame) =>
+  a.result.winner === b.result.winner &&
+  a.result.reason === b.result.reason &&
+  a.moves.join() === b.moves.join();
+/** 再蒸一下 plays a finished game on to another ending, under the same id. Whether `game` holds
+ * a later one than `kept`. When both have one date it does: a browser once kept the first
+ * ending's date with the last one's moves, while the account stayed at the first ending. */
+export const endedAgain = (game: ArchivedGame, kept: ArchivedGame) =>
+  Date.parse(game.date) >= Date.parse(kept.date) && !sameEnding(game, kept);
+/** Keeps `game` as it ended last. The same ending saved again (its page opened once more) keeps
+ * its date; a new one takes its own, unless this device's clock was set back in between. */
 export function mergeGame(
   games: ArchivedGame[],
   game: ArchivedGame,
 ): ArchivedGame[] {
   const existing = games.find((entry) => entry.id === game.id);
   return newestGames([
-    { ...game, date: existing?.date ?? game.date },
+    existing && !endedAgain(game, existing)
+      ? { ...game, date: existing.date }
+      : game,
     ...games.filter((entry) => entry.id !== game.id),
   ]);
 }
@@ -283,21 +296,37 @@ export function tallyGames(
   count(current.result, current.viewerSide);
   return tally;
 }
-/** Signed in, 最近对局 lists both copies. Only local games inside the newest 200 are
- * sent up: the server keeps 200 per account and would drop older ones again. */
+/** Signed in, 最近对局 lists both copies, a game in both as it ended last. Only local games
+ * inside the newest 200 are sent up: the server keeps 200 per account and would drop older
+ * ones again. `behind` are the account's games that ended again on another device since this
+ * browser saved them. */
 export function syncArchives(
   local: ArchivedGame[],
   server: ArchivedGame[],
-): { games: ArchivedGame[]; upload: ArchivedGame[] } {
-  const games = newestGames([...server, ...local]);
-  const stored = new Set(server.map((game) => game.id));
+): {
+  games: ArchivedGame[];
+  upload: ArchivedGame[];
+  behind: ArchivedGame[];
+} {
+  const own = new Map(local.map((game) => [game.id, game]));
+  const stored = new Map(server.map((game) => [game.id, game]));
+  const later = (game: ArchivedGame, kept: ArchivedGame | undefined) =>
+    !kept || endedAgain(game, kept);
+  const games = newestGames([
+    ...local.filter((game) => later(game, stored.get(game.id))),
+    ...server,
+  ]);
   return {
     games,
     upload: games.filter(
       (game) =>
-        !stored.has(game.id) &&
+        own.get(game.id) === game &&
         serializeArchive(game).length <= ARCHIVE_MAX_LENGTH,
     ),
+    behind: server.filter((game) => {
+      const kept = own.get(game.id);
+      return !!kept && !endedAgain(kept, game) && endedAgain(game, kept);
+    }),
   };
 }
 export function archiveLabel(

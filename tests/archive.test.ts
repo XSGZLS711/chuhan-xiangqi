@@ -19,6 +19,8 @@ import {
   nextAccountGames,
   readAccountGames,
   settleArchive,
+  syncAccountArchive,
+  uploadToAccount,
   ACCOUNT_GAMES,
 } from '../lib/archive-sync';
 import { gameArchive } from '../lib/archive-storage';
@@ -481,6 +483,47 @@ assert.equal(
 );
 const minutes = (n: number) => new Date(now + n * 60000).toISOString();
 const ids = (games: ArchivedGame[]) => games.map((entry) => entry.id);
+// 再蒸一下 and another ending: the last one counts, here and on the account.
+const lostFirst = { ...game, id: 'again', date: minutes(1) };
+const wonThen: ArchivedGame = {
+  ...lostFirst,
+  moves: ['h3e3'],
+  result: { winner: 'red', reason: '将死' },
+  date: minutes(2),
+};
+assert.deepEqual(mergeGame([lostFirst], wonThen), [wonThen]);
+assert.deepEqual(
+  mergeGame([wonThen], lostFirst),
+  [{ ...lostFirst, date: wonThen.date }],
+  '本机时间被拨回过：仍记最后的结局',
+);
+{
+  const both = (one: ArchivedGame, two: ArchivedGame) => {
+    const { games, upload, behind } = syncArchives([one], [two]);
+    return [games, upload, behind];
+  };
+  assert.deepEqual(
+    both(wonThen, lostFirst),
+    [[wonThen], [wonThen], []],
+    '账号停在前一次的结局：补传',
+  );
+  const asBefore = { ...wonThen, date: lostFirst.date };
+  assert.deepEqual(
+    both(asBefore, lostFirst),
+    [[asBefore], [asBefore], []],
+    '修复前留下的记录（日期相同、结局不同）也补传',
+  );
+  assert.deepEqual(
+    both(lostFirst, wonThen),
+    [[wonThen], [], [wonThen]],
+    '别的设备上后来又下完：本机跟上',
+  );
+  assert.deepEqual(both({ ...wonThen, date: minutes(9) }, wonThen), [
+    [wonThen],
+    [],
+    [],
+  ]);
+}
 const local = [
   { ...game, id: 'both', date: minutes(5) },
   { ...game, id: 'local-only', date: minutes(3) },
@@ -671,6 +714,55 @@ assert.deepEqual(await fallback.list(), []);
     { won: 0, drawn: 1, lost: 0 },
   );
 }
+// The account's copy here has the game's first ending: a later one is still sent, and the
+// first is not sent again. One that ended again on another device is kept here too.
+{
+  const kept = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    },
+  });
+  const copy = (games: ArchivedGame[]) =>
+    kept.set(
+      ACCOUNT_GAMES,
+      JSON.stringify({ owner: 'a1', cursor: 1, read: now, games }),
+    );
+  const sent: ArchivedGame[] = [];
+  Object.assign(globalThis, {
+    fetch: async (_url: string, init: RequestInit) => {
+      if (init.method !== 'POST')
+        return Response.json({
+          games: [wonThen],
+          next: null,
+          cursor: 2,
+          owner: 'a1',
+        });
+      sent.push(JSON.parse(init.body as string) as ArchivedGame);
+      return new Response(null, { status: 204 });
+    },
+  });
+  copy([lostFirst]);
+  await uploadToAccount(lostFirst);
+  assert.deepEqual(sent, []);
+  await uploadToAccount(wonThen);
+  await uploadToAccount(wonThen);
+  assert.deepEqual(sent, [wonThen]);
+  assert.deepEqual(readAccountGames()?.games, [wonThen]);
+  await uploadToAccount(lostFirst);
+  assert.equal(sent.length, 1);
+  copy([lostFirst]);
+  await gameArchive().save(lostFirst);
+  assert.deepEqual(await syncAccountArchive(await gameArchive().list(), now), [
+    wonThen,
+  ]);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual(await gameArchive().list(), [wonThen]);
+  assert.equal(sent.length, 1);
+  await gameArchive().clear();
+}
 // Signing out: this browser's games go up to the account before 最近对局 leaves it. One the
 // account turns down as broken is passed over; no answer at all stops the sign-out.
 {
@@ -760,5 +852,5 @@ assert.deepEqual(await fallback.list(), []);
   await gameArchive().clear();
 }
 console.log(
-  '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、200 局上限、账号同步合并与存储降级',
+  '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、再次结束记最后的结局、200 局上限、账号同步合并与存储降级',
 );

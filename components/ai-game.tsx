@@ -759,7 +759,8 @@ export default function AiGame({
       ? t('endgames.lost')
       : t('endgames.over', { n: puzzle.mate })
     : '';
-  const countedWin = useRef<typeof room.result>(null);
+  // Taking back the winning move and solving the level again is the same pass of it.
+  const passCounted = useRef(false);
   const matched =
     !!mateDrill &&
     !!puzzle &&
@@ -786,11 +787,11 @@ export default function AiGame({
     }
     if (
       !library ||
-      countedWin.current === room.result ||
+      passCounted.current ||
       !isOpen(library, readStars(storage, unsaved), puzzle.id)
     )
       return;
-    countedWin.current = room.result;
+    passCounted.current = true;
     savePass(storage, puzzle.id, puzzleStars);
     const passed = readStars(storage, unsaved);
     if ((passed.get(puzzle.id) ?? 0) < puzzleStars) {
@@ -817,7 +818,6 @@ export default function AiGame({
     drillSession,
     library,
     unsaved,
-    room.result,
   ]);
   // The try as it stands, for a page the phone loads again (`leftAttempt`). Practice and the
   // daily challenge start over, as they keep their own marks.
@@ -829,6 +829,7 @@ export default function AiGame({
       moves: moves.map((move) => [move.from, move.to]),
       hint: help.hint,
       answer: help.answer,
+      counted: passCounted.current,
       game: sessionId,
       session: drillSession,
     });
@@ -1361,8 +1362,10 @@ export default function AiGame({
     /** The try this level was left in, to go on with it (`leftAttempt`). */
     left: Resumed | null = null,
   ) {
-    // A pass already on the board was counted before the page went away.
-    countedWin.current = left?.match.room.result ?? null;
+    // A pass of this try, on the board still or taken back, was counted before the page went away.
+    passCounted.current =
+      !!left &&
+      (left.attempt.counted || left.match.room.result?.winner === 'red');
     setPuzzleResult(null);
     setTipAt(null);
     setAnswerOpen(false);
