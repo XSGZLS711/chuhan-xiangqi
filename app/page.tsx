@@ -98,7 +98,6 @@ import {
 import { chatText, emoteOf, newPhrase, phraseSound } from '@/lib/quick-chat';
 import {
   Users,
-  Bot,
   ArrowRight,
   Undo2,
   GitBranch,
@@ -124,6 +123,7 @@ import {
   seenBy,
   type Handicap,
 } from '@/lib/handicap';
+import Waiting from '@/components/waiting';
 import { startPosition } from '@/lib/position';
 import { recordLink, recordText } from '@/lib/record';
 import { announcedNote, noteText } from '@/lib/room-note';
@@ -132,11 +132,15 @@ type RoomUi = typeof import('./room-ui');
 /** The one import of app/room-ui.ts, marked fulfilled once it lands so that `use` reads it at
  * once from then on. A failed one is forgotten, so the next part drawn tries again. */
 let roomUiLoad: Promise<RoomUi> | null = null;
+let roomUiIn = false;
 function roomUi() {
   if (!roomUiLoad) {
     const load = import('./room-ui');
-    load.then(
-      (ui) => Object.assign(load, { status: 'fulfilled', value: ui }),
+    void load.then(
+      (ui) => {
+        void Object.assign(load, { status: 'fulfilled', value: ui });
+        roomUiIn = true;
+      },
       () => {
         if (roomUiLoad === load) roomUiLoad = null;
       },
@@ -371,6 +375,20 @@ export default function Home({
     room?.you ?? null,
     !!account.user,
   );
+  // A room opened by its link: what its table is drawn with comes while the room is asked for.
+  const [uiFailed, setUiFailed] = useState(false);
+  const [, setUiArrived] = useState(roomUiIn);
+  // An invited friend is about to sit down: the room they arrive in is still an onlooker's,
+  // seen from the other side. Only the first try waits; a table once drawn stays.
+  const [joining, setJoining] = useState(false);
+  const arrived = useRef('');
+  useEffect(() => {
+    if (!roomId || roomUiIn) return;
+    roomUi().then(
+      () => setUiArrived(true),
+      () => setUiFailed(true),
+    );
+  }, [roomId]);
   const viewportStyle = useGameViewport(!!room && !room.leisure);
   const roomRef = useRef<PublicRoom | null>(null),
     nameRef = useRef(name),
@@ -556,11 +574,16 @@ export default function Home({
             new URLSearchParams(location.search).get('spectate') !== '1'
           ) {
             autoJoin.current = roomId;
+            setJoining(arrived.current !== roomId);
             sync
               .send('join', { name: nameRef.current })
               .catch((e: ApiError) => {
                 autoJoin.current = '';
                 if (e.status !== 409) setMessage(problem(e, 'join-failed'));
+              })
+              .finally(() => {
+                arrived.current = roomId;
+                setJoining(false);
               });
           }
         },
@@ -577,6 +600,8 @@ export default function Home({
     return () => {
       sync.stop();
       syncRef.current = null;
+      // What it was still sending gets no answer.
+      setJoining(false);
     };
   }, [roomId, ready]);
   async function reconnect() {
@@ -766,10 +791,7 @@ export default function Home({
   function square(n: number) {
     if (!analysis) {
       if (review !== null) return;
-      if (!room) {
-        setMessage(note('play.noRoom'));
-        return;
-      }
+      if (!room) return;
       // Off-turn touches are deliberately silent and never select a piece.
       if (!canPlayLive(room, busy) || preparing) return;
     }
@@ -1296,24 +1318,6 @@ export default function Home({
       </div>
     );
   }
-  const pillText = t(
-    analysis
-      ? 'room.status.exploring'
-      : review !== null
-        ? 'room.pill.replay'
-        : room?.result
-          ? 'room.pill.over'
-          : room && !room.you
-            ? 'room.status.watching'
-            : room && started(room)
-              ? check
-                ? 'room.pill.check'
-                : 'room.pill.toMove'
-              : room
-                ? 'room.status.waiting'
-                : 'room.pill.connecting',
-    { side: room ? sideName(locale, room.turn) : '' },
-  );
   /** Over the bare board until the first game starts: one small window with the time
    * control, 准备 and 邀请, the same window as a leisure table's (ReadyTable in
    * components/leisure-friend.tsx; its look is defined once, in app/room.css), and a red
@@ -1547,7 +1551,65 @@ export default function Home({
     room?.result ?? null,
   );
   const opponent = room?.you ? room.players[opposite(room.you)] : null;
-  const lobby = !room && !roomId && !analysis;
+  const notice = !message
+    ? ''
+    : 'key' in message.text
+      ? t(message.text.key)
+      : 'error' in message.text
+        ? errorText(locale, message.text.error)
+        : room?.leisure &&
+            typeof message.text.room.note !== 'string' &&
+            message.text.room.note.key === 'declined'
+          ? t(
+              message.text.room.note.offer === 'undo'
+                ? 'note.declinedUndo'
+                : 'note.declinedDraw',
+              {
+                side: playerName(
+                  locale,
+                  room.players[message.text.room.note.side]?.name ??
+                    NAME.player,
+                ),
+              },
+            )
+          : noteText(locale, message.text.room, notation);
+  // Until the room itself is here nothing says which game it is or who sits where, so no table
+  // is drawn: one made up in the meantime was the page as it looked long ago.
+  if (roomId && (!room || !roomUiIn || (joining && !room.you))) {
+    const offline = connection === 'offline';
+    // Said in full (no such room, still offline); a lost connection is what the line says.
+    const told =
+      message &&
+      ('error' in message.text
+        ? !message.connection
+        : 'key' in message.text && message.text.key === 'msg.stillOffline');
+    return (
+      <Waiting
+        page="daily-loading"
+        className="room-loading"
+        back={{ href: '/', label: t('ai.back') }}
+        retry={
+          uiFailed
+            ? { label: t('ai.retry'), onClick: () => location.reload() }
+            : offline
+              ? {
+                  label: t('room.reconnect.label'),
+                  onClick: () => void reconnect(),
+                  disabled: retrying,
+                }
+              : undefined
+        }
+        failed={uiFailed || offline}
+      >
+        {uiFailed
+          ? t('err.network-unstable')
+          : offline && told
+            ? notice
+            : t(offline ? 'room.loading.offline' : 'room.loading')}
+      </Waiting>
+    );
+  }
+  const lobby = !room;
   if (lobby && tab === 'map')
     return <LobbyMap signedIn={!!account.user} ui={mapUi} />;
   const disconnected =
@@ -1592,28 +1654,6 @@ export default function Home({
   );
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
-  const notice = !message
-    ? ''
-    : 'key' in message.text
-      ? t(message.text.key)
-      : 'error' in message.text
-        ? errorText(locale, message.text.error)
-        : room?.leisure &&
-            typeof message.text.room.note !== 'string' &&
-            message.text.room.note.key === 'declined'
-          ? t(
-              message.text.room.note.offer === 'undo'
-                ? 'note.declinedUndo'
-                : 'note.declinedDraw',
-              {
-                side: playerName(
-                  locale,
-                  room.players[message.text.room.note.side]?.name ??
-                    NAME.player,
-                ),
-              },
-            )
-          : noteText(locale, message.text.room, notation);
   /** The next game's time, take-back and handicap choices, opened from the 准备 card's terms. */
   const termsDialog = room?.you && (
     <Dialog
@@ -2017,15 +2057,6 @@ export default function Home({
       ) : (
         <div className="workspace">
           <section className="play-column">
-            {roomId && !room && (
-              <output className="room-loading">
-                {t(
-                  connection === 'offline'
-                    ? 'room.loading.offline'
-                    : 'room.loading',
-                )}
-              </output>
-            )}
             {player(flipped ? 'red' : 'black')}
             <div className="board-stage">
               <ChessBoard
@@ -2068,7 +2099,7 @@ export default function Home({
                   {tn('play.exploring', analysis.moves.length)}
                 </span>
                 <button
-                  className={room ? 'branch-undo' : undefined}
+                  className="branch-undo"
                   disabled={analysis.boards.length < 2}
                   onClick={undoAnalysis}
                 >
@@ -2089,10 +2120,7 @@ export default function Home({
                 >
                   {t('play.reset')}
                 </button>
-                <button
-                  className={room ? 'branch-return' : undefined}
-                  onClick={exitAnalysis}
-                >
+                <button className="branch-return" onClick={exitAnalysis}>
                   <ArrowLeft size={17} />
                   {t('play.backToGame')}
                 </button>
@@ -2145,64 +2173,40 @@ export default function Home({
             {/* A finished game's next steps are on the result screen. */}
           </section>
           <aside className="room-column">
-            {!room ? (
-              <section className="panel invite-panel">
-                <div className="room-card-label">
-                  <span
-                    key={pillText}
-                    className={`status-pill ${analysis ? 'analysis-pill' : ''}`}
+            <section className="room-line">
+              <div className="room-meta">
+                <span>
+                  {room.you
+                    ? t('room.youPlay.meta', {
+                        side: t(
+                          room.you === 'red'
+                            ? 'side.red.short'
+                            : 'side.black.short',
+                        ),
+                        time: timingText(room),
+                      })
+                    : t('room.status.watching')}
+                </span>
+                {participant && (
+                  <button
+                    disabled={!started(room) || busy || !!room.offer}
+                    onClick={() => setConfirm('rematch')}
                   >
-                    {pillText}
-                  </span>
-                </div>
-                <button
-                  className="primary-button"
-                  disabled={!ready || busy || !!roomId}
-                  onClick={() => setModal('create')}
-                >
-                  <Users size={18} /> {t('room.createGame')}{' '}
-                  <ArrowRight size={18} />
-                </button>
-                <a className="secondary-button ai-entry" href="/ai/">
-                  <Bot size={18} /> {t('room.aiEntry')}
-                </a>
-              </section>
-            ) : (
-              <section className="room-line">
-                <div className="room-meta">
-                  <span>
-                    {room.you
-                      ? t('room.youPlay.meta', {
-                          side: t(
-                            room.you === 'red'
-                              ? 'side.red.short'
-                              : 'side.black.short',
-                          ),
-                          time: timingText(room),
-                        })
-                      : t('room.status.watching')}
-                  </span>
-                  {participant && (
-                    <button
-                      disabled={!started(room) || busy || !!room.offer}
-                      onClick={() => setConfirm('rematch')}
-                    >
-                      <RefreshCw size={14} /> {t('room.rematch')}
-                    </button>
-                  )}
-                  {/* While the 准备 card is up it carries 邀请 itself. */}
-                  {(seated(room) || !preparing) && (
-                    <button
-                      className="room-link"
-                      title={t('room.copyRoomLink')}
-                      onClick={copyInvite}
-                    >
-                      <Users size={14} /> {t('room.invite')}
-                    </button>
-                  )}
-                </div>
-              </section>
-            )}
+                    <RefreshCw size={14} /> {t('room.rematch')}
+                  </button>
+                )}
+                {/* While the 准备 card is up it carries 邀请 itself. */}
+                {(seated(room) || !preparing) && (
+                  <button
+                    className="room-link"
+                    title={t('room.copyRoomLink')}
+                    onClick={copyInvite}
+                  >
+                    <Users size={14} /> {t('room.invite')}
+                  </button>
+                )}
+              </div>
+            </section>
             {room?.offer && !asked && (
               <section className="panel offer-panel">
                 <Handshake size={24} />

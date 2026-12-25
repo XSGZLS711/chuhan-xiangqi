@@ -385,11 +385,8 @@ export const en: Messages = {
   'room.status.watching': 'Spectating',
   'room.status.checkYou': 'Check · answer it',
   'room.status.yourTurn': 'Your move',
-  'room.pill.replay': 'Replaying',
-  'room.pill.over': 'Game over',
   'room.pill.check': 'Check!',
   'room.pill.toMove': '{side} to move',
-  'room.pill.connecting': 'Connecting',
   'room.loading.offline': 'Cannot open the room right now. Please reconnect.',
   'room.loading': 'Opening the friend room…',
   'room.presence.online': 'Online',
@@ -402,8 +399,6 @@ export const en: Messages = {
   'room.youPlay.meta': 'You play {side} · {time}',
   'room.rematch': 'Restart',
   'room.copyRoomLink': 'Copy room link',
-  'room.createGame': 'Create a friend game',
-  'room.aiEntry': 'Play the computer and analyze positions',
   'room.waitingReply': 'Waiting for your friend to reply',
   'room.offer.draw': 'Your friend offers a draw',
   'room.offer.rematch': 'Your friend invites you to a rematch',
@@ -446,8 +441,6 @@ export const en: Messages = {
   'play.rematchInvite': 'Invite to a rematch',
   'play.steam': 'Undo and play on',
   'play.illegal': 'That move is not allowed. Pick one of the marked squares.',
-  'play.noRoom':
-    'Create a friend game to play, or tap “Explore” to try some moves first.',
   'play.clock.limit': '{n} minutes each',
 
   // Friend room: connection messages

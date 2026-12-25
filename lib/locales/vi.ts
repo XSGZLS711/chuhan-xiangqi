@@ -381,11 +381,8 @@ export const vi: Messages = {
   'room.status.watching': 'Đang xem',
   'room.status.checkYou': 'Bị chiếu · hãy đỡ chiếu',
   'room.status.yourTurn': 'Đến lượt bạn',
-  'room.pill.replay': 'Đang xem lại',
-  'room.pill.over': 'Ván đã kết thúc',
   'room.pill.check': 'Chiếu!',
   'room.pill.toMove': 'Lượt {side}',
-  'room.pill.connecting': 'Đang kết nối',
   'room.loading.offline': 'Tạm thời không mở được phòng cờ. Hãy kết nối lại.',
   'room.loading': 'Đang mở phòng cờ…',
   'room.presence.online': 'Trực tuyến',
@@ -398,8 +395,6 @@ export const vi: Messages = {
   'room.youPlay.meta': 'Bạn cầm {side} · {time}',
   'room.rematch': 'Chơi lại',
   'room.copyRoomLink': 'Sao chép liên kết phòng',
-  'room.createGame': 'Tạo ván với bạn',
-  'room.aiEntry': 'Chơi với máy và phân tích thế cờ',
   'room.waitingReply': 'Đang chờ bạn cờ trả lời',
   'room.offer.draw': 'Bạn cờ đề nghị hòa',
   'room.offer.rematch': 'Bạn cờ mời bạn đấu lại',
@@ -442,8 +437,6 @@ export const vi: Messages = {
   'play.rematchInvite': 'Mời đấu lại',
   'play.steam': 'Đi lại và chơi tiếp',
   'play.illegal': 'Không đi được nước này. Hãy chọn một ô đã đánh dấu.',
-  'play.noRoom':
-    'Tạo ván với bạn để chơi, hoặc chạm “Thử nước” để thử vài nước trước.',
   'play.clock.limit': 'Mỗi bên {n} phút',
 
   // Friend room: connection messages
