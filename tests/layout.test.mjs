@@ -1513,8 +1513,11 @@ async function session(task, base, rooms, states) {
           await tap(page.locator('.leisure-prepare'));
           await page.locator('.leisure-point:enabled').first().waitFor();
           const before = await records();
-          if (index === 0) await page.locator('[data-square="14"]').click();
-          else {
+          if (index === 0) {
+            await page.locator('[data-square="14"]').click();
+            // The room's answer closes an open menu, so it has to be in first.
+            await page.locator('[data-square="14"]:not([data-down])').waitFor();
+          } else {
             // The cannon takes a covered piece, and the friend speaks while it is in the
             // air. The room hands the same board over again for the chat, which used to
             // bring back the piece held up beside its square (2026-12).
