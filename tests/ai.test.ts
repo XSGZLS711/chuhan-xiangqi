@@ -552,6 +552,11 @@ void test('Mates, unknown patterns and links for other game modes do not launch 
     assert.equal(parse('?opening=central-cannon&' + mode), null);
   }
 });
+void test('Resigning a game that ended meanwhile leaves its result alone', () => {
+  const match = resignAiMatch(createAiMatch('red', 'medium'));
+  assert.equal(match.room.result?.winner, 'black');
+  assert.equal(resignAiMatch(match), match);
+});
 void test('Undo reopens a resigned game, including resignation before the first move', () => {
   for (const human of ['red', 'black'] as const) {
     const match = resignAiMatch(createAiMatch(human, 'medium'));
@@ -1005,6 +1010,79 @@ void test('The network is switched on for the searches after it arrived that wan
     );
     worker.emit('bestmove b3e3');
     await sixth;
+  } finally {
+    engine.dispose();
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldWorker) Object.defineProperty(globalThis, 'Worker', oldWorker);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+  }
+});
+void test('A page suspended in the background does not time a search out on return', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { href: 'https://example.com/ai/' } },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'Worker', {
+    value: FakeWorker,
+    configurable: true,
+  });
+  // One long tick is a suspension: what fell due fires once, late, as the page wakes.
+  const suspended = () => t.mock.timers.tick(60000);
+  const running = (seconds: number) => {
+    for (let i = 0; i < seconds; i++) t.mock.timers.tick(1000);
+  };
+  const engine = new BrowserEngine();
+  try {
+    const worker = FakeWorker.latest;
+    // While the engine loads.
+    suspended();
+    assert(!worker.terminated);
+    worker.onmessage?.({ data: { type: 'loaded' } });
+    worker.emit('uciok');
+    worker.emit('readyok');
+    await engine.ready;
+    const options = {
+      turn: 'red' as const,
+      time: 1000,
+      depth: 4,
+      skill: 0,
+      position: 'position startpos',
+    };
+    // While it searches.
+    const search = engine.search({
+      ...options,
+      signal: new AbortController().signal,
+    });
+    await tick();
+    suspended();
+    worker.emit('bestmove b3e3');
+    assert.equal(await search, 'b3e3');
+    // Between the page hiding (which calls the search off) and the engine's last word.
+    const hidden = new AbortController();
+    const dropped = assert.rejects(
+      engine.search({ ...options, signal: hidden.signal }),
+      { name: 'AbortError' },
+    );
+    await tick();
+    hidden.abort();
+    suspended();
+    worker.emit('bestmove b3e3');
+    await dropped;
+    // An engine that stays silent while the page runs is still given up on.
+    const silent = assert.rejects(
+      engine.search({ ...options, signal: new AbortController().signal }),
+      { code: 'search-timeout' },
+    );
+    await tick();
+    running(10);
+    assert(!worker.terminated);
+    running(1);
+    await silent;
+    assert(worker.terminated);
   } finally {
     engine.dispose();
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);

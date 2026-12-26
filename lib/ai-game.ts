@@ -215,7 +215,9 @@ export function undoAiTurn(match: AiMatch): AiMatch {
   );
   return { ...match, room, revision: match.revision + 1 };
 }
+/** The human resigns; a game that has ended meanwhile keeps its result. */
 export function resignAiMatch(match: AiMatch): AiMatch {
+  if (match.room.result) return match;
   const room = copyRoom(match.room);
   applyAction(room, match.human, { action: 'resign' }, Date.now());
   return { ...match, room, revision: match.revision + 1 };

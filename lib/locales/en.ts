@@ -112,6 +112,7 @@ export const en: Messages = {
     'The network looks unstable. Please try again in a moment.',
   'err.unavailable':
     'Cannot reach the game room right now. Please try again shortly.',
+  'err.page-broken': 'Something went wrong on this page. Please try again.',
   'err.origin-mismatch': 'The request came from a different origin.',
   'err.cross-site': 'Please do this from the game room page.',
   'err.sign-in-required': 'Please sign in first.',

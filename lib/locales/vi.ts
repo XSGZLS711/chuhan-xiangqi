@@ -112,6 +112,7 @@ export const vi: Messages = {
   'err.network-unstable': 'Mạng không ổn định. Hãy thử lại sau giây lát.',
   'err.unavailable':
     'Tạm thời không kết nối được phòng cờ. Hãy thử lại sau giây lát.',
+  'err.page-broken': 'Trang này gặp trục trặc. Hãy thử lại.',
   'err.origin-mismatch': 'Nguồn gửi yêu cầu không khớp.',
   'err.cross-site': 'Hãy thao tác trên trang phòng cờ.',
   'err.sign-in-required': 'Hãy đăng nhập trước.',
