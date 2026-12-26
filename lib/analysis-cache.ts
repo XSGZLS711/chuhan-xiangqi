@@ -161,7 +161,9 @@ const STORES: Record<AnalysisMode, string> = {
   deep: 'analyses',
   quick: 'quick-analyses',
 };
-function indexedAnalysisBackend(): AnalysisCacheBackend {
+/** How many games of each mode keep their analysis on this device. */
+const KEPT = 200;
+export function indexedAnalysisBackend(): AnalysisCacheBackend {
   let connection: Promise<IDBDatabase> | null = null;
   function open(): Promise<IDBDatabase> {
     if (connection) return connection;
@@ -229,13 +231,25 @@ function indexedAnalysisBackend(): AnalysisCacheBackend {
           )
             return;
           store.put(entry);
-          const all = store.getAll();
-          all.onsuccess = () => {
-            const ordered = (all.result as CachedAnalysis[]).sort(
-              (a, b) => b.updatedAt - a.updatedAt,
-            );
-            for (const expired of ordered.slice(200))
-              store.delete(expired.gameId);
+          // Saved after every move: the others are read only when a new game makes one too
+          // many, and then one at a time, so that no long task holds the page up.
+          const count = store.count();
+          count.onsuccess = () => {
+            if (count.result <= KEPT) return;
+            const ages: { gameId: string; updatedAt: number }[] = [];
+            const each = store.openCursor();
+            each.onsuccess = () => {
+              const row = each.result;
+              if (row) {
+                const { gameId, updatedAt } = row.value as CachedAnalysis;
+                ages.push({ gameId, updatedAt });
+                row.continue();
+                return;
+              }
+              ages.sort((a, b) => b.updatedAt - a.updatedAt);
+              for (const expired of ages.slice(KEPT))
+                store.delete(expired.gameId);
+            };
           };
         };
         tx.oncomplete = () => resolve();

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { IDBObjectStore, indexedDB } from 'fake-indexeddb';
 import {
   createAnalysisCache,
+  indexedAnalysisBackend,
   restoreAnalysisCache,
   type CachedAnalysis,
 } from '../lib/analysis-cache';
@@ -246,6 +248,39 @@ assert.deepEqual(
 );
 assert.equal(restoreAnalysisCache(quickStored, game, 'deep'), null);
 assert.equal(restoreAnalysisCache(stored, game, 'quick'), null);
+// The browser's store: a save must not read the other games' analyses, only the first save
+// of a game that makes one too many, and that one drops the oldest.
+Object.assign(globalThis, { indexedDB });
+let read = 0;
+const spy = <K extends 'getAll' | 'openCursor'>(name: K) => {
+  const original = IDBObjectStore.prototype[name] as (
+    ...args: unknown[]
+  ) => IDBRequest;
+  IDBObjectStore.prototype[name] = function (
+    this: IDBObjectStore,
+    ...args: unknown[]
+  ) {
+    read++;
+    return original.apply(this, args);
+  } as (typeof IDBObjectStore.prototype)[K];
+};
+spy('getAll');
+spy('openCursor');
+const device = indexedAnalysisBackend();
+const row = (n: number, updatedAt = n) =>
+  device.write({ ...quickStored!, gameId: `game:${n}`, updatedAt });
+// Game 1 is the oldest, though not the first by key.
+await row(0, 500);
+for (let n = 1; n < 200; n++) await row(n);
+for (let move = 0; move < 5; move++) await row(7, 600 + move);
+assert.equal(read, 0, '没超过上限时不读其他棋局');
+await row(200);
+assert.equal(read, 1);
+assert.equal(await device.read('game:1', 'quick'), undefined, '删掉最旧的一盘');
+for (const n of [0, 2, 7, 200])
+  assert((await device.read(`game:${n}`, 'quick')) !== undefined);
+await row(200, 700);
+assert.equal(read, 1, '同一盘接着存不再清理');
 console.log(
   '✓ 分析缓存：对局/引擎/参数失效、评分重建、部分结果、坏数据与存储失败',
 );
