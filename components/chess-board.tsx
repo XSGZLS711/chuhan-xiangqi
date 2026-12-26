@@ -345,6 +345,9 @@ export default function ChessBoard({
       delay: ghost.delay,
       back: 'plain',
       font: getComputedStyle(whole).fontSize,
+      attacker: boardRef.current?.querySelector(
+        '.piece-position.moving > .piece',
+      ),
     });
     if (!cancel) return;
     flights.current.add(cancel);
@@ -379,6 +382,20 @@ export default function ChessBoard({
     );
     return () => clearTimeout(timer);
   }, [ghost]);
+  // The mark and splinters of the blow. They belong over the attacker from the start, while
+  // the piece they fly from waits under it.
+  const blow = ghost && (
+    <>
+      <i className="capture-impact" />
+      {SHARDS.map((i) => (
+        <i
+          key={i}
+          className="capture-shard"
+          style={css({ '--a': `${i * 45 + 22}deg`, '--i': i })}
+        />
+      ))}
+    </>
+  );
   const pattern = frame.pattern;
   // A named mate speaks through its stamp; only an opening has a sound of its own.
   const announcePattern = useEffectEvent((hit: PatternHit, delay: number) => {
@@ -821,16 +838,22 @@ export default function ChessBoard({
                   </span>
                 ))}
               {!flying && <i className="capture-slash" />}
-              <i className="capture-impact" />
-              {SHARDS.map((i) => (
-                <i
-                  key={i}
-                  className="capture-shard"
-                  style={css({ '--a': `${i * 45 + 22}deg`, '--i': i })}
-                />
-              ))}
+              {!flying && blow}
             </div>
           )}
+        {ghost && flying && captureEffects && (
+          <div
+            key={`blow:${ghost.key}`}
+            className={`capture-ghost blow piece-position ${ghost.heavy ? 'heavy' : ''}`}
+            style={{
+              ...position(ghost.at),
+              ...css({ '--impact-delay': `${ghost.delay}ms` }),
+            }}
+            aria-hidden="true"
+          >
+            {blow}
+          </div>
+        )}
         {arrows.map(
           (arrow) =>
             arrow.ghost && (
