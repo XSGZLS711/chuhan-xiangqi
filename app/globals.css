@@ -2467,8 +2467,10 @@ html[data-compact-menu] {
   height: 100%;
   pointer-events: none;
 }
+/* Below a taken piece waiting for its captor too: taken back at once, it still stands in the
+   fresh ink of its own capture. */
 .board-ink {
-  z-index: 1;
+  z-index: 0;
 }
 .board-shower {
   z-index: 7;

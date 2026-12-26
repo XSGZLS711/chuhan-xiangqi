@@ -2583,19 +2583,23 @@ async function session(task, base, rooms, states) {
               duration -
               (flight.startTime + flight.effect.getTiming().delay);
             const layer = (element) => +getComputedStyle(element).zIndex;
+            // One taken back at once still stands in the ink of its own capture.
+            const ink = document.querySelector('.ai-room .board-ink');
+            const inked = layer(ink) >= layer(taken);
             let above = false;
             while (taken.isConnected && hop.playState !== 'finished') {
               above ||= layer(taken) >= layer(pieces);
               await new Promise(requestAnimationFrame);
             }
             above ||= layer(taken) >= layer(pieces);
-            return { early, above };
+            return { early, above, inked };
           });
           if (Math.abs(seen.early) > 1)
             throw new Error(
               `被吃的棋子比落子早 ${Math.round(seen.early)} 毫秒飞走`,
             );
           if (seen.above) throw new Error('被吃的棋子跳到了吃它的棋子上面');
+          if (seen.inked) throw new Error('被吃的棋子被墨迹盖成了黑的');
         });
       // Done once: lightning strikes only with the move that gives the check, not on a board
       // that opens or goes back to one, and what a move cuts short fades out (2026-12-25).
