@@ -13,13 +13,7 @@ import {
 } from './ui/dialog';
 import { leisureBack } from './lobby-art';
 
-export type LeisurePanel =
-  | 'rules'
-  | 'restart'
-  | 'leave'
-  | 'resign'
-  | 'undo'
-  | 'draw';
+export type LeisurePanel = 'rules' | 'restart' | 'leave' | 'resign' | 'draw';
 
 function Rules({ mode }: { mode: LeisureMode }) {
   const { t } = useLocale();
@@ -63,7 +57,6 @@ function Rules({ mode }: { mode: LeisureMode }) {
 }
 
 const prompts = {
-  undo: ['leisure.askUndo', 'leisure.undoBody', 'leisure.request'],
   draw: ['leisure.askDraw', 'leisure.drawBody', 'play.draw'],
   restart: ['leisure.restart', 'leisure.restartBody', 'leisure.start'],
   leave: ['leisure.leave', 'leisure.leaveBody', 'leisure.back'],
@@ -125,11 +118,9 @@ export default function LeisureDialog({
             disabled={friend?.busy || !!friend?.reconnect}
             onClick={() => {
               if (panel === 'leave') leave();
-              else if (friend && panel !== 'restart') {
+              else if (friend && panel === 'resign') {
                 close();
-                void friend.action(panel === 'draw' ? 'offer-draw' : panel, {
-                  version: friend.room.version,
-                });
+                void friend.action('resign', { version: friend.room.version });
               } else if (panel === 'draw') draw();
               else if (panel === 'restart') restart();
               else resign();

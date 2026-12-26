@@ -1,5 +1,6 @@
 import {
   applyAction,
+  ask,
   awaitNext,
   beginNext,
   GameError,
@@ -156,9 +157,9 @@ export function applyLeisure(
   }
   if (game.result) throw new GameError('game-finished');
   if (type === 'undo') {
-    if (room.offer) throw new GameError('offer-pending');
-    if (!undoPlies(moves.length, seat)) throw new GameError('nothing-to-undo');
-    room.offer = { kind: 'undo', side: seat };
+    if (!room.offer && !undoPlies(moves.length, seat))
+      throw new GameError('nothing-to-undo');
+    ask(room, seat, 'undo');
     return match;
   }
   if (type === 'offer-draw' || type === 'resign') {

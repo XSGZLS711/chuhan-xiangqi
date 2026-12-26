@@ -28,6 +28,9 @@ import {
   phraseSound,
 } from '../lib/quick-chat';
 import { GameError } from '../lib/game';
+import { pack } from '../lib/room-wire';
+import { startRoomSync } from '../lib/room-sync';
+import { gameStep, roomFrame, updateFeedback } from '../lib/presentation';
 // The pages download English and Vietnamese when chosen (lib/locale-loader.ts); here every
 // language is loaded up front.
 import '../lib/locales/en';
@@ -64,6 +67,17 @@ test('红方回合只允许红方操作，黑方点击不会触发走棋', () =>
   applyAction(r, 'red', { action: 'move', from: 54, to: 45 }, now);
   assert(!canPlayLive(publicRoom(r, 'red'), false));
   assert(canPlayLive(publicRoom(r, 'black'), false));
+});
+test('提和、请求悔棋没答复前双方都不能走子；邀请再来一局不拦', () => {
+  const r = fresh();
+  for (const side of ['red', 'black'] as const) {
+    applyAction(r, side, { action: 'offer-draw' }, now);
+    assert(!canPlayLive(publicRoom(r), false));
+    applyAction(r, side, { action: 'cancel-offer' }, now);
+    assert(canPlayLive(publicRoom(r), false));
+  }
+  applyAction(r, 'black', { action: 'offer-rematch' }, now);
+  assert(canPlayLive(publicRoom(r), false));
 });
 test('等待入座、观战、请求中和终局均忽略棋盘点击', () => {
   const r = fresh();
@@ -379,5 +393,135 @@ test('横竖屏切换重新适配棋盘，不沿用旧屏幕的高度', () => {
   layout = nextGameViewport(layout, { width: 844, height: 350, top: 0 }, false);
   assert.equal(layout.height, 350);
   assert.equal(layout.locked, false);
+});
+// ── A move of one's own, shown before the server has answered (`foresee`) ──
+/** Red's page on a room whose server is this test. */
+function table(r = fresh(), leisure = false) {
+  const seen: { room: PublicRoom; own: boolean }[] = [];
+  const sent: Record<string, unknown>[] = [];
+  let version = 1;
+  const ws = {
+    readyState: WebSocket.OPEN,
+    send: (text: string) => sent.push(JSON.parse(text)),
+    close() {},
+  } as unknown as WebSocket;
+  const sync = startRoomSync(
+    'a'.repeat(24),
+    {
+      onRoom: (room, own = false) => seen.push({ room, own }),
+      onLost() {},
+    },
+    { fetch: () => new Promise(() => {}), socket: () => ws },
+  );
+  const tell = (message: unknown) =>
+    ws.onmessage!({ data: JSON.stringify(message) } as MessageEvent);
+  const push = () =>
+    tell({
+      t: 'room',
+      room: {
+        ...pack({ ...publicRoom(r), id: 'a'.repeat(24), version }),
+        ...(leisure ? { leisure: {} } : {}),
+      },
+    });
+  ws.onopen!({} as Event);
+  push();
+  return {
+    r,
+    seen,
+    sent,
+    sync,
+    /** Something happens on the server, and every page hears of it. */
+    server(id: string, action: string, extra = {}) {
+      applyAction(r, id, { action, ...extra }, now + 1000);
+      version++;
+      push();
+    },
+    answer(status: number, code?: string) {
+      const { request } = sent.at(-1)!;
+      tell({ t: 'ack', request, status, code, error: code });
+    },
+    shown: () => seen.at(-1)!.room,
+    /** What the page makes of each state after the first: the sounds and the kind of step. */
+    steps: () =>
+      seen.slice(1).map(({ room }, i) => {
+        const step = gameStep(roomFrame(seen[i].room), roomFrame(room));
+        const { sounds } = updateFeedback(seen[i].room, room, step);
+        return `${step.kind}:${sounds.join()}`;
+      }),
+  };
+}
+const play = { from: 54, to: 45 };
+test('自己走的子马上显示，服务器确认时不再当成新的一步', () => {
+  const t = table();
+  void t.sync.send('move', play);
+  assert.equal(t.sent.at(-1)!.version, 1);
+  assert.equal(t.shown().history.length, 1);
+  assert.equal(t.shown().turn, 'black');
+  assert(!canPlayLive(t.shown(), false));
+  assert(t.seen.at(-1)!.own);
+  t.server('red', 'move', play);
+  t.answer(200);
+  assert.equal(t.shown().version, 2);
+  t.server('black', 'move', { from: 27, to: 36 });
+  assert.deepEqual(t.steps(), ['forward:move', 'same:', 'forward:move']);
+  t.sync.stop();
+});
+test('着法在路上时对方说话，棋子不会跳回去；下一次操作用服务器的版本号', () => {
+  const t = table();
+  void t.sync.send('move', play);
+  t.server('black', 'chat', { text: '好棋' });
+  assert.equal(t.shown().history.length, 1);
+  assert.equal(t.shown().chat.length, 1);
+  t.server('red', 'move', play);
+  t.answer(200);
+  assert.deepEqual(t.steps(), ['forward:move', 'same:', 'same:']);
+  void t.sync.send('chat', { text: '谢谢' }).catch(() => {});
+  assert.equal(t.sent.at(-1)!.version, 3);
+  t.sync.stop();
+});
+test('着法被拒绝，棋子退回原处', () => {
+  const t = table();
+  t.sync.send('move', play).catch(() => {});
+  t.server('black', 'offer-draw');
+  t.answer(409, 'room-changed');
+  assert.equal(t.shown().history.length, 0);
+  assert.equal(t.shown().offer?.kind, 'draw');
+  assert.deepEqual(t.steps(), ['forward:move', 'back:undo', 'same:']);
+  t.sync.stop();
+});
+test('走子的同时对方认输：先退回那一步，再照常报胜', () => {
+  const t = table();
+  t.sync.send('move', play).catch(() => {});
+  t.server('black', 'resign');
+  t.answer(409, 'room-changed');
+  assert.equal(t.shown().result?.winner, 'red');
+  const steps = t.steps();
+  assert.deepEqual(steps.slice(0, 2), ['forward:move', 'back:undo']);
+  assert.match(steps[2], /^same:.+/);
+  t.sync.stop();
+});
+test('将死对方的一步、娱乐模式的着法、不合规则的着法都等服务器答复', () => {
+  const mate = fresh();
+  mate.board = Array(90).fill(null);
+  for (const [at, side, kind] of [
+    [4, 'black', 'k'],
+    [9, 'red', 'r'],
+    [26, 'red', 'r'],
+    [84, 'red', 'k'],
+  ] as const)
+    mate.board[at] = { side, kind, id: String(at) };
+  const won = structuredClone(mate);
+  applyAction(won, 'red', { action: 'move', from: 26, to: 8 }, now);
+  assert.equal(won.result?.winner, 'red');
+  for (const [t, move] of [
+    [table(mate), { from: 26, to: 8 }],
+    [table(fresh(), true), play],
+    [table(), { from: 54, to: 36 }],
+  ] as const) {
+    t.sync.send('move', move).catch(() => {});
+    assert.equal(t.seen.length, 1);
+    assert.equal(t.sent.length, 1);
+    t.sync.stop();
+  }
 });
 console.log(`\n${checks} mobile game checks passed`);

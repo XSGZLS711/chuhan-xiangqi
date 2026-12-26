@@ -1,6 +1,13 @@
 import { ApiError, apiError, gameFetch } from './client-api';
 import type { ErrorCode } from './errors';
-import type { PublicRoom as StandardRoom, TimeControl, UndoRule } from './game';
+import {
+  applyAction,
+  clockDeadline,
+  type PublicRoom as StandardRoom,
+  type Room,
+  type TimeControl,
+  type UndoRule,
+} from './game';
 import type { LeisureMode, LeisureView } from './leisure';
 import type { Side } from './xiangqi';
 import { unpack, type Wire } from './room-wire';
@@ -27,8 +34,10 @@ const browser: Transport = {
 };
 
 export type RoomSyncHandlers = {
-  /** Every state of the room, oldest first. The same version again brings fresh presence. */
-  onRoom(room: PublicRoom): void;
+  /** Every state of the room, oldest first. The same version again brings fresh presence.
+   * `own` marks what the page worked out itself, with no word from the server: its player's
+   * move, shown at once (half a version ahead), or that move taken off again. */
+  onRoom(room: PublicRoom, own?: boolean): void;
   /** The room stopped answering; `onRoom` follows once it answers again. */
   onLost(error: unknown): void;
 };
@@ -63,6 +72,54 @@ const hidden = () => typeof document !== 'undefined' && document.hidden;
  * browser's own words for a network error. */
 const plain = (error: unknown, fallback: ErrorCode) =>
   error instanceof ApiError ? error : apiError(null, 0, fallback);
+
+/** A move sent and not answered yet: the game and place in it that it was played from, and when,
+ * by the server's clock. */
+type Ahead = {
+  from: number;
+  to: number;
+  round: number;
+  ply: number;
+  at: number;
+};
+/** `room` with that move already on it, or null where the page has to wait: the server may have
+ * played it, or can no longer; a leisure move can turn up a piece only the server knows; and
+ * how a game ended is the server's to say. */
+export function foresee(room: PublicRoom, move: Ahead): PublicRoom | null {
+  const { you, players } = room;
+  if (
+    !you ||
+    room.leisure ||
+    room.round !== move.round ||
+    room.history.length !== move.ply
+  )
+    return null;
+  const next: Room = {
+    ...room,
+    players: {
+      red: players.red && { id: 'red', name: players.red.name },
+      black: players.black && { id: 'black', name: players.black.name },
+    },
+    history: [...room.history],
+    clocks: { ...room.clocks },
+  };
+  if (move.at >= clockDeadline(next)) return null;
+  const { from, to, at } = move;
+  try {
+    applyAction(next, you, { action: 'move', from, to }, at);
+  } catch {
+    return null;
+  }
+  return next.result
+    ? null
+    : {
+        ...next,
+        you,
+        players,
+        version: room.version + 0.5,
+        serverNow: Math.max(room.serverNow, at),
+      };
+}
 
 /** Gives this browser its identity cookie; the page does this before anything else. */
 export async function openSession(transport = browser, timeout = 12000) {
@@ -166,6 +223,8 @@ export function startRoomSync(
   };
   const pending = new Map<string, Pending>();
   let latest: PublicRoom | null = initial?.id === roomId ? initial : null,
+    latestAt = Date.now(),
+    ahead: Ahead | null = null,
     stopped = false,
     mode: 'socket' | 'poll' = isLiveRoom(roomId) ? 'socket' : 'poll',
     socket: WebSocket | null = null,
@@ -185,8 +244,39 @@ export function startRoomSync(
   function deliver(room: PublicRoom) {
     if (stopped) return;
     if (latest?.id === room.id && room.version < latest.version) return;
+    const shown = ahead && foresee(room, ahead);
+    if (ahead && !shown) {
+      // It is on the server's board, or something came before it: then the piece goes back
+      // first, so that what came is told on the board it came to.
+      const played = room.history[ahead.ply];
+      if (played?.from === ahead.from && played.to === ahead.to) ahead = null;
+      else takeOff();
+    }
     latest = room;
-    handlers.onRoom(room);
+    latestAt = Date.now();
+    handlers.onRoom(shown || room);
+  }
+  /** Shows a move of this player's before the server has answered. On a phone's network that
+   * is a quarter of a second or more, in which the piece used to stay where it was. */
+  function putOn({ from, to }: Record<string, unknown>) {
+    const connected = mode === 'poll' || socket?.readyState === WebSocket.OPEN;
+    if (!latest || !connected) return;
+    const move = {
+      from: from as number,
+      to: to as number,
+      round: latest.round,
+      ply: latest.history.length,
+      at: latest.serverNow + Date.now() - latestAt,
+    };
+    const shown = foresee(latest, move);
+    if (!shown) return;
+    ahead = move;
+    handlers.onRoom(shown, true);
+  }
+  function takeOff() {
+    if (!ahead || stopped) return;
+    ahead = null;
+    if (latest) handlers.onRoom(latest, true);
   }
   async function fetchRoom(since?: number) {
     const query = since === undefined ? '' : '&since=' + since;
@@ -422,6 +512,15 @@ export function startRoomSync(
 
   return {
     async send(action, extra) {
+      if (action === 'move') {
+        putOn(extra ?? {});
+        try {
+          return await submit(action, extra);
+        } finally {
+          // Still only here when it was refused or never answered.
+          takeOff();
+        }
+      }
       const before = latest;
       const joining = action === 'join' && !!before && !before.you;
       if (
@@ -449,7 +548,8 @@ export function startRoomSync(
           throw error;
         // The host can get ready just as a guest follows the invitation.
         if (joining) {
-          if (latest.players.red && latest.players.black) return latest;
+          if (!extra?.seat && latest.players.red && latest.players.black)
+            return latest;
           return submit('join', extra);
         }
         // Nor when the next game changed in between: that 准备 was not given to it.

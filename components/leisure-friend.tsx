@@ -5,6 +5,9 @@ import type { LeisureView } from '@/lib/leisure';
 import { useLocale } from '@/lib/use-locale';
 import { opposite } from '@/lib/xiangqi';
 import NextGameChoice from './next-game';
+import OfferAnswer from './offer-answer';
+import WatchNote from './watch-note';
+import type { QuickSay } from './quick-chat';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +21,12 @@ export type LeisureFriend = {
   preparing: boolean;
   busy: boolean;
   action: (kind: string, extra?: Record<string, unknown>) => Promise<boolean>;
+  /** Chat goes on its own, whatever `busy` says; `saying` while a message is on its way. */
+  say: (what: QuickSay | { text: string }) => Promise<boolean>;
+  saying: boolean;
+  /** Takes a seat whose player has gone. */
+  sit: (seat: 'red' | 'black') => void;
+  rename: () => void;
   invite: () => void;
   manual: string;
   closeInvite: () => void;
@@ -49,6 +58,7 @@ export function ReadyTable({ friend }: { friend: LeisureFriend }) {
             action={action}
             openTerms={terms}
           />
+          <WatchNote room={room} busy={busy} onSit={friend.sit} />
           {room.you && (
             <div className="leisure-actions">
               <button
@@ -152,49 +162,34 @@ export function LeisureOffer({ friend }: { friend: LeisureFriend }) {
           {t(own ? 'room.waitingReply' : `room.offer.${offer.kind}`)}
         </DialogTitle>
         {notice && <DialogDescription>{notice}</DialogDescription>}
-        <div className="leisure-actions">
-          {reconnect ? (
-            <button onClick={reconnect}>{t('room.reconnect.label')}</button>
-          ) : own ? (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void action('cancel-offer', { version: room.version })
-              }
-            >
-              {t('room.offer.withdraw')}
-            </button>
-          ) : (
-            <>
+        {reconnect || own ? (
+          <div className="leisure-actions">
+            {reconnect ? (
+              <button onClick={reconnect}>{t('room.reconnect.label')}</button>
+            ) : (
               <button
                 disabled={busy}
                 onClick={() =>
-                  void action('respond', {
-                    accept: false,
-                    version: room.version,
-                  })
+                  void action('cancel-offer', { version: room.version })
                 }
               >
-                {t('room.offer.decline')}
+                {t('room.offer.withdraw')}
               </button>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void action('respond', {
-                    accept: true,
-                    version: room.version,
-                  })
-                }
-              >
-                {t(
-                  offer.kind === 'undo'
-                    ? 'room.offer.acceptUndo'
-                    : 'room.offer.accept',
-                )}
-              </button>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        ) : (
+          <OfferAnswer
+            key={offer.kind}
+            className="leisure-actions"
+            busy={busy}
+            accept={
+              offer.kind === 'undo' ? t('room.offer.acceptUndo') : undefined
+            }
+            onAnswer={(accept) =>
+              void action('respond', { accept, version: room.version })
+            }
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
