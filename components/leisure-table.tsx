@@ -42,7 +42,7 @@ import {
   leisureTrial,
   type LeisureFrame,
 } from '@/lib/leisure-record';
-import { seated } from '@/lib/game';
+import { canAsk, seated, type Ask } from '@/lib/game';
 import {
   FriendNotices,
   LeisureOffer,
@@ -108,6 +108,7 @@ function Seat({
   status,
   remaining,
   message,
+  onRename,
 }: {
   mine: boolean;
   name?: string;
@@ -116,6 +117,7 @@ function Seat({
   status: string;
   remaining: Board;
   message?: ChatMessage;
+  onRename?: () => void;
 }) {
   const { t } = useLocale();
   return (
@@ -141,6 +143,11 @@ function Seat({
       <div className="leisure-details">
         <div className="leisure-name">
           <b title={name}>{name ?? t(mine ? 'name.me' : 'leisure.opponent')}</b>
+          {onRename && (
+            <button className="inline-link" onClick={onRename}>
+              {t('room.rename')}
+            </button>
+          )}
           <small aria-live="polite">{status}</small>
         </div>
         {side && <CapturedTray board={remaining} side={side} losses />}
@@ -182,7 +189,8 @@ export default function LeisureTable({
   const reverse = mode === 'hidden' && seat === 'black';
   const name = (side: Side) => {
     if (!room) return;
-    if (room.you === side) return t('name.me');
+    // Until the game starts, the name the others see, with 改名 beside it.
+    if (room.you === side && !preparing) return t('name.me');
     const player = room.players[side];
     return player ? playerName(locale, player.name) : t('room.status.waiting');
   };
@@ -597,6 +605,8 @@ export default function LeisureTable({
         friend.busy ||
         !!friend.reconnect ||
         snapshot?.version !== version));
+  // A friend is asked once on the board as it stands.
+  const asked = (kind: Ask) => !!room?.you && !canAsk(room, seat, kind);
   const noStudy =
     moving || !!result || !!offer || snapshot?.version !== version;
   if (trial && !offer && !result)
@@ -740,6 +750,7 @@ export default function LeisureTable({
             name={name(seat)}
             remaining={remaining}
             message={chat.mine}
+            onRename={preparing && room?.you ? friend.rename : undefined}
             side={shownSide}
             active={!moving && !preparing && !theirs && !result}
             status={
@@ -765,7 +776,7 @@ export default function LeisureTable({
             <>
               <DropdownMenuItem
                 className="leisure-draw"
-                disabled={noAction || moving}
+                disabled={noAction || moving || asked('draw')}
                 onClick={() => {
                   setDeclined(false);
                   // To a friend the offer goes straight out, as in the main game: it
@@ -825,8 +836,14 @@ export default function LeisureTable({
             icon: <Undo2 size={21} />,
             label: t('play.undo'),
             disabled:
-              noAction || !undoPlies(displayed?.ply ?? past.length, seat),
-            onClick: () => (friend ? setPanel('undo') : undo()),
+              noAction ||
+              asked('undo') ||
+              !undoPlies(displayed?.ply ?? past.length, seat),
+            // To a friend the request goes straight out, as a draw offer does.
+            onClick: () =>
+              friend
+                ? void friend.action('undo', { version: friend.room.version })
+                : undo(),
           },
           {
             key: 'explore',

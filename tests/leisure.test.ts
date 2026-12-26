@@ -611,12 +611,13 @@ test('两种玩法连续走子和应手时，手数、库存、阵营和终局�
 function table(mode: LeisureMode) {
   const room = newFriendRoom('test', { id: 'host', name: 'A' }, 0, 1000);
   let match = dealLeisure(mode, seeded(105));
+  let now = 2000;
   const send = (
     who: string,
     action: string,
     params: Record<string, unknown> = {},
   ) => {
-    const next = applyLeisure(room, match, who, { action, ...params }, 2000);
+    const next = applyLeisure(room, match, who, { action, ...params }, ++now);
     assert(next, 'still a leisure table');
     match = next;
     return publicLeisure(match);
@@ -831,6 +832,16 @@ for (const mode of ['flip', 'hidden'] as const) {
         GameError,
       );
       assert.deepEqual(send('guest', 'respond', { accept: false }), second);
+      // Asked once on a board: the same again waits for the next move or take-back.
+      const again = { code: 'already-asked' };
+      assert.throws(() => send('host', 'undo'), again);
+      send('host', 'offer-draw');
+      send('host', 'cancel-offer');
+      assert.throws(() => send('host', 'offer-draw'), again);
+      if (mode === 'flip') play('host', first === 3 ? 4 : 3);
+      else play('host', 81, 72);
+      send('host', 'undo');
+      assert.deepEqual(send('guest', 'respond', { accept: true }), second);
       send('host', 'undo');
       assert.deepEqual(send('guest', 'respond', { accept: true }), opening);
       assert.equal(leisureRecord(view()).length, 1);
