@@ -3,7 +3,7 @@ import type { BrowserEngine } from './ai-engine';
 import { errorInfo, type ErrorInfo } from './errors';
 import { analyseGame, type AnalysisMode } from './analyse-game';
 import { analysisCache } from './analysis-cache';
-import type { ArchivedGame } from './archive';
+import type { ReviewedGame } from './archive';
 import type { Room } from './game';
 import { createGameAnalysis, type GameAnalysis } from './game-analysis';
 import { trainingSession, trainingStorage } from './training';
@@ -55,7 +55,7 @@ function shown(state: State): GameAnalysis | null {
 }
 
 export function useGameAnalysis(
-  game: ArchivedGame | null,
+  game: ReviewedGame | null,
   room: Room,
   engine: BrowserEngine | null,
   enabled: boolean,

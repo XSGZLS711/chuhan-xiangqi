@@ -1588,7 +1588,7 @@ try {
     for (const [name, path, settled] of [
       ['点邀请链接进房', `/?room=${made.id}`, '.ready-card .ready-button'],
       ['直接打开人机页', '/ai/', DIALOG],
-      ['打开分享的棋谱', `/ai/?${link}`, '.ai-room .chess-board'],
+      ['打开分享的棋谱', `/ai/?${link}`, '.review-screen .chess-board'],
     ]) {
       const context = await browser.newContext({
         viewport: VIEWPORT,
@@ -1628,7 +1628,7 @@ try {
             JSON.stringify({
               waiting: shown('.room-loading'),
               board: shown('.chess-board'),
-              bar: shown('.game-top-bar'),
+              bar: shown('.game-top-bar') || shown('.review-header'),
               old: shown('.site-header') || shown('.room-column .panel'),
               // Whoever sits at the top stays there.
               top: main.querySelector('.player-seat .player-name')?.textContent,
