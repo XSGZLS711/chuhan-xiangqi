@@ -49,6 +49,7 @@ import {
   type Position,
 } from '@/lib/position';
 import {
+  bestReading,
   parseRecord,
   replayRecord,
   RecordMoveError,
@@ -310,9 +311,20 @@ export default function PositionEditor({
       setSource((current) => (current === source ? value : current));
     }
     if (selected.size > 1_000_000) return finish();
+    // Older xiangqi programs save their records in GBK, which GB18030 covers, or in Big5.
+    const older = ['gb18030', 'big5'];
+    const texts: string[] = [];
     reader.onerror = () => finish();
-    reader.onload = () =>
-      finish(typeof reader.result === 'string' ? reader.result : undefined);
+    reader.onloadend = () => {
+      if (typeof reader.result !== 'string') return;
+      if (!reader.result.includes('\ufffd')) {
+        if (older.length === 2) return finish(reader.result);
+        texts.push(reader.result);
+      }
+      const encoding = older.shift();
+      if (encoding) reader.readAsText(selected, encoding);
+      else finish(bestReading(texts) ?? undefined);
+    };
     reader.readAsText(selected);
   }
   async function copyFen() {
@@ -351,6 +363,7 @@ export default function PositionEditor({
   const sample = !source.text && !read.error;
   const shown = sample ? example.room : read.room;
   const last = shown?.history.at(-1);
+  const winner = shown?.result?.winner ?? read.record?.winner;
   const style = read.record?.style ?? read.failed?.prefix.style;
   const format =
     style === 'chinese' || style === 'vietnamese'
@@ -481,11 +494,11 @@ export default function PositionEditor({
                 {last && ' · ' + tn('recent.moves', shown.history.length)}
               </span>
               <strong>
-                {shown.result
-                  ? shown.result.winner === 'draw'
+                {winner
+                  ? winner === 'draw'
                     ? t('result.draw')
                     : t('result.sideWon', {
-                        side: sideName(locale, shown.result.winner),
+                        side: sideName(locale, winner),
                       })
                   : t('room.pill.toMove', {
                       side: sideName(locale, shown.turn),

@@ -288,7 +288,7 @@ export const zhMessages = {
   'growth.done': '已纠正 {n}',
   'growth.move': '第 {n} 步',
   'growth.drillNote':
-    '最近 20 局标准对局中已复盘的个人失误。练习时不用提示或答案，走出首选才算纠正。',
+    '最近 20 局标准对局中已复盘的个人失误。练习时不用提示或答案，走出首选或同样好的着法才算纠正。',
   'growth.noMistakes': '暂无待练错着。完成实战复盘后，失误会自动收进这里。',
   'growth.noDone': '还没有独立解出的错题。',
   'growth.corrected': '已记入错题本 · 已纠正',
@@ -732,6 +732,7 @@ export const zhMessages = {
   'report.note': '分数为引擎估计，不同设备和搜索时间会略有差异。',
   'practice.pick': '选一道题，回到当时的局面重新走。',
   'practice.solved': '正确！{move} 正是引擎首选。',
+  'practice.solved.good': '正确！{move} 同样好，引擎首选是 {best}。',
   'practice.revealed': '答案：{move}',
   'practice.wrong': '这步不是引擎首选，再想想。',
   'practice.turn': '轮到{side}走：找出比实战更好的一步。',

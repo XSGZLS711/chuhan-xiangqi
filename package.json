@@ -66,6 +66,7 @@
     "@vitejs/plugin-react": "6.0.2",
     "beasties": "0.5.7",
     "drizzle-kit": "0.31.11",
+    "fake-indexeddb": "6.2.9",
     "oxfmt": "0.82.0",
     "oxlint": "1.76.0",
     "oxlint-tsgolint": "7.0.2001",
