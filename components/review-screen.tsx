@@ -44,6 +44,7 @@ import { useLocale } from '@/lib/use-locale';
 import {
   gamePhases,
   betterMoveArrow,
+  drillAnswer,
   moveComparison,
   moveNumber,
   phaseLabel,
@@ -56,11 +57,12 @@ import {
   type Phase,
 } from '@/lib/review';
 import { explainMove, type Commentary } from '@/lib/explain';
-import { historyMoveText } from '@/lib/notation';
+import { historyMoveText, moveText } from '@/lib/notation';
 import { navigate } from '@/web/router';
 import {
   legalMove,
   legalTargets,
+  moveBoard,
   type Board,
   type Move,
   type Side,
@@ -86,6 +88,8 @@ type Practice = {
   selected: number | null;
   state: 'trying' | 'wrong' | 'solved' | 'revealed';
   hint: boolean;
+  /** The move that solved it, when it was another as good as the engine's first choice. */
+  other?: LineStep;
 };
 const PHASES: Phase[] = ['opening', 'middle', 'end'];
 
@@ -307,10 +311,11 @@ export default function ReviewScreen({
       (practice.state === 'solved' || practice.state === 'revealed') &&
       best
     ) {
-      board = best.board;
-      last = best;
-      arrows.push({ from: best.from, to: best.to, tone: 'best' });
-      marks.push({ at: best.to, text: '★', tone: 'best' });
+      const shown = practice.other ?? best;
+      board = shown.board;
+      last = shown;
+      arrows.push({ from: shown.from, to: shown.to, tone: 'best' });
+      marks.push({ at: shown.to, text: '★', tone: 'best' });
     } else {
       board = move.before;
       last = practice.ply > 1 ? history[practice.ply - 2] : null;
@@ -371,17 +376,18 @@ export default function ReviewScreen({
       practice.state === 'revealed'
     )
       return;
-    const { before, side } = drill.played,
-      best = drill.best[0];
+    const { before, side } = drill.played;
     if (
       practice.selected !== null &&
       legalMove(before, practice.selected, n, side)
     ) {
-      const correct =
-        !!best && best.from === practice.selected && best.to === n;
+      const found =
+        drill.result && drill.best.length
+          ? drillAnswer(before, drill.result, practice.selected, n)
+          : null;
       const answer = drill.result?.before.pv[0];
       if (
-        correct &&
+        found &&
         answer &&
         drill.result &&
         fromStandard(game) &&
@@ -404,7 +410,17 @@ export default function ReviewScreen({
       setPractice({
         ...practice,
         selected: null,
-        state: correct ? 'solved' : 'wrong',
+        state: found ? 'solved' : 'wrong',
+        ...(found === 'good'
+          ? {
+              other: {
+                from: practice.selected,
+                to: n,
+                text: moveText(before, practice.selected, n, notation),
+                board: moveBoard(before, practice.selected, n),
+              },
+            }
+          : {}),
       });
       return;
     }
@@ -691,10 +707,20 @@ export default function ReviewScreen({
     const best = drill?.best[0];
     const finished =
       practice?.state === 'solved' || practice?.state === 'revealed';
+    // A deep analysis still running may come to prefer the very move that solved it.
+    const other =
+      practice?.other?.from === best?.from && practice?.other?.to === best?.to
+        ? undefined
+        : practice?.other;
     const message = !practice
       ? t('practice.pick')
       : practice.state === 'solved'
-        ? t('practice.solved', { move: best?.text ?? '' })
+        ? other
+          ? t('practice.solved.good', {
+              move: other.text,
+              best: best?.text ?? '',
+            })
+          : t('practice.solved', { move: best?.text ?? '' })
         : practice.state === 'revealed'
           ? t('practice.revealed', { move: best?.text ?? '—' })
           : practice.state === 'wrong'

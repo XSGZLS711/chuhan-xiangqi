@@ -10,6 +10,7 @@ import {
 } from '../lib/game-analysis';
 import {
   betterMoveArrow,
+  drillAnswer,
   gameAccuracy,
   gamePhases,
   lineSteps,
@@ -24,6 +25,7 @@ import {
   scoreText,
   scoreValue,
 } from '../lib/review';
+import { parseFen } from '../lib/position';
 import {
   initialBoard,
   moveBoard,
@@ -323,6 +325,41 @@ test('推荐箭头：走后局面里起点空了，画回走前那枚棋子', ()
   assert.equal(arrow.from, chariot.from);
   assert.deepEqual(arrow.ghost, chariot.before[chariot.from]);
   assert.equal(arrow.ghost?.kind, 'r');
+});
+
+test('练习答案：引擎首选、同样好的着法和一步将死都算对', () => {
+  const { board } = parseFen('4kr3/R8/9/9/1R7/9/9/9/9/3K5 w')!;
+  const line = (token: string, score: AnalysisScore): PositionEvaluation => ({
+    score,
+    depth: 10,
+    pv: [token],
+  });
+  const mate: AnalysisScore = { kind: 'mate', winner: 'red', plies: 1 };
+  // The engine named one other mate; the third (b6e6) it never listed.
+  const result = analyseMove({
+    ply: 1,
+    side: 'red',
+    move: 'd1d2',
+    before: {
+      ...line('b6b10', mate),
+      alternatives: [
+        line('a9a10', { ...mate, plies: 3 }),
+        line('a9b9', cp(2000)),
+      ],
+    },
+    after: line('e10d10', cp(900)),
+    played: line('d1d2', cp(900)),
+  });
+  const answer = (token: string) => {
+    const { from, to } = engineMove(token)!;
+    return drillAnswer(board, result, from, to);
+  };
+  assert.equal(result.rating, 'missed-mate');
+  assert.equal(answer('b6b10'), 'best');
+  assert.equal(answer('a9a10'), 'good');
+  assert.equal(answer('b6e6'), 'good', '引擎没列出的一步将死也算');
+  assert.equal(answer('a9b9'), null, '放走杀棋的不算');
+  assert.equal(answer('d1d2'), null);
 });
 
 console.log(`\n${checks} review checks passed`);

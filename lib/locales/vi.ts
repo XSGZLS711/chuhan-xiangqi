@@ -300,7 +300,7 @@ export const vi: Messages = {
   'growth.done': 'Đã sửa · {n}',
   'growth.move': 'Nước {n}',
   'growth.drillNote':
-    'Lỗi của bạn trong các ván đã phân tích xong thuộc 20 ván tiêu chuẩn gần nhất. Tự tìm nước tốt nhất mà không xem gợi ý hay đáp án để đánh dấu đã sửa.',
+    'Lỗi của bạn trong các ván đã phân tích xong thuộc 20 ván tiêu chuẩn gần nhất. Tự tìm nước tốt nhất, hoặc nước tốt tương đương, mà không xem gợi ý hay đáp án để đánh dấu đã sửa.',
   'growth.noMistakes':
     'Chưa có nước cần luyện. Phân tích xong một ván để ghi lại các lỗi.',
   'growth.noDone': 'Chưa tự giải được nước sai nào.',
@@ -759,6 +759,8 @@ export const vi: Messages = {
     'Điểm là ước tính của máy, có thể chênh lệch đôi chút tùy thiết bị và thời gian tính.',
   'practice.pick': 'Chọn một bài để trở lại thế cờ đó và đi lại.',
   'practice.solved': 'Đúng! {move} chính là lựa chọn hàng đầu của máy.',
+  'practice.solved.good':
+    'Đúng! {move} cũng tốt như vậy. Lựa chọn hàng đầu của máy là {best}.',
   'practice.revealed': 'Đáp án: {move}',
   'practice.wrong': 'Đây không phải lựa chọn hàng đầu của máy. Nghĩ thêm nhé.',
   'practice.turn': 'Lượt {side}: tìm nước tốt hơn nước đã đi.',
