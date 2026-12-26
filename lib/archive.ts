@@ -34,6 +34,10 @@ export type ArchivedGame = {
    * more than `moves` when the player gave up before the computer made the last of them. */
   preset?: number;
 };
+/** A game as the review reads it. An imported record may stop before the game was decided. */
+export type ReviewedGame = Omit<ArchivedGame, 'result'> & {
+  result: Result | null;
+};
 export type ArchiveSource = Pick<
   Room,
   'board' | 'turn' | 'round' | 'history' | 'result'
@@ -51,9 +55,17 @@ export type ArchiveOptions = {
 /** Compact record, with no cookies, seat credentials or redundant board snapshots. */
 export function archiveGame(
   room: ArchiveSource,
-  { preset, ...options }: ArchiveOptions,
+  options: ArchiveOptions,
 ): ArchivedGame {
-  if (!room.result || !room.players.red || !room.players.black)
+  if (!room.result) throw new Error('只能保存已结束的完整对局');
+  return { ...reviewedGame(room, options), result: { ...room.result } };
+}
+/** The same record of a game that need not be over. It is only reviewed, never saved. */
+export function reviewedGame(
+  room: ArchiveSource,
+  { preset, ...options }: ArchiveOptions,
+): ReviewedGame {
+  if (!room.players.red || !room.players.black)
     throw new Error('只能保存已结束的完整对局');
   const start = startPosition(room);
   // A game may end before the last of them, the computer's, is on the board. It was still set
@@ -67,7 +79,7 @@ export function archiveGame(
     moves: room.history.map(
       (move) => squareToEngine(move.from) + squareToEngine(move.to),
     ),
-    result: { ...room.result },
+    result: room.result && { ...room.result },
     finalFen: boardFen(room.board, room.turn),
     ...(isOpening(start)
       ? {}

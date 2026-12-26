@@ -11,8 +11,6 @@ import {
 import { flushSync } from 'react-dom';
 import {
   Bot,
-  ChevronFirst,
-  ChevronLast,
   ChevronLeft,
   ChevronRight,
   Flag,
@@ -128,6 +126,7 @@ import {
   replayArchive,
   archiveGame,
   archiveLabel,
+  reviewedGame,
   type ArchivedGame,
 } from '@/lib/archive';
 import { useAccount } from '@/lib/use-account';
@@ -160,6 +159,7 @@ import {
   moveBoard,
   opposite,
   type Board,
+  type Result,
   type Side,
 } from '@/lib/xiangqi';
 import Waiting from './waiting';
@@ -174,6 +174,7 @@ import {
   parseRecordLink,
   replayRecord,
   recordLink,
+  gameQuery,
   recordQuery,
   recordText,
   type ImportedRecord,
@@ -419,6 +420,8 @@ export default function AiGame({
   const [imported, setImported] = useState<string | null>(null);
   /** The move at which an imported game was decided, when the record went on past it. */
   const [importCut, setImportCut] = useState<number | null>(null);
+  /** The result an imported record states. */
+  const [stated, setStated] = useState<Result['winner'] | null>(null);
   const [linkError, setLinkError] = useState<ErrorInfo | null>(null);
   /** A set-up position the next game may start from, and whether it will. */
   const [custom, setCustom] = useState<Position | null>(
@@ -527,25 +530,25 @@ export default function AiGame({
   const analysisGame = useMemo(
     () =>
       archived ??
-      (started && reviewing && room.result
-        ? archiveGame(
-            room,
-            imported
-              ? {
-                  id: imported,
-                  date: new Date(room.createdAt).toISOString(),
-                  mode: { kind: 'friend' },
-                  viewerSide: null,
-                }
-              : {
-                  id: `ai:${sessionId}:${room.round}`,
-                  date: new Date(room.createdAt).toISOString(),
-                  mode: { kind: 'ai', level: match.level },
-                  viewerSide: match.human,
-                  preset: match.preset,
-                },
-          )
-        : null),
+      (!started || !reviewing
+        ? null
+        : imported
+          ? // A record may stop where someone resigned, or before the game was decided.
+            reviewedGame(room, {
+              id: imported,
+              date: new Date(room.createdAt).toISOString(),
+              mode: { kind: 'friend' },
+              viewerSide: null,
+            })
+          : room.result
+            ? archiveGame(room, {
+                id: `ai:${sessionId}:${room.round}`,
+                date: new Date(room.createdAt).toISOString(),
+                mode: { kind: 'ai', level: match.level },
+                viewerSide: match.human,
+                preset: match.preset,
+              })
+            : null),
     [
       archived,
       imported,
@@ -721,6 +724,8 @@ export default function AiGame({
   const targets = selected === null ? [] : legalTargets(board, selected);
   const canUndo = !fixed && canUndoAiTurn(match);
   const ended = live && !!room.result;
+  // The AI's move can end the game while 认输 is being asked about.
+  if (confirmResign && room.result) setConfirmResign(false);
   const challengeCap =
     daily !== null && puzzle
       ? dailyCap(trainingStorage(), daily, puzzle.id)
@@ -1308,6 +1313,7 @@ export default function AiGame({
     assisted.current.clear();
     const query = recordQuery(record.start, record.moves.slice(0, played));
     setImported(recordId(query));
+    setStated(record.winner ?? null);
     setDaily(null);
     setMateDrill(null);
     setPuzzle(null);
@@ -1333,7 +1339,7 @@ export default function AiGame({
     window.history.replaceState(
       null,
       '',
-      `${location.pathname}?${query || 'fen=' + encodeURIComponent(boardFen(record.start.board, record.start.turn).split(' - ')[0])}`,
+      `${location.pathname}?${gameQuery(record.start, record.moves.slice(0, played), record.winner) || 'fen=' + encodeURIComponent(boardFen(record.start.board, record.start.turn).split(' - ')[0])}`,
     );
   }
   // A shared link opens its game; one that cannot be read opens 摆棋 and says why. It is
@@ -1640,6 +1646,7 @@ export default function AiGame({
           black: room.players.black?.name ?? null,
         },
         result: room.result,
+        winner: imported ? stated : null,
         start: startPosition(room),
         history: room.history,
       },
@@ -1682,7 +1689,10 @@ export default function AiGame({
           { before: board, from: selected, to: n },
           match.human === 'black',
         ).forEach((sound) => playSound(...sound));
-      } else setMatch((current) => playAiMove(current, selected, n));
+      } else
+        setMatch((current) =>
+          current === match ? playAiMove(current, selected, n) : current,
+        );
       setSelected(null);
     } else if (board[n]?.side === turn) {
       if (n !== selected)
@@ -2318,7 +2328,8 @@ export default function AiGame({
     archived?.mode.kind === 'friend' && back === 'room'
       ? archived.id.split(':')[1]
       : null;
-  // A finished game opens in the full review screen; unfinished games keep the inline replay.
+  // A finished game or an imported record opens in the full review screen; a game still being
+  // played keeps the inline replay.
   if (reviewing && analysisGame && !branch && !setup)
     return (
       <ReviewScreen
@@ -2328,6 +2339,7 @@ export default function AiGame({
         resume={resume}
         assisted={assisted}
         game={analysisGame}
+        stated={imported ? stated : null}
         history={room.history}
         finalBoard={room.board}
         flipped={match.human === 'black'}
@@ -2710,15 +2722,6 @@ export default function AiGame({
                 </button>
               ) : (
                 <>
-                  {imported && (
-                    <button
-                      aria-label={t('review.nav.start')}
-                      disabled={index === 0}
-                      onClick={() => navigate(0)}
-                    >
-                      <ChevronFirst size={18} />
-                    </button>
-                  )}
                   <button
                     aria-label={t('play.replay.prev')}
                     disabled={index === 0}
@@ -2735,28 +2738,18 @@ export default function AiGame({
                   </button>
                 </>
               )}
-              {imported && !branch ? (
-                <button
-                  aria-label={t('review.nav.end')}
-                  disabled={index === room.history.length}
-                  onClick={() => navigate(room.history.length)}
-                >
-                  <ChevronLast size={18} />
-                </button>
-              ) : (
-                <button
-                  className={branch && !fixed ? 'branch-return' : undefined}
-                  onClick={backToLive}
-                >
-                  {t(
-                    imported
-                      ? 'ai.backToRecord'
-                      : archived
-                        ? 'ai.backToReview'
-                        : 'play.backToGame',
-                  )}
-                </button>
-              )}
+              <button
+                className={branch && !fixed ? 'branch-return' : undefined}
+                onClick={backToLive}
+              >
+                {t(
+                  imported
+                    ? 'ai.backToRecord'
+                    : archived
+                      ? 'ai.backToReview'
+                      : 'play.backToGame',
+                )}
+              </button>
             </div>
           )}
           {puzzle ? (
@@ -3021,7 +3014,12 @@ export default function AiGame({
                 scope: `ai:${match.level}`,
               }
         }
-        link={recordLink(location.origin, startPosition(room), room.history)}
+        link={recordLink(
+          location.origin,
+          startPosition(room),
+          room.history,
+          room.result?.winner ?? (imported ? stated : null),
+        )}
         effect={boardEffect}
         animate={settings.resultEffects}
         onStamp={(kind, delay) => playSound(kind, delay)}
@@ -3140,7 +3138,7 @@ export default function AiGame({
           ) : (
             <>
               <DialogTitle>{t('ai.setup.title')}</DialogTitle>
-              {started && (
+              {started && !room.result && (
                 <DialogDescription>{t('ai.setup.replaces')}</DialogDescription>
               )}
               {custom && (
@@ -3200,7 +3198,7 @@ export default function AiGame({
                   )}
                 </button>
               )}
-              {started && (
+              {started && !room.result && (
                 <button className="ai-cancel" onClick={() => setSetup(false)}>
                   {t('ai.setup.continue')}
                 </button>
@@ -3240,7 +3238,12 @@ export default function AiGame({
         open={exporting}
         onOpenChange={setExporting}
         fen={boardFen(board, turn)}
-        link={recordLink(location.origin, startPosition(room), room.history)}
+        link={recordLink(
+          location.origin,
+          startPosition(room),
+          room.history,
+          room.result?.winner ?? (imported ? stated : null),
+        )}
         onDownload={download}
       />
       {/* The AI's draw offer, as a friend's is asked: the board waits behind it until the

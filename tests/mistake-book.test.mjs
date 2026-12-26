@@ -71,10 +71,14 @@ async function seed(count) {
       quick = completeMoveAnalysis(
         quick,
         j + 1,
-        score(
-          mistake ? -450 : 0,
-          mistake ? (j === 1 ? 'h8e8' : 'b8e8') : token,
-        ),
+        {
+          ...score(
+            mistake ? -450 : 0,
+            mistake ? (j === 1 ? 'h8e8' : 'b8e8') : token,
+          ),
+          // At move 4 another square for the cannon is as good.
+          ...(j === 3 ? { alternatives: [score(-440, 'b8d8')] } : {}),
+        },
         score(mistake ? 450 : 0, game.moves[j + 1] ?? 'a4a5'),
         score(mistake ? 450 : 0, token),
       );
@@ -198,8 +202,9 @@ try {
   assert.equal(await marks(), 1);
   await at('.review-header button').click();
   await choose(0);
-  await move(19, 22);
+  await move(19, 21);
   await at('.practice-message.solved').waitFor();
+  assert.match(await at('.practice-message').innerText(), /同样好，引擎首选是/);
   assert.equal(await marks(), 2);
   await at('.review-nav button.primary').click();
   await at('.book-empty').waitFor();

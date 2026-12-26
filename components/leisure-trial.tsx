@@ -5,7 +5,7 @@ import { leisureTargets, playLeisure } from '@/lib/leisure';
 import { pieceName, sidePieceName } from '@/lib/i18n';
 import { opposite } from '@/lib/xiangqi';
 import { useLocale } from '@/lib/use-locale';
-import LeisureBoard from './leisure-board';
+import LeisureBoard, { useLeisureMotion } from './leisure-board';
 
 // This component only receives a simulated game. It has no reference to the
 // live table, its deal, the computer timer or the room's action dispatcher.
@@ -13,16 +13,20 @@ export default function LeisureTrial({
   start,
   wide,
   reverse,
+  effects,
   close,
 }: {
   start: LeisureGame;
   wide: boolean;
   reverse: boolean;
+  /** Whether pieces travel (吃子/将军动画). */
+  effects: boolean;
   close: () => void;
 }) {
   const { t, tn, locale } = useLocale();
   const [line, setLine] = useState([start]);
   const [selected, select] = useState<number | null>(null);
+  const [motion, play] = useLeisureMotion(effects);
   const ply = line.length - 1;
   const game = line[ply];
   const { position, last, result } = game;
@@ -38,11 +42,15 @@ export default function LeisureTrial({
           : null;
     if (from === null) return select(selected === to ? null : to);
     const next = playLeisure(game, { from, to });
-    if (next !== game) setLine([...line, next]);
+    if (next !== game) {
+      setLine([...line, next]);
+      play(position, next.last);
+    }
     select(null);
   }
   function back(to: number) {
     setLine(line.slice(0, to + 1));
+    play();
     select(null);
   }
   useEffect(() => {
@@ -88,7 +96,7 @@ export default function LeisureTrial({
           <LeisureBoard
             position={position}
             last={last}
-            motion={null}
+            motion={motion}
             wide={wide}
             reverse={reverse}
             locked={!!result}

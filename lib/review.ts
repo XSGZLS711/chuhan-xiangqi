@@ -1,4 +1,4 @@
-import { engineMove } from './ai-game';
+import { engineMove, squareToEngine } from './ai-game';
 import {
   type AnalysisScore,
   type GameAnalysis,
@@ -16,6 +16,7 @@ import {
 import { isOpening } from './position';
 import { historyMoveText, moveText, type NotationStyle } from './notation';
 import {
+  hasLegalMove,
   legalMove,
   moveBoard,
   opposite,
@@ -340,6 +341,22 @@ export function moveComparison(
       : [],
     actual: lineSteps(played.before, played.side, actualLine, style),
   };
+}
+/** Whether a move answers the drill of a marked one: `best` for the engine's own choice, `good`
+ * for another as good to it (`alsoGood`), null otherwise. The engine names three lines at most,
+ * so a move that ends the game at once is good without being among them. */
+export function drillAnswer(
+  before: Board,
+  result: MoveAnalysis,
+  from: number,
+  to: number,
+): 'best' | 'good' | null {
+  const token = squareToEngine(from) + squareToEngine(to);
+  if (token === result.before.pv[0]) return 'best';
+  return result.alsoGood.includes(token) ||
+    !hasLegalMove(moveBoard(before, from, to), opposite(result.side))
+    ? 'good'
+    : null;
 }
 /** The engine's better move drawn on `shown`, the board after the rated move. The engine chose it
  * in the position before, so when it moves the piece that moved, that piece no longer stands on

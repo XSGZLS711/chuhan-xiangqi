@@ -190,6 +190,11 @@ try {
       await el('.leisure-simulation').waitFor();
       await square(13).click();
       await square(14).click();
+      // A move tried out is played, not just put there.
+      assert.equal(
+        await el('.is-trying .leisure-roll').count(),
+        motion === 'reduce' ? 0 : 1,
+      );
       assert.equal(await covered(), 30);
       await snap('trial');
       await tap('.is-trying .game-action:first-child');

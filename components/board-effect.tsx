@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import {
   STAMP_TIMING,
   stampDelay,
@@ -29,6 +29,58 @@ const SPARKS = [
   { x: 86, d: 240, h: 44 },
 ];
 
+/** How long what a new move cuts short takes to fade (`stamp-cut` in app/globals.css). */
+const CUT_MS = 120;
+/** `item` as it was when its `id` came up, and the one before it for as long as that takes
+ * to fade: a reply often comes while the last move's stamp still stands, and taking it off
+ * at once made the board blink. */
+function useCut<T extends { id: string }>(item: T | null) {
+  const [shown, setShown] = useState(item);
+  const [cut, setCut] = useState<T | null>(null);
+  if (item?.id !== shown?.id) {
+    setShown(item);
+    setCut(shown);
+  }
+  useEffect(() => {
+    if (!cut) return;
+    const timer = setTimeout(() => setCut(null), CUT_MS);
+    return () => clearTimeout(timer);
+  }, [cut]);
+  return [shown, cut && cut.id !== item?.id ? cut : null] as const;
+}
+
+/** The board's edges while a check stands: flushed red as it is given (`struck`), then
+ * beating like a heart until it is answered. `id` names the check, null while there is none. */
+export function CheckEdges({
+  id,
+  struck,
+  final = false,
+}: {
+  id: string | null;
+  struck: boolean;
+  final?: boolean;
+}) {
+  const [shown, cut] = useCut(
+    id === null ? null : { id: `${id}:${struck}`, struck, final },
+  );
+  return [cut, shown].map(
+    (check) =>
+      check && (
+        <div
+          key={check.id}
+          className="check-edges"
+          data-cut={check === cut || undefined}
+          aria-hidden="true"
+        >
+          {!check.final && <i className="check-heartbeat" />}
+          {check.struck && (
+            <i className={`check-vignette ${check.final ? 'final' : ''}`} />
+          )}
+        </div>
+      ),
+  );
+}
+
 /** Our own ink stamp for captures, checks and results: a brushed ring drawn around
  * a gilded word that lands out of a zoom blur, with a ripple and spatter on impact.
  */
@@ -40,9 +92,24 @@ export default function BoardEffect({
   /** When the move that brought this stamp lands; the stamp waits for it. */
   landMs?: number;
 }) {
+  const [shown, cut] = useCut(effect && { id: effect.id, effect, landMs });
+  return [cut, shown].map(
+    (stamp) => stamp && <Stamp key={stamp.id} {...stamp} cut={stamp === cut} />,
+  );
+}
+
+function Stamp({
+  effect,
+  landMs,
+  cut,
+}: {
+  effect: Effect;
+  landMs: number;
+  /** Another stamp, or a change of board, has taken its place: it fades at once. */
+  cut: boolean;
+}) {
   const { locale, t } = useLocale();
   const brush = `brush-${useId().replace(/[^a-z0-9]/gi, '')}`;
-  if (!effect) return null;
   const duration = stampDuration(effect.kind),
     delay = stampDelay(landMs);
   const words = stampWords(locale, effect);
@@ -50,8 +117,9 @@ export default function BoardEffect({
   const tactical = effect.kind === 'capture' || effect.kind === 'check';
   return (
     <output
-      key={effect.id}
       className={`board-effect effect-${effect.kind} ${effect.side ?? ''}`}
+      data-cut={cut || undefined}
+      aria-hidden={cut || undefined}
       style={vars({
         '--stamp-delay': `${delay}ms`,
         '--stamp-enter': `${STAMP_TIMING.enterMs}ms`,
