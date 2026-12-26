@@ -2666,7 +2666,12 @@ export default function Home({
                 }
               : null
           }
-          link={recordLink(location.origin, startPosition(room), historyMoves)}
+          link={recordLink(
+            location.origin,
+            startPosition(room),
+            historyMoves,
+            room.result?.winner,
+          )}
           effect={boardEffect}
           animate={settings.resultEffects}
           onStamp={(kind, delay) => playSound(kind, delay)}

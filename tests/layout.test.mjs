@@ -193,7 +193,9 @@ function player(base, cookie = '') {
 /** Four timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
  * being played, one the friend has resigned after a few moves, one where only the account
  * has pressed 准备, so the card over the board is still up, and one where the friend has
- * asked to take back a move. */
+ * asked to take back a move. The two with a clock running are made anew for every step that
+ * opens them: a slow run lasts longer than the five minutes a move, and once those are up
+ * the result screen covers the board that is measured. */
 async function makeRooms(me, friend) {
   async function room(both = true) {
     const made = await me.request('POST', '/api/game', {
@@ -219,7 +221,7 @@ async function makeRooms(me, friend) {
       });
     return step;
   }
-  const playing = await room();
+  const playing = async () => (await room()).id;
   const waiting = await room(false);
   let ended = await room();
   const act = async (who, action, extra = {}) =>
@@ -233,24 +235,22 @@ async function makeRooms(me, friend) {
   await act(friend, 'move', { from: 19, to: 22 });
   await act(me, 'move', { from: 70, to: 52 });
   await act(friend, 'resign');
-  let asked = await room();
-  for (const [who, action, extra] of [
-    [me, 'move', { from: 64, to: 67 }],
-    [friend, 'move', { from: 19, to: 22 }],
-    [friend, 'undo', {}],
-  ])
-    asked = await who.request('POST', '/api/game', {
-      action,
-      room: asked.id,
-      version: asked.version,
-      ...extra,
-    });
-  return {
-    playing: playing.id,
-    ended: ended.id,
-    waiting: waiting.id,
-    asked: asked.id,
+  const asked = async () => {
+    let step = await room();
+    for (const [who, action, extra] of [
+      [me, 'move', { from: 64, to: 67 }],
+      [friend, 'move', { from: 19, to: 22 }],
+      [friend, 'undo', {}],
+    ])
+      step = await who.request('POST', '/api/game', {
+        action,
+        room: step.id,
+        version: step.version,
+        ...extra,
+      });
+    return step.id;
   };
+  return { playing, asked, ended: ended.id, waiting: waiting.id };
 }
 
 // ── What is measured, inside the page ──
@@ -1866,7 +1866,7 @@ async function session(task, base, rooms, states) {
         };
         for (const [name, id, change] of [
           ['准备', rooms.waiting],
-          ['对局', rooms.playing],
+          ['对局', await rooms.playing()],
           ...(signedIn
             ? []
             : [
@@ -1904,7 +1904,7 @@ async function session(task, base, rooms, states) {
       }
     });
     await step('好友房', async () => {
-      await page.goto(`/?room=${rooms.playing}`);
+      await page.goto(`/?room=${await rooms.playing()}`);
       await page
         .locator('.in-room .player-bar .player-tag')
         .first()
@@ -1943,7 +1943,7 @@ async function session(task, base, rooms, states) {
       );
       // The friend has asked to take back a move: a small dialog in the middle asks.
       await step('对方请求悔棋', async () => {
-        await page.goto(`/?room=${rooms.asked}`);
+        await page.goto(`/?room=${await rooms.asked()}`);
         await page.locator('.offer-dialog').waitFor({ state: 'visible' });
         await check('对方请求悔棋', DIALOG, true);
       });
@@ -2453,9 +2453,10 @@ async function session(task, base, rooms, states) {
         await tap(
           page.locator('.editor-source .editor-actions .primary-button'),
         );
-        await page.locator('.ai-room.in-room').waitFor();
+        await page.locator('.review-screen').waitFor();
         if (new URL(page.url()).searchParams.get('moves') !== 'h3e3 h8e8 h1g3')
           throw new Error('改正后的棋谱未完整导入');
+        await check('复盘没下完的棋谱');
         await page.goBack();
         await source.waitFor();
         if ((await source.inputValue()) !== '1. 炮二平五 炮8平5 2. 马二进三')
@@ -2463,15 +2464,58 @@ async function session(task, base, rooms, states) {
         if (locale === 'zh' && widths[0] === GROUPS[0][0]) {
           await source.fill('炮二平五');
           await page.goForward();
-          await page.locator('.ai-room.in-room').waitFor();
+          await page.locator('.review-screen').waitFor();
           await page.goBack();
           await source.waitFor();
           if ((await source.inputValue()) !== '炮二平五')
             throw new Error('前进再返回丢失新编辑的原文');
+          // The same two rounds, with their result, as older programs save them.
+          for (const [encoding, result, hex] of [
+            [
+              'GBK',
+              '红方胜',
+              '5b526573756c742022312d30225d0a312e20c5dab6fec6bdcee520c2ed38bdf8370a322e20c2edb6febdf8c8fd20b3b539c6bd38',
+            ],
+            [
+              'Big5',
+              '黑方胜',
+              '5b526573756c742022302d31225d0a312e20acb6a447a5ada4ad20b0a838b669370a322e20b0a8a447b669a45420a8ae39a5ad38',
+            ],
+          ]) {
+            await page.goto('/ai/?edit&import');
+            await page.locator('input[type=file]').setInputFiles({
+              name: `${encoding}.pgn`,
+              mimeType: 'text/plain',
+              buffer: Buffer.from(hex, 'hex'),
+            });
+            await tap(
+              page.locator('.editor-source .editor-actions .primary-button'),
+            );
+            const outcome = page.locator('.review-players');
+            await outcome.waitFor();
+            if (new URL(page.url()).searchParams.get('moves')?.length !== 22)
+              throw new Error(`${encoding} 棋谱没有读全`);
+            await page.reload();
+            await outcome.waitFor();
+            if ((await outcome.innerText()) !== result)
+              throw new Error(`${encoding} 棋谱刷新后没有写上结果`);
+          }
+          // Neither text in any of them nor a record.
+          await page.goto('/ai/?edit&import');
+          await page.locator('input[type=file]').setInputFiles({
+            name: 'other.txt',
+            mimeType: 'text/plain',
+            buffer: Buffer.from('c4e3bac3ff', 'hex'),
+          });
+          await page.locator('#editor-error').waitFor();
+          if (await source.inputValue())
+            throw new Error('读不出的文件留下了乱码');
         }
       });
       await step('打谱页', async () => {
+        // A record opens in the review; its board to play on is one press away.
         await page.goto('/ai/?moves=h3e3+h10g8+h1g3+i10h10');
+        await tap(page.locator('.review-header .lucide-git-branch'));
         await page.locator('.ai-room .play-from-here:visible').waitFor();
         await check('打谱页');
         if (
@@ -2512,11 +2556,9 @@ async function session(task, base, rooms, states) {
       if (phone)
         await step('打谱推演', async () => {
           const controls = page.locator('.analysis-controls');
-          const original = await controls.locator('span').first().innerText();
           const branch = page.locator(
             '.game-action-bar button:has(svg.lucide-git-branch)',
           );
-          await tap(branch);
           const points = page.locator('.ai-room .chess-board .intersection');
           await tap(points.nth(64));
           await tap(points.nth(67));
@@ -2532,18 +2574,17 @@ async function session(task, base, rooms, states) {
           if (!(await undo.isEnabled()))
             throw new Error('查看局势丢失推演步数');
           await tap(branch);
-          if ((await controls.locator('span').first().innerText()) !== original)
+          const ply = page.locator('.review-ply');
+          await ply.waitFor();
+          if ((await ply.innerText()) !== '0 / 4')
             throw new Error('退出推演没有回到原来的那一步');
-          await tap(branch);
+          await tap(page.locator('.review-header .lucide-git-branch'));
           await tap(
             page.locator('.game-action-bar button:has(svg.lucide-scroll-text)'),
           );
           await tap(page.locator('.replay-nav:visible button:last-child'));
-          if (
-            !(await controls
-              .locator('button:has(svg.lucide-chevron-last)')
-              .isDisabled())
-          )
+          await ply.waitFor();
+          if ((await ply.innerText()) !== '4 / 4')
             throw new Error('棋谱的末步按钮没有跳到最后一步');
         });
       await step('残局练习', async () => {
@@ -2923,7 +2964,6 @@ try {
   ]);
   const states = { me: mine, friend: theirs };
   const queue = [];
-  // Check the live rooms before their move clocks expire on a multi-language run.
   for (const signedIn of [true, false])
     for (const part of ['club', 'ai'])
       for (const locale of LOCALES)

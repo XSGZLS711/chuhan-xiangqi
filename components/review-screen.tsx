@@ -32,7 +32,7 @@ import ChessBoard, {
 } from '@/components/chess-board';
 import { SideStone } from './club-marks';
 import { EvalChart } from '@/components/eval-chart';
-import { archiveLabel, fromStandard, type ArchivedGame } from '@/lib/archive';
+import { fromStandard, type ReviewedGame } from '@/lib/archive';
 import { drillKey, nextDrill, priorities } from '@/lib/growth';
 import { readDrills, rememberDrill, trainingStorage } from '@/lib/training';
 import { useBookQueue } from '@/lib/use-book-queue';
@@ -62,9 +62,11 @@ import { navigate } from '@/web/router';
 import {
   legalMove,
   legalTargets,
+  opposite,
   moveBoard,
   type Board,
   type Move,
+  type Result,
   type Side,
 } from '@/lib/xiangqi';
 
@@ -96,6 +98,7 @@ const PHASES: Phase[] = ['opening', 'middle', 'end'];
 /** Whole-game review: advantage graph, move-by-move comparison, report and drills. */
 export default function ReviewScreen({
   game,
+  stated = null,
   history,
   finalBoard,
   flipped,
@@ -111,7 +114,9 @@ export default function ReviewScreen({
   resume,
   assisted: sharedAssisted,
 }: {
-  game: ArchivedGame;
+  game: ReviewedGame;
+  /** The result an imported record states, for a game that did not end on the board. */
+  stated?: Result['winner'] | null;
   history: readonly Move[];
   finalBoard: Board;
   flipped: boolean;
@@ -471,10 +476,12 @@ export default function ReviewScreen({
     );
   }
 
-  const outcome =
-    game.result.winner === 'draw'
+  const winner = game.result?.winner ?? stated;
+  const outcome = !winner
+    ? t('ai.imported')
+    : winner === 'draw'
       ? t('result.draw')
-      : t('result.sideWon', { side: sideName(locale, game.result.winner) });
+      : t('result.sideWon', { side: sideName(locale, winner) });
 
   const keyMove = priorities(
     game.viewerSide
@@ -1054,7 +1061,9 @@ export default function ReviewScreen({
         <div>
           <strong>{t(fromBook ? 'growth.book' : 'review.title')}</strong>
           <span className="review-players">
-            {fromBook ? archiveLabel(game, locale).opponent : outcome}
+            {fromBook && game.viewerSide
+              ? playerName(locale, game.players[opposite(game.viewerSide)])
+              : outcome}
           </span>
         </div>
         <span className="review-ply">
