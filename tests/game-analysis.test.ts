@@ -227,6 +227,50 @@ test('MultiPV 的候选着：与最佳着差距不超过不标线的才算同样
     }),
   );
 });
+test('同样好的着法要自己也不会被标：放走杀棋、送杀的不算，标了的实战着法也不算', () => {
+  const good = (
+    before: AnalysisScore,
+    others: [string, AnalysisScore][],
+    played: AnalysisScore,
+    move = 'a4a5',
+  ) =>
+    analyseMove({
+      ply: 1,
+      side: 'red',
+      move,
+      before: {
+        ...evaluation(before, ['h3e3']),
+        alternatives: others.map(([token, score]) =>
+          evaluation(score, [token]),
+        ),
+      },
+      after: evaluation(played, ['a7a6']),
+      played: evaluation(played, [move]),
+    }).alsoGood;
+  assert.deepEqual(
+    good(
+      mate('red', 1),
+      [
+        ['b3e3', mate('red', 3)],
+        ['c4c5', cp(3000)],
+      ],
+      cp(100),
+    ),
+    ['b3e3'],
+    '另一步也能杀才算，优势再大也不算',
+  );
+  assert.deepEqual(
+    good(cp(-3000), [['b3e3', mate('black', 4)]], mate('black', 2)),
+    [],
+    '败势里送杀的着法不算',
+  );
+  assert.deepEqual(
+    good(cp(200), [['a4a5', cp(195)]], cp(-300)),
+    [],
+    '单独搜索后标为错的实战着法不算',
+  );
+  assert.deepEqual(good(cp(200), [['a4a5', cp(195)]], cp(195)), ['a4a5']);
+});
 test('整局结果允许未分析、失败与完成；补入一步不会改写其他步或原对象', () => {
   const config = {
     cpScale: 100,

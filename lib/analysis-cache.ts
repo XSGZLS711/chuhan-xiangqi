@@ -3,7 +3,7 @@ import {
   GAME_ANALYSIS_PROFILES,
   type AnalysisMode,
 } from './analyse-game';
-import type { ArchivedGame } from './archive';
+import type { ReviewedGame } from './archive';
 import {
   analyseMove,
   completeMoveAnalysis,
@@ -29,7 +29,7 @@ export interface AnalysisCacheBackend {
   write(entry: CachedAnalysis): Promise<void>;
 }
 // A game from the opening keeps the fingerprint it had before set-up positions existed.
-const fingerprint = (game: ArchivedGame) =>
+const fingerprint = (game: ReviewedGame) =>
   JSON.stringify([
     game.moves,
     game.finalFen,
@@ -47,7 +47,7 @@ const SCALES: readonly number[] = [DEFAULT_ANALYSIS_CONFIG.cpScale, 400];
 /** Recompute labels from validated evaluations; never trust a cached badge string. */
 export function restoreAnalysisCache(
   raw: unknown,
-  game: ArchivedGame,
+  game: ReviewedGame,
   mode?: AnalysisMode,
 ): GameAnalysis | null {
   try {
@@ -129,7 +129,7 @@ export function restoreAnalysisCache(
 export function createAnalysisCache(backend: AnalysisCacheBackend) {
   return {
     async load(
-      game: ArchivedGame,
+      game: ReviewedGame,
       mode: AnalysisMode = 'deep',
     ): Promise<GameAnalysis | null> {
       return restoreAnalysisCache(
@@ -138,7 +138,7 @@ export function createAnalysisCache(backend: AnalysisCacheBackend) {
         mode,
       );
     },
-    async save(game: ArchivedGame, analysis: GameAnalysis): Promise<void> {
+    async save(game: ReviewedGame, analysis: GameAnalysis): Promise<void> {
       if (!analysis.profile)
         throw new Error('分析结果缺少引擎设置，未写入缓存');
       const entry: CachedAnalysis = {
@@ -161,7 +161,9 @@ const STORES: Record<AnalysisMode, string> = {
   deep: 'analyses',
   quick: 'quick-analyses',
 };
-function indexedAnalysisBackend(): AnalysisCacheBackend {
+/** How many games of each mode keep their analysis on this device. */
+const KEPT = 200;
+export function indexedAnalysisBackend(): AnalysisCacheBackend {
   let connection: Promise<IDBDatabase> | null = null;
   function open(): Promise<IDBDatabase> {
     if (connection) return connection;
@@ -229,13 +231,25 @@ function indexedAnalysisBackend(): AnalysisCacheBackend {
           )
             return;
           store.put(entry);
-          const all = store.getAll();
-          all.onsuccess = () => {
-            const ordered = (all.result as CachedAnalysis[]).sort(
-              (a, b) => b.updatedAt - a.updatedAt,
-            );
-            for (const expired of ordered.slice(200))
-              store.delete(expired.gameId);
+          // Saved after every move: the others are read only when a new game makes one too
+          // many, and then one at a time, so that no long task holds the page up.
+          const count = store.count();
+          count.onsuccess = () => {
+            if (count.result <= KEPT) return;
+            const ages: { gameId: string; updatedAt: number }[] = [];
+            const each = store.openCursor();
+            each.onsuccess = () => {
+              const row = each.result;
+              if (row) {
+                const { gameId, updatedAt } = row.value as CachedAnalysis;
+                ages.push({ gameId, updatedAt });
+                row.continue();
+                return;
+              }
+              ages.sort((a, b) => b.updatedAt - a.updatedAt);
+              for (const expired of ages.slice(KEPT))
+                store.delete(expired.gameId);
+            };
           };
         };
         tx.oncomplete = () => resolve();
