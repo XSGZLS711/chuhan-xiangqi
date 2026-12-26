@@ -193,7 +193,9 @@ function player(base, cookie = '') {
 /** Four timed rooms (10 minutes, 5 a move, then 60 s byoyomi) between the signed-in account (red) and an anonymous friend (black): one
  * being played, one the friend has resigned after a few moves, one where only the account
  * has pressed 准备, so the card over the board is still up, and one where the friend has
- * asked to take back a move. */
+ * asked to take back a move. The two with a clock running are made anew for every step that
+ * opens them: a slow run lasts longer than the five minutes a move, and once those are up
+ * the result screen covers the board that is measured. */
 async function makeRooms(me, friend) {
   async function room(both = true) {
     const made = await me.request('POST', '/api/game', {
@@ -219,7 +221,7 @@ async function makeRooms(me, friend) {
       });
     return step;
   }
-  const playing = await room();
+  const playing = async () => (await room()).id;
   const waiting = await room(false);
   let ended = await room();
   const act = async (who, action, extra = {}) =>
@@ -233,24 +235,22 @@ async function makeRooms(me, friend) {
   await act(friend, 'move', { from: 19, to: 22 });
   await act(me, 'move', { from: 70, to: 52 });
   await act(friend, 'resign');
-  let asked = await room();
-  for (const [who, action, extra] of [
-    [me, 'move', { from: 64, to: 67 }],
-    [friend, 'move', { from: 19, to: 22 }],
-    [friend, 'undo', {}],
-  ])
-    asked = await who.request('POST', '/api/game', {
-      action,
-      room: asked.id,
-      version: asked.version,
-      ...extra,
-    });
-  return {
-    playing: playing.id,
-    ended: ended.id,
-    waiting: waiting.id,
-    asked: asked.id,
+  const asked = async () => {
+    let step = await room();
+    for (const [who, action, extra] of [
+      [me, 'move', { from: 64, to: 67 }],
+      [friend, 'move', { from: 19, to: 22 }],
+      [friend, 'undo', {}],
+    ])
+      step = await who.request('POST', '/api/game', {
+        action,
+        room: step.id,
+        version: step.version,
+        ...extra,
+      });
+    return step.id;
   };
+  return { playing, asked, ended: ended.id, waiting: waiting.id };
 }
 
 // ── What is measured, inside the page ──
@@ -1866,7 +1866,7 @@ async function session(task, base, rooms, states) {
         };
         for (const [name, id, change] of [
           ['准备', rooms.waiting],
-          ['对局', rooms.playing],
+          ['对局', await rooms.playing()],
           ...(signedIn
             ? []
             : [
@@ -1904,7 +1904,7 @@ async function session(task, base, rooms, states) {
       }
     });
     await step('好友房', async () => {
-      await page.goto(`/?room=${rooms.playing}`);
+      await page.goto(`/?room=${await rooms.playing()}`);
       await page
         .locator('.in-room .player-bar .player-tag')
         .first()
@@ -1943,7 +1943,7 @@ async function session(task, base, rooms, states) {
       );
       // The friend has asked to take back a move: a small dialog in the middle asks.
       await step('对方请求悔棋', async () => {
-        await page.goto(`/?room=${rooms.asked}`);
+        await page.goto(`/?room=${await rooms.asked()}`);
         await page.locator('.offer-dialog').waitFor({ state: 'visible' });
         await check('对方请求悔棋', DIALOG, true);
       });
@@ -2964,7 +2964,6 @@ try {
   ]);
   const states = { me: mine, friend: theirs };
   const queue = [];
-  // Check the live rooms before their move clocks expire on a multi-language run.
   for (const signedIn of [true, false])
     for (const part of ['club', 'ai'])
       for (const locale of LOCALES)
