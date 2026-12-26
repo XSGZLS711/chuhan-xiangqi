@@ -112,6 +112,7 @@ export const en: Messages = {
     'The network looks unstable. Please try again in a moment.',
   'err.unavailable':
     'Cannot reach the game room right now. Please try again shortly.',
+  'err.page-broken': 'Something went wrong on this page. Please try again.',
   'err.origin-mismatch': 'The request came from a different origin.',
   'err.cross-site': 'Please do this from the game room page.',
   'err.sign-in-required': 'Please sign in first.',
@@ -305,7 +306,7 @@ export const en: Messages = {
   'growth.done': 'Corrected · {n}',
   'growth.move': 'Move {n}',
   'growth.drillNote':
-    'Your mistakes from completed reviews of your last 20 standard games. Find the top move without hints or answers to mark it corrected.',
+    'Your mistakes from completed reviews of your last 20 standard games. Find the top move, or one just as good, without hints or answers to mark it corrected.',
   'growth.noMistakes':
     'No moves to practise yet. Finish reviewing a game to collect mistakes.',
   'growth.noDone': 'No moves solved unaided yet.',
@@ -764,6 +765,8 @@ export const en: Messages = {
   'practice.pick':
     'Pick a puzzle to go back to that position and play it again.',
   'practice.solved': "Correct! {move} is the engine's top choice.",
+  'practice.solved.good':
+    "Correct! {move} is just as good. The engine's top choice is {best}.",
   'practice.revealed': 'Answer: {move}',
   'practice.wrong': "That is not the engine's top choice. Think again.",
   'practice.turn': '{side} to move: find a better move than the one played.',
