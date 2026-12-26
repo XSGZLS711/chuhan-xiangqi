@@ -568,6 +568,13 @@ async function finish(page) {
       new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );
+    // A window that has just opened stands at opacity 0, with nothing running yet.
+    const late = performance.now() + 2000;
+    while (
+      document.querySelector('[data-starting-style]') &&
+      performance.now() < late
+    )
+      await frame();
     for (let round = 0; round < 5; round++) {
       const ending = document
         .getAnimations()
@@ -1513,8 +1520,11 @@ async function session(task, base, rooms, states) {
           await tap(page.locator('.leisure-prepare'));
           await page.locator('.leisure-point:enabled').first().waitFor();
           const before = await records();
-          if (index === 0) await page.locator('[data-square="14"]').click();
-          else {
+          if (index === 0) {
+            await page.locator('[data-square="14"]').click();
+            // The room's answer closes an open menu, so it has to be in first.
+            await page.locator('[data-square="14"]:not([data-down])').waitFor();
+          } else {
             // The cannon takes a covered piece, and the friend speaks while it is in the
             // air. The room hands the same board over again for the chat, which used to
             // bring back the piece held up beside its square (2026-12).
