@@ -25,6 +25,7 @@ import {
   type Position,
 } from '../lib/position';
 import {
+  bestReading,
   parseRecord,
   parseRecordLink,
   readMove,
@@ -381,6 +382,11 @@ test('the result a record states is read, a mention of one is not', () => {
   // The tag comes before a comment that says otherwise.
   assert.equal(winner(`{此局\n和棋\n}\n[Result "0-1"]\n${moves}`), 'black');
   assert.equal(winner(`${moves}\n{注\n黑胜\n}`), undefined);
+  assert.equal(
+    winner(`{Example: [Result "0-1"]}\n[Result "1-0"]\n${moves}`),
+    'red',
+  );
+  assert.equal(winner(`([Result "0-1"])\n${moves}`), undefined);
   // A position labelled with its goal is not a game that is over.
   assert.equal(winner('3k5/9/9/9/9/9/9/9/4R4/4K4 w\n红胜'), undefined);
   // A link carries the result; an unknown one, or one without moves, is ignored.
@@ -392,6 +398,29 @@ test('the result a record states is read, a mention of one is not', () => {
     winner('?fen=4k4/9/9/9/9/9/9/9/4A4/3AK1R2+w&result=red'),
     undefined,
   );
+});
+
+test('a file in an older encoding reads as the text its moves are in', () => {
+  // 炮二平五 馬8進7 / 馬二進三 車9平8 in Big5, and the same moves in GBK.
+  const big5 =
+    '312e20acb6a447a5ada4ad20b0a838b669370a322e20b0a8a447b669a45420a8ae39a5ad38';
+  const gbk =
+    '312e20c5dab6fec6bdcee520c2ed38bdf8370a322e20c2edb6febdf8c8fd20b3b539c6bd38';
+  const read = (bytes: Buffer) =>
+    bestReading(
+      ['gb18030', 'big5'].map((name) => new TextDecoder(name).decode(bytes)),
+    );
+  // The FEN reads in either encoding; only one of them has the moves.
+  for (const tag of ['', `[FEN "${START_FEN}"]\n`])
+    for (const hex of [big5, gbk]) {
+      const text = read(
+        Buffer.concat([Buffer.from(tag), Buffer.from(hex, 'hex')]),
+      );
+      assert.equal(text && parseRecord(text).moves.length, 4, tag + hex);
+    }
+  assert.equal(read(Buffer.from('c4e3bac3', 'hex')), null);
+  // A move to correct is still a record.
+  assert.equal(bestReading(['你好', '炮二进九']), '炮二进九');
 });
 
 test('export, then import, gives the same game in every language', () => {
@@ -426,6 +455,21 @@ test('export, then import, gives the same game in every language', () => {
         );
         const read = parseRecord(text);
         assert.equal(read.winner, result?.winner, text);
+        // An imported record states a result without a reason, and keeps it when exported.
+        const stated = recordText(
+          locale,
+          notationFor(locale),
+          {
+            round: 1,
+            players: { red: '我方', black: null },
+            result: null,
+            winner: result?.winner,
+            start: startPosition(room),
+            history: room.history,
+          },
+          'https://chuhanxiangqi.com',
+        );
+        assert.equal(parseRecord(stated).winner, result?.winner, stated);
         assert.deepEqual(plain(read.start.board), plain(start.board), text);
         assert.equal(read.start.turn, start.turn);
         assert.deepEqual(read.moves, moves, `${locale} seed ${seed}\n${text}`);

@@ -1634,6 +1634,7 @@ export default function AiGame({
           black: room.players.black?.name ?? null,
         },
         result: room.result,
+        winner: imported ? stated : null,
         start: startPosition(room),
         history: room.history,
       },

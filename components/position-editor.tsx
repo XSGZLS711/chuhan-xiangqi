@@ -49,6 +49,7 @@ import {
   type Position,
 } from '@/lib/position';
 import {
+  bestReading,
   parseRecord,
   replayRecord,
   RecordMoveError,
@@ -113,15 +114,6 @@ export function useEditorHistory(setEditing: (show: boolean) => void) {
   return { draft, remember, leave, choosing, play: () => setChoosing(false) };
 }
 
-/** A record is there, though a move in it may still need correcting. */
-function readsAsRecord(text: string) {
-  try {
-    parseRecord(text);
-    return true;
-  } catch (error) {
-    return errorInfo(error, 'record-empty').code !== 'record-empty';
-  }
-}
 function preview(source: Source) {
   if (!source.checked) return { error: source.error };
   try {
@@ -319,20 +311,19 @@ export default function PositionEditor({
       setSource((current) => (current === source ? value : current));
     }
     if (selected.size > 1_000_000) return finish();
-    // Older xiangqi programs save their records in GBK, which GB18030 covers, or in Big5. Either
-    // reads most bytes as some character, so what it gives must also read as a record.
+    // Older xiangqi programs save their records in GBK, which GB18030 covers, or in Big5.
     const older = ['gb18030', 'big5'];
-    let guess = false;
+    const texts: string[] = [];
     reader.onerror = () => finish();
     reader.onloadend = () => {
       if (typeof reader.result !== 'string') return;
-      const contents = reader.result;
-      if (!contents.includes('\ufffd') && (!guess || readsAsRecord(contents)))
-        return finish(contents);
+      if (!reader.result.includes('\ufffd')) {
+        if (older.length === 2) return finish(reader.result);
+        texts.push(reader.result);
+      }
       const encoding = older.shift();
-      if (!encoding) return finish();
-      guess = true;
-      reader.readAsText(selected, encoding);
+      if (encoding) reader.readAsText(selected, encoding);
+      else finish(bestReading(texts) ?? undefined);
     };
     reader.readAsText(selected);
   }

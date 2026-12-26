@@ -220,14 +220,14 @@ const RESULT_LINE = new RegExp(
 );
 const RESULT_LAST = new RegExp(`\\s(?:${RESULT_WORDS})\\s*$`, 'i');
 /** The result a record states: in its PGN tag, else on a line of its own (as our own export
- * writes it, before the reason) or after the last move. `body` is the text without comments:
- * a sentence that mentions a result, or one in a variation, does not count. */
+ * writes it, before the reason) or after the last move. Neither `tags` nor `body` has what a
+ * comment or a variation says: a result mentioned there does not count. */
 function statedWinner(
-  text: string,
+  tags: string,
   body: string,
 ): Result['winner'] | undefined {
   const match =
-    RESULT_TAG.exec(text) ?? RESULT_LINE.exec(body) ?? RESULT_LAST.exec(body);
+    RESULT_TAG.exec(tags) ?? RESULT_LINE.exec(body) ?? RESULT_LAST.exec(body);
   if (!match) return undefined;
   return match[1] ? 'red' : match[2] ? 'black' : 'draw';
 }
@@ -276,9 +276,13 @@ export function parseRecord(text: string): ImportedRecord {
   // Mask ignored text in place. A repeated illegal token must select its own
   // occurrence even after multi-line comments and variations.
   const mask = (part: string) => ' '.repeat(part.length);
+  let tags = '';
   const body = (fen ? text.replace(fen[0], mask) : text)
     .replace(/https?:\/\/\S+/g, mask)
-    .replace(/\{[^}]*\}|\([^)]*\)|\[[^\]]*\]/g, mask);
+    .replace(/\{[^}]*\}|\([^)]*\)|\[[^\]]*\]/g, (part) => {
+      if (part[0] === '[') tags += part;
+      return mask(part);
+    });
   // The style that reads the most moves wins, a clean read before one that stops at a move
   // it cannot play; that move is then the one to fix.
   let best: ReturnType<typeof readMoves> & { style: RecordStyle } = {
@@ -306,13 +310,33 @@ export function parseRecord(text: string): ImportedRecord {
     );
   if (!fen && !best.moves.length) throw new AppError('record-empty');
   // A set-up position labelled 红胜 names its goal, not a game that is over.
-  const winner = best.moves.length ? statedWinner(text, body) : undefined;
+  const winner = best.moves.length ? statedWinner(tags, body) : undefined;
   return {
     start,
     moves: best.moves,
     style: best.moves.length ? best.style : null,
     ...(winner ? { winner } : {}),
   };
+}
+
+/** Of one file read in several encodings, the text most moves are found in, or null when none
+ * reads as a record: a wrong encoding still gives characters, and may leave a FEN readable. */
+export function bestReading(texts: string[]): string | null {
+  let best: string | null = null,
+    most = -1;
+  for (const text of texts) {
+    let found: number;
+    try {
+      found = parseRecord(text).moves.length;
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'record-empty') continue;
+      // The move that cannot be played was still read as one.
+      found =
+        error instanceof RecordMoveError ? error.prefix.moves.length + 1 : 0;
+    }
+    if (found > most) [best, most] = [text, found];
+  }
+  return best;
 }
 
 /** The query of a share link: the start as FEN when it is not the opening, the moves as
@@ -399,6 +423,8 @@ export type RecordSource = {
   round: number;
   players: { red: string | null; black: string | null };
   result: Result | null;
+  /** The result an imported record stated, when the game has none of its own. */
+  winner?: Result['winner'] | null;
   start: Position;
   history: Pick<Move, 'text' | 'before' | 'from' | 'to' | 'side' | 'check'>[];
 };
@@ -413,23 +439,24 @@ export function recordText(
   const name = (value: string | null) =>
     value === null ? t(locale, 'export.waiting') : playerName(locale, value);
   const { result, history } = game;
+  const winner = result?.winner ?? game.winner;
+  const outcome =
+    winner === 'draw'
+      ? t(locale, 'result.draw')
+      : winner &&
+        t(locale, 'result.sideWon', { side: sideName(locale, winner) });
   return [
     t(locale, 'export.title', { round: game.round }),
     t(locale, 'export.players', {
       red: name(game.players.red),
       black: name(game.players.black),
     }),
-    result
+    result && outcome
       ? t(locale, 'export.result', {
-          outcome:
-            result.winner === 'draw'
-              ? t(locale, 'result.draw')
-              : t(locale, 'result.sideWon', {
-                  side: sideName(locale, result.winner),
-                }),
+          outcome,
           reason: reasonText(locale, result.reason),
         })
-      : t(locale, 'export.inProgress'),
+      : (outcome ?? t(locale, 'export.inProgress')),
     t(locale, 'export.fen', {
       fen: boardFen(game.start.board, game.start.turn),
     }),
@@ -444,7 +471,7 @@ export function recordText(
     ),
     '',
     t(locale, 'export.link', {
-      url: recordLink(origin, game.start, history, result?.winner),
+      url: recordLink(origin, game.start, history, winner),
     }),
     '',
     t(locale, 'export.coordinates'),
