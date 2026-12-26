@@ -9,6 +9,7 @@
 // a dvh declaration, and 100dvh disagreed with var(--page-height) whenever web/viewport.ts sets it
 // (the keyboard open, a page transition holding the height), so no sheet uses viewport units.
 // The way in: a table is drawn only as it will stay, never with a stand-in's layout first.
+// What goes wrong: a game that ends behind 认输, and drawing that throws, leave a page to go on from.
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -1069,6 +1070,27 @@ try {
             !localStorage.getItem('chuhan-ai-setup'),
         )),
     );
+    // The board by keyboard, seen from black's side: one Tab stop, arrows, Enter and Space.
+    await page.locator('.ai-room .chess-board.taking-taps').waitFor();
+    const points = page.locator('.ai-room .chess-board .intersection');
+    const stops = page.locator(
+      '.ai-room .chess-board .intersection[tabindex="0"]',
+    );
+    const stop = await stops.count();
+    await stops.focus();
+    for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter', 'ArrowUp'])
+      await page.keyboard.press(key);
+    const reached = await points
+      .nth(40)
+      .evaluate((point) => point === document.activeElement);
+    await page.keyboard.press('Space');
+    await page.locator('.ai-room .intersection.last-from').waitFor();
+    check(
+      '键盘下棋：整个棋盘只占一个 Tab 位，方向键按玩家看到的方向走，回车拿起、空格落下',
+      stop === 1 &&
+        reached &&
+        /卒/.test((await points.nth(40).getAttribute('aria-label')) ?? ''),
+    );
     await context.close();
   }
 
@@ -1251,6 +1273,162 @@ try {
     await page.locator('.lobby-daily').tap();
     await page.locator('.daily-head').waitFor();
     check('减少动态效果时每日挑战仍可直接进入，不播放缩放', !(await motion()));
+    await context.close();
+  }
+
+  // The page outlives what goes wrong on it. The AI may mate while 认输 is being asked about:
+  // the question goes with the game. And drawing that throws leaves a line and two ways on,
+  // not a white page (components/broken-page.tsx).
+  {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    // Black mates whatever red does.
+    const link = `${base}/ai/?${new URLSearchParams({
+      share: 'free',
+      fen: '3k5/9/9/8P/9/1r7/9/9/r8/4K4 w',
+      name: 'x',
+      play: 'red.master',
+      back: 'workshop',
+    })}`;
+    const push = async () => {
+      const square = page.locator('.chess-board .intersection');
+      await square.nth(35).click();
+      await square.nth(26).click();
+    };
+    // A move copies the room as JSON while React draws.
+    const breakIt = () =>
+      page.evaluate(() => {
+        window.before = true;
+        JSON.parse = () => {
+          throw new Error('broken on purpose');
+        };
+      });
+    const resign = page.getByRole('button', { name: '认输', exact: true });
+    const dialog = page.locator(DIALOG).filter({ hasText: '确认认输' });
+    const drawn = () =>
+      page
+        .locator('.lobby-mode-friend')
+        .waitFor({ timeout: 10000 })
+        .then(() => true)
+        .catch(() => false);
+    await page.goto(link);
+    await page.locator('.chess-board .intersection').nth(35).waitFor();
+    await resign.first().waitFor();
+    await push();
+    await resign.first().click();
+    const asked = await dialog
+      .waitFor({ timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    const closed = await dialog
+      .waitFor({ state: 'hidden', timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    const mated = await page
+      .locator('.ai-room.game-ended')
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      '认输窗开着时被将死：窗自己关掉，页面还在',
+      asked && closed && mated && !errors.length,
+      JSON.stringify({ asked, closed, mated, errors }),
+    );
+
+    await page.goto(link);
+    await resign.first().waitFor();
+    await breakIt();
+    await push();
+    const said = await page
+      .locator('main > output[role="alert"]')
+      .innerText({ timeout: 5000 })
+      .catch(() => '');
+    const retry = page.getByRole('button', { name: '重试' });
+    const buttons = (await retry.count()) === 1;
+    if (buttons) await retry.click();
+    const again = await page
+      .waitForFunction(
+        () => !window.before && document.querySelector('.chess-board'),
+        null,
+        { timeout: 10000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      '界面出错时不变白：有一句话和「重试」，点了重新打开这一页',
+      said.length > 5 && buttons && again,
+      JSON.stringify({ said, buttons, again }),
+    );
+    await page.goto(link);
+    await resign.first().waitFor();
+    await breakIt();
+    await push();
+    await page
+      .getByRole('link', { name: '返回棋社' })
+      .click({ timeout: 5000 })
+      .catch(() => {});
+    const lobby = await drawn();
+    check('出错页的「返回棋社」回到大厅', lobby, page.url());
+
+    // A table opened from the lobby in the same document: Back has to bring the lobby.
+    const alert = page.locator('main > output[role="alert"]');
+    await page.goto(base + '/');
+    await page.locator('.lobby-mode-ai').click();
+    await page
+      .locator(DIALOG)
+      .getByRole('button', { name: '开始对弈' })
+      .click();
+    await resign.first().waitFor();
+    // The board takes a move once the engine is up: the cannon to the middle.
+    const square = page.locator('.chess-board .intersection');
+    for (let tries = 0; tries < 60; tries++) {
+      await square.nth(70).click();
+      if (await page.locator('.chess-board .selected').count()) break;
+      await sleep(250);
+    }
+    await breakIt();
+    await square.nth(67).click();
+    const shown = await alert
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    await page.goBack();
+    check(
+      '从大厅进棋桌后出错：按返回回到大厅',
+      shown && (await drawn()) && page.url() === base + '/',
+      `${shown} ${page.url()}`,
+    );
+
+    // The lobby the page came with holds taps until the program answers them (web/shell.ts):
+    // also when the program throws the first time it draws.
+    await page.addInitScript(() => {
+      const getHours = Reflect.get(Date.prototype, 'getHours');
+      if (sessionStorage.getItem('mended')) return;
+      Date.prototype.getHours = function () {
+        const root = document.getElementById('root');
+        // The page's own script is done with the lobby once this mark is gone.
+        if (root && !('drawn' in root.dataset)) throw new Error('broken');
+        return getHours.call(this);
+      };
+    });
+    await page.goto(base + '/');
+    const early = await alert
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    await page.evaluate(() => sessionStorage.setItem('mended', '1'));
+    await retry.click({ timeout: 5000 }).catch(() => {});
+    check(
+      '大厅第一次画就出错：「重试」点得动',
+      early && (await drawn()),
+      JSON.stringify({ early }),
+    );
     await context.close();
   }
 
@@ -1588,7 +1766,7 @@ try {
     for (const [name, path, settled] of [
       ['点邀请链接进房', `/?room=${made.id}`, '.ready-card .ready-button'],
       ['直接打开人机页', '/ai/', DIALOG],
-      ['打开分享的棋谱', `/ai/?${link}`, '.ai-room .chess-board'],
+      ['打开分享的棋谱', `/ai/?${link}`, '.review-screen .chess-board'],
     ]) {
       const context = await browser.newContext({
         viewport: VIEWPORT,
@@ -1628,7 +1806,7 @@ try {
             JSON.stringify({
               waiting: shown('.room-loading'),
               board: shown('.chess-board'),
-              bar: shown('.game-top-bar'),
+              bar: shown('.game-top-bar') || shown('.review-header'),
               old: shown('.site-header') || shown('.room-column .panel'),
               // Whoever sits at the top stays there.
               top: main.querySelector('.player-seat .player-name')?.textContent,

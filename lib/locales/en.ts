@@ -89,6 +89,8 @@ export const en: Messages = {
   'err.game-over': 'The game is already over.',
   'err.game-finished': 'This game is over. You can undo a move or play again.',
   'err.offer-pending': 'Please answer the current invitation first.',
+  'err.already-asked':
+    'You already asked in this position. Ask again after the next move.',
   'err.undo-not-allowed': 'Takebacks are off in this room.',
   'err.not-your-turn': 'It is not your turn yet.',
   'err.illegal-move':
@@ -110,6 +112,7 @@ export const en: Messages = {
     'The network looks unstable. Please try again in a moment.',
   'err.unavailable':
     'Cannot reach the game room right now. Please try again shortly.',
+  'err.page-broken': 'Something went wrong on this page. Please try again.',
   'err.origin-mismatch': 'The request came from a different origin.',
   'err.cross-site': 'Please do this from the game room page.',
   'err.sign-in-required': 'Please sign in first.',
@@ -194,10 +197,6 @@ export const en: Messages = {
   'leisure.waiting': 'Waiting for your friend',
   'leisure.joined': 'Seated',
   'leisure.theirTurn': 'Their turn',
-  'leisure.askUndo': 'Request a takeback?',
-  'leisure.undoBody':
-    'If your friend agrees, your last move and any reply are undone. Revealed pieces go back face down in their original places.',
-  'leisure.request': 'Send request',
   'leisure.askDraw': 'Offer a draw?',
   'leisure.drawBody': 'The game ends in a draw if your friend agrees.',
   'leisure.friendResign': 'Your friend will win this game.',
@@ -307,7 +306,7 @@ export const en: Messages = {
   'growth.done': 'Corrected · {n}',
   'growth.move': 'Move {n}',
   'growth.drillNote':
-    'Your mistakes from completed reviews of your last 20 standard games. Find the top move without hints or answers to mark it corrected.',
+    'Your mistakes from completed reviews of your last 20 standard games. Find the top move, or one just as good, without hints or answers to mark it corrected.',
   'growth.noMistakes':
     'No moves to practise yet. Finish reviewing a game to collect mistakes.',
   'growth.noDone': 'No moves solved unaided yet.',
@@ -420,6 +419,13 @@ export const en: Messages = {
   'room.ready': 'Ready',
   'room.ready.done': 'Ready',
   'room.ready.seal': 'Ready',
+  'room.watch.full':
+    'Both seats are taken, so you are watching. If you were invited and switched browsers, close the other page, wait a moment, and you can sit here.',
+  'room.watch.free':
+    '{name} has gone. If this is your seat, you can take it back.',
+  'room.watch.sit': 'Sit down',
+  'room.watch.lost':
+    'You were away for a while and someone else took the seat. You are now watching.',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Exploring · {n} moves',
@@ -759,6 +765,8 @@ export const en: Messages = {
   'practice.pick':
     'Pick a puzzle to go back to that position and play it again.',
   'practice.solved': "Correct! {move} is the engine's top choice.",
+  'practice.solved.good':
+    "Correct! {move} is just as good. The engine's top choice is {best}.",
   'practice.revealed': 'Answer: {move}',
   'practice.wrong': "That is not the engine's top choice. Think again.",
   'practice.turn': '{side} to move: find a better move than the one played.',

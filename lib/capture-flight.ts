@@ -243,6 +243,9 @@ export type FlightPlan = {
   duration: number;
   /** When the piece reaches the tray, in ms from the blow. */
   arrive: number;
+  /** When it has come out from under the piece that took it, in ms from the blow: 0 for a
+   * covered one, which jumps up over the square first. */
+  clear: number;
   piece: FlightFrame[];
   shadow: FlightFrame[];
   front: FaceLight;
@@ -284,6 +287,7 @@ export function captureFlight({
         FLIGHT_TIMING.fly) *
         1000,
     ),
+    clear: 0,
     piece: [],
     shadow: [],
     front: light(),
@@ -304,6 +308,9 @@ export function captureFlight({
         : raw;
     previous = q;
     const grow = fixed(scale * (1 + 0.5 * z), 4);
+    // Still touching the disc on its square, by more than a sliver at the rims.
+    if (!hidden && Math.hypot(x, y) < (size / 2) * (1 + grow) * 0.95)
+      plan.clear = Math.round(t * 1000);
     plan.piece.push({
       offset,
       transform: `translate(${fixed(x, 1)}px, ${fixed(y, 1)}px) scale3d(${grow}, ${grow}, ${grow}) ${rotation(q)}`,

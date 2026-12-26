@@ -365,6 +365,66 @@ await test('上传按对局编号只存一次，另一台设备看到同样的�
   assert.deepEqual(await listAll(gamesB), [['friend:room:1']]);
   assert.deepEqual(await listAll(gamesOther), [[]], '别的账号看不到');
 });
+await test('再蒸一下后重新结束：账号留最后的结局，另一台设备按游标收得到', async () => {
+  const at = now + 9e9;
+  const send = async (game: ArchivedGame, received: number) =>
+    assert.equal(
+      (
+        await saveGame(
+          games(gamesOther, { method: 'POST', body: JSON.stringify(game) }),
+          db,
+          received,
+        )
+      ).status,
+      204,
+    );
+  const since = async (cursor: number) =>
+    (
+      (await (
+        await listGames(games(gamesOther, { query: '?since=' + cursor }), db)
+      ).json()) as { games: ArchivedGame[] }
+    ).games;
+  const lost = finished('ai:again:1', 10);
+  const won: ArchivedGame = {
+    ...lost,
+    moves: ['h3e3'],
+    result: { winner: 'red', reason: '将死' },
+    date: new Date(now + 20 * 60000).toISOString(),
+  };
+  await send(lost, at);
+  await send(won, at + 1);
+  assert.deepEqual(await since(at + 1), [won], '后一次的结局盖过前一次');
+  // Late or repeated deliveries change nothing, and are not handed out again.
+  await send(lost, at + 2);
+  await send(won, at + 3);
+  await send({ ...won, date: new Date(now + 9e6).toISOString() }, at + 4);
+  assert.deepEqual(await since(0), [won]);
+  assert.deepEqual(await since(at + 2), []);
+  // The first ending's date with the last one's moves, as browsers used to keep it.
+  const alike = { ...lost, id: 'ai:again:2' };
+  await send(alike, at + 5);
+  await send({ ...won, id: alike.id, date: alike.date }, at + 6);
+  assert.deepEqual(
+    (await since(at + 6)).map((game) => game.result),
+    [won.result],
+  );
+  // The same moves ended another way: a draw agreed where it had been given up.
+  const drawn: ArchivedGame = {
+    ...won,
+    result: { winner: 'draw', reason: '双方同意和棋' },
+    date: new Date(now + 30 * 60000).toISOString(),
+  };
+  await send(drawn, at + 7);
+  assert.deepEqual(await since(at + 7), [drawn]);
+  for (const { id } of [lost, alike])
+    await deleteGame(
+      games(gamesOther, {
+        method: 'DELETE',
+        query: '?id=' + encodeURIComponent(id),
+      }),
+      db,
+    );
+});
 await test('列表新的在前，每页 50 局；超过 200 局时删掉最旧的', async () => {
   const me = await player(request(gamesA), db);
   // Dated before the first game, so they line up behind it.

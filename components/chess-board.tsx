@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
 } from 'react';
 import {
@@ -32,7 +33,7 @@ import {
   tapSquare,
   type BoardEffect as Effect,
 } from '@/lib/presentation';
-import BoardEffect from '@/components/board-effect';
+import BoardEffect, { CheckEdges } from '@/components/board-effect';
 import BoardFx, {
   type Celebration,
   type InkSplash,
@@ -76,6 +77,10 @@ type Frame = {
     key: string;
     delay: number;
   } | null;
+  /** The move that brought this board gave the check it shows: only then does it strike. */
+  given: boolean;
+  /** The stamp up when this board came, which belongs to an earlier one. */
+  stamp: string | null;
   /** Restored by an undo; fades back in once the mover has left its square. */
   revived: string | null;
   ghost: {
@@ -88,6 +93,13 @@ type Frame = {
     cut: number;
     heavy: boolean;
   } | null;
+};
+/** What each arrow key adds to the file and the rank. */
+const ARROWS: Record<string, [number, number] | undefined> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
 };
 const SHARDS = [0, 1, 2, 3, 4, 5, 6, 7];
 const OPENING = boardSignature(initialBoard());
@@ -178,6 +190,7 @@ export default function ChessBoard({
   animationContext = 'live',
   faded,
   animate = true,
+  deals = true,
   waiting = false,
   captureEffects = true,
   shower = true,
@@ -191,7 +204,8 @@ export default function ChessBoard({
   selected?: number | null;
   targets?: number[];
   last?: { from: number; to: number } | null;
-  onSquare: (n: number) => void;
+  /** Absent on a board only to be looked at: the keyboard then passes it by. */
+  onSquare?: (n: number) => void;
   /** The side the viewer may move now, whose pieces a tap just beside them picks up;
    *  null while taps play nothing, so the board scrolls the page like any other. */
   mover?: Side | null;
@@ -201,6 +215,8 @@ export default function ChessBoard({
   /** Squares whose piece is taken off before play, left as a shadow (让子). */
   faded?: number[];
   animate?: boolean;
+  /** Whether a new set is dealt onto the board, rather than simply being there. */
+  deals?: boolean;
   /** The set is laid out but not shown yet (a friend room between the second 准备 and the
    * deal): the pieces are drawn unseen, so that dealing them is only a change of style. */
   waiting?: boolean;
@@ -228,9 +244,11 @@ export default function ChessBoard({
     board,
     context: animationContext,
     flipped,
-    deal: animate && signature === OPENING,
+    deal: animate && deals && signature === OPENING,
     pattern: null,
     move: null,
+    given: false,
+    stamp: effect?.id ?? null,
     revived: null,
     ghost: null,
   });
@@ -262,7 +280,7 @@ export default function ChessBoard({
       context: animationContext,
       flipped,
       // Only a newly laid-out board is dealt; undoing back to the opening is not.
-      deal: animate && fresh && signature === OPENING,
+      deal: animate && deals && fresh && signature === OPENING,
       // An opening is written as the piece lands; a mate's figure is drawn with its stamp,
       // which carries the name.
       pattern:
@@ -292,6 +310,14 @@ export default function ChessBoard({
             lean: leanAxis(transition.from, transition.to, flipped),
           }
         : null,
+      // An undone move leaves the side that made it to move, or brings back a taken piece:
+      // neither reads as the other side giving check.
+      given:
+        !!checkSide &&
+        !!transition &&
+        !transition.revived &&
+        transition.piece.side !== checkSide,
+      stamp: effect?.id ?? null,
       revived: transition?.revived?.id ?? null,
       ghost: transition?.captured
         ? {
@@ -306,6 +332,16 @@ export default function ChessBoard({
         : null,
     });
   }
+  // A check that came in one snapshot with the player's own move shows no single step; its
+  // stamp, a moment later, says it is new.
+  if (
+    step.kind === 'same' &&
+    !frame.given &&
+    checkSide &&
+    effect?.kind === 'check' &&
+    effect.id !== frame.stamp
+  )
+    setFrame({ ...frame, given: true });
   const move = frame.move;
   useEffect(() => {
     if (!move) return;
@@ -345,6 +381,9 @@ export default function ChessBoard({
       delay: ghost.delay,
       back: 'plain',
       font: getComputedStyle(whole).fontSize,
+      attacker: boardRef.current?.querySelector(
+        '.piece-position.moving > .piece',
+      ),
     });
     if (!cancel) return;
     flights.current.add(cancel);
@@ -379,6 +418,20 @@ export default function ChessBoard({
     );
     return () => clearTimeout(timer);
   }, [ghost]);
+  // The mark and splinters of the blow. They belong over the attacker from the start, while
+  // the piece they fly from waits under it.
+  const blow = ghost && (
+    <>
+      <i className="capture-impact" />
+      {SHARDS.map((i) => (
+        <i
+          key={i}
+          className="capture-shard"
+          style={css({ '--a': `${i * 45 + 22}deg`, '--i': i })}
+        />
+      ))}
+    </>
+  );
   const pattern = frame.pattern;
   // A named mate speaks through its stamp; only an opening has a sound of its own.
   const announcePattern = useEffectEvent((hit: PatternHit, delay: number) => {
@@ -419,7 +472,10 @@ export default function ChessBoard({
   const landMs = frame.move?.timing.landMs ?? 0;
   // A new check (not a re-sent copy of the same position) jolts the board once, as its
   // stamp hits; a mate's stamp shakes it harder below.
-  const checkKey = lines ? `${signature}:${checkSide}` : null;
+  // Only a check just given strikes. One the board opens on, or goes back to (a take-back,
+  // the result, the review), is shown by its thread and the beating edges alone.
+  const struck = !!lines && frame.given;
+  const checkKey = struck ? `${signature}:${checkSide}` : null;
   const onCheck = useEffectEvent(() => {
     if (!mated) shake(6, stampDelay(landMs) + STAMP_TIMING.enterMs);
   });
@@ -505,7 +561,26 @@ export default function ChessBoard({
     tapped.current = event.timeStamp;
     const cell = (boardRef.current?.clientWidth ?? 0) / 9;
     if (Math.hypot(event.clientX - down.x, event.clientY - down.y) <= cell)
-      onSquare(tapAt(down.x, down.y) ?? n);
+      onSquare?.(tapAt(down.x, down.y) ?? n);
+  };
+  // For the keyboard the board is one Tab stop; the arrows go from point to point, as the
+  // viewer sees them, and Enter or Space plays. It is entered where it was left, first at
+  // the viewer's own general.
+  const [visited, setVisited] = useState<number | null>(null);
+  const stop = visited ?? view(85);
+  const keyDown = (event: KeyboardEvent<HTMLButtonElement>, n: number) => {
+    const by = ARROWS[event.key];
+    if (!by || !onSquare) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    event.preventDefault();
+    const at = view(n),
+      col = (at % 9) + by[0],
+      row = Math.floor(at / 9) + by[1];
+    if (col < 0 || col > 8 || row < 0 || row > 9) return;
+    boardRef.current
+      ?.querySelectorAll<HTMLElement>('.intersection')
+      [view(row * 9 + col)]?.focus();
   };
   const ink: InkSplash | null =
     ghost && captureEffects
@@ -544,15 +619,18 @@ export default function ChessBoard({
           return (
             <button
               key={n}
+              tabIndex={onSquare && n === stop ? 0 : -1}
+              onFocus={() => setVisited(n)}
+              onKeyDown={(event) => keyDown(event, n)}
               onPointerDown={pointerDown}
               onPointerUp={(event) => pointerUp(event, n)}
               onPointerCancel={() => (press.current = null)}
               // A key press names its square; a click the pointer already played is
               // spent, and one with no pointer before it is placed where it landed.
               onClick={(event) => {
-                if (event.detail === 0) onSquare(n);
+                if (event.detail === 0) onSquare?.(n);
                 else if (event.timeStamp - tapped.current > 600)
-                  onSquare(tapAt(event.clientX, event.clientY) ?? n);
+                  onSquare?.(tapAt(event.clientX, event.clientY) ?? n);
               }}
               style={position(n)}
               className={`intersection ${edges(n)} ${selected === n ? 'selected' : ''} ${possible ? 'legal-target' : ''} ${last?.to === n ? 'last-to' : ''} ${last?.from === n ? 'last-from' : ''}`}
@@ -596,6 +674,7 @@ export default function ChessBoard({
             <svg
               key={`check:${signature}`}
               className="check-lines"
+              data-still={!struck || undefined}
               viewBox="0 0 900 1000"
               preserveAspectRatio="none"
               aria-hidden="true"
@@ -619,37 +698,37 @@ export default function ChessBoard({
                       y2={y2}
                       pathLength={1}
                     />
-                    <path
-                      className="check-bolt umbra"
-                      d={d}
-                      pathLength={1}
-                      filter={`url(#${glow})`}
-                    />
-                    <path
-                      className="check-bolt halo"
-                      d={d}
-                      pathLength={1}
-                      filter={`url(#${glow})`}
-                    />
-                    <path className="check-bolt core" d={d} pathLength={1} />
+                    {struck && (
+                      <>
+                        <path
+                          className="check-bolt umbra"
+                          d={d}
+                          pathLength={1}
+                          filter={`url(#${glow})`}
+                        />
+                        <path
+                          className="check-bolt halo"
+                          d={d}
+                          pathLength={1}
+                          filter={`url(#${glow})`}
+                        />
+                        <path
+                          className="check-bolt core"
+                          d={d}
+                          pathLength={1}
+                        />
+                      </>
+                    )}
                   </g>
                 );
               })}
             </svg>
           )}
-        {lines &&
-          captureEffects &&
-          !mated && (
-            // While the check stands, the edges of the board beat like a heart.
-            <i className="check-heartbeat" aria-hidden="true" />
-          )}
-        {lines && captureEffects && (
-          <i
-            key={`vignette:${signature}`}
-            className={`check-vignette ${mated ? 'final' : ''}`}
-            aria-hidden="true"
-          />
-        )}
+        <CheckEdges
+          id={lines && captureEffects ? signature : null}
+          struck={struck}
+          final={mated}
+        />
         {frame.move && (
           <svg
             key={`trail:${frame.move.key}`}
@@ -821,16 +900,22 @@ export default function ChessBoard({
                   </span>
                 ))}
               {!flying && <i className="capture-slash" />}
-              <i className="capture-impact" />
-              {SHARDS.map((i) => (
-                <i
-                  key={i}
-                  className="capture-shard"
-                  style={css({ '--a': `${i * 45 + 22}deg`, '--i': i })}
-                />
-              ))}
+              {!flying && blow}
             </div>
           )}
+        {ghost && flying && captureEffects && (
+          <div
+            key={`blow:${ghost.key}`}
+            className={`capture-ghost blow piece-position ${ghost.heavy ? 'heavy' : ''}`}
+            style={{
+              ...position(ghost.at),
+              ...css({ '--impact-delay': `${ghost.delay}ms` }),
+            }}
+            aria-hidden="true"
+          >
+            {blow}
+          </div>
+        )}
         {arrows.map(
           (arrow) =>
             arrow.ghost && (

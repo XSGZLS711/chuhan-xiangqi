@@ -603,6 +603,7 @@ assert.equal(readLast(null), null);
     ] as [number, number][],
     hint: true,
     answer: false,
+    counted: true,
     game: 'd49a62bd-922c-4ec0-9db4-e871b806c008',
     session: '',
   };

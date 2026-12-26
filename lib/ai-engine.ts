@@ -51,6 +51,25 @@ export type SearchOptions = {
   onInfo?: (info: EngineInfo) => void;
   searchMoves?: readonly string[];
 };
+const AWAKE_STEP = 1000;
+/** A timeout that counts only the time the page is running. A phone suspends a page in the
+ * background, the engine's worker with it, and on return an ordinary timeout has long run out
+ * before the engine could say anything. Counted in short steps, a suspension costs one step at
+ * most. Returns what cancels it. */
+function awakeTimeout(run: () => void, ms: number): () => void {
+  let left = ms;
+  let timer: ReturnType<typeof setTimeout>;
+  const wait = () => {
+    const step = Math.min(left, AWAKE_STEP);
+    timer = setTimeout(() => {
+      left -= step;
+      if (left > 0) wait();
+      else run();
+    }, step);
+  };
+  wait();
+  return () => clearTimeout(timer);
+}
 const aborted = () => new DOMException('Search cancelled', 'AbortError');
 
 /** One engine and one serialized search: no competing analysis and play jobs. */
@@ -81,12 +100,12 @@ export class BrowserEngine {
     // Fetched once the engine has started; play starts without waiting for it.
     this.worker.postMessage({ type: 'net', url: ENGINE_NET });
     this.ready = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(
+      const stopWaiting = awakeTimeout(
         () => this.fail(new AppError('engine-timeout')),
         20000,
       );
       const fail = (error: Error) => {
-        clearTimeout(timer);
+        stopWaiting();
         this.listeners.delete(line);
         this.failures.delete(fail);
         reject(error);
@@ -102,7 +121,7 @@ export class BrowserEngine {
           ].forEach((c) => this.send(c));
         }
         if (message === 'readyok') {
-          clearTimeout(timer);
+          stopWaiting();
           this.listeners.delete(line);
           this.failures.delete(fail);
           resolve();
@@ -169,9 +188,9 @@ export class BrowserEngine {
     )
       throw new Error('无效的限定搜索着法');
     return new Promise((resolve, reject) => {
-      let stopTimer: ReturnType<typeof setTimeout> | undefined;
+      let cancelStop: (() => void) | undefined;
       const limit = o.minDepth ? Math.max(o.time, o.cap ?? o.time) : o.time;
-      const timer = setTimeout(
+      const stopWaiting = awakeTimeout(
         () => this.fail(new AppError('search-timeout')),
         limit + 10000,
       );
@@ -188,8 +207,8 @@ export class BrowserEngine {
         }
       };
       const cleanup = () => {
-        clearTimeout(timer);
-        clearTimeout(stopTimer);
+        stopWaiting();
+        cancelStop?.();
         clearTimeout(soft);
         this.listeners.delete(line);
         this.failures.delete(failure);
@@ -226,7 +245,7 @@ export class BrowserEngine {
       const stop = () => {
         this.send('stop');
         // Do not issue a new position until the previous bestmove acknowledges stop.
-        stopTimer = setTimeout(
+        cancelStop = awakeTimeout(
           () => this.fail(new AppError('search-stop-failed')),
           4000,
         );

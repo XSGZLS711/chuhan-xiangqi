@@ -230,10 +230,15 @@ async function compare(path, fresh) {
     const response = await fresh;
     if (!response || !response.ok || response.redirected) return;
     const theirs = buildOf(await response.text());
-    const saved = await caches.match(path, { cacheName: SHELL_CACHE });
+    // Opened once, before the page is read from it: the off switch may delete the saved
+    // files meanwhile, and opening the cache after that would make it anew. An empty one
+    // is this very call having done so.
+    const cache = await caches.open(SHELL_CACHE);
+    const saved = await cache.match(path);
+    if (!saved && !(await cache.keys()).length)
+      await caches.delete(SHELL_CACHE);
     if (!theirs || !saved) return;
     const same = buildOf(await saved.text()) === theirs;
-    const cache = await caches.open(SHELL_CACHE);
     if (same) await cache.delete(STALE + path);
     else {
       // The browser's own check on this load may have found nothing yet, or failed.

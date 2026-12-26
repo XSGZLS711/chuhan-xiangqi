@@ -672,6 +672,8 @@ export type LevelAttempt = {
   moves: [number, number][];
   hint: boolean;
   answer: boolean;
+  /** Its pass is in the level's record, which one try adds to once (`savePass`). */
+  counted: boolean;
   /** The try's own id, which its analysis is kept under. */
   game: string;
   /** `trainingSession` as it was: a try is not handed past a sign-out. */
@@ -711,6 +713,7 @@ export function readAttempt(
     moves: moves as [number, number][],
     hint: raw.hint === true,
     answer: raw.answer === true,
+    counted: raw.counted === true,
     game: raw.game,
     session,
   };

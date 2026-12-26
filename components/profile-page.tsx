@@ -9,6 +9,7 @@ import {
   LogOut,
   Palette,
   Check,
+  Pencil,
 } from 'lucide-react';
 import { useEffectSettings } from '@/lib/use-effect-settings';
 import { EFFECT_SWITCHES } from '@/lib/effect-settings';
@@ -166,12 +167,14 @@ export default function ProfilePage({
   detail,
   onDetail,
   onRules,
+  onRename,
 }: SettingsProps & {
   name: string;
   growth: Growth | undefined;
   practice: boolean;
   detail: ClubDetail | null;
   onDetail: (detail: ClubDetail | null) => void;
+  onRename: () => void;
 }) {
   const { locale, t } = useLocale();
   const { user } = account;
@@ -221,7 +224,18 @@ export default function ProfilePage({
               {initial(name, localeMeta(locale).intl, t('account.initial'))}
             </span>
             <span className="profile-who">
-              <strong className="profile-name">{name}</strong>
+              {user ? (
+                <strong className="profile-name">{name}</strong>
+              ) : (
+                <button
+                  className="profile-name profile-rename"
+                  aria-label={`${t('room.rename')}: ${name}`}
+                  onClick={onRename}
+                >
+                  <span>{name}</span>
+                  <Pencil size={14} aria-hidden="true" />
+                </button>
+              )}
               <small title={user?.email}>
                 {user ? user.email || t('profile.synced') : t('profile.guest')}
               </small>
@@ -240,7 +254,8 @@ export default function ProfilePage({
           <div className="profile-stats">
             {(
               [
-                [recent.games.length, 'profile.games'],
+                // The games the record is made of; 最近对局 below lists the others too.
+                [record.won + record.drawn + record.lost, 'profile.games'],
                 [record.won, 'result.won'],
                 [record.drawn, 'result.tally.drawn'],
                 [record.lost, 'result.lost'],

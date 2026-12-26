@@ -1,5 +1,6 @@
 import {
   ARCHIVE_LIMIT,
+  endedAgain,
   newestGames,
   parseArchive,
   syncArchives,
@@ -123,7 +124,8 @@ async function wholeList(): Promise<AccountGamesPage[]> {
 }
 
 /** Signed in, 最近对局 shows this browser's games with the account's. Local games the
- * account lacks go up in the background, one at a time; any that fail go next visit. */
+ * account lacks, or has with an earlier ending, go up in the background, one at a time; any
+ * that fail go next visit. */
 export async function syncAccountArchive(
   local: ArchivedGame[],
   now = Date.now(),
@@ -153,13 +155,17 @@ export async function verifiedAccountGames(): Promise<ArchivedGame[]> {
   const page = await fetchAccountGames({ since: copy.cursor }).catch(
     () => null,
   );
-  return page?.owner === copy.owner ? copy.games : [];
+  return page?.owner === copy.owner
+    ? nextAccountGames(copy, [page], Date.now()).games
+    : [];
 }
 
-/** Sends a finished game to the account, unless the copy here shows the account has it. */
+/** Sends a finished game to the account, unless the copy here shows the account has it, ended
+ * this way or later. */
 export async function uploadToAccount(game: ArchivedGame): Promise<void> {
   const copy = readAccountGames();
-  if (copy?.games.some((entry) => entry.id === game.id)) return;
+  const kept = copy?.games.find((entry) => entry.id === game.id);
+  if (kept && !endedAgain(game, kept)) return;
   await uploadGame(game);
   // Read again: the lobby may have rewritten the copy while this was on its way.
   const latest = readAccountGames();
@@ -183,14 +189,22 @@ export async function settleArchive(): Promise<void> {
     }
 }
 
-/** A game from 最近对局: this browser's copy, otherwise the account's. */
+/** A game from 最近对局: this browser's copy, otherwise the account's, also when the list
+ * shows a later ending from there. */
 export async function findArchivedGame(id: string): Promise<ArchivedGame> {
+  let own: ArchivedGame | null = null;
+  let failure: unknown;
   try {
-    return await getArchivedGame(id);
+    own = await getArchivedGame(id);
   } catch (error) {
-    // Ask with the current session even if an earlier account cached this id.
-    const game = parseArchive(await fetchAccountGame(id).catch(() => null));
-    if (game?.id === id) return game;
-    throw error;
+    failure = error;
   }
+  const kept = readAccountGames()?.games.find((game) => game.id === id);
+  const behind = own && kept && endedAgain(kept, own) && !endedAgain(own, kept);
+  if (own && !behind) return own;
+  // Ask with the current session even if an earlier account cached this id.
+  const game = parseArchive(await fetchAccountGame(id).catch(() => null));
+  if (game?.id === id) return game;
+  if (own) return own;
+  throw failure;
 }

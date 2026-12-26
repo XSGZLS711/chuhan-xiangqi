@@ -94,7 +94,11 @@ export type Performance = {
 
 /** The same archive id can be saved again after undo. Include the position, the
  * actual move and the answer, without retaining the game or the opponent's name. */
-export function drillKey(game: ArchivedGame, ply: number, answer: string) {
+export function drillKey(
+  game: Pick<ArchivedGame, 'id' | 'startFen' | 'moves'>,
+  ply: number,
+  answer: string,
+) {
   const identity = JSON.stringify([
     game.id,
     game.startFen,

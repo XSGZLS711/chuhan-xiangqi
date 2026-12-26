@@ -94,6 +94,7 @@ export function launchCapture({
   back,
   font,
   letter = label(piece),
+  attacker,
 }: {
   piece: Piece;
   from: DOMRect;
@@ -104,6 +105,10 @@ export function launchCapture({
   font?: string;
   /** The letter as the board writes it. */
   letter?: string;
+  /** The attacker's disc, by the element its CSS animation moves. The browser starts that a few
+   * frames after it is asked for, and the flight counts from there: otherwise the piece is
+   * in the air, over the attacker, before the attacker has landed. */
+  attacker?: Element | null;
 }): (() => void) | null {
   if (
     from.width <= 0 ||
@@ -128,7 +133,7 @@ export function launchCapture({
     publish(arriving.filter((flight) => flight.id !== id));
   };
   // Measure once the tray has made room for the chip.
-  const frame = requestAnimationFrame(() => {
+  let frame = requestAnimationFrame(() => {
     const tray = trayFor(piece);
     // A tab that was hidden at the blow does not replay it when it comes back.
     if (!tray || performance.now() - started > delay + 300) return finish();
@@ -227,7 +232,36 @@ export function launchCapture({
       ...lit(lights[0], plan.front),
       ...lit(lights[1], plan.back),
     ];
+    // The attacker stands on the square from the blow, so the piece comes out from under it:
+    // until the two are clear, the attacker's disc is cut out of the flight, followed frame
+    // by frame, as it settles, shakes with the board or turns over.
+    const [knock] = animations;
+    const disc = attacker?.querySelector('.leisure-roll, .leisure-face');
+    const under = () => {
+      const age = Number(knock.currentTime) - Number(timing.delay);
+      if (done || !layer || age >= plan.clear) {
+        layer?.style.removeProperty('clip-path');
+        return;
+      }
+      const box = age >= 0 && (disc ?? attacker)?.getBoundingClientRect();
+      if (box && box.width) {
+        const { left, top, width, height } = box;
+        const arc = `a${width / 2} ${height / 2} 0 1 0`;
+        layer.style.clipPath = `path(evenodd, "M0 0H9999V9999H0ZM${left} ${top + height / 2}${arc} ${width} 0${arc} ${-width} 0Z")`;
+      }
+      frame = requestAnimationFrame(under);
+    };
+    if (attacker && plan.clear) frame = requestAnimationFrame(under);
     animations[0].onfinish = finish;
+    const beat = attacker?.getAnimations?.()[0];
+    void beat?.ready.then(
+      () => {
+        if (done || beat.startTime === null) return;
+        const start = Number(beat.startTime) + delay - Number(timing.delay);
+        for (const animation of animations) animation.startTime = start;
+      },
+      () => {},
+    );
     safety = setTimeout(finish, Number(timing.delay) + plan.duration + 1000);
   });
   return finish;

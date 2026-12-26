@@ -92,6 +92,7 @@ export const zhMessages = {
   'err.game-over': '对局已结束。',
   'err.game-finished': '本局已结束，可以悔棋或再来一局。',
   'err.offer-pending': '请先处理当前邀请。',
+  'err.already-asked': '这个局面已经问过对方了，走过棋再提。',
   'err.undo-not-allowed': '这个房间不许悔棋。',
   'err.not-your-turn': '还没轮到你落子。',
   'err.illegal-move': '这一步不符合走棋规则，或会使己方被将军。',
@@ -108,6 +109,7 @@ export const zhMessages = {
   'err.action-failed': '操作未成功。',
   'err.network-unstable': '网络不稳定，请稍后重试。',
   'err.unavailable': '棋室暂时连接不上，请稍后重试。',
+  'err.page-broken': '页面出了点问题，请重试。',
   'err.origin-mismatch': '请求来源不匹配。',
   'err.cross-site': '请在棋室页面操作。',
   'err.sign-in-required': '请先登录。',
@@ -182,10 +184,6 @@ export const zhMessages = {
   'leisure.waiting': '等待好友准备',
   'leisure.joined': '已入座',
   'leisure.theirTurn': '轮到对方',
-  'leisure.askUndo': '请求悔棋？',
-  'leisure.undoBody':
-    '好友同意后，棋局退回你上一手之前。揭开的暗子会原样扣回。',
-  'leisure.request': '发送请求',
   'leisure.askDraw': '向好友提和？',
   'leisure.drawBody': '对方同意后，本局记为和棋。',
   'leisure.friendResign': '本局将判对方获胜。',
@@ -290,7 +288,7 @@ export const zhMessages = {
   'growth.done': '已纠正 {n}',
   'growth.move': '第 {n} 步',
   'growth.drillNote':
-    '最近 20 局标准对局中已复盘的个人失误。练习时不用提示或答案，走出首选才算纠正。',
+    '最近 20 局标准对局中已复盘的个人失误。练习时不用提示或答案，走出首选或同样好的着法才算纠正。',
   'growth.noMistakes': '暂无待练错着。完成实战复盘后，失误会自动收进这里。',
   'growth.noDone': '还没有独立解出的错题。',
   'growth.corrected': '已记入错题本 · 已纠正',
@@ -400,6 +398,11 @@ export const zhMessages = {
   'room.ready': '准备',
   'room.ready.done': '已准备',
   'room.ready.seal': '已准备',
+  'room.watch.full':
+    '座位已满，你正在观战。受邀入座后换了浏览器的话，先关掉原来那一页，稍等一会儿就能在这里坐下。',
+  'room.watch.free': '「{name}」不在线。这是你的座位的话，可以坐回来。',
+  'room.watch.sit': '坐下',
+  'room.watch.lost': '你离开了一会儿，座位已经由别人坐下，现在是观战。',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': '推演 {n} 步',
@@ -729,6 +732,7 @@ export const zhMessages = {
   'report.note': '分数为引擎估计，不同设备和搜索时间会略有差异。',
   'practice.pick': '选一道题，回到当时的局面重新走。',
   'practice.solved': '正确！{move} 正是引擎首选。',
+  'practice.solved.good': '正确！{move} 同样好，引擎首选是 {best}。',
   'practice.revealed': '答案：{move}',
   'practice.wrong': '这步不是引擎首选，再想想。',
   'practice.turn': '轮到{side}走：找出比实战更好的一步。',

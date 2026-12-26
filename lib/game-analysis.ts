@@ -72,8 +72,9 @@ export type MoveAnalysis = MoveIdentity & {
   played?: PositionEvaluation;
   playedWinProbability?: number;
   recommendedMove: string | null;
-  /** Other first moves from the position before that lose no more than an unmarked move
-   * would (`thresholds.unmarked`), best first: as good as the recommendation to the engine. */
+  /** Other first moves from the position before that would go unmarked themselves: they lose
+   * no more than `thresholds.unmarked` and neither miss a mate nor allow one. Best first, as
+   * good as the recommendation to the engine. A marked move is never among them. */
   alsoGood: string[];
   beforeWinProbability: number;
   afterWinProbability: number;
@@ -234,24 +235,32 @@ export function analyseMove(
   const losesMate = (score: AnalysisScore) =>
     score.kind === 'mate' && score.winner !== input.side;
   const compared = played?.score ?? after.score;
-  const missedMate = winsMate(before.score) && !winsMate(compared);
-  const allowedMate = !losesMate(before.score) && losesMate(compared);
-  const alsoGood = (before.alternatives ?? [])
-    .filter(
-      (line) =>
-        line.pv[0] !== before.pv[0] &&
-        beforeWinProbability -
-          scoreToWinProbability(line.score, input.side, config.cpScale) -
-          config.thresholds.unmarked <=
-          Number.EPSILON * 8,
-    )
-    .map((line) => line.pv[0]);
+  const missesMate = (score: AnalysisScore) =>
+    winsMate(before.score) && !winsMate(score);
+  const allowsMate = (score: AnalysisScore) =>
+    !losesMate(before.score) && losesMate(score);
+  const missedMate = missesMate(compared);
+  const allowedMate = allowsMate(compared);
   // A winning mate thrown into a losing mate is both; show 送杀 first.
   const rating = allowedMate
     ? 'allowed-mate'
     : missedMate
       ? 'missed-mate'
       : rateWinProbabilityLoss(winProbabilityLoss, config.thresholds);
+  const alsoGood = (before.alternatives ?? [])
+    .filter(
+      (line) =>
+        line.pv[0] !== before.pv[0] &&
+        // Its own search can score the move played lower than its line here did.
+        !(rating && line.pv[0] === input.move) &&
+        !missesMate(line.score) &&
+        !allowsMate(line.score) &&
+        beforeWinProbability -
+          scoreToWinProbability(line.score, input.side, config.cpScale) -
+          config.thresholds.unmarked <=
+          Number.EPSILON * 8,
+    )
+    .map((line) => line.pv[0]);
   return {
     ply: input.ply,
     side: input.side,

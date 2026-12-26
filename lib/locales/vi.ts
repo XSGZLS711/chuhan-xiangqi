@@ -90,6 +90,8 @@ export const vi: Messages = {
   'err.game-finished':
     'Ván này đã kết thúc. Bạn có thể đi lại hoặc chơi ván mới.',
   'err.offer-pending': 'Hãy trả lời lời mời hiện tại trước.',
+  'err.already-asked':
+    'Bạn đã hỏi ở thế cờ này rồi. Hãy hỏi lại sau nước đi tới.',
   'err.undo-not-allowed': 'Phòng này không cho đi lại.',
   'err.not-your-turn': 'Chưa đến lượt bạn.',
   'err.illegal-move':
@@ -110,6 +112,7 @@ export const vi: Messages = {
   'err.network-unstable': 'Mạng không ổn định. Hãy thử lại sau giây lát.',
   'err.unavailable':
     'Tạm thời không kết nối được phòng cờ. Hãy thử lại sau giây lát.',
+  'err.page-broken': 'Trang này gặp trục trặc. Hãy thử lại.',
   'err.origin-mismatch': 'Nguồn gửi yêu cầu không khớp.',
   'err.cross-site': 'Hãy thao tác trên trang phòng cờ.',
   'err.sign-in-required': 'Hãy đăng nhập trước.',
@@ -190,10 +193,6 @@ export const vi: Messages = {
   'leisure.waiting': 'Chờ bạn sẵn sàng',
   'leisure.joined': 'Đã vào bàn',
   'leisure.theirTurn': 'Lượt đối thủ',
-  'leisure.askUndo': 'Xin đi lại?',
-  'leisure.undoBody':
-    'Nếu bạn chơi đồng ý, nước vừa đi của bạn và nước đáp lại sẽ được rút lại. Các quân đã mở sẽ úp lại đúng chỗ cũ.',
-  'leisure.request': 'Gửi yêu cầu',
   'leisure.askDraw': 'Đề nghị hòa?',
   'leisure.drawBody': 'Ván cờ sẽ hòa nếu bạn chơi đồng ý.',
   'leisure.friendResign': 'Bạn chơi sẽ thắng ván này.',
@@ -302,7 +301,7 @@ export const vi: Messages = {
   'growth.done': 'Đã sửa · {n}',
   'growth.move': 'Nước {n}',
   'growth.drillNote':
-    'Lỗi của bạn trong các ván đã phân tích xong thuộc 20 ván tiêu chuẩn gần nhất. Tự tìm nước tốt nhất mà không xem gợi ý hay đáp án để đánh dấu đã sửa.',
+    'Lỗi của bạn trong các ván đã phân tích xong thuộc 20 ván tiêu chuẩn gần nhất. Tự tìm nước tốt nhất, hoặc nước tốt tương đương, mà không xem gợi ý hay đáp án để đánh dấu đã sửa.',
   'growth.noMistakes':
     'Chưa có nước cần luyện. Phân tích xong một ván để ghi lại các lỗi.',
   'growth.noDone': 'Chưa tự giải được nước sai nào.',
@@ -416,6 +415,13 @@ export const vi: Messages = {
   'room.ready': 'Sẵn sàng',
   'room.ready.done': 'Đã sẵn sàng',
   'room.ready.seal': 'Sẵn sàng',
+  'room.watch.full':
+    'Đã đủ người nên bạn đang xem. Nếu bạn được mời và vừa đổi trình duyệt, hãy đóng trang cũ, chờ một lát rồi ngồi vào đây.',
+  'room.watch.free':
+    '{name} đã rời đi. Nếu đây là ghế của bạn, bạn có thể ngồi lại.',
+  'room.watch.sit': 'Ngồi vào',
+  'room.watch.lost':
+    'Bạn đã rời đi một lúc và người khác đã ngồi vào ghế. Bây giờ bạn đang xem.',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Đang thử · {n} nước',
@@ -754,6 +760,8 @@ export const vi: Messages = {
     'Điểm là ước tính của máy, có thể chênh lệch đôi chút tùy thiết bị và thời gian tính.',
   'practice.pick': 'Chọn một bài để trở lại thế cờ đó và đi lại.',
   'practice.solved': 'Đúng! {move} chính là lựa chọn hàng đầu của máy.',
+  'practice.solved.good':
+    'Đúng! {move} cũng tốt như vậy. Lựa chọn hàng đầu của máy là {best}.',
   'practice.revealed': 'Đáp án: {move}',
   'practice.wrong': 'Đây không phải lựa chọn hàng đầu của máy. Nghĩ thêm nhé.',
   'practice.turn': 'Lượt {side}: tìm nước tốt hơn nước đã đi.',

@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sidePieceName } from '@/lib/i18n';
 import type { LeisureFrame } from '@/lib/leisure-record';
 import { useLocale } from '@/lib/use-locale';
-import LeisureBoard from './leisure-board';
+import LeisureBoard, { useLeisureMotion } from './leisure-board';
 
 // Stable coordinates from the first seat, even in a rotated view.
 function square(i: number, flip: boolean) {
@@ -25,17 +25,27 @@ export default function LeisureRecord({
   ply,
   wide,
   reverse,
+  effects,
   close,
 }: {
   frames: LeisureFrame[];
   ply: number;
   wide: boolean;
   reverse: boolean;
+  /** Whether pieces travel (吃子/将军动画). */
+  effects: boolean;
   close: () => void;
 }) {
   const { t, locale } = useLocale();
   const end = frames.length - 1;
   const [index, setIndex] = useState(end);
+  const [motion, play] = useLeisureMotion(effects);
+  // One step on is played as it was; a step back or a jump lays the board out.
+  function show(next: number) {
+    setIndex(next);
+    if (next === index + 1) play(frames[index].position, frames[next].last);
+    else if (next !== index) play();
+  }
   const current = useRef<HTMLButtonElement>(null);
   const { position, last } = frames[index];
   const flip = position.mode === 'flip';
@@ -71,7 +81,7 @@ export default function LeisureRecord({
           <LeisureBoard
             position={position}
             last={last}
-            motion={null}
+            motion={motion}
             wide={wide}
             reverse={reverse}
             locked
@@ -90,7 +100,7 @@ export default function LeisureRecord({
                 key={i}
                 ref={i === index ? current : null}
                 aria-current={i === index ? 'step' : undefined}
-                onClick={() => setIndex(i)}
+                onClick={() => show(i)}
               >
                 {last && piece ? (
                   <>
@@ -114,28 +124,28 @@ export default function LeisureRecord({
         <div className="leisure-scrub">
           <button
             disabled={!index}
-            onClick={() => setIndex(0)}
+            onClick={() => show(0)}
             aria-label={t('record.nav.start')}
           >
             <ChevronFirst />
           </button>
           <button
             disabled={!index}
-            onClick={() => setIndex(index - 1)}
+            onClick={() => show(index - 1)}
             aria-label={t('record.nav.prev')}
           >
             <ChevronLeft />
           </button>
           <button
             disabled={index === end}
-            onClick={() => setIndex(index + 1)}
+            onClick={() => show(index + 1)}
             aria-label={t('record.nav.next')}
           >
             <ChevronRight />
           </button>
           <button
             disabled={index === end}
-            onClick={() => setIndex(end)}
+            onClick={() => show(end)}
             aria-label={t('record.nav.latest')}
           >
             <ChevronLast />
