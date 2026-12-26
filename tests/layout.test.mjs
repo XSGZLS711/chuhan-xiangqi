@@ -568,6 +568,13 @@ async function finish(page) {
       new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );
+    // A window that has just opened stands at opacity 0, with nothing running yet.
+    const late = performance.now() + 2000;
+    while (
+      document.querySelector('[data-starting-style]') &&
+      performance.now() < late
+    )
+      await frame();
     for (let round = 0; round < 5; round++) {
       const ending = document
         .getAnimations()
