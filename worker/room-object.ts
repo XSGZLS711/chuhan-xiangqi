@@ -11,6 +11,7 @@ import {
   type Player,
   type PublicRoom,
   type Room,
+  type SeatView,
   type TimeControl,
   type UndoRule,
 } from '../lib/game';
@@ -36,6 +37,9 @@ export const PLAYER_HEADER = 'X-Chuhan-Player';
 // A socket that sent nothing for this long no longer counts as present; pages ping every 15 s.
 const SOCKET_ONLINE_MS = 40000;
 const MAX_SOCKETS = 64;
+// A guest gone this long before the first game leaves the seat. A locked phone, a reload or a
+// site just updated closes the socket for a moment too.
+const AWAY_MS = 15000;
 // Request ids remembered, so an action sent again after a reconnect is answered, not repeated.
 const DONE_KEPT = 32;
 // More messages than this in 10 s closes the socket.
@@ -50,6 +54,10 @@ export type Outcome = {
 };
 type Seat = { player: string; seen: number };
 type Result = { status: number; code?: ErrorCode };
+
+/** Words and names leave the game as it is, so they go through whatever version the page has,
+ * and cost nobody a move sent at the same moment. */
+const aside = (action: unknown) => action === 'chat' || action === 'name';
 
 const failed = (code: ErrorCode, status: number): Outcome => ({
   status,
@@ -83,6 +91,10 @@ export class GameRoom extends DurableObject {
   private room: Room | null = null;
   private leisure: LeisureMatch | null = null;
   private version = 0;
+  /** The version the game last changed in. Between it and `version` there was only talk, so an
+   * action on any of those is on the game as it stands. Not stored: after waking it is the
+   * current version, which at worst refuses a move as it always did. */
+  private changedAt = 0;
   private done: string[] = [];
   /** The room as stored, until the next change; sockets get it with their own `you`. */
   private packed: Wire<Room> | null = null;
@@ -122,7 +134,7 @@ export class GameRoom extends DurableObject {
       this.packed = saved.room;
     } else this.packed = saved;
     this.room = unpack(this.packed);
-    this.version = row.version;
+    this.version = this.changedAt = row.version;
     this.done = JSON.parse(row.done) as string[];
   }
 
@@ -336,11 +348,30 @@ export class GameRoom extends DurableObject {
       await this.commit(now);
       return { status: 200 };
     }
-    if (action.version !== this.version)
+    const talk = aside(action.action),
+      seen = action.version;
+    if (
+      !talk &&
+      !(
+        typeof seen === 'number' &&
+        seen >= this.changedAt &&
+        seen <= this.version
+      )
+    )
       return { status: 409, code: 'room-changed' };
     if (action.action === 'join' && playerSide(room, player))
       return { status: 200 };
     const next = structuredClone(room);
+    // The seat a newcomer asked for by name, its player gone.
+    const { seat } = action;
+    if (
+      action.action === 'join' &&
+      (seat === 'red' || seat === 'black') &&
+      this.free(seat, now)
+    ) {
+      next.players[seat] = null;
+      next.ready![seat] = false;
+    }
     try {
       if (this.leisure)
         this.leisure = applyLeisure(next, this.leisure, player, action, now);
@@ -362,15 +393,26 @@ export class GameRoom extends DurableObject {
     const seated = !playerSide(room, player) && !!playerSide(next, player);
     this.room = next;
     if (request) this.done = [...this.done, request].slice(-DONE_KEPT);
-    await this.commit(now);
+    await this.commit(now, talk);
     if (seated) this.index(player, now);
     return { status: 200 };
   }
 
   /** Stores the next version and sends it to every socket. The answers wait until it is
    * written, so nothing a page has seen can be lost. */
-  private async commit(now: number) {
+  private async commit(now: number, talk = false) {
     this.version++;
+    if (!talk) this.changedAt = this.version;
+    this.save();
+    for (const ws of this.ctx.getWebSockets())
+      send(ws, { t: 'room', room: this.wire(seatOf(ws)?.player ?? '', now) });
+    this.shown = this.presenceKey(now);
+    // Each one leaves the set as it wakes, which a set allows mid-loop.
+    for (const wake of this.waiters) wake();
+    await this.schedule(now);
+  }
+
+  private save() {
     this.packed = pack(this.room!);
     const cursor = this.ctx.storage.sql.exec(
       'UPDATE room SET state = ?, version = ?, done = ? WHERE id = 1',
@@ -380,12 +422,6 @@ export class GameRoom extends DurableObject {
     );
     cursor.toArray();
     usage.durableRowsWritten += cursor.rowsWritten;
-    for (const ws of this.ctx.getWebSockets())
-      send(ws, { t: 'room', room: this.wire(seatOf(ws)?.player ?? '', now) });
-    this.shown = this.presenceKey(now);
-    // Each one leaves the set as it wakes, which a set allows mid-loop.
-    for (const wake of this.waiters) wake();
-    await this.schedule(now);
   }
 
   /** Keeps an alarm at or before the next possible timeout, writing it only when it must move. */
@@ -416,9 +452,9 @@ export class GameRoom extends DurableObject {
   }
 
   private poll(player: string, now: number) {
-    const fresh = !(now - (this.polled.get(player) ?? -Infinity) < ONLINE_MS);
     this.polled.set(player, now);
-    if (fresh) this.tellPresence(now);
+    // Where nobody has a socket, only this notices that someone has gone.
+    this.tellPresence(now);
   }
 
   private online(id: string, now: number) {
@@ -432,16 +468,56 @@ export class GameRoom extends DurableObject {
       );
   }
 
+  /** Whether someone else may sit in `side`'s seat: a friend who followed the invitation in
+   * one browser and left it, say WeChat's for the phone's own, comes back as a stranger and
+   * could only watch. Until the first game begins, then, a guest who has been gone for
+   * `AWAY_MS` leaves the seat open. Never the seat of whoever made the room, who goes off to
+   * send the link. */
+  private free(side: Side, now: number) {
+    const guest = this.guest(side);
+    return (
+      !!guest?.awaySince &&
+      now - guest.awaySince >= AWAY_MS &&
+      !this.online(guest.id, now)
+    );
+  }
+  /** Who came by the invitation and sits at `side`, until the first game begins. */
+  private guest(side: Side) {
+    const { players, ready, result, round } = this.room!,
+      before = !!ready && round === 1 && !result && !this.leisure?.game.result;
+    return before && players[side]?.guest ? players[side] : null;
+  }
+  /** Keeps when a guest went. It is stored, because the room sleeps between messages. */
+  private noteAway(now: number) {
+    for (const side of ['red', 'black'] as const) {
+      const guest = this.guest(side);
+      if (!guest || this.online(guest.id, now) !== !!guest.awaySince) continue;
+      if (guest.awaySince) delete guest.awaySince;
+      else {
+        guest.awaySince = now;
+        setTimeout(() => this.tellPresence(Date.now()), AWAY_MS);
+      }
+      this.save();
+    }
+  }
+
   private players(now: number): PublicRoom['players'] {
-    const { red, black } = this.room!.players;
-    const seat = (player: Player | null) =>
-      player && { name: player.name, online: this.online(player.id, now) };
-    return { red: seat(red), black: seat(black) };
+    const seat = (side: Side): SeatView | null => {
+      const player = this.room!.players[side];
+      return (
+        player && {
+          name: player.name,
+          online: this.online(player.id, now),
+          ...(this.free(side, now) ? { free: true } : {}),
+        }
+      );
+    };
+    return { red: seat('red'), black: seat('black') };
   }
 
   private presenceKey(now: number) {
     const { red, black } = this.players(now);
-    return `${red?.online ?? ''}:${black?.online ?? ''}`;
+    return JSON.stringify([red?.online, red?.free, black?.online, black?.free]);
   }
 
   private presence(now: number) {
@@ -456,6 +532,7 @@ export class GameRoom extends DurableObject {
   /** Tells every socket who is present, when that changed since it was last told. */
   private tellPresence(now: number) {
     if (!this.room) return;
+    this.noteAway(now);
     const key = this.presenceKey(now);
     if (key === this.shown) return;
     this.shown = key;

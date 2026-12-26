@@ -492,7 +492,12 @@ export function updateFeedback<T extends FeedbackRoom>(
 ): { sounds: SoundKind[]; effect: BoardEffect | null; reset: boolean } {
   const empty = { sounds: [] as SoundKind[], effect: null, reset: false };
   if (!previous || step.kind === 'new') return { ...empty, reset: true };
-  if (next.version <= previous.version) return empty;
+  // The player's own move is shown half a version ahead (`foresee`), and may come off again.
+  if (
+    next.version === previous.version ||
+    next.version < Math.floor(previous.version)
+  )
+    return empty;
   if (step.kind === 'back' || step.reopened)
     return { sounds: ['undo'], effect: null, reset: true };
   const sounds: SoundKind[] = [];
