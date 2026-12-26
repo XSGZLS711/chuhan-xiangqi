@@ -129,9 +129,9 @@ main > [data-behind='leaving'] {
   }
 }
 /* The review replaces the table (turnPage in components/result-screen.tsx): the result's
-   board becomes the review's, and the rest cross-fades. */
-:root[data-result-turn] .result-board-frame .chess-board,
-:root[data-result-turn] .review-board .chess-board {
+   board, frame and all, becomes the review's, and the rest cross-fades. */
+:root[data-result-turn] .result-board-frame .board-frame,
+:root[data-result-turn] .review-board .board-frame {
   view-transition-name: result-board;
 }
 :root[data-result-turn]::view-transition-group(result-board) {

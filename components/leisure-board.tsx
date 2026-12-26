@@ -25,7 +25,7 @@ import {
 import BoardFx from './board-fx';
 import type { Piece, Side } from '@/lib/xiangqi';
 import { BoardLines, bolt, jolt } from './chess-board';
-import BoardEffect from './board-effect';
+import BoardEffect, { CheckEdges } from './board-effect';
 import {
   gameStep,
   STAMP_TIMING,
@@ -125,6 +125,29 @@ export function leisureMotion(
     duration,
     pan: flip ? 0 : ((to % 9) - 4) * 0.1125,
   };
+}
+
+/** The move a board on its own is playing (推演, 着法回看), as the table plays a live one:
+ * `play` shows `next` from `previous`, and with no arguments drops what is moving. */
+export function useLeisureMotion(effects: boolean) {
+  const [motion, setMotion] = useState<ReturnType<typeof leisureMotion> | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!motion) return;
+    const end = setTimeout(() => setMotion(null), motion.duration);
+    return () => clearTimeout(end);
+  }, [motion]);
+  const play = (previous?: LeisurePosition, last?: LeisureGame['last']) =>
+    setMotion(
+      previous &&
+        last &&
+        effects &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? leisureMotion(previous, last, null)
+        : null,
+    );
+  return [motion, play] as const;
 }
 
 // The side of the turning disc is a continuous ring of narrow wooden facets.
@@ -302,6 +325,11 @@ export default function LeisureBoard({
   // The same test as the ring on the general: nothing shows before the piece has landed
   // and turned over.
   const threat = pressure && !motion ? leisureThreat(position) : null;
+  // As on the main board, only a move just played strikes: not a take-back into check, nor
+  // the table drawn again after 推演 or 着法回看.
+  const [played, setPlayed] = useState<string | null>(null);
+  if (motion && played !== boardKey) setPlayed(boardKey);
+  const struck = played === boardKey;
   const flip = mode === 'flip';
   const step = flip ? 118 : 97;
   const [width, height, x, y] = !flip
@@ -337,7 +365,10 @@ export default function LeisureBoard({
     >
       {flip ? <BanqiLines wide={wide} /> : <BoardLines />}
       {source && end && motion?.travel ? (
+        // Keyed by the board, as what a move leaves on its square is: stepping on quickly
+        // in 着法回看, the next move starts before this one is over.
         <svg
+          key={`trail:${boardKey}`}
           aria-hidden="true"
           viewBox={`0 0 ${width} ${height}`}
           className={`move-trail trail-${motion.style}`}
@@ -451,6 +482,7 @@ export default function LeisureBoard({
               last?.captured &&
               (flying || !(taken && last.tookHidden)) && (
                 <span
+                  key={`taken:${boardKey}`}
                   className="leisure-stone leisure-taken"
                   data-flown={flying || undefined}
                   aria-hidden="true"
@@ -488,7 +520,11 @@ export default function LeisureBoard({
             )}
             {flight &&
               (last?.captured ? (
-                <span className="leisure-burst" aria-hidden="true">
+                <span
+                  key={`burst:${boardKey}`}
+                  className="leisure-burst"
+                  aria-hidden="true"
+                >
                   <i className="capture-impact" />
                   {Array.from({ length: 8 }, (_, n) => (
                     <i
@@ -499,7 +535,11 @@ export default function LeisureBoard({
                   ))}
                 </span>
               ) : (
-                <i className="land-ripple" aria-hidden="true" />
+                <i
+                  key={`ripple:${boardKey}`}
+                  className="land-ripple"
+                  aria-hidden="true"
+                />
               ))}
           </button>
         );
@@ -555,63 +595,64 @@ export default function LeisureBoard({
       {threat && (
         // Check, as on the main board: lightning cracks from each attacker to the general
         // and leaves a marching thread while the check stands, and the edges beat red.
-        <>
-          <svg
-            key={`check:${threat.king}:${threat.from.join()}`}
-            className="check-lines"
-            viewBox={`0 0 ${width} ${height}`}
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <filter id={glow} x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="6" />
-              </filter>
-            </defs>
-            {threat.from.map((from) => {
-              const a = project(from),
-                b = project(threat.king),
-                x1 = x + a.col * step,
-                y1 = y + a.row * step,
-                x2 = x + b.col * step,
-                y2 = y + b.row * step,
-                d = bolt(x1, y1, x2, y2);
-              return (
-                <g key={from}>
-                  <line
-                    className="check-thread"
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    pathLength={1}
-                  />
-                  <path
-                    className="check-bolt umbra"
-                    d={d}
-                    pathLength={1}
-                    filter={`url(#${glow})`}
-                  />
-                  <path
-                    className="check-bolt halo"
-                    d={d}
-                    pathLength={1}
-                    filter={`url(#${glow})`}
-                  />
-                  <path className="check-bolt core" d={d} pathLength={1} />
-                </g>
-              );
-            })}
-          </svg>
-          <i className="check-heartbeat" aria-hidden="true" />
-          <i
-            key={`vignette:${threat.king}:${threat.from.join()}`}
-            className="check-vignette"
-            aria-hidden="true"
-          />
-        </>
+        <svg
+          key={`check:${threat.king}:${threat.from.join()}`}
+          className="check-lines"
+          data-still={!struck || undefined}
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <filter id={glow} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="6" />
+            </filter>
+          </defs>
+          {threat.from.map((from) => {
+            const a = project(from),
+              b = project(threat.king),
+              x1 = x + a.col * step,
+              y1 = y + a.row * step,
+              x2 = x + b.col * step,
+              y2 = y + b.row * step,
+              d = bolt(x1, y1, x2, y2);
+            return (
+              <g key={from}>
+                <line
+                  className="check-thread"
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  pathLength={1}
+                />
+                {struck && (
+                  <>
+                    <path
+                      className="check-bolt umbra"
+                      d={d}
+                      pathLength={1}
+                      filter={`url(#${glow})`}
+                    />
+                    <path
+                      className="check-bolt halo"
+                      d={d}
+                      pathLength={1}
+                      filter={`url(#${glow})`}
+                    />
+                    <path className="check-bolt core" d={d} pathLength={1} />
+                  </>
+                )}
+              </g>
+            );
+          })}
+        </svg>
       )}
-      {effect && <BoardEffect effect={effect} landMs={effectLand} />}
+      <CheckEdges
+        id={threat ? `${threat.king}:${threat.from.join()}` : null}
+        struck={struck}
+      />
+      <BoardEffect effect={effect ?? null} landMs={effectLand} />
     </fieldset>
   );
 }

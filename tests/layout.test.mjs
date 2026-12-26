@@ -2806,13 +2806,16 @@ async function session(task, base, rooms, states) {
                 duration -
                 (flight.startTime + flight.effect.getTiming().delay);
               const layer = (element) => +getComputedStyle(element).zIndex;
+              // One taken back at once still stands in the ink of its own capture.
+              const ink = document.querySelector('.ai-room .board-ink');
+              const inked = layer(ink) >= layer(taken);
               let above = false;
               while (taken.isConnected && hop.playState === 'running') {
                 above ||= layer(taken) >= layer(pieces);
                 await drawn();
               }
               above ||= layer(taken) >= layer(pieces);
-              return { early, above };
+              return { early, above, inked };
             });
           }
           if (!seen) throw new Error('吃子四次，都没量到落子和飞走的时间');
@@ -2821,6 +2824,51 @@ async function session(task, base, rooms, states) {
               `被吃的棋子比落子早 ${Math.round(seen.early)} 毫秒飞走`,
             );
           if (seen.above) throw new Error('被吃的棋子跳到了吃它的棋子上面');
+          if (seen.inked) throw new Error('被吃的棋子被墨迹盖成了黑的');
+        });
+      // Done once: lightning strikes only with the move that gives the check, not on a board
+      // that opens or goes back to one, and what a move cuts short fades out (2026-12-25).
+      if (locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('将军特效', async () => {
+          const board = async (fen) => {
+            const query = new URLSearchParams({
+              share: 'free',
+              fen,
+              name: 'x',
+              play: 'red.starter',
+            });
+            await page.goto('/ai/?' + query);
+            await page.locator('.ai-room .chess-board').waitFor();
+          };
+          const points = page.locator('.ai-room .chess-board .intersection');
+          const bolts = page.locator('.ai-room .check-bolt');
+          await board('3k5/9/9/9/4r4/9/9/9/9/4K4 w');
+          await page
+            .locator('.ai-room .check-thread')
+            .waitFor({ state: 'attached' });
+          if (await bolts.count()) throw new Error('一打开被将军的棋就劈闪电');
+          await page.evaluate(() => {
+            window.__faded = false;
+            new MutationObserver(() => {
+              if (document.querySelector('.check-edges[data-cut]'))
+                window.__faded = true;
+            }).observe(document.querySelector('.ai-room .chess-board'), {
+              childList: true,
+              subtree: true,
+              attributes: true,
+            });
+          });
+          await points.nth(85).dispatchEvent('click');
+          await points.nth(86).dispatchEvent('click');
+          await page.locator('.ai-room .check-edges').waitFor({
+            state: 'detached',
+          });
+          if (!(await page.evaluate(() => window.__faded)))
+            throw new Error('应将后棋盘四周的红光没有淡出');
+          await board('n2k5/9/9/9/9/R8/9/9/9/4K4 w');
+          await points.nth(45).dispatchEvent('click');
+          await points.nth(0).dispatchEvent('click');
+          await bolts.first().waitFor({ state: 'attached' });
         });
       // A phone puts the page away while the app is out of sight and loads it again on the
       // way back: the level goes on from where it was, its end still showing, and a pass is
