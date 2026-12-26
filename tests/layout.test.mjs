@@ -1634,6 +1634,12 @@ async function session(task, base, rooms, states) {
       await page.locator('.recent-games li').first().waitFor();
       if (unavailable)
         await page.locator('.recent-games [role="alert"]').waitFor();
+      // Games only watched are in the list, and in none of the four numbers.
+      const [played, ...results] = (
+        await page.locator('.profile-stats strong').allTextContents()
+      ).map(Number);
+      if (played !== results.reduce((sum, n) => sum + n, 0))
+        throw new Error('「我的」的对局数和胜、和、负对不上');
       await check('我的', null, true, true);
       await checkPhone(
         '我的',
@@ -2926,6 +2932,36 @@ async function session(task, base, rooms, states) {
             throw new Error('重新加载后同一次过关又记了一次');
           if ((await goOn()) !== next)
             throw new Error('重新加载后「继续」被指回已经过的这一关');
+          // Taken back and solved again, also with the page loaded again in between, it is
+          // the same pass. A new try is another.
+          const solve = async () => {
+            await points.nth(52).dispatchEvent('click');
+            await points.nth(50).dispatchEvent('click');
+            await page.locator('.puzzle-result').waitFor();
+          };
+          const takeBack = async () => {
+            await page.keyboard.press('Escape');
+            await page.locator('.puzzle-result').waitFor({ state: 'detached' });
+            await tap(
+              page.locator('button:visible', { hasText: '悔棋' }).first(),
+            );
+            await page.waitForFunction(
+              () => !document.querySelector('.ai-room .chess-board .last-to'),
+            );
+          };
+          await takeBack();
+          await solve();
+          await takeBack();
+          await page.reload();
+          await open();
+          await solve();
+          if ((await passes()) !== before + 1)
+            throw new Error('悔棋再走，同一次过关又记了一次');
+          await page.goto('/ai/?endgame=' + level);
+          await open();
+          await solve();
+          if ((await passes()) !== before + 2)
+            throw new Error('重新来过再过关，应再记一次');
           // Failed and passed, it is no game for 最近对局.
           const saved = await page.evaluate(
             () =>

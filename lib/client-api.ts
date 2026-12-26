@@ -101,7 +101,7 @@ export async function fetchAccountGame(id: string): Promise<unknown> {
   if (!response.ok) throw new Error('账号对局读取失败');
   return ((await response.json()) as { game: unknown }).game;
 }
-/** Sending the same game twice is harmless; the server keeps the first. */
+/** Sending the same game twice is harmless; the server keeps the ending that came last. */
 export async function uploadGame(game: ArchivedGame): Promise<void> {
   const response = await fetch('/api/games', {
     method: 'POST',

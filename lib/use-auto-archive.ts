@@ -6,7 +6,7 @@ import { seated } from './game';
 import type { Side } from './xiangqi';
 
 export function useAutoArchive(
-  room: ArchiveSource | null,
+  room: (ArchiveSource & { serverNow?: number }) | null,
   id: string | null,
   mode: ArchiveMode,
   viewerSide: Side | null,
@@ -28,7 +28,9 @@ export function useAutoArchive(
       id,
       mode,
       viewerSide,
-      date: new Date().toISOString(),
+      // A friend room by the server's clock: which ending came last is told by the date
+      // (`endedAgain`), also between two devices of one player.
+      date: new Date(room.serverNow ?? Date.now()).toISOString(),
       preset,
     });
     void gameArchive()

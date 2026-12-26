@@ -254,14 +254,32 @@ export function newestGames(games: ArchivedGame[]): ArchivedGame[] {
     if (!unique.has(game.id)) unique.set(game.id, game);
   return [...unique.values()].slice(0, ARCHIVE_LIMIT);
 }
+const sameEnding = (a: ArchivedGame, b: ArchivedGame) =>
+  a.result.winner === b.result.winner &&
+  a.result.reason === b.result.reason &&
+  a.moves.join() === b.moves.join();
+/** 再蒸一下 plays a finished game on to another ending, under the same id. Whether `game` holds
+ * a later one than `kept`. When both have one date it does: a browser once kept the first
+ * ending's date with the last one's moves, while the account stayed at the first ending. */
+export const endedAgain = (game: ArchivedGame, kept: ArchivedGame) =>
+  Date.parse(game.date) >= Date.parse(kept.date) && !sameEnding(game, kept);
+/** Keeps the game as it ended last. The same ending saved again (its page opened once more)
+ * keeps its date. A friend game is dated by the server, so an earlier ending, from a tab that
+ * lost its line, is passed over. An AI game has one page and this device's clock: what comes is
+ * always its last ending, also when the clock was set back in between. */
 export function mergeGame(
   games: ArchivedGame[],
   game: ArchivedGame,
 ): ArchivedGame[] {
   const existing = games.find((entry) => entry.id === game.id);
+  const others = games.filter((entry) => entry.id !== game.id);
+  if (!existing || endedAgain(game, existing))
+    return newestGames([game, ...others]);
   return newestGames([
-    { ...game, date: existing?.date ?? game.date },
-    ...games.filter((entry) => entry.id !== game.id),
+    game.mode.kind === 'friend' && !sameEnding(game, existing)
+      ? existing
+      : { ...game, date: existing.date },
+    ...others,
   ]);
 }
 /** Who a saved game was against, for the record kept per opponent: the AI at one level,
@@ -295,19 +313,26 @@ export function tallyGames(
   count(current.result, current.viewerSide);
   return tally;
 }
-/** Signed in, 最近对局 lists both copies. Only local games inside the newest 200 are
- * sent up: the server keeps 200 per account and would drop older ones again. */
+/** Signed in, 最近对局 lists both copies, a game in both as it ended last. Only local games
+ * inside the newest 200 are sent up: the server keeps 200 per account and would drop older
+ * ones again. */
 export function syncArchives(
   local: ArchivedGame[],
   server: ArchivedGame[],
 ): { games: ArchivedGame[]; upload: ArchivedGame[] } {
-  const games = newestGames([...server, ...local]);
-  const stored = new Set(server.map((game) => game.id));
+  const stored = new Map(server.map((game) => [game.id, game]));
+  const lacking = new Set(
+    local.filter((game) => {
+      const kept = stored.get(game.id);
+      return !kept || endedAgain(game, kept);
+    }),
+  );
+  const games = newestGames([...lacking, ...server]);
   return {
     games,
     upload: games.filter(
       (game) =>
-        !stored.has(game.id) &&
+        lacking.has(game) &&
         serializeArchive(game).length <= ARCHIVE_MAX_LENGTH,
     ),
   };
