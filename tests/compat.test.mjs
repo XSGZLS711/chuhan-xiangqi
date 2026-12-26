@@ -1070,6 +1070,27 @@ try {
             !localStorage.getItem('chuhan-ai-setup'),
         )),
     );
+    // The board by keyboard, seen from black's side: one Tab stop, arrows, Enter and Space.
+    await page.locator('.ai-room .chess-board.taking-taps').waitFor();
+    const points = page.locator('.ai-room .chess-board .intersection');
+    const stops = page.locator(
+      '.ai-room .chess-board .intersection[tabindex="0"]',
+    );
+    const stop = await stops.count();
+    await stops.focus();
+    for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter', 'ArrowUp'])
+      await page.keyboard.press(key);
+    const reached = await points
+      .nth(40)
+      .evaluate((point) => point === document.activeElement);
+    await page.keyboard.press('Space');
+    await page.locator('.ai-room .intersection.last-from').waitFor();
+    check(
+      '键盘下棋：整个棋盘只占一个 Tab 位，方向键按玩家看到的方向走，回车拿起、空格落下',
+      stop === 1 &&
+        reached &&
+        /卒/.test((await points.nth(40).getAttribute('aria-label')) ?? ''),
+    );
     await context.close();
   }
 

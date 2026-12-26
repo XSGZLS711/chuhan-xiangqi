@@ -780,7 +780,6 @@ function Screen({
               flipped={flipped}
               last={last}
               checkSide={checkSide}
-              onSquare={() => {}}
               effect={motion && landed ? stamp : null}
               animate={false}
               captureEffects={motion && !!stamp}
