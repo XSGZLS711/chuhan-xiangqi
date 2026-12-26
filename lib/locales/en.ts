@@ -89,6 +89,8 @@ export const en: Messages = {
   'err.game-over': 'The game is already over.',
   'err.game-finished': 'This game is over. You can undo a move or play again.',
   'err.offer-pending': 'Please answer the current invitation first.',
+  'err.already-asked':
+    'You already asked in this position. Ask again after the next move.',
   'err.undo-not-allowed': 'Takebacks are off in this room.',
   'err.not-your-turn': 'It is not your turn yet.',
   'err.illegal-move':

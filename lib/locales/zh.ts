@@ -92,6 +92,7 @@ export const zhMessages = {
   'err.game-over': '对局已结束。',
   'err.game-finished': '本局已结束，可以悔棋或再来一局。',
   'err.offer-pending': '请先处理当前邀请。',
+  'err.already-asked': '这个局面已经问过对方了，走过棋再提。',
   'err.undo-not-allowed': '这个房间不许悔棋。',
   'err.not-your-turn': '还没轮到你落子。',
   'err.illegal-move': '这一步不符合走棋规则，或会使己方被将军。',

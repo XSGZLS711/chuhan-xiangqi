@@ -1012,7 +1012,8 @@ test('房间提示：只弹对方婉拒提和，其余都不弹', () => {
     ),
     [null, '红方婉拒了提和', '红方婉拒了提和'],
   );
-  // A second refusal is told again.
+  // A second refusal is told again. A draw is offered once on a board, so moves come between.
+  applyAction(room, 'red', { action: 'move', from: 54, to: 45 }, 1500);
   applyAction(room, 'b', { action: 'offer-draw' }, 2000);
   assert.deepEqual(
     step(() =>
@@ -1021,6 +1022,7 @@ test('房间提示：只弹对方婉拒提和，其余都不弹', () => {
     [null, '红方婉拒了提和', '红方婉拒了提和'],
   );
   // Taking back one's own offer is not a refusal.
+  applyAction(room, 'b', { action: 'move', from: 27, to: 36 }, 2200);
   applyAction(room, 'b', { action: 'offer-draw' }, 2500);
   assert.deepEqual(
     step(() => applyAction(room, 'b', { action: 'cancel-offer' }, 2500)),

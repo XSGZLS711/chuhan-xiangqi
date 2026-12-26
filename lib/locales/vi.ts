@@ -90,6 +90,8 @@ export const vi: Messages = {
   'err.game-finished':
     'Ván này đã kết thúc. Bạn có thể đi lại hoặc chơi ván mới.',
   'err.offer-pending': 'Hãy trả lời lời mời hiện tại trước.',
+  'err.already-asked':
+    'Bạn đã hỏi ở thế cờ này rồi. Hãy hỏi lại sau nước đi tới.',
   'err.undo-not-allowed': 'Phòng này không cho đi lại.',
   'err.not-your-turn': 'Chưa đến lượt bạn.',
   'err.illegal-move':

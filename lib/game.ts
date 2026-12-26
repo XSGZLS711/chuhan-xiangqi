@@ -26,6 +26,22 @@ export const TIME_OPTIONS={minutes:[0,10,20,30],moveLimit:[0,60,120,180,300],byo
  * archives have none, and read as `free`. */
 export type UndoRule='ask'|'never'|'free';
 export const UNDO_RULES:readonly UndoRule[]=['ask','never','free'];
+/** What a side asks of the other in a window over the board. Each is asked once on the board as
+ * it stands: turned down or withdrawn, it waits for a move, a take-back or the end of the game.
+ * Asked again at once, over and over, it kept the other side from playing. */
+export type Ask='draw'|'undo';
+/** Who asked for what on the board as it stood `on`; what was asked before that no longer counts. */
+export type Asked={on:string;red?:Ask[];black?:Ask[]};
+type Standing=Pick<Room,'turnAt'|'asked'>&{history:unknown[];result:Result|null};
+const standing=(r:Standing)=>`${r.history.length}:${r.turnAt}:${r.result?1:0}`;
+export function canAsk(r:Standing,side:Side,kind:Ask):boolean{return r.asked?.on!==standing(r)||!r.asked[side]?.includes(kind);}
+/** Puts the question to the other side. */
+export function ask(r:Room,side:Side,kind:Ask):void{
+ if(r.offer)throw new GameError('offer-pending');
+ if(!canAsk(r,side,kind))throw new GameError('already-asked');
+ const on=standing(r),asked=r.asked?.on===on?r.asked:{on};
+ r.asked={...asked,[side]:[...(asked[side]??[]),kind]};r.offer={kind,side};
+}
 /** What a friend room plays: 象棋, or one of the leisure boards (揭棋, 翻翻棋). */
 export type GameMode='xiangqi'|'hidden'|'flip';
 export const GAME_MODES:readonly GameMode[]=['xiangqi','hidden','flip'];
@@ -39,9 +55,10 @@ export const undoRule=(r:{undoRule?:UndoRule}):UndoRule=>r.undoRule??'free';
 /** How many moves `side`'s own last move is from the end: 1, 2 once the other side has
  * answered it, 0 when it has made none. */
 export function ownUndo(r:{history:{side:Side}[]},side:Side):number{const h=r.history;return h[h.length-1]?.side===side?1:h[h.length-2]?.side===side?2:0;}
-/** Whether 悔棋 does anything for `side` now: takes back (`free`) or asks (`ask`). Under `ask`
- * there must be a move of its own to take back, or a game that ended before any move. */
-export function canUndo(r:{history:{side:Side}[];result:Result|null;offer:{side:Side}|null;undoRule?:UndoRule},side:Side):boolean{const rule=undoRule(r);if(rule==='never')return false;if(rule==='free')return !!r.history.length||!!r.result;return !r.offer&&(ownUndo(r,side)>0||(!r.history.length&&!!r.result));}
+/** Whether 悔棋 does anything for `side` now: takes back (`free`) or asks (`ask`). */
+export function canUndo(r:Standing&{history:{side:Side}[];offer:{side:Side}|null;undoRule?:UndoRule},side:Side):boolean{const rule=undoRule(r);if(rule==='never')return false;if(rule==='free')return !!r.history.length||!!r.result;return !r.offer&&undoable(r,side)&&canAsk(r,side,'undo');}
+/** Under `ask`: there is a move of its own to take back, or a game that ended before any move. */
+const undoable=(r:{history:{side:Side}[];result:Result|null},side:Side)=>ownUndo(r,side)>0||(!r.history.length&&!!r.result);
 /** A seat is null until someone sits there; the one who made the room took the other.
  * `clockIncrement`, `clockMoveLimit` and `clockByoyomi` (seconds) are only there when the room
  * has them, so rooms made before them keep their shape and read as 0. `ready` is there until
@@ -50,9 +67,10 @@ export function canUndo(r:{history:{side:Side}[];result:Result|null;offer:{side:
  * choice (`UndoRule`). After a game, 再来一局 brings `ready` back while the finished game
  * stays on (`result` set) until both have pressed it, so neither is pulled off the result
  * screen; `next` is there once someone has changed what the next game is (`NextGame`).
+ * `asked` is there once a side has asked for a draw or a take-back (`canAsk`).
  * `off` is there when a side gives pieces away (让子): the squares of the opening this game
  * starts without. It belongs to the player, so it changes sides when the seats do. */
-export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};ready?:{red:boolean;black:boolean};next?:NextGame;history:Move[];result:Result|null;offer:{kind:'draw'|'rematch'|'undo';side:Side}|null;undoRule?:UndoRule;off?:number[];clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
+export type Room={id:string;board:Board;turn:Side;players:{red:Player|null;black:Player|null};ready?:{red:boolean;black:boolean};next?:NextGame;history:Move[];result:Result|null;offer:{kind:'draw'|'rematch'|'undo';side:Side}|null;asked?:Asked;undoRule?:UndoRule;off?:number[];clockMinutes:number;clockIncrement?:number;clockMoveLimit?:number;clockByoyomi?:number;clocks:{red:number;black:number};turnAt:number;quiet:number;round:number;note:string|RoomNote;chat:ChatMessage[];createdAt:number};
 export type PublicRoom=Omit<Room,'players'> & {players:{red:{name:string;online:boolean}|null;black:{name:string;online:boolean}|null};you:Side|null;version:number;serverNow:number};
 export class GameError extends AppError{constructor(code:ErrorCode,public status=400){super(code)}}
 /** A room ready for its first move, from the opening or from `start`, a set-up position. */
@@ -99,7 +117,7 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  if(type==='undo'){
   const rule=undoRule(r);
   if(rule==='never')throw new GameError('undo-not-allowed');
-  if(rule==='ask'){if(r.offer)throw new GameError('offer-pending');if(!canUndo(r,side))throw new GameError('nothing-to-undo');r.offer={kind:'undo',side};return;}
+  if(rule==='ask'){if(!r.offer&&!undoable(r,side))throw new GameError('nothing-to-undo');ask(r,side,'undo');return;}
   if(!r.history.length&&!r.result)throw new GameError('nothing-to-undo');
   takeBack(r,side,r.history.length?1:0,now);return;
  }
@@ -115,7 +133,7 @@ export function applyAction(r:Room,id:string,a:Record<string,unknown>,now:number
  }
  if(r.result)throw new GameError('game-finished');
  if(type==='resign'){r.result={winner:opposite(side),reason:REASON.resigned[side]};r.offer=null;r.note={key:'resigned',side};return;}
- if(type==='offer-draw'){if(r.offer)throw new GameError('offer-pending');r.offer={kind:'draw',side};return;}
+ if(type==='offer-draw'){ask(r,side,'draw');return;}
  if(type==='move'){
   if(r.turn!==side)throw new GameError('not-your-turn');
   const from=a.from as number,to=a.to as number;

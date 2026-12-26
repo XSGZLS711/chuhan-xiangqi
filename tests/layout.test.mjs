@@ -738,6 +738,85 @@ async function lostAnswer(page) {
   if (!page.url().endsWith('?room=' + made[0]))
     throw new Error('没有进入建好的房间 ' + page.url());
 }
+/** The windows of a friend room that ask for a yes: a request from the other side takes no tap
+ * in the frame it opens, and 认输 waiting for its yes goes when the friend asks or the game ends. */
+async function friendAsks(page, base) {
+  const host = player(base);
+  await host.request('GET', '/api/game');
+  let state = await host.request('POST', '/api/game', {
+    action: 'create',
+    name: '小明',
+    clockMinutes: 0,
+    side: 'red',
+    undoRule: 'ask',
+  });
+  const read = async () =>
+    (state = await host.request('GET', `/api/game?room=${state.id}`));
+  const act = async (action, extra = {}) => {
+    await read();
+    state = await host.request('POST', '/api/game', {
+      action,
+      room: state.id,
+      version: state.version,
+      ...extra,
+    });
+  };
+  const request = page.locator('.offer-dialog');
+  const confirm = page.locator('.small-window:not(.offer-dialog)');
+  const gone = (window) => window.waitFor({ state: 'hidden' });
+  const resign = async () => {
+    await press(page, 'lucide-flag', ['.game-more', '.actions-trigger']);
+    await confirm.waitFor();
+  };
+  await page.goto(`/?room=${state.id}`);
+  await tap(page.locator('.ready-card .ready-button').first());
+  await act('ready');
+  await act('move', { from: 64, to: 67 });
+  // The bar holds only the chat until the 已准备 stamps have gone.
+  await page.locator('.game-more').waitFor();
+  // The tap that was on its way to the board, in the very frame the window opens.
+  const early = page.evaluate(
+    () =>
+      new Promise((done) => {
+        const look = () => {
+          const yes = document.querySelector('.offer-dialog button:last-child');
+          if (!yes) return requestAnimationFrame(look);
+          yes.click();
+          done();
+        };
+        look();
+      }),
+  );
+  await act('offer-draw');
+  await early;
+  await sleep(300);
+  await read();
+  if (state.result || !state.offer)
+    throw new Error('提和的小窗刚出现，误点就成了和棋');
+  await tap(request.locator('button').first());
+  await gone(request);
+  const again = await act('offer-draw').then(
+    () => '可以',
+    (error) => error.message,
+  );
+  if (!again.includes('already-asked'))
+    throw new Error('同一个局面被婉拒后又能提和：' + again);
+  // A rematch invitation only shows on the bar, so it leaves the 认输 window alone.
+  await resign();
+  await act('offer-rematch');
+  await page.locator('.mobile-offer-bar').waitFor();
+  if (!(await confirm.isVisible())) throw new Error('邀请重开把认输窗关了');
+  await act('cancel-offer');
+  await act('undo');
+  await request.waitFor();
+  await gone(confirm);
+  await tap(request.locator('button').first());
+  await gone(request);
+  await resign();
+  await act('resign');
+  await page.locator('.result-screen').waitFor();
+  await gone(confirm);
+}
 async function dailyReturn(page) {
   const noon = (n) => new Date(2026, 11, n, 12);
   await page.clock.setFixedTime(noon(16));
@@ -1820,6 +1899,7 @@ async function session(task, base, rooms, states) {
       await step('建房弹窗不跳动', () => steadyDialog(page));
       await step('子页面连点不误关', () => tapTwice(page));
       await step('建房回应丢失', () => lostAnswer(page));
+      await step('好友房请求小窗', () => friendAsks(page, base));
     }
   } else {
     // Signed out, the engine is held back, so the setup dialog and the review show it
