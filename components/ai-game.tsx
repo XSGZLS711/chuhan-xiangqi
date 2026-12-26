@@ -33,6 +33,7 @@ import ChessBoard, { type BoardArrow } from './chess-board';
 import { GameActionBar, GameTopBar, type GameAction } from './game-bars';
 import { EvalChart } from './eval-chart';
 import CapturedTray from './captured-tray';
+import OfferAnswer from './offer-answer';
 import GameRecord from './game-record';
 import GameAnalysisControls from './game-analysis-controls';
 import { useGameAnalysis } from '@/lib/use-game-analysis';
@@ -3249,14 +3250,7 @@ export default function AiGame({
           <AlertDialogTitle>
             {t('room.offer.panel.draw', { side: sideName(locale, ai) })}
           </AlertDialogTitle>
-          <div className="window-actions">
-            <button onClick={() => answerDraw(false)}>
-              {t('room.offer.decline')}
-            </button>
-            <button onClick={() => answerDraw(true)}>
-              {t('room.offer.accept')}
-            </button>
-          </div>
+          <OfferAnswer className="window-actions" onAnswer={answerDraw} />
         </AlertDialogContent>
       </AlertDialog>
       <Dialog open={confirmResign} onOpenChange={setConfirmResign}>

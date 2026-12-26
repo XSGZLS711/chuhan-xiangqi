@@ -1,4 +1,4 @@
-import { canUndo, started, type PublicRoom } from './game';
+import { canUndo, started, unanswered, type PublicRoom } from './game';
 import { t, type Locale } from './i18n';
 import { opposite, type Side } from './xiangqi';
 
@@ -8,6 +8,7 @@ export function canPlayLive(room: PublicRoom | null, busy: boolean): boolean {
     started(room) &&
     !room.result &&
     room.you === room.turn &&
+    !unanswered(room) &&
     !busy
   );
 }
@@ -50,7 +51,7 @@ export function rematchControl(
       !started(room) ||
       waiting ||
       // A draw offer or a request to take back is answered first.
-      (!!room.offer && room.offer.kind !== 'rematch'),
+      unanswered(room),
   };
 }
 

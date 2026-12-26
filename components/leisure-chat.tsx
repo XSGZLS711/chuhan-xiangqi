@@ -115,7 +115,7 @@ export function useLeisureChat(
 
   async function send(say: QuickSay | { text: string }) {
     if (friend) {
-      if (!(await friend.action('chat', say))) return false;
+      if (!(await friend.say(say))) return false;
       if ('text' in say) setDraft('');
       setOpen(false);
       return true;
@@ -183,7 +183,7 @@ export function useLeisureChat(
             you={friend ? friend.room.you : 'red'}
             authors={{ red: author('red'), black: author('black') }}
             participant={!friend || !!friend.room.you}
-            busy={friend ? friend.busy : last?.side === 'red'}
+            busy={friend ? friend.saying : last?.side === 'red'}
             chat={draft}
             setChat={setDraft}
             onSend={() => send({ text: draft })}
