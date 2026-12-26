@@ -6,6 +6,8 @@ import { useLocale } from '@/lib/use-locale';
 import { opposite } from '@/lib/xiangqi';
 import NextGameChoice from './next-game';
 import OfferAnswer from './offer-answer';
+import WatchNote from './watch-note';
+import type { QuickSay } from './quick-chat';
 import {
   Dialog,
   DialogContent,
@@ -19,6 +21,12 @@ export type LeisureFriend = {
   preparing: boolean;
   busy: boolean;
   action: (kind: string, extra?: Record<string, unknown>) => Promise<boolean>;
+  /** Chat goes on its own, whatever `busy` says; `saying` while a message is on its way. */
+  say: (what: QuickSay | { text: string }) => Promise<boolean>;
+  saying: boolean;
+  /** Takes a seat whose player has gone. */
+  sit: (seat: 'red' | 'black') => void;
+  rename: () => void;
   invite: () => void;
   manual: string;
   closeInvite: () => void;
@@ -50,6 +58,7 @@ export function ReadyTable({ friend }: { friend: LeisureFriend }) {
             action={action}
             openTerms={terms}
           />
+          <WatchNote room={room} busy={busy} onSit={friend.sit} />
           {room.you && (
             <div className="leisure-actions">
               <button

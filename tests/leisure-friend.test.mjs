@@ -417,8 +417,7 @@ async function exercise(mode, locale, width, height) {
     const offer = async (selector, accept, from = a, to = b) => {
       if (selector === '.leisure-undo') await hit(from, selector);
       else await more(from, selector);
-      // A draw goes straight out; the one asking waits on a line, not in a window.
-      if (selector !== '.leisure-draw') await confirm(from);
+      // Both go straight out; the one asking waits on a line, not in a window.
       await from.locator('.leisure-wait').waitFor();
       assert.equal(await from.locator('.leisure-offer').count(), 0);
       await to.locator('.leisure-offer').waitFor();
@@ -432,7 +431,6 @@ async function exercise(mode, locale, width, height) {
     };
     // The asker can take the request back from the waiting line.
     await hit(a, '.leisure-undo');
-    await confirm(a);
     await b.locator('.leisure-offer').waitFor();
     await hit(a, '.leisure-wait button');
     await gone(a, '.leisure-wait');

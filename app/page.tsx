@@ -178,6 +178,7 @@ const MobileDock = fromRoomUi('MobileDock');
 const GameTopBar = fromRoomUi('GameTopBar');
 const ClubDialogContent = fromRoomUi('ClubDialogContent');
 const NextGameChoice = fromRoomUi('NextGameChoice');
+const WatchNote = fromRoomUi('WatchNote');
 const LeisureOptions = fromRoomUi('LeisureOptions');
 const LeisureTable = fromRoomUi('LeisureTable');
 const OpeningTable = fromRoomUi('OpeningTable');
@@ -306,6 +307,8 @@ export default function Home({
     [roomId, setRoomId] = useState(currentRoom),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
+    // A chat message is on its way (`say`).
+    [saying, setSaying] = useState(false),
     [connection, setConnection] = useState<'online' | 'offline' | 'loading'>(
       'loading',
     );
@@ -316,6 +319,8 @@ export default function Home({
         return NAME.player;
       }
     }),
+    // What is being typed in the name dialog, the player's name only once saved.
+    [draft, setDraft] = useState(name),
     // The create dialog's time control: 经典计时 has byoyomi, 每步加时 an increment.
     [timingMode, setTimingMode] = useState<'classic' | 'increment'>('classic'),
     [timing, setTiming] = useState<Record<TimingRow, string>>({
@@ -406,6 +411,7 @@ export default function Home({
     pendingAction = useRef<symbol | null>(null),
     orientationRoom = useRef(''),
     syncRef = useRef<RoomSync | null>(null),
+    talking = useRef<RoomSync | null>(null),
     alive = useRef(true);
   useEffect(() => {
     nameRef.current = name;
@@ -484,18 +490,22 @@ export default function Home({
   const interrupted = useRef(false);
   const [retrying, setRetrying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  function update(r: PublicRoom) {
+  /** `own` as in `RoomSyncHandlers.onRoom`: it says nothing about the connection. */
+  function update(r: PublicRoom, own = false) {
     if (!alive.current) return;
     const prev = roomRef.current;
-    if (prev?.id === r.id && prev.version > r.version) return;
-    setClockOffset(r.serverNow - Date.now());
-    setConnection('online');
-    if (interrupted.current) {
-      interrupted.current = false;
-      setDismissed(false);
-      // A refusal in the first snapshot back takes priority over this notice.
-      setMessage(note('msg.restored'));
-    } else setMessage((m) => (m?.connection ? null : m));
+    // The player's own move, shown half a version ahead, may have to come off again.
+    if (prev?.id === r.id && Math.floor(prev.version) > r.version) return;
+    if (!own) {
+      setClockOffset(r.serverNow - Date.now());
+      setConnection('online');
+      if (interrupted.current) {
+        interrupted.current = false;
+        setDismissed(false);
+        // A refusal in the first snapshot back takes priority over this notice.
+        setMessage(note('msg.restored'));
+      } else setMessage((m) => (m?.connection ? null : m));
+    }
     if (prev?.id === r.id && prev.version !== r.version) {
       // What this snapshot brings, worked out once for the sounds, the stamp and the
       // piece in hand. Chat, renaming and offers also advance the version.
@@ -531,6 +541,10 @@ export default function Home({
         setSelected(null);
       // 认输 or 重新开局 still waiting for a yes was about the game that has just ended.
       if (step.kind === 'new' || step.ended) setConfirm(null);
+      // Gone too long before the first game, and someone else sat down (`WatchNote`). Only a
+      // join moves `turnAt` then: signing in on another tab takes the seat along without one.
+      if (prev.you && !r.you && r.ready && prev.turnAt !== r.turnAt)
+        setMessage(note('room.watch.lost'));
       if (prev.ready && !r.ready) setReadyUntil(Date.now() + READY_FLASH_MS);
       if (step.kind === 'new') {
         setReview(null);
@@ -572,8 +586,8 @@ export default function Home({
     const sync = startRoomSync(
       roomId,
       {
-        onRoom(r) {
-          update(r);
+        onRoom(r, own) {
+          update(r, own);
           if (
             !r.you &&
             !seated(r) &&
@@ -609,6 +623,7 @@ export default function Home({
       syncRef.current = null;
       // What it was still sending gets no answer.
       setJoining(false);
+      setSaying(false);
     };
   }, [roomId, ready]);
   async function reconnect() {
@@ -718,7 +733,7 @@ export default function Home({
       const apply = () => {
         if (!currentRequest()) return;
         update(data);
-        if (kind !== 'chat' && kind !== 'name') setSelected(null);
+        if (kind !== 'name') setSelected(null);
         if (creating) {
           setOpening(null);
           setReady(true);
@@ -749,10 +764,13 @@ export default function Home({
       }
     }
   }
-  function rememberName() {
-    try {
-      localStorage.setItem('chuhan-name', name.trim() || NAME.player);
-    } catch {}
+  /** Takes a seat whose player has gone (`GameRoom.free`). */
+  function sit(seat: Side) {
+    void action('join', { seat, name });
+  }
+  function rename() {
+    setDraft(name);
+    setModal('name');
   }
   const historyMoves = room?.history ?? [],
     reviewIndex =
@@ -910,14 +928,32 @@ export default function Home({
     creating.current = null;
     setTermsOpen(false);
   }
+  /** Talk goes on its own, apart from `action`: it leaves the game as it is, so it neither
+   * waits for a move still on its way nor holds up the next one. */
+  async function say(what: QuickSay | { text: string }) {
+    const sync = syncRef.current;
+    if (!sync || talking.current === sync) return false;
+    talking.current = sync;
+    setSaying(true);
+    setMessage(null);
+    try {
+      await sync.send('chat', what);
+      return true;
+    } catch (e) {
+      if (sync === syncRef.current) setMessage(problem(e, 'network-unstable'));
+      return false;
+    } finally {
+      if (talking.current === sync) {
+        talking.current = null;
+        setSaying(false);
+      }
+    }
+  }
   async function sendChat() {
     if (!chat.trim()) return false;
-    const sent = await action('chat', { text: chat.trim() });
+    const sent = await say({ text: chat.trim() });
     if (sent) setChat('');
     return sent;
-  }
-  function sendQuick(say: QuickSay) {
-    return action('chat', say);
   }
   function changeSetting(key: SettingKey, value: boolean) {
     setSetting(key, value);
@@ -1214,11 +1250,11 @@ export default function Home({
               you={room?.you ?? null}
               names={room?.players}
               participant={participant}
-              busy={busy}
+              busy={saying}
               chat={chat}
               setChat={setChat}
               onSend={sendChat}
-              onQuick={sendQuick}
+              onQuick={say}
             />
           </TabsContent>
         </Tabs>
@@ -1304,8 +1340,8 @@ export default function Home({
               {me && <em className="player-tag">{t('room.you')}</em>}
               {me && (
                 <button
-                  className="inline-link"
-                  onClick={() => setModal('name')}
+                  className={`inline-link ${preparing ? 'before-start' : ''}`}
+                  onClick={rename}
                 >
                   {t('room.rename')}
                 </button>
@@ -1374,6 +1410,7 @@ export default function Home({
             action={action}
             openTerms={openTerms}
           />
+          <WatchNote room={r} busy={busy} onSit={sit} />
           {r.you && (
             <div className="ready-actions">
               <button
@@ -1672,6 +1709,33 @@ export default function Home({
       )}
     </>
   );
+  const nameForm = (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (room && !(await action('name', { name: draft }))) return;
+        setName(draft);
+        try {
+          localStorage.setItem('chuhan-name', draft.trim() || NAME.player);
+        } catch {
+          // The name lasts as long as the page.
+        }
+        setModal(null);
+      }}
+    >
+      <input
+        aria-label={t('dialog.yourName')}
+        className="field-input"
+        value={playerName(locale, draft)}
+        maxLength={16}
+        required
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <button className="primary-button save-name" disabled={busy}>
+        {t('dialog.saveName')}
+      </button>
+    </form>
+  );
   // Below the board; on a phone it sits over the bottom row, at the right (`app/room.css`).
   const ownSeat = player(flipped ? 'black' : 'red');
   /** The next game's time, take-back and handicap choices, opened from the 准备 card's terms. */
@@ -1755,6 +1819,23 @@ export default function Home({
     return (
       <>
         {termsDialog}
+        {room && (
+          <Dialog
+            open={modal === 'name'}
+            onOpenChange={(open) => {
+              if (!open) dismissDialog();
+            }}
+          >
+            <ClubDialogContent
+              card={null}
+              source={cardSource}
+              className="chess-dialog sm:max-w-[430px]"
+            >
+              {dialogHeading}
+              {nameForm}
+            </ClubDialogContent>
+          </Dialog>
+        )}
         <LeisureTable
           key={room ? room.id + ':' + room.round : mode}
           mode={mode}
@@ -1766,6 +1847,10 @@ export default function Home({
                   preparing,
                   busy,
                   action,
+                  saying,
+                  say,
+                  sit,
+                  rename,
                   invite: copyInvite,
                   manual: modal === 'invite' ? inviteUrl : '',
                   closeInvite: () => setModal(null),
@@ -1928,6 +2013,7 @@ export default function Home({
         <GameTopBar
           back={{ label: t('dock.leave'), href: '/' }}
           title={t('room.friendGame')}
+          sub={!room.you && t('room.status.watching')}
           tools={
             <>
               {connectionButton}
@@ -2059,6 +2145,7 @@ export default function Home({
           detail={detail}
           onDetail={(next) => openTab(tab, next)}
           onRules={() => setModal('rules')}
+          onRename={rename}
         />
       ) : lobby ? (
         <GameLobby
@@ -2291,7 +2378,7 @@ export default function Home({
             chat={chat}
             setChat={setChat}
             participant={participant}
-            busy={busy}
+            busy={saying}
             canUndo={
               analysis
                 ? !!analysis.moves.length
@@ -2305,7 +2392,7 @@ export default function Home({
             onDraw={() => void action('offer-draw')}
             onResign={() => setConfirm('resign')}
             onSend={sendChat}
-            onQuick={sendQuick}
+            onQuick={say}
           />
           <GameSheet
             open={sheet === 'record'}
@@ -2456,27 +2543,7 @@ export default function Home({
               onClick={(e) => e.currentTarget.select()}
             />
           )}
-          {shown === 'name' && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                rememberName();
-                if (await action('name', { name })) setModal(null);
-              }}
-            >
-              <input
-                aria-label={t('dialog.yourName')}
-                className="field-input"
-                value={playerName(locale, name)}
-                maxLength={16}
-                required
-                onChange={(e) => setName(e.target.value)}
-              />
-              <button className="primary-button save-name" disabled={busy}>
-                {t('dialog.saveName')}
-              </button>
-            </form>
-          )}
+          {shown === 'name' && nameForm}
           {shown === 'rules' && (
             <div className="rules-content">
               {([1, 2, 3, 4, 5] as const).map((n) => (

@@ -36,6 +36,7 @@ export { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 export { default as ClubDialogContent } from '@/components/club-dialog';
 export { default as OfferAnswer } from '@/components/offer-answer';
 export { default as NextGameChoice } from '@/components/next-game';
+export { default as WatchNote } from '@/components/watch-note';
 export { default as LeisureTable } from '@/components/leisure-table';
 export { default as LeisureOptions } from '@/components/leisure-options';
 export { default as HandicapPanel } from '@/components/handicap-panel';

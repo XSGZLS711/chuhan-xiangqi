@@ -183,10 +183,6 @@ export const zhMessages = {
   'leisure.waiting': '等待好友准备',
   'leisure.joined': '已入座',
   'leisure.theirTurn': '轮到对方',
-  'leisure.askUndo': '请求悔棋？',
-  'leisure.undoBody':
-    '好友同意后，棋局退回你上一手之前。揭开的暗子会原样扣回。',
-  'leisure.request': '发送请求',
   'leisure.askDraw': '向好友提和？',
   'leisure.drawBody': '对方同意后，本局记为和棋。',
   'leisure.friendResign': '本局将判对方获胜。',
@@ -401,6 +397,11 @@ export const zhMessages = {
   'room.ready': '准备',
   'room.ready.done': '已准备',
   'room.ready.seal': '已准备',
+  'room.watch.full':
+    '座位已满，你正在观战。受邀入座后换了浏览器的话，先关掉原来那一页，稍等一会儿就能在这里坐下。',
+  'room.watch.free': '「{name}」不在线。这是你的座位的话，可以坐回来。',
+  'room.watch.sit': '坐下',
+  'room.watch.lost': '你离开了一会儿，座位已经由别人坐下，现在是观战。',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': '推演 {n} 步',

@@ -130,6 +130,20 @@
   .in-room .player-seat > .player-bar :is(.player-tag, .inline-link) {
     display: none;
   }
+  /* A name is changed here until the first move: later the seat has the clock and the
+     captured pieces to show. */
+  .in-room .player-seat > .player-bar .inline-link.before-start {
+    display: block;
+  }
+  :is(.in-room, .leisure-table) .inline-link {
+    position: relative;
+  }
+  /* Small to look at, large enough for a finger. */
+  :is(.in-room, .leisure-table) .inline-link::after {
+    content: '';
+    position: absolute;
+    inset: -14px -8px;
+  }
   /* The seats hug the board in every game, the three together in the middle of the
      screen (Lucian, 2026-12-17). Speech comes out beside the avatar, so it needs no room
      above or below. */
@@ -796,6 +810,33 @@ html:not(:lang(zh)) .ready-card .ready-actions {
   border-radius: 999px;
   background: #ffffff0b;
   box-shadow: inset 0 0 0 1px #ffffff17;
+}
+/* Someone who found both seats taken (components/watch-note.tsx). */
+.watch-note p {
+  margin: 9px 2px 1px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #cfc3ad;
+  text-wrap: pretty;
+}
+.watch-note button {
+  width: 100%;
+  min-height: 45px;
+  margin-top: 9px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(163deg, #c4604a, #943f30);
+  box-shadow:
+    inset 0 0 0 1px #d8836866,
+    0 2px 7px #1a141347;
+  color: #fff4e0;
+  font-size: 16px;
+  font-weight: 500;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.watch-note button:disabled {
+  opacity: 0.45;
 }
 /* The next game is chosen on the card itself (components/next-game.tsx): the three boards
    as one segmented row, and a 象棋 game's terms as tags that open their choices. */

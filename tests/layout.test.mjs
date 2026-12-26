@@ -817,6 +817,68 @@ async function friendAsks(page, base) {
   await page.locator('.result-screen').waitFor();
   await gone(confirm);
 }
+/** A friend who followed the invitation in one browser and opens it again in another. */
+async function seatAgain(page, base) {
+  const [host, friend] = [player(base), player(base)];
+  for (const who of [host, friend]) await who.request('GET', '/api/game');
+  const send = (who, body) => who.request('POST', '/api/game', body);
+  const made = await send(host, {
+    action: 'create',
+    name: '小明',
+    clockMinutes: 0,
+    side: 'red',
+    undoRule: 'ask',
+  });
+  const first = new WebSocket(
+    `${base.replace(/^http/, 'ws')}/api/game/ws?room=${made.id}`,
+    { headers: { cookie: friend.cookie, Origin: base } },
+  );
+  await new Promise((resolve, reject) => {
+    first.onopen = resolve;
+    first.onerror = reject;
+  });
+  first.send(
+    JSON.stringify({
+      t: 'act',
+      action: 'join',
+      version: made.version,
+      name: '小红',
+    }),
+  );
+  const room = () => host.request('GET', `/api/game?room=${made.id}`);
+  while (!(await room()).players.black) await sleep(100);
+  await page.goto(`/?room=${made.id}`);
+  await page.locator('.watch-note').waitFor();
+  if (!(await page.locator('.game-top-title span').isVisible()))
+    throw new Error('观战时顶栏没有说明');
+  // The seat is kept for a moment after the first page has gone.
+  first.close();
+  await page.locator('.watch-note button').click({ timeout: 40000 });
+  await page.locator('.ready-card .ready-invite').waitFor();
+  // Then a name, from the seat on a phone too.
+  await page.locator('.player-bar .inline-link').click();
+  await page.locator('.field-input').fill('阿红');
+  await page.locator('.save-name').click();
+  await page.locator('.field-input').waitFor({ state: 'hidden' });
+  const { players } = await room();
+  if (players.black.name !== '阿红')
+    throw new Error('坐回座位再改名没有生效：' + JSON.stringify(players));
+  await page.goto('/');
+  await tap(page.locator('.club-me'));
+  await tap(page.locator('.profile-rename'));
+  await page.locator('.field-input').fill('小青');
+  await page.locator('.save-name').click();
+  const named = (name) =>
+    page.locator('.profile-rename', { hasText: name }).waitFor();
+  await named('小青');
+  // One typed and left with Back is not taken.
+  await tap(page.locator('.profile-rename'));
+  await page.locator('.field-input').fill('没存');
+  await page.goBack();
+  await page.locator('.field-input').waitFor({ state: 'hidden' });
+  await tap(page.locator('.club-me'));
+  await named('小青');
+}
 async function dailyReturn(page) {
   const noon = (n) => new Date(2026, 11, n, 12);
   await page.clock.setFixedTime(noon(16));
@@ -1797,9 +1859,20 @@ async function session(task, base, rooms, states) {
       const isRoom = (url) =>
         url.pathname === '/api/game' && url.searchParams.has('room');
       try {
-        for (const [name, id] of [
+        // The same for someone who found both seats taken, and then one of them left.
+        const watched = (free) => (room) => {
+          room.you = null;
+          room.players.black = { name: 'Lan Anh', online: !free, free };
+        };
+        for (const [name, id, change] of [
           ['准备', rooms.waiting],
           ['对局', rooms.playing],
+          ...(signedIn
+            ? []
+            : [
+                ['观战，座位满', rooms.waiting, watched(false)],
+                ['观战，座位空出', rooms.waiting, watched(true)],
+              ]),
         ]) {
           let now;
           await page.route(isRoom, async (route) => {
@@ -1814,6 +1887,7 @@ async function session(task, base, rooms, states) {
                 { side: 'red', text: '', phrase: 'greet', at: now },
                 { side: 'black', text: '', phrase: 'hurry', at: now },
               ];
+              change?.(room);
               await route.fulfill({ response, json: room });
             } catch {
               // The page went on to the next room while this was being read.
@@ -1900,6 +1974,7 @@ async function session(task, base, rooms, states) {
       await step('子页面连点不误关', () => tapTwice(page));
       await step('建房回应丢失', () => lostAnswer(page));
       await step('好友房请求小窗', () => friendAsks(page, base));
+      await step('换浏览器坐回座位', () => seatAgain(page, base));
     }
   } else {
     // Signed out, the engine is held back, so the setup dialog and the review show it
