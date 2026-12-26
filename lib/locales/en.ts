@@ -89,6 +89,8 @@ export const en: Messages = {
   'err.game-over': 'The game is already over.',
   'err.game-finished': 'This game is over. You can undo a move or play again.',
   'err.offer-pending': 'Please answer the current invitation first.',
+  'err.already-asked':
+    'You already asked in this position. Ask again after the next move.',
   'err.undo-not-allowed': 'Takebacks are off in this room.',
   'err.not-your-turn': 'It is not your turn yet.',
   'err.illegal-move':
@@ -195,10 +197,6 @@ export const en: Messages = {
   'leisure.waiting': 'Waiting for your friend',
   'leisure.joined': 'Seated',
   'leisure.theirTurn': 'Their turn',
-  'leisure.askUndo': 'Request a takeback?',
-  'leisure.undoBody':
-    'If your friend agrees, your last move and any reply are undone. Revealed pieces go back face down in their original places.',
-  'leisure.request': 'Send request',
   'leisure.askDraw': 'Offer a draw?',
   'leisure.drawBody': 'The game ends in a draw if your friend agrees.',
   'leisure.friendResign': 'Your friend will win this game.',
@@ -421,6 +419,13 @@ export const en: Messages = {
   'room.ready': 'Ready',
   'room.ready.done': 'Ready',
   'room.ready.seal': 'Ready',
+  'room.watch.full':
+    'Both seats are taken, so you are watching. If you were invited and switched browsers, close the other page, wait a moment, and you can sit here.',
+  'room.watch.free':
+    '{name} has gone. If this is your seat, you can take it back.',
+  'room.watch.sit': 'Sit down',
+  'room.watch.lost':
+    'You were away for a while and someone else took the seat. You are now watching.',
 
   // Friend room: moves, replay, exploring
   'play.exploring.other': 'Exploring · {n} moves',

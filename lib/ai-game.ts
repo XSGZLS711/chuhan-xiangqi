@@ -1,4 +1,4 @@
-import { applyAction, newRoom, type Room } from './game';
+import { applyAction, canAsk, newRoom, type Room } from './game';
 import { sideName, t, type Locale, type MessageKey } from './i18n';
 import { moveText, type NotationStyle } from './notation';
 import { boardFen, isOpening, startPosition, type Position } from './position';
@@ -191,6 +191,8 @@ export function createAiMatch(
 
 export function playAiMove(match: AiMatch, from: number, to: number): AiMatch {
   const room = copyRoom(match.room);
+  // The AI may still be weighing a draw offer; here a move turns it down.
+  room.offer = null;
   applyAction(room, room.turn, { action: 'move', from, to }, Date.now());
   return { ...match, room, revision: match.revision + 1 };
 }
@@ -223,6 +225,7 @@ export function resignAiMatch(match: AiMatch): AiMatch {
 /** `side` offers a draw. The position is the same, so the revision (and its analysis) stays. */
 export function offerAiDraw(match: AiMatch, side: Side): AiMatch {
   if (match.room.result || match.room.offer) return match;
+  if (!canAsk(match.room, side, 'draw')) return match;
   const room = copyRoom(match.room);
   applyAction(room, side, { action: 'offer-draw' }, Date.now());
   return side === match.human
