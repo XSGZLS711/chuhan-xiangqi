@@ -473,7 +473,9 @@ export function PlayOpening({
           targets={targets}
           last={last ? { from: last[0], to: last[1] } : null}
           flipped={human === 'black'}
-          animate={false}
+          // The moves tried travel as in a game, quietly; the set itself is not dealt.
+          deals={false}
+          captureEffects={false}
           animationContext="opening"
           onSquare={(n) => {
             // What is being named stays as it is.

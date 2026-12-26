@@ -254,7 +254,8 @@ export default function ProfilePage({
           <div className="profile-stats">
             {(
               [
-                [recent.games.length, 'profile.games'],
+                // The games the record is made of; 最近对局 below lists the others too.
+                [record.won + record.drawn + record.lost, 'profile.games'],
                 [record.won, 'result.won'],
                 [record.drawn, 'result.tally.drawn'],
                 [record.lost, 'result.lost'],

@@ -16,9 +16,13 @@ import {
   type ArchiveMode,
 } from '../lib/archive';
 import {
+  findArchivedGame,
   nextAccountGames,
   readAccountGames,
   settleArchive,
+  syncAccountArchive,
+  uploadToAccount,
+  verifiedAccountGames,
   ACCOUNT_GAMES,
 } from '../lib/archive-sync';
 import { gameArchive } from '../lib/archive-storage';
@@ -481,6 +485,54 @@ assert.equal(
 );
 const minutes = (n: number) => new Date(now + n * 60000).toISOString();
 const ids = (games: ArchivedGame[]) => games.map((entry) => entry.id);
+// 再蒸一下 and another ending: the last one counts, here and on the account.
+const lostFirst = { ...game, id: 'again', date: minutes(1) };
+const wonThen: ArchivedGame = {
+  ...lostFirst,
+  moves: ['h3e3'],
+  result: { winner: 'red', reason: '将死' },
+  date: minutes(2),
+};
+assert.deepEqual(mergeGame([lostFirst], wonThen), [wonThen]);
+assert.deepEqual(
+  mergeGame([wonThen], lostFirst),
+  [wonThen],
+  '断线的旧标签页存来前一次的结局：不理会',
+);
+{
+  const ai = { kind: 'ai', level: 'hard' } as const;
+  assert.deepEqual(
+    mergeGame([{ ...wonThen, mode: ai }], { ...lostFirst, mode: ai }),
+    [{ ...lostFirst, mode: ai, date: wonThen.date }],
+    '人机局中途本机时间被拨回：仍记最后的结局',
+  );
+}
+{
+  const both = (one: ArchivedGame, two: ArchivedGame) => {
+    const { games, upload } = syncArchives([one], [two]);
+    return [games, upload];
+  };
+  assert.deepEqual(
+    both(wonThen, lostFirst),
+    [[wonThen], [wonThen]],
+    '账号停在前一次的结局：补传',
+  );
+  const asBefore = { ...wonThen, date: lostFirst.date };
+  assert.deepEqual(
+    both(asBefore, lostFirst),
+    [[asBefore], [asBefore]],
+    '修复前留下的记录（日期相同、结局不同）也补传',
+  );
+  assert.deepEqual(
+    both(lostFirst, wonThen),
+    [[wonThen], []],
+    '别的设备上后来又下完：列出后来的结局',
+  );
+  assert.deepEqual(both({ ...wonThen, date: minutes(9) }, wonThen), [
+    [wonThen],
+    [],
+  ]);
+}
 const local = [
   { ...game, id: 'both', date: minutes(5) },
   { ...game, id: 'local-only', date: minutes(3) },
@@ -671,6 +723,59 @@ assert.deepEqual(await fallback.list(), []);
     { won: 0, drawn: 1, lost: 0 },
   );
 }
+// The account's copy here has the game's first ending: a later one is still sent, and the
+// first is not sent again. One that ended again on another device is listed and opened as
+// it ended there, and this browser's record of it stays as it was.
+{
+  const kept = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    },
+  });
+  const copy = (games: ArchivedGame[]) =>
+    kept.set(
+      ACCOUNT_GAMES,
+      JSON.stringify({ owner: 'a1', cursor: 1, read: now, games }),
+    );
+  const sent: ArchivedGame[] = [];
+  Object.assign(globalThis, {
+    fetch: async (url: string, init: RequestInit) => {
+      if (url.includes('?id=')) return Response.json({ game: wonThen });
+      if (init.method !== 'POST')
+        return Response.json({
+          games: [wonThen],
+          next: null,
+          cursor: 2,
+          owner: 'a1',
+        });
+      sent.push(JSON.parse(init.body as string) as ArchivedGame);
+      return new Response(null, { status: 204 });
+    },
+  });
+  copy([lostFirst]);
+  await uploadToAccount(lostFirst);
+  assert.deepEqual(sent, []);
+  await uploadToAccount(wonThen);
+  await uploadToAccount(wonThen);
+  assert.deepEqual(sent, [wonThen]);
+  assert.deepEqual(readAccountGames()?.games, [wonThen]);
+  await uploadToAccount(lostFirst);
+  assert.equal(sent.length, 1);
+  copy([lostFirst]);
+  assert.deepEqual(await verifiedAccountGames(), [wonThen]);
+  await gameArchive().save(lostFirst);
+  assert.deepEqual(await findArchivedGame('again'), lostFirst);
+  assert.deepEqual(await syncAccountArchive(await gameArchive().list(), now), [
+    wonThen,
+  ]);
+  assert.deepEqual(await findArchivedGame('again'), wonThen);
+  assert.deepEqual(await gameArchive().list(), [lostFirst]);
+  assert.equal(sent.length, 1);
+  await gameArchive().clear();
+}
 // Signing out: this browser's games go up to the account before 最近对局 leaves it. One the
 // account turns down as broken is passed over; no answer at all stops the sign-out.
 {
@@ -760,5 +865,5 @@ assert.deepEqual(await fallback.list(), []);
   await gameArchive().clear();
 }
 console.log(
-  '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、200 局上限、账号同步合并与存储降级',
+  '✓ 存档往返、终局战绩统计、吃子重放、认输/超时/提和/规则终局、非法数据拒绝、去重、再次结束记最后的结局、200 局上限、账号同步合并与存储降级',
 );

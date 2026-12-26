@@ -1107,7 +1107,7 @@ export default function Home({
           id,
           mode: { kind: 'friend' },
           viewerSide: room.you,
-          date: new Date().toISOString(),
+          date: new Date(room.serverNow).toISOString(),
         }),
       );
       location.assign(`/ai/?game=${encodeURIComponent(id)}&back=room`);

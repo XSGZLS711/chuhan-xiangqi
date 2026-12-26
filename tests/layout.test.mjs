@@ -1634,6 +1634,12 @@ async function session(task, base, rooms, states) {
       await page.locator('.recent-games li').first().waitFor();
       if (unavailable)
         await page.locator('.recent-games [role="alert"]').waitFor();
+      // Games only watched are in the list, and in none of the four numbers.
+      const [played, ...results] = (
+        await page.locator('.profile-stats strong').allTextContents()
+      ).map(Number);
+      if (played !== results.reduce((sum, n) => sum + n, 0))
+        throw new Error('「我的」的对局数和胜、和、负对不上');
       await check('我的', null, true, true);
       await checkPhone(
         '我的',
@@ -2741,6 +2747,135 @@ async function session(task, base, rooms, states) {
           if ((await lastTo()) !== answer)
             throw new Error('没解开之后关掉弹窗还能走棋');
         });
+      // Not a layout check, done once: the piece a cannon takes stays under it, and leaves
+      // for the tray as the cannon lands. It used to jump on top of the cannon and leave
+      // before the landing (2026-12-25).
+      if (locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('吃子重影', async () => {
+          const query = new URLSearchParams({
+            share: 'free',
+            fen: '3k5/9/4r4/9/9/4P4/9/4C4/9/4K4 w',
+            name: 'x',
+            play: 'red.starter',
+          });
+          // Played and timed inside the page, once it runs smoothly: while the engine loads, a
+          // busy machine can stand still for longer than the whole hop, and an animation that
+          // has ended has no start time left to read. A hop missed that way is played again.
+          let seen = null;
+          for (let turn = 0; turn < 4 && !seen; turn++) {
+            await page.goto('/ai/?' + query);
+            await page.locator('.ai-room .chess-board').waitFor();
+            seen = await page.evaluate(async () => {
+              const drawn = () => new Promise(requestAnimationFrame);
+              const points = document.querySelectorAll(
+                '.ai-room .chess-board .intersection',
+              );
+              const settled = performance.now() + 10000;
+              let before = performance.now();
+              for (let smooth = 0; smooth < 20;) {
+                await drawn();
+                const now = performance.now();
+                smooth = now - before < 50 ? smooth + 1 : 0;
+                before = now;
+                if (now > settled) break;
+              }
+              points[67].click();
+              await drawn();
+              await drawn();
+              points[22].click();
+              const late = performance.now() + 2000;
+              while (!document.querySelector('.capture-flight')) {
+                if (performance.now() > late) return null;
+                await drawn();
+              }
+              const taken = document.querySelector('.capture-ghost');
+              const pieces = document.querySelector('.ai-room .pieces-layer');
+              const hop = pieces
+                .querySelector('.piece-position.moving > .piece')
+                ?.getAnimations()
+                .find((animation) => animation.animationName === 'piece-hop');
+              const [flight] = document
+                .querySelector('.capture-flight')
+                .getAnimations();
+              const [start] = await Promise.all([
+                hop?.ready.then(
+                  () => hop.startTime,
+                  () => null,
+                ),
+                flight.ready,
+              ]);
+              if (typeof start !== 'number') return null;
+              const { delay, duration } = hop.effect.getTiming();
+              const early =
+                start +
+                delay +
+                duration -
+                (flight.startTime + flight.effect.getTiming().delay);
+              const layer = (element) => +getComputedStyle(element).zIndex;
+              // One taken back at once still stands in the ink of its own capture.
+              const ink = document.querySelector('.ai-room .board-ink');
+              const inked = layer(ink) >= layer(taken);
+              let above = false;
+              while (taken.isConnected && hop.playState === 'running') {
+                above ||= layer(taken) >= layer(pieces);
+                await drawn();
+              }
+              above ||= layer(taken) >= layer(pieces);
+              return { early, above, inked };
+            });
+          }
+          if (!seen) throw new Error('吃子四次，都没量到落子和飞走的时间');
+          if (Math.abs(seen.early) > 1)
+            throw new Error(
+              `被吃的棋子比落子早 ${Math.round(seen.early)} 毫秒飞走`,
+            );
+          if (seen.above) throw new Error('被吃的棋子跳到了吃它的棋子上面');
+          if (seen.inked) throw new Error('被吃的棋子被墨迹盖成了黑的');
+        });
+      // Done once: lightning strikes only with the move that gives the check, not on a board
+      // that opens or goes back to one, and what a move cuts short fades out (2026-12-25).
+      if (locale === 'zh' && widths[0] === GROUPS[0][0])
+        await step('将军特效', async () => {
+          const board = async (fen) => {
+            const query = new URLSearchParams({
+              share: 'free',
+              fen,
+              name: 'x',
+              play: 'red.starter',
+            });
+            await page.goto('/ai/?' + query);
+            await page.locator('.ai-room .chess-board').waitFor();
+          };
+          const points = page.locator('.ai-room .chess-board .intersection');
+          const bolts = page.locator('.ai-room .check-bolt');
+          await board('3k5/9/9/9/4r4/9/9/9/9/4K4 w');
+          await page
+            .locator('.ai-room .check-thread')
+            .waitFor({ state: 'attached' });
+          if (await bolts.count()) throw new Error('一打开被将军的棋就劈闪电');
+          await page.evaluate(() => {
+            window.__faded = false;
+            new MutationObserver(() => {
+              if (document.querySelector('.check-edges[data-cut]'))
+                window.__faded = true;
+            }).observe(document.querySelector('.ai-room .chess-board'), {
+              childList: true,
+              subtree: true,
+              attributes: true,
+            });
+          });
+          await points.nth(85).dispatchEvent('click');
+          await points.nth(86).dispatchEvent('click');
+          await page.locator('.ai-room .check-edges').waitFor({
+            state: 'detached',
+          });
+          if (!(await page.evaluate(() => window.__faded)))
+            throw new Error('应将后棋盘四周的红光没有淡出');
+          await board('n2k5/9/9/9/9/R8/9/9/9/4K4 w');
+          await points.nth(45).dispatchEvent('click');
+          await points.nth(0).dispatchEvent('click');
+          await bolts.first().waitFor({ state: 'attached' });
+        });
       // A phone puts the page away while the app is out of sight and loads it again on the
       // way back: the level goes on from where it was, its end still showing, and a pass is
       // not counted twice. A link to the level starts it over.
@@ -2797,6 +2932,36 @@ async function session(task, base, rooms, states) {
             throw new Error('重新加载后同一次过关又记了一次');
           if ((await goOn()) !== next)
             throw new Error('重新加载后「继续」被指回已经过的这一关');
+          // Taken back and solved again, also with the page loaded again in between, it is
+          // the same pass. A new try is another.
+          const solve = async () => {
+            await points.nth(52).dispatchEvent('click');
+            await points.nth(50).dispatchEvent('click');
+            await page.locator('.puzzle-result').waitFor();
+          };
+          const takeBack = async () => {
+            await page.keyboard.press('Escape');
+            await page.locator('.puzzle-result').waitFor({ state: 'detached' });
+            await tap(
+              page.locator('button:visible', { hasText: '悔棋' }).first(),
+            );
+            await page.waitForFunction(
+              () => !document.querySelector('.ai-room .chess-board .last-to'),
+            );
+          };
+          await takeBack();
+          await solve();
+          await takeBack();
+          await page.reload();
+          await open();
+          await solve();
+          if ((await passes()) !== before + 1)
+            throw new Error('悔棋再走，同一次过关又记了一次');
+          await page.goto('/ai/?endgame=' + level);
+          await open();
+          await solve();
+          if ((await passes()) !== before + 2)
+            throw new Error('重新来过再过关，应再记一次');
           // Failed and passed, it is no game for 最近对局.
           const saved = await page.evaluate(
             () =>
