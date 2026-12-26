@@ -2711,41 +2711,70 @@ async function session(task, base, rooms, states) {
             name: 'x',
             play: 'red.starter',
           });
-          await page.goto('/ai/?' + query);
-          const points = page.locator('.ai-room .chess-board .intersection');
-          await points.first().waitFor();
-          await points.nth(67).dispatchEvent('click');
-          await points.nth(22).dispatchEvent('click');
-          await page.locator('.capture-flight').waitFor({ state: 'attached' });
-          const seen = await page.evaluate(async () => {
-            const taken = document.querySelector('.capture-ghost');
-            const pieces = document.querySelector('.ai-room .pieces-layer');
-            const hop = pieces
-              .querySelector('.piece-position.moving > .piece')
-              .getAnimations()
-              .find((animation) => animation.animationName === 'piece-hop');
-            const [flight] = document
-              .querySelector('.capture-flight')
-              .getAnimations();
-            await hop.ready;
-            await new Promise((done) =>
-              requestAnimationFrame(() => requestAnimationFrame(done)),
-            );
-            const { delay, duration } = hop.effect.getTiming();
-            const early =
-              hop.startTime +
-              delay +
-              duration -
-              (flight.startTime + flight.effect.getTiming().delay);
-            const layer = (element) => +getComputedStyle(element).zIndex;
-            let above = false;
-            while (taken.isConnected && hop.playState !== 'finished') {
+          // Played and timed inside the page, once it runs smoothly: while the engine loads, a
+          // busy machine can stand still for longer than the whole hop, and an animation that
+          // has ended has no start time left to read. A hop missed that way is played again.
+          let seen = null;
+          for (let turn = 0; turn < 4 && !seen; turn++) {
+            await page.goto('/ai/?' + query);
+            await page.locator('.ai-room .chess-board').waitFor();
+            seen = await page.evaluate(async () => {
+              const drawn = () => new Promise(requestAnimationFrame);
+              const points = document.querySelectorAll(
+                '.ai-room .chess-board .intersection',
+              );
+              const settled = performance.now() + 10000;
+              let before = performance.now();
+              for (let smooth = 0; smooth < 20;) {
+                await drawn();
+                const now = performance.now();
+                smooth = now - before < 50 ? smooth + 1 : 0;
+                before = now;
+                if (now > settled) break;
+              }
+              points[67].click();
+              await drawn();
+              await drawn();
+              points[22].click();
+              const late = performance.now() + 2000;
+              while (!document.querySelector('.capture-flight')) {
+                if (performance.now() > late) return null;
+                await drawn();
+              }
+              const taken = document.querySelector('.capture-ghost');
+              const pieces = document.querySelector('.ai-room .pieces-layer');
+              const hop = pieces
+                .querySelector('.piece-position.moving > .piece')
+                ?.getAnimations()
+                .find((animation) => animation.animationName === 'piece-hop');
+              const [flight] = document
+                .querySelector('.capture-flight')
+                .getAnimations();
+              const [start] = await Promise.all([
+                hop?.ready.then(
+                  () => hop.startTime,
+                  () => null,
+                ),
+                flight.ready,
+              ]);
+              if (typeof start !== 'number') return null;
+              const { delay, duration } = hop.effect.getTiming();
+              const early =
+                start +
+                delay +
+                duration -
+                (flight.startTime + flight.effect.getTiming().delay);
+              const layer = (element) => +getComputedStyle(element).zIndex;
+              let above = false;
+              while (taken.isConnected && hop.playState === 'running') {
+                above ||= layer(taken) >= layer(pieces);
+                await drawn();
+              }
               above ||= layer(taken) >= layer(pieces);
-              await new Promise(requestAnimationFrame);
-            }
-            above ||= layer(taken) >= layer(pieces);
-            return { early, above };
-          });
+              return { early, above };
+            });
+          }
+          if (!seen) throw new Error('吃子四次，都没量到落子和飞走的时间');
           if (Math.abs(seen.early) > 1)
             throw new Error(
               `被吃的棋子比落子早 ${Math.round(seen.early)} 毫秒飞走`,
